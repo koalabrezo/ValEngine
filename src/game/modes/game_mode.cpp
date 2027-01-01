@@ -38,6 +38,24 @@ namespace {
         }
     };
 
+    // The bots come from all sides of the yard (game/modes/arena). They only shoot if asked to.
+    class ArenaMode : public OpenMap {
+    public:
+        bool hasBots(const Settings&) const override { return true; }
+
+        BotRules botRules(const Settings& s, bool playerAlive) const override {
+            BotRules r = OpenMap::botRules(s, playerAlive);
+            r.living = int(s.arenaBots);
+            r.shootBack = s.arenaShoot > 0 && playerAlive;
+            r.respawn = .6f;
+            r.corpse = 1.6f;
+            r.knowsPlayer = true;
+            return r;
+        }
+
+        bool endlessMagazine(const Settings& s) const override { return s.drillAmmo == 0; }
+    };
+
     // A drill of a map (game/drills), which brings its own rules for the bots.
     class DrillMode : public GameMode {
     public:
@@ -72,6 +90,7 @@ namespace {
 std::unique_ptr<GameMode> makeGameMode(const Level& level) {
     if (level.screen) return std::make_unique<Rhythm>();
     if (level.drill) return std::make_unique<DrillMode>(*level.drill);
+    if (level.isArena) return std::make_unique<ArenaMode>();
     if (level.isSkinsRange) return std::make_unique<SkinsRange>();
     return std::make_unique<OpenMap>();
 }

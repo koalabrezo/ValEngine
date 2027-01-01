@@ -2,7 +2,8 @@
 #include "app/app.h"
 
 void App::renderWorld(bool advance) {
-    const Light light;
+    Light light;
+    if (level.isArena) light.open = 2.4f;  // nothing there has its light baked
     const Camera& view = viewCamera();
     if (level.hasMap) {
         scene.draw(renderer, view, light);

@@ -18,6 +18,7 @@ namespace {
     const std::vector<Place>& modes() {
         static const std::vector<Place> all = [] {
             std::vector<Place> r{{L"Skins", "SKINS RANGE", "Five still targets, to try weapons and skins."},
+                {L"Arena", "ARENA", "Bots from all sides, without end: they strafe, jump and crouch."},
                 {L"Rhythm", "RHYTHM", "Shoot the orbs of a song."}};
             return r;
         }();
@@ -56,7 +57,7 @@ bool App::placeCard(const std::wstring& map, ImVec2 at, ImVec2 size, const std::
     ImGui::PopID();
     const float w = kit.warm(), light = isChosen ? 1.f : .5f + .4f * w, up = 6 * w, points = about.empty() ? 25.f : 30.f;
     art.rect(at, size, MenuKit::dark());
-    art.cover(art.find("mode:" + textOf(map)), at, size, {light, light, light}, 1 + .06f * w - .03f * kit.held());
+    art.cover(art.find("mode:" + (map == L"Arena" ? "Ascent" : textOf(map))), at, size, {light, light, light}, 1 + .06f * w - .03f * kit.held());
     const HudColor none = MenuKit::dark(0), full = MenuKit::dark(.95f);
     kit.skewed(at.x, at.x + size.x, at.y + size.y - std::min(size.y, 150.f), at.y + size.y, 0, {none, none, full, full});
     art.text(HudArt::Title, points, {at.x + 18, at.y + size.y - (about.empty() ? 48 : 84) - up}, title, MenuKit::cream());

@@ -19,6 +19,7 @@ void App::loadingPicture(float done, float alpha) {
     HudArt& art = gameHud.art;
     const std::string map = textOf(level.name);
     const HudImage* image = art.find("loading:" + map);
+    if (!image && level.isArena) image = art.find("loading:Ascent");
     if (!image) image = art.find("mode:" + map);
     const float wide = art.width();
     art.rect({0, 0}, {wide, 1080}, HudColor{0, 0, 0, alpha});
@@ -32,6 +33,7 @@ void App::loadingPicture(float done, float alpha) {
     if (!level.isMenu) {
         title = level.hasMap || !level.file.empty() ? mapTitle(level.name) : upper(textOf(level.name));
         if (level.isSkinsRange) title = "SKINS RANGE";
+        else if (level.isArena) title = "ARENA";
         DrillPlan plan;
         if (!options.drill.empty() && loadPlan(plan, options.drill)) what = plan.fullTitle();
         what = upper(what);

@@ -48,6 +48,11 @@ template <class F> static void fields(Settings& a, F f) {
     f("bots_weapon", a.botsGun, -1.f, 19.f);
     f("bots_rank", a.botsRank, 0.f, 8.f);
     f("drill_ammo", a.drillAmmo, 0.f, 2.f);
+    f("arena_bots", a.arenaBots, 1.f, 10.f);
+    f("arena_farthest", a.arenaFar, 10.f, 28.f);
+    f("arena_shoot", a.arenaShoot, 0.f, 1.f);
+    f("arena_to_center", a.arenaComes, 0.f, 1.f);
+    f("arena_tricks", a.arenaTricks, 0.f, 1.f);
     f("bots_armor", a.botsArmor, 0.f, 1.f);
     f("bots_hitboxes", a.botsHitboxes, 0.f, 1.f);
     f("kill_banner", a.killBanner, 0.f, 1.f);

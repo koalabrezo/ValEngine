@@ -21,7 +21,8 @@ void App::startBots() {
     const double before = now();
     bots.fixedSpots = level.botSpots;
     bots.fixedYaw = level.botYaw;
-    bots.pilot = drill.get();
+    if (level.isArena) arena = std::make_unique<Arena>(level.world());
+    bots.pilot = arena ? static_cast<BotPilot*>(arena.get()) : drill.get();
     auto points = !test.bots.empty() && level.botSpots.empty() && !bots.pilot ? walkablePoints(level.world(), level.start.pos + Vec3{0, 0, 2}) : std::vector<Vec3>{};
     measures.pointsMs = (now() - before) * 1000;
     bots.arm(statsOf);
@@ -51,6 +52,7 @@ void App::restartBots() {
     waitsToStart = true;
     resetParts();
     bots.reset(test.on ? 7u : std::random_device{}());
+    if (arena) arena->reset(test.on ? 7u : std::random_device{}());
     if (drill) drill->reset(test.on ? 7u : std::random_device{}());
 }
 
@@ -249,6 +251,7 @@ BotGun App::gunInHand() const {
 void App::die(int region, const Vec3& dir) {
     deaths++;
     if (drill) drill->playerDied();
+    if (arena) arena->playerDied();
     diedAt = now();
     if (usesAbilities()) abilities->drop();
     const AgentBody* body = botRenderer.agents.at(AgentPool::kPlayer);

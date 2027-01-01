@@ -120,6 +120,11 @@ Command App::testCommand() {
 void App::simulate() {
     Command c = hands ? handsCommand() : testCommand();
     bots.rules = mode->botRules(settings, alive);
+    if (arena) {
+        arena->farthest = settings.arenaFar * 100;
+        arena->comes = settings.arenaComes > 0;
+        arena->tricks = settings.arenaTricks > 0;
+    }
     if (test.on) rhythm ? testRhythm() : testHunt();
     c.yaw = yaw;
     if (drill) c = drill->steer(c);

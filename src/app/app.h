@@ -21,6 +21,7 @@
 #include "game/audio/surface_sounds.h"
 #include "game/bots/bot_renderer.h"
 #include "game/drills/drill.h"
+#include "game/modes/arena.h"
 #include "game/modes/scoreboard.h"
 #include "game/maps/level.h"
 #include "game/maps/map_parts.h"
@@ -204,6 +205,7 @@ private:
     bool narrates() const { return hasSound && settings.narration > 0 && !rhythm && !editor; }
     void pollVoices();
     void hudTop();
+    void hudArena();
     void hudBoard();
     std::pair<float, float> lifeAndArmor() const;
     void hudGame();  // the panels of the game
@@ -243,6 +245,7 @@ private:
     void matchSide();
     void abilityRow();
     void rangeRows();
+    void arenaRows();
     void skinTestRows();
     void restartMatch();
     void go(const std::wstring& map, const std::filesystem::path& drill = {});  // closes this place and opens another
@@ -531,6 +534,7 @@ private:
     std::future<std::shared_ptr<const Hands>> handsLoad;
 
     // Player
+    std::unique_ptr<Arena> arena;  // only in that mode
     Player player, previousPlayer;
     Player shown;  // the player now, between two steps: what the camera follows
     float yaw = 0, pitch = 0;

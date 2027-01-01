@@ -48,6 +48,7 @@ struct Level {
     std::optional<DrillPlace> drill;  // the map is whole, and one part of it is used
     std::optional<Vec3> skyColor;  // linear light; empty: the renderer's own
     bool isSkinsRange = false;
+    bool isArena = false;
     bool isMenu = false;  // nobody plays here: the main menu is over it
     bool isBackdrop = false;  // the map is only seen: one walks on the blocks
     bool hasSun() const { return hasMap; }  // places in the sun and places in the shade

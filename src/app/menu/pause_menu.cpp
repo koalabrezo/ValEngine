@@ -107,7 +107,7 @@ void App::restartMatch() {
 
 // The column on the left: what is being played and the ways out of it.
 void App::matchSide() {
-    std::string title = drill || editor ? drillTitle : rhythm ? "Rhythm" : level.isSkinsRange ? "Skins range" : textOf(level.name);
+    std::string title = drill || editor ? drillTitle : rhythm ? "Rhythm" : level.isSkinsRange ? "Skins range" : level.isArena ? "Arena" : textOf(level.name);
     for (char& c : title) c = char(std::toupper(static_cast<unsigned char>(c)));
     kit.sideTitle(editor ? "EDITING" : "PLAYING", title);
     if (!editor && kit.side("RESTART")) restartMatch();
@@ -121,7 +121,7 @@ void App::matchSide() {
 void App::matchPage() {
     matchSide();
     if (!hasWeapons) return;
-    const char* own = rhythm ? "SONGS" : editor ? "DRILL" : takesDrills() ? "ATTACK" : level.isSkinsRange ? "BOTS" : nullptr;
+    const char* own = rhythm ? "SONGS" : editor ? "DRILL" : takesDrills() ? "ATTACK" : level.isSkinsRange || level.isArena ? "BOTS" : nullptr;
     std::vector<const char*> names;
     if (own) names.push_back(own);
     const bool hasOptions = takesDrills() && !editor;
@@ -143,6 +143,7 @@ void App::matchPage() {
     }
     if (takesDrills()) return drillsPage();
     kit.beginList("match", MenuKit::kUnderSubtabs);
+    if (level.isArena) arenaRows();
     rangeRows();
     kit.endList();
 }
@@ -150,6 +151,17 @@ void App::matchPage() {
 void App::abilityRow() {
     kit.onOff("Infinite Abilities", settings.endlessAbilities,
         "Off, abilities are spent and recharge as they do in a match. On, they never run out.");
+}
+
+void App::arenaRows() {
+    kit.section("ARENA");
+    kit.slider("Bots at Once", settings.arenaBots, 1, 10, 0);
+    kit.slider("Farthest Bots", settings.arenaFar, 10, 28, 0, "How far from the center they can appear.", nullptr, " m");
+    kit.onOff("Run to the Center", settings.arenaComes, "On, they try to get to the circle, and the streak ends when one does. Off, they stay around where they appeared.");
+    kit.onOff("Jump and Crouch", settings.arenaTricks);
+    kit.onOff("Bots Shoot Back", settings.arenaShoot);
+    int ammo = int(settings.drillAmmo) ? 1 : 0;
+    if (kit.dropdown("Ammo", ammo, {"Endless magazine", "Endless, with reloading"})) settings.drillAmmo = float(ammo);
 }
 
 void App::rangeRows() {

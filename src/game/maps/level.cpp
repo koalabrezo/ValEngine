@@ -1,5 +1,6 @@
 #include "game/maps/level.h"
 #include "engine/assets/puddles.h"
+#include "game/maps/arena_scene.h"
 #include <cmath>
 #include <filesystem>
 #include <iterator>
@@ -73,6 +74,11 @@ namespace {
         level.screen = WallScreen{{front, 0, eye}, half * 2, {2000, 0, 440}, 2720, ground};
     }
 
+    void arenaYard(Level& level) {
+        level.file = std::filesystem::path(level.file).replace_filename(L"Ascent.map").wstring();
+        arenaGround(level);
+    }
+
     // Turns the sky so that the big islands and the golden clouds stay behind the bots, with the sun at their side.
     void placeSky(MapCpu& sky) {
         const float a = -45 * .0174532925f, c = std::cos(a), s = std::sin(a);
@@ -93,7 +99,7 @@ namespace {
         void (*build)(Level&);
     };
 
-    constexpr BuiltIn kBuiltIns[] = {{L"Menu", menuSky}, {L"Skins", skinsRange}, {L"Rhythm", rhythmRoom}};
+    constexpr BuiltIn kBuiltIns[] = {{L"Menu", menuSky}, {L"Skins", skinsRange}, {L"Arena", arenaYard}, {L"Rhythm", rhythmRoom}};
 }
 
 void buildLevel(Level& level, const std::wstring& request) {
@@ -115,7 +121,8 @@ void buildLevel(Level& level, const std::wstring& request) {
 
 bool loadLevelFile(Level& level, std::string& error) {
     level.hasMap = loadMap(level.file, level.map, error);
-    if (level.hasMap && level.isBackdrop) placeSky(level.map);
+    if (level.hasMap && level.isArena) arenaScene(level);
+    else if (level.hasMap && level.isBackdrop) placeSky(level.map);
     else if (level.hasMap && level.air.load(std::filesystem::path(level.file).replace_extension(L".air").wstring()))
         level.air.scale(level.map.indirectLight);
     if (level.hasMap && !level.isBackdrop) level.puddles = findPuddles(level.map);

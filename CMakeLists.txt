@@ -39,6 +39,7 @@ add_library(val_rules STATIC
   src/game/drills/walker.cpp
   src/game/maps/map_parts.cpp
   src/game/maps/ways.cpp
+  src/game/modes/arena.cpp
   src/game/modes/narration.cpp
   src/game/player/footsteps.cpp
   src/game/player/movement.cpp
@@ -87,6 +88,7 @@ add_library(val_game STATIC
   src/game/bots/agent_pool.cpp
   src/game/bots/bot_renderer.cpp
   src/game/spike/spike_view.cpp
+  src/game/maps/arena_scene.cpp
   src/game/maps/level.cpp
   src/game/modes/game_mode.cpp
   src/game/ui/countdown.cpp
@@ -173,7 +175,7 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene valorant_config)
+foreach(name abilities chat movement arena recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene valorant_config)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}")

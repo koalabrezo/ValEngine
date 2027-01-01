@@ -36,7 +36,7 @@ void App::drawHud() {
         gameHud.begin(screenSize(), time);
         if (const float dark = darkness(); dark > 0) gameHud.art.rect({0, 0}, {gameHud.art.width(), 1080}, {0, 0, 0, dark});
         if (!rhythm) hudGame();
-        hudTop();
+        arena ? hudArena() : hudTop();
         gameHud.drawVersion(options.version);
         hudChat();
         if (valid[ActScoreboard]) hudBoard();
@@ -195,6 +195,34 @@ void App::hudTop() {
     if (!drill) return;
     if (const Drill::News news = drill->news(); !news.text.empty())
         gameHud.drawOutcome({news.text, news.with, news.good, news.since, news.left});
+}
+
+// The arena has no rounds: what matters is on top, in a line.
+void App::hudArena() {
+    HudArt& art = gameHud.art;
+    const Scoreboard& s = scoreboard;
+    const auto percent = [](int part, int all) { return std::to_string(all ? 100 * part / all : 0) + "%"; };
+    const HudColor white{1, 1, 1, 1}, violet{.62f, .55f, 1, 1}, gold{1, .85f, .35f, 1}, red{1, .28f, .33f, 1}, label{1, 1, 1, .85f};
+    struct Column {
+        std::string value;
+        const char* name;
+        HudColor color;
+    };
+    std::vector<Column> columns{{std::to_string(s.kills), "Kills", white}, {percent(s.hits, s.shots), "Accuracy", violet}, {percent(s.head, s.hits), "Headshots", gold},
+        {std::to_string(arena->streak), "Streak", white}, {std::to_string(arena->best), "Best streak", violet}};
+    if (arena->comes) columns.push_back({std::to_string(arena->reached), "Reached the center", red});
+    constexpr float kWide = 118;
+    float x = art.width() / 2 - kWide * float(columns.size() - 1) / 2;
+    for (const Column& c : columns) {
+        const float a = art.measure(HudArt::Title, 24, c.value).x / 2, b = art.measure(HudArt::Medium, 9.5f, c.name).x / 2;
+        // readable over the sky too
+        for (const float shade : {1.5f, 0.f}) {
+            const HudColor dark{0, 0, 0, .55f};
+            art.text(HudArt::Title, 24, {x - a + shade, 10 + shade}, c.value, shade > 0 ? dark : c.color);
+            art.text(HudArt::Medium, 9.5f, {x - b + shade, 52 + shade}, c.name, shade > 0 ? dark : label);
+        }
+        x += kWide;
+    }
 }
 
 void App::hudBoard() {
