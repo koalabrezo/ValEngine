@@ -26,6 +26,7 @@ public:
     void use(int part);
     void damage(int part, float amount);
     float up(int part) const;
+    Vec3 slide(int part) const;  // of a door with a sensor
     Box box(int part) const;  // where it is now, with some room
     bool broken(int part) const { return states_[size_t(part)].gone; }
     float lever(int part) const { return states_[size_t(part)].lever; }

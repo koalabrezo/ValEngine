@@ -118,7 +118,10 @@ bool loadLevelFile(Level& level, std::string& error) {
     if (level.hasMap && level.isBackdrop) placeSky(level.map);
     else if (level.hasMap && level.air.load(std::filesystem::path(level.file).replace_extension(L".air").wstring()))
         level.air.scale(level.map.indirectLight);
-    if (level.hasMap && !level.isBackdrop) level.puddles = findPuddles(level.map);
+    if (level.hasMap && !level.isBackdrop) {
+        level.puddles = findPuddles(level.map);
+        level.teleporters = teleportersOf(std::filesystem::path(level.file).stem().string());
+    }
     return level.hasMap;
 }
 

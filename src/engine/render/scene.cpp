@@ -295,7 +295,7 @@ static bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y
 void Scene::changePiece(Renderer& v, int piece, const Change& now) {
     Moving& m = moving_.at(piece);
     const Change before = m.now;
-    const bool stays = before.up == now.up && before.turn == now.turn && before.gone == now.gone;
+    const bool stays = before.up == now.up && before.turn == now.turn && before.gone == now.gone && same(before.slide, now.slide);
     if (stays && before.glows == now.glows && same(before.glow, now.glow)) return;
     m.now = now;
     PieceGpu g = m.loaded;
@@ -305,7 +305,7 @@ void Scene::changePiece(Renderer& v, int piece, const Change& now) {
     }
     const float c = std::cos(now.turn), s = std::sin(now.turn);
     const auto turned = [&](const Vec3& p) { return p * c + cross(now.axis, p) * s + now.axis * (dot(now.axis, p) * (1 - c)); };
-    const auto placed = [&](const Vec3& p) { return (now.turn ? turned(p - now.pivot) + now.pivot : p) + Vec3{0, 0, now.up}; };
+    const auto placed = [&](const Vec3& p) { return (now.turn ? turned(p - now.pivot) + now.pivot : p) + now.slide + Vec3{0, 0, now.up}; };
     for (int k = 0; k < 4; k++) {
         const Vec3 column{g.m[k], g.m[4 + k], g.m[8 + k]}, q = k == 3 ? placed(column) : now.turn ? turned(column) : column;
         g.m[k] = q.x;

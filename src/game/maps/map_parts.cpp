@@ -6,7 +6,9 @@ namespace {
     constexpr float kReach = 200;  // UseDistance of the switches (UsableTunings, PC)
     constexpr float kOwnSize = 35;  // of the box of a switch
     constexpr float kRoom = 6;
-    bool moves(const PartCpu& p) { return p.opens.z != 0; }
+    constexpr float kPasses = .5f;  // how open a sliding door has to be to let somebody through
+    bool moves(const PartCpu& p) { return p.sensor || p.opens.z != 0; }
+    bool within(const Box& b, const Vec3& p) { return p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z; }
 }
 
 void MapParts::init(MapCpu& map) {
@@ -20,11 +22,17 @@ void MapParts::reset() {
     for (size_t k = 0; k < states_.size(); k++) {
         states_[k] = {};
         states_[k].life = map_->parts[k].life;
+        if (map_->parts[k].sensor) states_[k].open = 0, states_[k].opening = false;
         place(k);
     }
 }
 
-void MapParts::place(size_t k) { map_->collision.movePart(int(k), up(int(k)), states_[k].gone); }
+void MapParts::place(size_t k) { map_->collision.movePart(int(k), up(int(k)), states_[k].gone || (map_->parts[k].sensor && states_[k].open > kPasses)); }
+
+Vec3 MapParts::slide(int part) const {
+    const PartCpu& p = map_->parts[size_t(part)];
+    return p.sensor ? p.opens * states_[size_t(part)].open : Vec3{};
+}
 
 float MapParts::up(int part) const { return map_->parts[size_t(part)].opens.z * states_[size_t(part)].open; }
 
@@ -63,6 +71,7 @@ void MapParts::step(float dt, const Vec3& feet, float radius, float height) {
                 damage(int(k), s.life);
             continue;
         }
+        if (p.sensor) s.opening = within(s.opening ? p.around : p.inside, feet);
         const float goal = s.opening ? 1.f : 0.f;
         if (!moves(p) || s.open == goal) continue;
         const float way = dt / std::max(.01f, s.opening ? p.openTime : p.closeTime);

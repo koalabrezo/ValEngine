@@ -60,6 +60,50 @@ namespace {
             m.partSounds.push_back(std::move(s));
         }
     }
+
+    Box boxOf(const MeshCpu& mesh, const PieceCpu& p) {
+        Box b{{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};
+        for (const Vertex& v : mesh.v) {
+            const float* m = p.m;
+            const Vec3 q{v.p.x * m[0] + v.p.y * m[4] + v.p.z * m[8] + m[12], v.p.x * m[1] + v.p.y * m[5] + v.p.z * m[9] + m[13],
+                v.p.x * m[2] + v.p.y * m[6] + v.p.z * m[10] + m[14]};
+            b.min = {std::min(b.min.x, q.x), std::min(b.min.y, q.y), std::min(b.min.z, q.z)};
+            b.max = {std::max(b.max.x, q.x), std::max(b.max.y, q.y), std::max(b.max.z, q.z)};
+        }
+        return b;
+    }
+
+    // The doors of the rooms where the teleporters arrive. The file has them as still pieces, known by the name of their drawing. Each half
+    // slides to its side; the room is on the +y side of them.
+    std::vector<PartCpu> roomDoors(const MapCpu& m) {
+        constexpr float kSlide = 262, kRoomWidth = 300, kOpensAt = 420, kStaysAt = 250, kTime = .45f;
+        std::vector<PartCpu> doors;
+        for (size_t k = 0; k < m.pieces.size(); k++) {
+            const std::string& name = m.meshes[size_t(m.pieces[k].mesh)].name;
+            const bool left = name.find("_TeleporterDoorA") != std::string::npos;
+            if (!left && name.find("_TeleporterDoorB") == std::string::npos) continue;
+            PartCpu p;
+            p.name = name;
+            p.sensor = true;
+            p.opens = {left ? -kSlide : kSlide, 0, 0};
+            p.openTime = p.closeTime = kTime;
+            p.pieces = {{int(k), false}};
+            p.box = boxOf(m.meshes[size_t(m.pieces[k].mesh)], m.pieces[k]);
+            const float x = left ? p.box.max.x : p.box.min.x, y = p.box.max.y;
+            p.inside = {{x - kRoomWidth, y, p.box.min.z - 50}, {x + kRoomWidth, y + kOpensAt, p.box.max.z}};
+            p.around = {{p.inside.min.x, y - kStaysAt, p.inside.min.z}, p.inside.max};
+            doors.push_back(std::move(p));
+        }
+        return doors;
+    }
+
+    bool holds(const Box& b, const std::array<Vec3, 3>& t) {
+        constexpr float kRoom = 12;
+        return std::all_of(t.begin(), t.end(), [&](const Vec3& v) {
+            return v.x > b.min.x - kRoom && v.x < b.max.x + kRoom && v.y > b.min.y - kRoom && v.y < b.max.y + kRoom && v.z > b.min.z - kRoom
+                && v.z < b.max.z + kRoom;
+        });
+    }
 }
 
 bool loadMap(const std::wstring& file, MapCpu& m, std::string& error) try {
@@ -131,13 +175,20 @@ bool loadMap(const std::wstring& file, MapCpu& m, std::string& error) try {
         for (int k : a.materials)
             if (k < 0 || k >= int(m.materials.size())) throw std::runtime_error("bad part material");
     }
+    std::vector<PartCpu> doors = roomDoors(m);
+    struct Face { size_t door; std::array<Vec3, 3> at; int who, surface; };
+    std::vector<Face> ofDoors;  // they come after the parts of the file, which are still to read
     for (int only = 0; only < 3; only++) {
         std::vector<std::array<Vec3, 3>> ts(l.count(37));
         if (!ts.empty()) l.copy(ts.data(), ts.size() * 36);
         std::vector<unsigned char> ps(ts.size());
         if (!ps.empty()) l.copy(ps.data(), ps.size());
         m.collision.expect(ts.size());
-        for (size_t i = 0; i < ts.size(); i++) m.collision.add(ts[i][0], ts[i][1], ts[i][2], only, ps[i]);
+        for (size_t i = 0; i < ts.size(); i++) {
+            const auto door = std::find_if(doors.begin(), doors.end(), [&](const PartCpu& p) { return holds(p.box, ts[i]); });
+            if (door != doors.end()) ofDoors.push_back({size_t(door - doors.begin()), ts[i], only, ps[i]});
+            else m.collision.add(ts[i][0], ts[i][1], ts[i][2], only, ps[i]);
+        }
     }
     m.fallZones.resize(l.count(24));
     for (auto& q : m.fallZones) {
@@ -145,6 +196,8 @@ bool loadMap(const std::wstring& file, MapCpu& m, std::string& error) try {
         q.max = l.one<Vec3>();
     }
     readParts(l, m);
+    for (const Face& f : ofDoors) m.collision.add(f.at[0], f.at[1], f.at[2], f.who, f.surface, int(m.parts.size() + f.door));
+    m.parts.insert(m.parts.end(), std::make_move_iterator(doors.begin()), std::make_move_iterator(doors.end()));
     m.collision.prepare();
     return true;
 }

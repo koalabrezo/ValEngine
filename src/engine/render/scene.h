@@ -19,6 +19,7 @@ public:
         Vec3 pivot, axis;
         bool gone = false, glows = false;
         Vec3 glow;
+        Vec3 slide;  // sideways
     };
     void changePiece(Renderer& v, int piece, const Change& now);
 private:

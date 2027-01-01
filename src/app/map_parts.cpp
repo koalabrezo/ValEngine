@@ -28,7 +28,7 @@ void App::placeParts() {
     for (int k = 0; k < int(parts.count()); k++) {
         const PartCpu& p = level.map.parts[size_t(k)];
         for (const PartCpu::Piece& i : p.pieces) {
-            Scene::Change now{.up = parts.up(k), .gone = parts.broken(k), .glows = i.showsLife};
+            Scene::Change now{.up = parts.up(k), .gone = parts.broken(k), .glows = i.showsLife, .slide = parts.slide(k)};
             if (i.showsLife) now.glow = parts.glow(k);
             scene.changePiece(renderer, i.index, now);
         }

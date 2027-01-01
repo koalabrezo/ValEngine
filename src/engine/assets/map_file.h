@@ -67,6 +67,8 @@ struct PartCpu {
     std::string effect, breaks, starts, ends;  // particles and sounds
     std::vector<Piece> pieces;
     Box box;
+    bool sensor = false;  // starts closed, slides open along opens for who comes from inside and stays until they leave
+    Box inside, around;  // where it opens, where it does not close
 };
 
 struct PartSound {
