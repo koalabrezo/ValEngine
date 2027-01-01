@@ -1,6 +1,7 @@
 // The crosshair, with every option of the game: the preview, the profiles and the lines.
 #include "app/app.h"
 #include "app/crosshair_view.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -171,7 +172,7 @@ void App::crosshairProfiles() {
     kit.sideTitle("CROSSHAIR PROFILE", title);
     if (kit.side("DUPLICATE", MenuKit::Look::Plain, fits)) {
         Crosshair copy = now;
-        copy.name += " (Copy)";
+        copy.name += i18n::text(" (Copy)");
         return add(std::move(copy));
     }
     if (kit.side("COPY PROFILE CODE")) {
@@ -181,7 +182,7 @@ void App::crosshairProfiles() {
     if (kit.side("IMPORT PROFILE CODE")) {
         const char* copied = ImGui::GetClipboardText();
         Crosshair fresh;
-        fresh.name = "Imported Profile";
+        fresh.name = i18n::text("Imported Profile");
         if (!fits) crosshairNotice = "You have reached the maximum number of profiles.";
         else if (!copied || !*copied) crosshairNotice = "Copy a profile code first: it is taken from the clipboard.";
         else if (parseCode(copied, fresh, crosshairNotice)) {
@@ -192,11 +193,11 @@ void App::crosshairProfiles() {
     if (kit.side("RESET PROFILE")) kit.ask("reset crosshair");
     if (settings.crosshairs.size() > 1 && kit.side("DELETE PROFILE")) kit.ask("delete crosshair");
     if (!crosshairNotice.empty()) kit.sideText(crosshairNotice);
-    if (kit.confirm("reset crosshair", "RESET PROFILE", "\"" + now.name + "\" goes back to the default crosshair.", "RESET")) {
+    if (kit.confirm("reset crosshair", "RESET PROFILE", i18n::format("crosshair.reset.body", {{"name", now.name}}), "RESET")) {
         now = Crosshair{};
         now.name = title;
     }
-    if (kit.confirm("delete crosshair", "DELETE PROFILE", "Delete \"" + now.name + "\"?", "DELETE")) {
+    if (kit.confirm("delete crosshair", "DELETE PROFILE", i18n::format("crosshair.delete.body", {{"name", now.name}}), "DELETE")) {
         settings.crosshairs.erase(settings.crosshairs.begin() + ptrdiff_t(settings.currentCrosshair));
         settings.currentCrosshair = std::min(settings.currentCrosshair, float(settings.crosshairs.size() - 1));
     }

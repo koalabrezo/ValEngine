@@ -1,6 +1,7 @@
 // The Collection, as in the main menu of the game: what each weapon wears, and the skins of the one that is open. It is the only place
 // where a skin is chosen, and choosing one never changes the weapon in the hand. The hands of the agent are here too.
 #include "app/app.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -127,8 +128,8 @@ void App::collectionReading(ImVec2 at, float wide) {
     const ImVec2 size{wide, 52};
     if (extracting == 0) {
         const float part = extraction.total ? float(extraction.doneCount) / float(extraction.total) : 0;
-        std::string now = extraction.total ? std::to_string(extraction.doneCount) + " of " + std::to_string(extraction.total) + " skins" : "Listing the skins";
-        if (extraction.seconds > 60) now += ", " + std::to_string(extraction.seconds / 60) + " min left";
+        std::string now = extraction.total ? i18n::format("collection.skins.progress", {{"done", std::to_string(extraction.doneCount)}, {"total", std::to_string(extraction.total)}}) : i18n::text("Listing the skins");
+        if (extraction.seconds > 60) now += i18n::format("collection.skins.minutes", {{"minutes", std::to_string(extraction.seconds / 60)}});
         if (kit.button("STOP READING", at, size)) {
             extractor.stop();
             extracting = -1;
@@ -146,9 +147,10 @@ void App::collectionReading(ImVec2 at, float wide) {
         at.y += size.y + 10;
         if (kit.button("DELETE SKINS READ", at, size, MenuKit::Look::Plain, !request.reading)) kit.ask("delete skins");
         const std::string text = !weaponNotice.empty() ? weaponNotice : extracting == 1
-            ? std::to_string(extraction.doneCount) + " of " + std::to_string(extraction.total) + " skins are ready." + (extraction.failures ? " Some failed: see extraction.log in the data folder." : "")
-            : extracting == 2 ? "The reading stopped. Read again to go on from where it was."
-            : "A skin is read from your VALORANT when you equip it. Reading all of them makes it instant, and takes 30 to 40 GB and about one hour.";
+            ? i18n::format("collection.skins.ready", {{"done", std::to_string(extraction.doneCount)}, {"total", std::to_string(extraction.total)}})
+                + (extraction.failures ? i18n::format("collection.skins.failed", {{"n", std::to_string(extraction.failures)}}) : "")
+            : extracting == 2 ? i18n::text("The reading stopped. Read again to go on from where it was.")
+            : i18n::text("A skin is read from your VALORANT when you equip it. Reading all of them makes it instant, and takes 30 to 40 GB and about one hour.");
         kit.paragraph(HudArt::Regular, 9.75f, {at.x, at.y + size.y + 16}, wide, text, MenuKit::cream(.6f));
     }
     if (kit.confirm("delete skins", "DELETE THE SKINS READ",
@@ -201,7 +203,7 @@ void App::deleteAllSkins() {
     if (!skinInUse[held].empty()) use(held, "", false);
     skinInUse.clear();
     saveLoadout();
-    weaponNotice = std::to_string(gone) + " skins deleted." + (failed ? " " + std::to_string(failed) + " could not be deleted." : "");
+    weaponNotice = i18n::format("notice.skins_deleted", {{"n", std::to_string(gone)}}) + (failed ? i18n::format("notice.skins_not_deleted", {{"n", std::to_string(failed)}}) : "");
     extracting = -1;
     extraction = {};
 }
@@ -276,7 +278,7 @@ void App::collectionSkins() {
         std::string step;
         for (const auto& l : reader.log())
             if (const std::string now = screenLogLine(l); !now.empty()) step = now;
-        const std::string what = "Reading " + (request.skinName.empty() ? request.weapon : request.skinName) + " from your VALORANT, only the first time.";
+        const std::string what = i18n::format("collection.reading_skin", {{"what", i18n::text(request.skinName.empty() ? request.weapon : request.skinName)}});
         art.text(HudArt::Regular, 9.75f, {kStageX, 978}, what, MenuKit::cream(.8f));
         art.text(HudArt::Regular, 9, {kStageX, 1000}, kit.shortened(HudArt::Regular, 9, step, stage), MenuKit::cream(.5f));
     } else {

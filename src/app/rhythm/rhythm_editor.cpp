@@ -1,4 +1,5 @@
 #include "app/rhythm/rhythm_editor.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -47,9 +48,12 @@ void RhythmEditor::placeFirstOrbs(const AutoMap& found) {
     for (const Orb& o : found.orbs) map_.add(o);
     commit();
     char b[96];
-    if (found.orbs.empty()) std::snprintf(b, sizeof b, "No music was found to place the first orbs");
-    else std::snprintf(b, sizeof b, "%d orbs placed from the music, %.4g BPM. Undo removes them", int(found.orbs.size()), map_.bpm);
-    placed_ = b;
+    if (found.orbs.empty()) placed_ = i18n::text("No music was found to place the first orbs");
+    else {
+        char bpm[32];
+        std::snprintf(bpm, sizeof bpm, "%.4g", map_.bpm);
+        placed_ = i18n::format("rhythm.orbs_placed", {{"n", std::to_string(found.orbs.size())}, {"bpm", bpm}});
+    }
     placedAt_ = undo_.size();
 }
 
@@ -231,8 +235,8 @@ RhythmEditor::Exit RhythmEditor::toolbar(MenuKit& kit) {
     kit.tip("Ctrl + Z");
 
     const bool wrong = saveFailed_ || !video_.error().empty();
-    const std::string news = saveFailed_ ? "The file could not be saved" : wrong ? video_.error() : listening_.valid() ? kListening
-        : !placed_.empty() && placedAt_ == undo_.size() ? placed_ : "Saved automatically";
+    const std::string news = saveFailed_ ? i18n::text("The file could not be saved") : wrong ? video_.error() : listening_.valid() ? i18n::text(kListening)
+        : !placed_.empty() && placedAt_ == undo_.size() ? placed_ : i18n::text("Saved automatically");
     constexpr float kTextX = 190;
     const float room = x - kTextX - 24;
     kit.art.text(HudArt::Title, 22, {kTextX, 38}, kit.shortened(HudArt::Title, 22, map_.title, room), MenuKit::cream());
@@ -498,7 +502,7 @@ float RhythmEditor::orbRows(MenuKit& kit, ImVec2 at, ImVec2 size) {
         if (float t = float(o->time); kit.stepper("Time", t, 0, float(std::max(1., video_.duration())), .01f, 3, nullptr, " s")) o->time = t;
         float x = o->x * 100, y = o->y * 100;
         if (kit.slider("Across", x, 0, 100, 1, nullptr, nullptr, "%")) o->x = x / 100;
-        if (kit.slider("Down", y, 0, 100, 1, nullptr, nullptr, "%")) o->y = y / 100;
+        if (kit.slider("Vertical Position", y, 0, 100, 1, nullptr, nullptr, "%")) o->y = y / 100;
         if (o->type == OrbType::Hold && kit.stepper("Lasts", o->hold, 100, 60000, 10, 0, nullptr, " ms")) newHold_ = o->hold;
         const double time = o->time;
         const int pressed = kit.buttons({"GO TO IT", "BRING IT HERE", "REMOVE"}, {nullptr, "To the current moment", "Delete, or a right click on it"});
@@ -587,8 +591,9 @@ void RhythmEditor::songRows(MenuKit& kit, ImVec2 at, ImVec2 size) {
     if (cut == 0) map_.startAt(time_);
     if (cut == 1) map_.endAt(time_);
     if (cut == 2) map_.start = map_.end = 0;
-    std::string part = "From " + clockText(map_.start) + " to " + clockText(end()) + ".";
-    if (const size_t outside = map_.orbs.size() - map_.played().orbs.size()) part += " " + std::to_string(outside) + (outside == 1 ? " orb is" : " orbs are") + " outside: kept, but not played.";
+    std::string part = i18n::format("rhythm.cut_range", {{"start", clockText(map_.start)}, {"end", clockText(end())}});
+    if (const size_t outside = map_.orbs.size() - map_.played().orbs.size())
+        part += i18n::format(outside == 1 ? "rhythm.cut_outside.one" : "rhythm.cut_outside.many", {{"n", std::to_string(outside)}});
     kit.note(part);
     kit.endList();
 }

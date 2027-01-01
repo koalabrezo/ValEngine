@@ -1,5 +1,6 @@
 // The top of the screen (GameInfoHUD) and the scoreboard (scoreboardContent) of the game.
 #include "app/game_hud/game_hud.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -133,7 +134,7 @@ void GameHud::drawBoard(const Board& board) {
 void GameHud::drawVersion(const std::string& version) {
     constexpr HudColor kVersion{.156f, .156f, .156f};
     if (version.empty()) return;
-    const std::string text = "Client Version: " + version;
+    const std::string text = i18n::format("hud.version", {{"version", version}});
     const ImVec2 size = art.measure(HudArt::Regular, 10, text);
     art.text(HudArt::Regular, 10, {art.width() - 51 - size.x, 1066 - size.y / 2}, text, kVersion);
 }
@@ -143,7 +144,7 @@ void GameHud::drawStats(const std::vector<std::pair<std::string, std::string>>& 
     constexpr HudColor kBack{.7917f, .7917f, .7917f, .2f}, kName{.8125f, .8125f, .8125f}, kValue{.2396f, .8567f, 1};
     float x = 16;
     for (const auto& [name, value] : stats) {
-        const std::string label = name + ": ";
+        const std::string label = i18n::text(name) + ": ";
         const ImVec2 a = art.measure(HudArt::Regular, 10, label), b = art.measure(HudArt::Bold, 10, value);
         const float width = a.x + b.x + 6;
         art.rect({x, 0}, {width, 17}, kBack);

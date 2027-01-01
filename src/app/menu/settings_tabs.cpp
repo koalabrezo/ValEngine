@@ -1,6 +1,7 @@
 // The settings: general, controls, video and audio. The crosshair has a file of its own.
 #include "app/app.h"
 #include "game/settings/valorant_config.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -16,16 +17,16 @@ void App::importValorantSettings() {
     if (!test.on && !settingsFile.empty()) saveSettings(settings, settingsFile);
     char sensBuf[32];
     std::snprintf(sensBuf, sizeof sensBuf, "%.3g", double(settings.sens));
-    std::string summary = "Imported from VALORANT: ";
-    if (imported.sens) summary += "sens " + std::string(sensBuf);
+    std::vector<std::string> parts;
+    if (imported.sens) parts.push_back(i18n::format("settings.import.sens", {{"value", sensBuf}}));
     if (imported.crosshairs > 0)
-        summary += (imported.sens ? ", " : "") + std::to_string(imported.crosshairs)
-            + (imported.crosshairs == 1 ? " crosshair" : " crosshairs");
+        parts.push_back(i18n::format(imported.crosshairs == 1 ? "settings.import.crosshair.one" : "settings.import.crosshair.many", {{"n", std::to_string(imported.crosshairs)}}));
     if (imported.keys > 0)
-        summary += (imported.sens || imported.crosshairs > 0 ? ", " : "") + std::to_string(imported.keys)
-            + (imported.keys == 1 ? " custom key" : " custom keys");
-    if (!imported.sens && imported.crosshairs == 0 && imported.keys == 0) summary += "settings updated";
-    summary += ".";
+        parts.push_back(i18n::format(imported.keys == 1 ? "settings.import.key.one" : "settings.import.key.many", {{"n", std::to_string(imported.keys)}}));
+    if (parts.empty()) parts.push_back(i18n::text("settings updated"));
+    std::string summary = i18n::text("Imported from VALORANT: ");
+    for (size_t k = 0; k < parts.size(); k++) summary += (k ? i18n::isChinese() ? "、" : ", " : "") + parts[k];
+    summary += i18n::isChinese() ? "。" : ".";
     settingsNotice = std::move(summary);
     settingsNoticeAt = time;
 }
@@ -60,7 +61,8 @@ void App::generalPage() {
     kit.section("INTERFACE");
     kit.onOff("Show HUD", settings.showHud, "Off: only the crosshair and the kill banner stay.");
     const auto& chatKey = settings.keys.t[ActChat];
-    kit.onOff("Show Chat", settings.showChat, ("Off: no message comes up. " + keyName(chatKey[chatKey[0] ? 0 : 1]) + " still opens it.").c_str());
+    const std::string chatHint = i18n::format("settings.chat.hint", {{"key", i18n::text(keyName(chatKey[chatKey[0] ? 0 : 1]))}});
+    kit.onOff("Show Chat", settings.showChat, chatHint.c_str());
     kit.onOff("Show Kill Banner", settings.killBanner, "Off: no kill sound either.");
     kit.inside(true);
     kit.enabled(settings.killBanner > 0);
@@ -71,6 +73,14 @@ void App::generalPage() {
     kit.section("EFFECTS");
     kit.onOff("Show Blood", settings.blood, "Off: sparks.");
     kit.onOff("Show Bullet Tracers", settings.tracers);
+
+    kit.section("LANGUAGE");
+    int language = std::clamp(int(std::lround(settings.language)), 0, 2);
+    if (kit.dropdown("Language", language, {"Auto (Follow Windows)", "简体中文", "English"},
+            "Interface language. The menu updates immediately; the HUD and background messages finish changing after a restart.")) {
+        settings.language = float(language);
+        i18n::load(i18n::resourcePath("lang"), language == 0 ? "auto" : language == 1 ? "zh-CN" : "en-US");
+    }
     kit.endList();
 }
 
@@ -139,7 +149,7 @@ void App::resolutionRow() {
     std::vector<std::string> names;
     int current = 0;
     for (size_t k = 0; k < all.size(); k++) {
-        names.push_back(std::to_string(k ? all[k].w : w) + " x " + std::to_string(k ? all[k].h : h) + " (" + all[k].name + ")");
+        names.push_back(std::to_string(k ? all[k].w : w) + " x " + std::to_string(k ? all[k].h : h) + " (" + (k ? std::string(all[k].name) : i18n::text("Monitor")) + ")");
         if (k && all[k].w == int(settings.resolutionWidth) && all[k].h == int(settings.resolutionHeight)) current = int(k);
     }
     if (!kit.dropdown("Resolution", current, names, "Always stretched to the whole monitor.")) return;

@@ -10,6 +10,7 @@ struct Settings {
     static constexpr MovementSettings mov{};  // game values, not editable
     // same as in the game: see degreesPerCount. adsSens and scopeSens multiply the sensitivity while aiming
     float sens = 0.4f, adsSens = 1, scopeSens = 1;
+    float language = 0;  // 0 follows Windows, 1 Simplified Chinese, 2 English
     Keys keys;
     float toggleCrouch = 0, toggleWalk = 0;  // 0 hold, 1 toggle
     std::vector<Crosshair> crosshairs = std::vector<Crosshair>(1);

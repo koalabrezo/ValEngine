@@ -1,5 +1,6 @@
 #include "app/rhythm/rhythm_stage.h"
 #include "app/hud_style.h"
+#include "app/i18n/i18n.h"
 #include "app/window.h"
 #include "game/ui/countdown.h"
 #include <algorithm>
@@ -247,7 +248,7 @@ void RhythmStage::createSong(const std::filesystem::path& video) {
     m.video = video;
     const auto file = home / (home.filename().wstring() + kExtension);
     if (!saveBeatmap(file, m)) {
-        notice_ = "The beatmap could not be saved in " + textOf(folder_);
+        notice_ = i18n::format("rhythm.save_failed", {{"folder", textOf(folder_)}});
         return;
     }
     listSongs();
@@ -263,7 +264,7 @@ void RhythmStage::copySong(const std::filesystem::path& file) {
     do fresh = file.parent_path() / (file.stem().wstring() + L" " + std::to_wstring(n++) + kExtension);
     while (std::filesystem::exists(fresh, e));
     m.title += " " + std::to_string(n - 1);
-    if (!saveBeatmap(fresh, m)) notice_ = "The copy could not be saved";
+    if (!saveBeatmap(fresh, m)) notice_ = i18n::text("The copy could not be saved");
     listSongs();
 }
 
@@ -286,9 +287,9 @@ void RhythmStage::deleteSong() {
         map_ = {};
         file_.clear();
     }
-    if (!recycle(toDelete_.file)) notice_ = "The beatmap could not be deleted";
+    if (!recycle(toDelete_.file)) notice_ = i18n::text("The beatmap could not be deleted");
     else {
-        if (withVideo && !recycle(toDelete_.video)) notice_ = "The video could not be deleted";
+        if (withVideo && !recycle(toDelete_.video)) notice_ = i18n::text("The video could not be deleted");
         std::error_code e;  // the folder of the song only goes away when nothing is left in it
         const auto home = toDelete_.file.parent_path();
         if (home != folder_) std::filesystem::remove(home, e);
@@ -343,7 +344,8 @@ bool RhythmStage::drawSongs(MenuKit& kit, Settings& settings) {
         const std::string where = textOf(s.file.lexically_relative(folder_));
         if (!filter.PassFilter((s.title + " " + where).c_str())) continue;
         ImGui::PushID(where.c_str());
-        const std::string detail = !s.error.empty() ? "cannot be read" : !s.hasVideo ? "video not found" : std::to_string(s.orbs) + " orbs";
+        const std::string detail = !s.error.empty() ? i18n::text("cannot be read") : !s.hasVideo ? i18n::text("video not found")
+            : i18n::format(s.orbs == 1 ? "rhythm.orbs_count.one" : "rhythm.orbs_count.many", {{"n", std::to_string(s.orbs)}});
         const unsigned off = !s.error.empty() ? 7 : !s.hasVideo ? 1 : 0;
         switch (kit.actions(s.title, detail, {"PLAY", "EDIT", "COPY", "DELETE"}, off)) {
             case 0: toPlay = s.file; break;
@@ -361,7 +363,7 @@ bool RhythmStage::drawSongs(MenuKit& kit, Settings& settings) {
     kit.onOff("Kill Banner on Each Perfect", settings.musicBanner);
     kit.endList();
     const bool owns = !toDelete_.file.empty() && ownsVideo(toDelete_);
-    if (kit.confirm("delete song", "DELETE SONG", "Delete \"" + toDelete_.title + "\"? It goes to the Recycle Bin." + (owns ? "" : " The video file is kept."), "DELETE",
+    if (kit.confirm("delete song", "DELETE SONG", i18n::format("rhythm.delete_song.body", {{"title", toDelete_.title}, {"video", owns ? "" : i18n::text(" The video file is kept.")}}), "DELETE",
         owns ? "Delete its video in the beatmaps folder too" : nullptr, &deletesVideo_)) deleteSong();
     if (!toCopy.empty()) copySong(toCopy);
     if (!toEdit.empty()) edit(toEdit);

@@ -1,6 +1,7 @@
 // What goes into the chat: what is being read from the game, how each match went, and what failed. Each thing is told once, when it
 // changes, whatever the mode; whoever adds something to say calls chat.say from anywhere.
 #include "app/app.h"
+#include "app/i18n/i18n.h"
 #include "game/modes/ranks.h"
 #include <algorithm>
 #include <cmath>
@@ -26,33 +27,37 @@ namespace {
 
 void App::startChat() {
     chat.keepIn(test.on ? test.folder / L"chat.txt" : dataFolder / L"chat.log");
-    chat.say(Channel::System, "ValEngine " + options.version + " on " + textOf(level.name), time);
+    const std::string place = i18n::isChinese() ? (level.isMenu ? i18n::text("MAIN MENU") : i18n::text(mapTitle(level.name))) : textOf(level.name);
+    chat.say(Channel::System, i18n::format("chat.start", {{"version", options.version}, {"map", place}}), time);
 }
 
 void App::chatDrill() {
-    static constexpr const char* kAmmo[]{"endless magazine", "endless ammo, with reloading", "ammo as in a match"};
-    chat.say(Channel::Match, drillTitle + ", " + kRanks[size_t(settings.botsRank)].name + " bots, " + kAmmo[std::clamp(int(settings.drillAmmo), 0, 2)], time);
+    static constexpr const char* kAmmo[]{"chat.ammo.endless_mag", "chat.ammo.endless_reserve", "chat.ammo.match"};
+    chat.say(Channel::Match, i18n::format("chat.drill", {{"title", drillTitle}, {"rank", i18n::text(kRanks[size_t(settings.botsRank)].name)},
+        {"ammo", i18n::tr(kAmmo[std::clamp(int(settings.drillAmmo), 0, 2)])}}), time);
 }
 
 // The numbers since the round, or the match, began.
 std::string App::chatNumbers(double seconds) const {
     const Scoreboard &s = scoreboard, &b = chatFrom.board;
     const int kills = s.kills - b.kills, hits = s.hits - b.hits;
-    return line("%d %s, %d%% accuracy, %d%% HS, ", kills, kills == 1 ? "kill" : "kills", percent(hits, s.shots - b.shots), percent(s.head - b.head, hits))
-        + minutes(seconds);
+    return i18n::format(kills == 1 ? "chat.numbers.one" : "chat.numbers.many", {{"kills", std::to_string(kills)},
+        {"accuracy", std::to_string(percent(hits, s.shots - b.shots))}, {"hs", std::to_string(percent(s.head - b.head, hits))}, {"time", minutes(seconds)}});
 }
 
 // Before the numbers go back to zero, and when the game closes.
 void App::chatMatch() {
     chatFrom = {};
     if (rhythm || (scoreboard.shots == 0 && scoreboard.kills == 0)) return;
-    chat.say(Channel::Match, "Match over: " + chatNumbers(matchTime) + (deaths ? line(", %d %s", deaths, deaths == 1 ? "death" : "deaths") : ""), time);
+    const std::string extra = deaths ? i18n::format(deaths == 1 ? "chat.death.one" : "chat.death.many", {{"n", std::to_string(deaths)}}) : "";
+    chat.say(Channel::Match, i18n::format("chat.match_over", {{"numbers", chatNumbers(matchTime)}, {"deaths", extra}}), time);
 }
 
 void App::chatDeath(const BotShot& b) {
     static constexpr const char* kWhere[]{"head", "body", "legs"};
-    chat.say(Channel::Match, "Killed by " + fighter(b.agent).name + " with the " + gunName(b.gun)
-        + line(": %d to the %s, %dm", int(std::lround(b.damage)), kWhere[b.region == Head ? 0 : b.region == Leg ? 2 : 1], int(std::lround(b.dist / 100))), time);
+    chat.say(Channel::Match, i18n::format("chat.killed", {{"agent", i18n::text(fighter(b.agent).name)}, {"gun", i18n::text(gunName(b.gun))},
+        {"damage", std::to_string(int(std::lround(b.damage)))}, {"region", i18n::text(kWhere[b.region == Head ? 0 : b.region == Leg ? 2 : 1])},
+        {"dist", std::to_string(int(std::lround(b.dist / 100)))}}), time);
 }
 
 void App::updateChat() {
@@ -60,7 +65,7 @@ void App::updateChat() {
     chatErrors();
     chatRounds();
     if (std::exchange(chatUpdate, updateReady()) != chatUpdate && chatUpdate)
-        chat.say(Channel::System, "A new version is ready: Esc, then Update and restart", time);
+        chat.say(Channel::System, i18n::text("chat.update_ready"), time);
     if (hasSound && gameHud.art.ready() && chat.last() != chatHeard) {
         if ((chatOpen || chatPopups()) && elapsed() > kTickFirst && time - chatTick > kTickAgain) {
             sound.play(gameHud.art.sounds[HudArt::ChatTick]);
@@ -75,63 +80,68 @@ void App::chatReaders() {
     const auto follow = [&](const char* what, bool reading, const GameReader& r, const std::string& name) {
         ChatJob& j = chatJobs[what];
         if (reading && !j.line) {
-            j = {chat.say(Channel::System, "Reading " + name + " from your VALORANT", time, true), time, name};
+            j = {chat.say(Channel::System, i18n::format("chat.reading", {{"name", name}}), time, true), time, name};
         } else if (reading && time - j.told > .5) {
             j.told = time;
             for (size_t k = r.log().size(); k--;)
                 if (const std::string l = screenLogLine(r.log()[k]); !l.empty()) {
                     const size_t from = l.find("] ") + 2;
-                    chat.change(j.line, Channel::System, "Reading " + j.name + ": " + l.substr(from, l.find(": ", from) - from), time, true);
+                    chat.change(j.line, Channel::System, i18n::format("chat.reading_step", {{"name", j.name}, {"step", l.substr(from, l.find(": ", from) - from)}}), time, true);
                     break;
                 }
         } else if (!reading && j.line) {
             const bool good = r.result() == 1;
-            chat.change(j.line, good ? Channel::System : Channel::Error, good ? "Ready: " + j.name + ", in " + minutes(time - j.since)
-                : "Could not read " + j.name + ": " + (r.failure().empty() ? "it stopped" : r.failure()), time, false);
+            chat.change(j.line, good ? Channel::System : Channel::Error, good ? i18n::format("chat.ready_in", {{"name", j.name}, {"time", minutes(time - j.since)}})
+                : i18n::format("chat.read_failed", {{"name", j.name}, {"why", r.failure().empty() ? i18n::text("it stopped") : r.failure()}}), time, false);
             if (!good && &r == &reader) chatSkinFailed = time;
             j = {};
         }
     };
-    follow("hud", readingHud, hudReader, "the interface");
-    follow("knife", readingKnife, knifeReader, "the knife");
-    follow("hands", readingHands, handsReader, "the hands");
-    follow("agents", readingAgents, agentsReader, "the agents");
-    follow("impacts", readingImpacts, impactsReader, "the bullet marks");
-    follow("surfaces", readingSurfaces, surfacesReader, "the steps");
-    follow("voices", readingVoices, voicesReader, "the voices");
-    follow("banners", readingBanners, bannerReader, "the kill banners");
-    follow("stats", readingStats, statsReader, "the weapon numbers");
-    follow("sky", readingSky, skyReader, "the sky");
-    follow("spike", readingSpike, spikeReader, "the spike");
-    follow("abilities", readingAbilities, abilitiesReader, "the abilities");
-    follow("skin", request.reading, reader, request.skinName.empty() ? "the " + request.weapon : request.skinName + " (" + request.weapon + ")");
+    follow("hud", readingHud, hudReader, i18n::text("the interface"));
+    follow("knife", readingKnife, knifeReader, i18n::text("the knife"));
+    follow("hands", readingHands, handsReader, i18n::text("the hands"));
+    follow("agents", readingAgents, agentsReader, i18n::text("the agents"));
+    follow("impacts", readingImpacts, impactsReader, i18n::text("the bullet marks"));
+    follow("surfaces", readingSurfaces, surfacesReader, i18n::text("the steps"));
+    follow("voices", readingVoices, voicesReader, i18n::text("the voices"));
+    follow("banners", readingBanners, bannerReader, i18n::text("the kill banners"));
+    follow("stats", readingStats, statsReader, i18n::text("the weapon numbers"));
+    follow("sky", readingSky, skyReader, i18n::text("the sky"));
+    follow("spike", readingSpike, spikeReader, i18n::text("the spike"));
+    follow("abilities", readingAbilities, abilitiesReader, i18n::text("the abilities"));
+    const std::string weapon = i18n::text(request.weapon);
+    const std::string skin = request.skinName.empty() ? i18n::format("chat.skin_name", {{"weapon", weapon}})
+        : i18n::format("chat.skin_variant", {{"skin", request.skinName}, {"weapon", weapon}});
+    follow("skin", request.reading, reader, skin);
 
     // what an update changed
     ChatJob& again = chatJobs["refresh"];
     if (const std::string news = refresher.news(); !news.empty()) {
-        if (!again.line) again = {chat.say(Channel::System, "Updating what comes from your VALORANT: " + news, time, true), time, "", time};
+        const std::string now = i18n::format("chat.updating", {{"news", news}});
+        if (!again.line) again = {chat.say(Channel::System, now, time, true), time, "", time};
         else if (time - again.told > .5) {
             again.told = time;
-            chat.change(again.line, Channel::System, "Updating what comes from your VALORANT: " + news, time, true);
+            chat.change(again.line, Channel::System, now, time, true);
         }
     } else if (again.line) {
         const int failed = refresher.failures() - std::exchange(refreshFailures, refresher.failures());
-        chat.change(again.line, failed ? Channel::Warning : Channel::System, failed ? line("%d files could not be updated, and stay as they were: ", failed) + refresher.failure()
-            : "Ready: what this version changed, in " + minutes(time - again.since), time, false);
+        chat.change(again.line, failed ? Channel::Warning : Channel::System, failed ? i18n::format("chat.refresh_failed", {{"n", std::to_string(failed)}, {"why", refresher.failure()}})
+            : i18n::format("chat.refresh_ready", {{"time", minutes(time - again.since)}}), time, false);
         again = {};
     }
 
     // all the skins at once
     const Progress& p = extraction;
     if (extracting == 0) {
-        const std::string now = p.total ? line("Reading all skins: %d of %d", p.doneCount, p.total) + (p.seconds > 60 ? line(", %d min left", p.seconds / 60) : "")
-            : "Reading all skins";
+        const std::string now = p.total ? i18n::format("chat.skins.progress", {{"done", std::to_string(p.doneCount)}, {"total", std::to_string(p.total)}})
+            + (p.seconds > 60 ? i18n::format("chat.skins.minutes", {{"minutes", std::to_string(p.seconds / 60)}}) : "") : i18n::text("chat.skins.reading");
         if (!chatSkins) chatSkins = chat.say(Channel::System, now, time, true);
         else chat.change(chatSkins, Channel::System, now, time, true);
     } else if (chatSkins) {
-        const std::string count = line("%d of %d skins", p.doneCount, p.total);
+        const std::string count = i18n::format("chat.skins.count", {{"done", std::to_string(p.doneCount)}, {"total", std::to_string(p.total)}});
         chat.change(std::exchange(chatSkins, 0), extracting == 1 && !p.failures ? Channel::System : Channel::Warning,
-            extracting == 1 ? "Ready: " + count + (p.failures ? line(", %d failed (extraction.log)", p.failures) : "") : "Stopped reading: " + count, time, false);
+            extracting == 1 ? i18n::format("chat.skins.done", {{"count", count}, {"failed", p.failures ? i18n::format("chat.skins.failed", {{"n", std::to_string(p.failures)}}) : ""}})
+            : i18n::format("chat.skins.stopped", {{"count", count}}), time, false);
     }
 }
 
@@ -141,22 +151,23 @@ void App::chatErrors() {
     for (const auto& [name, error] : all)
         if (std::string& before = chatTold[name]; before != *error) {
             before = *error;
-            if (!before.empty()) chat.say(Channel::Error, std::string(name) + ": " + before, time);
+            if (!before.empty()) chat.say(Channel::Error, i18n::format("chat.component_error", {{"name", i18n::text(name)}, {"error", i18n::text(before)}}), time);
         }
     // the notices of the weapons window; how a reading ended was already said
     if (std::string& before = chatTold["notice"]; before != weaponNotice) {
         before = weaponNotice;
-        const bool failed = before.starts_with("The read failed");
-        if (failed && time != chatSkinFailed) chat.say(Channel::Error, "The read failed: " + reader.failure(), time);
+        const bool failed = before.starts_with("The read failed") || before == i18n::text("The read failed. See the log below.");
+        if (failed && time != chatSkinFailed) chat.say(Channel::Error, i18n::format("chat.read_failed_error", {{"why", reader.failure()}}), time);
         else if (!failed && !before.empty())
-            chat.say(before.starts_with("Could not") || before.starts_with("The read") ? Channel::Error : Channel::System, before, time);
+            chat.say(before.starts_with("Could not") || before.starts_with("The read") || before.starts_with("无法使用") || before.starts_with("未找到") ? Channel::Error : Channel::System, i18n::text(before), time);
     }
     // what is slow while opening, or right after a menu, is expected
     if (!playing() || ui.shopOpen || elapsed() < 5) chatCalm = time;
     if (frameGap > kLongFrame && time - chatCalm > 1 && time - chatStopped > kBetweenStops) {
         chatStopped = time;
         const Vec3 p = player.pos;
-        chat.say(Channel::Warning, line("The game stopped for %d ms, at %d %d %d", int(std::lround(frameGap * 1000)), int(p.x), int(p.y), int(p.z)), time);
+        chat.say(Channel::Warning, i18n::format("chat.frame_stop", {{"ms", std::to_string(int(std::lround(frameGap * 1000)))}, {"x", std::to_string(int(p.x))},
+            {"y", std::to_string(int(p.y))}, {"z", std::to_string(int(p.z))}}), time);
     }
 }
 
@@ -170,13 +181,17 @@ void App::chatRounds() {
         const std::string news = drill->news().text;
         if (std::exchange(chatFrom.news, news) != news && !news.empty()) {
             const auto score = drill->score();
-            chat.say(Channel::Match, std::string(drill->news().good ? "Round won" : "Round lost") + (score ? line(" %d-%d", score->first, score->second) : "") + ": " + chatNumbers(matchTime - chatFrom.at), time);
+            const std::string part = score ? " " + std::to_string(score->first) + "-" + std::to_string(score->second) : "";
+            chat.say(Channel::Match, i18n::format(drill->news().good ? "chat.round_won" : "chat.round_lost", {{"score", part}, {"numbers", chatNumbers(matchTime - chatFrom.at)}}), time);
         }
     }
     if (rhythm)
         if (const bool ended = rhythm->ended(); std::exchange(chatFrom.songEnded, ended) != ended && ended) {
             const RhythmStage::Standing s = rhythm->standing();
-            chat.say(Channel::Match, s.title + line(": %d points, %.1f%% accuracy, best combo %d, %d missed", s.score, s.accuracy * 100, s.bestCombo, s.misses), time);
+            char accuracy[24];
+            std::snprintf(accuracy, sizeof accuracy, "%.1f", s.accuracy * 100);
+            chat.say(Channel::Match, i18n::format("chat.song_summary", {{"title", s.title}, {"score", std::to_string(s.score)}, {"accuracy", accuracy},
+                {"best", std::to_string(s.bestCombo)}, {"misses", std::to_string(s.misses)}}), time);
         }
 }
 
@@ -188,5 +203,5 @@ bool App::chatPopups() const { return settings.showHud > 0 && settings.showChat 
 
 void App::hudChat() {
     const auto& keys = settings.keys.t[ActChat];
-    gameHud.drawChat(chat, chatOpen, chatPopups(), "Mouse wheel scrolls, " + keyName(keys[0] ? keys[0] : keys[1]) + " closes");
+    gameHud.drawChat(chat, chatOpen, chatPopups(), i18n::format("chat.hud_hint", {{"key", i18n::text(keyName(keys[0] ? keys[0] : keys[1]))}}));
 }

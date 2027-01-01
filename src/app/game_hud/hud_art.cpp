@@ -1,5 +1,6 @@
 #include "app/game_hud/hud_art.h"
 #include "app/hud_style.h"
+#include "app/i18n/i18n.h"
 #include "engine/core/file_reader.h"
 #include "engine/render/shader.h"
 #include <algorithm>
@@ -102,6 +103,26 @@ float4 main(Input i) : SV_Target {
         if (unit <= 0 || up <= down) throw std::runtime_error("bad font");
         return (up - down) / unit;
     }
+
+    // One UTF-8 code point. Malformed bytes are consumed one at a time and never break the layout loop.
+    uint32_t codePoint(const std::string& s, size_t at, size_t& length) {
+        const unsigned char c = static_cast<unsigned char>(s[at]);
+        length = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+        if (at + length > s.size()) { length = 1; return 0xFFFD; }
+        uint32_t v = length == 1 ? c : length == 2 ? c & 0x1F : length == 3 ? c & 0x0F : c & 0x07;
+        for (size_t k = 1; k < length; k++) {
+            const unsigned char d = static_cast<unsigned char>(s[at + k]);
+            if ((d & 0xC0) != 0x80) { length = 1; return 0xFFFD; }
+            v = v << 6 | (d & 0x3F);
+        }
+        return v <= 0x10FFFF ? v : 0xFFFD;
+    }
+
+    size_t countLetters(const std::string& s) {
+        size_t n = 0;
+        for (size_t i = 0, step; i < s.size(); i += step, n++) codePoint(s, i, step);
+        return n;
+    }
 }
 
 ImU32 HudColor::packed() const {
@@ -188,10 +209,12 @@ void HudArt::use(std::shared_ptr<const HudPack> pack) {
     sounds = pack_->sounds;
     ImFontConfig own;
     own.FontDataOwnedByAtlas = false;  // the pack keeps it
+    static constexpr const char* kWeight[]{"Regular", "Medium", "Bold", "Light", "Black"};
     for (size_t k = 0; k < kFaces; k++) {
         const std::vector<char>& data = pack_->fonts[k];
         fonts_[k] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char*>(data.data()), int(data.size()), 32, &own);
-        if (k == Regular) hud::mergeSymbols(32);  // names of songs
+        // The game's Latin faces stay first. Symbols, song names and every Chinese label come from the fallback beside them.
+        hud::mergeSymbols(32, kWeight[k]);
     }
     fire_ = {find("fire_flames"), find("fire_noise"), find("fire_smoke"), find("fire_shape")};
 }
@@ -358,9 +381,10 @@ void HudArt::diamond(ImVec2 c, float r, const HudColor& tint, bool filled) {
 }
 
 // The sizes of the game are in points, of which there are 72 for every 96 units.
-ImVec2 HudArt::measure(Face face, float points, const std::string& text, float spacing) const {
+ImVec2 HudArt::measure(Face face, float points, const std::string& source, float spacing) const {
+    const std::string text = i18n::text(source);
     const float size = points * 96 / 72 * heights_[face];
-    return {font(face)->CalcTextSizeA(size * scale_, 1e5f, 0, text.c_str()).x / scale_ + spacing * float(std::max<size_t>(text.size(), 1) - 1), size};
+    return {font(face)->CalcTextSizeA(size * scale_, 1e5f, 0, text.c_str()).x / scale_ + spacing * float(std::max<size_t>(countLetters(text), 1) - 1), size};
 }
 
 void HudArt::letters(Face face, float size, ImVec2 at, ImU32 color, const std::string& text, float spacing) const {
@@ -385,18 +409,32 @@ void HudArt::centered(Face face, float points, ImVec2 at, const std::string& tex
     this->text(face, points, {at.x - middle.x, at.y - middle.y}, text, color, outline, 1, spacing);
 }
 
-ImVec2 HudArt::middleOf(Face face, float points, const std::string& text, float spacing) const {
+ImVec2 HudArt::middleOf(Face face, float points, const std::string& source, float spacing) const {
+    const std::string text = i18n::text(source);
     const ImVec2 size = measure(face, points, text, spacing);
     ImFontBaked* baked = font(face)->GetFontBaked(size.y * scale_);
     const float unit = size.y / baked->Size;
-    const auto glyph = [&](char c) { return baked->FindGlyph(static_cast<unsigned char>(c) < 128 ? ImWchar(c) : ImWchar('0')); };
-    const ImFontGlyph *first = glyph(text.front()), *last = glyph(text.back()), *digit = glyph('0');
+    const auto glyph = [&](uint32_t cp) { return baked->FindGlyph(cp <= 0xFFFF ? static_cast<ImWchar>(cp) : static_cast<ImWchar>(0xFFFD)); };
+    const uint32_t digitCode = '0';
+    const ImFontGlyph* digit = glyph(digitCode);
+    if (!digit) return {size.x / 2, size.y / 2};
+    uint32_t firstCode = digitCode, lastCode = digitCode;
+    if (!text.empty()) {
+        size_t step = 1, lastAt = 0;
+        firstCode = codePoint(text, 0, step);
+        for (size_t at = 0; at < text.size(); at += step) { lastAt = at; codePoint(text, at, step); }
+        lastCode = codePoint(text, lastAt, step);
+    }
+    const ImFontGlyph *first = glyph(firstCode), *last = glyph(lastCode);
+    if (!first) first = digit;
+    if (!last) last = digit;
     const float left = first->X0 * unit, right = size.x - (last->AdvanceX - last->X1) * unit;
     return {(left + right) / 2, (digit->Y0 + digit->Y1) / 2 * unit};
 }
 
 // One pattern covers the whole word, from the start of the first letter to the end of the last, as tall as the line and a bit higher.
-void HudArt::cutLetters(Face face, float points, float grown, ImVec2 at, const std::string& text, const HudColor& color, float time) {
+void HudArt::cutLetters(Face face, float points, float grown, ImVec2 at, const std::string& source, const HudColor& color, float time) {
+    const std::string text = i18n::text(source);
     if (text.empty()) return;
     ImDrawList* l = list();
     const float tall = points * grown * 96 / 72 * heights_[face] * scale_;
@@ -404,8 +442,11 @@ void HudArt::cutLetters(Face face, float points, float grown, ImVec2 at, const s
     const ImVec2 middle = middleOf(face, points * grown, text, 0);
     const float left = (at.x - middle.x) * scale_, y = (at.y - middle.y) * scale_, wide = measure(face, points * grown, text).x * scale_;
     float x = left;
-    for (const char c : text) {
-        const ImFontGlyph g = *baked->FindGlyph(static_cast<unsigned char>(c) < 128 ? ImWchar(c) : ImWchar('0'));
+    for (size_t at = 0, step = 0; at < text.size(); at += step) {
+        const uint32_t cp = codePoint(text, at, step);
+        const ImFontGlyph* found = baked->FindGlyph(cp <= 0xFFFF ? static_cast<ImWchar>(cp) : static_cast<ImWchar>(0xFFFD));
+        if (!found) continue;
+        const ImFontGlyph& g = *found;
         if (g.Visible) {
             const ImVec2 k{(g.X1 - g.X0) / (g.U1 - g.U0) / wide, (g.Y1 - g.Y0) / (g.V1 - g.V0) / tall};  // from the picture of the letters to the word
             Call call{this, {7, 0, time, 0, {k.x, k.y, (x + g.X0 - left) / wide - g.U0 * k.x, g.Y0 / tall - g.V0 * k.y + .04f}}};
@@ -417,8 +458,9 @@ void HudArt::cutLetters(Face face, float points, float grown, ImVec2 at, const s
     }
 }
 
-void HudArt::text(Face face, float points, ImVec2 at, const std::string& text, const HudColor& color, const HudColor& outline, float spread,
+void HudArt::text(Face face, float points, ImVec2 at, const std::string& source, const HudColor& color, const HudColor& outline, float spread,
     float spacing) {
+    const std::string text = i18n::text(source);
     if (text.empty()) return;
     const float size = points * 96 / 72 * heights_[face] * scale_;
     if (outline.a > 0)

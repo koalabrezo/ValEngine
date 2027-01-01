@@ -2,6 +2,7 @@
 // WBP_WeaponStatsPanel): a column for each kind of weapon and, on the right, the numbers of the one under the mouse. It only changes the
 // weapon: the skins are in the Collection.
 #include "app/app.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -100,9 +101,9 @@ void App::drawShop() {
         x += c.wide + c.after;
     }
     shopStats(viewed, {x, kTopY + kHeader});
-    if (request.reading) kit.middle(HudArt::Medium, 12, {kit.center(), 910}, "Reading " + request.weapon + " from your VALORANT...", MenuKit::cream());
+    if (request.reading) kit.middle(HudArt::Medium, 12, {kit.center(), 910}, i18n::format("shop.reading_weapon", {{"weapon", i18n::text(request.weapon)}}), MenuKit::cream());
     const auto& keys = settings.keys.t[ActShop];
-    kit.middle(HudArt::Medium, 10, {kit.center(), 1010}, keyName(keys[0] ? keys[0] : keys[1]) + " OR ESC TO CLOSE", MenuKit::cream(.6f), 1);
+    kit.middle(HudArt::Medium, 10, {kit.center(), 1010}, i18n::format("shop.close_hint", {{"key", i18n::text(keyName(keys[0] ? keys[0] : keys[1]))}}), MenuKit::cream(.6f), 1);
     kit.end();
 }
 
@@ -247,14 +248,15 @@ void App::shopStats(const std::string& viewed, ImVec2 at) {
     std::string zooms;
     for (const ZoomLevel& z : n.zoom) zooms += (zooms.empty() ? "" : " / ") + line("%.3gx", z.magnification);
     entry("ZOOM", zooms);
-    entry("FIRE RATE", line("%.3g%% (%.4g RDS/SEC)", n.zoomFireRate * 100, n.shot.fireRate * n.zoomFireRate));
-    entry("MOVE SPEED", line("%.3g%% (%.4g M/SEC)", n.zoomSpeed * 100, n.speed * n.zoomSpeed * kRun));
+    entry("FIRE RATE", i18n::format("shop.zoom_fire_value", {{"percent", line("%.3g", n.zoomFireRate * 100)}, {"rate", line("%.4g", n.shot.fireRate * n.zoomFireRate)}}));
+    entry("MOVE SPEED", i18n::format("shop.zoom_speed_value", {{"percent", line("%.3g", n.zoomSpeed * 100)}, {"speed", line("%.4g", n.speed * n.zoomSpeed * kRun)}}));
 }
 
 // What a shot takes from the head, the body and the legs, with a column for each distance.
 void App::shopDamage(const Shot& s, ImVec2 at, const std::string& title) {
     HudArt& art = kit.art;
-    art.text(HudArt::Bold, 11, {at.x + 15, at.y}, title + (s.pellets > 1 ? line(" x%d", s.pellets) : ""), MenuKit::cream(.8f));
+    const std::string heading = s.pellets > 1 ? i18n::format("shop.damage_pellets", {{"title", i18n::text(title)}, {"n", std::to_string(s.pellets)}}) : i18n::text(title);
+    art.text(HudArt::Bold, 11, {at.x + 15, at.y}, heading, MenuKit::cream(.8f));
     const float x = at.x + 15, middle = at.y + 100;
     kit.fit(art.find("shop_doll"), {x + 53, middle - 47}, {50, 95}, MenuKit::cream());
     art.tilted(art.find("shop_doll_ring"), {x + 78, middle}, {125, 125}, -1.5708f, MenuKit::cream(.6f));

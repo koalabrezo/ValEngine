@@ -1,6 +1,7 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include "game/settings/valorant_config.h"
+#include "app/i18n/i18n.h"
 #include <windows.h>
 #include <algorithm>
 #include <cctype>
@@ -360,7 +361,7 @@ namespace {
         for (char& ch : name)
             if (ch == '\t' || ch == '\r' || ch == '\n') ch = ' ';
         name = trim(name);
-        c.name = name.empty() ? "Profile " + std::to_string(index + 1) : name;
+        c.name = name.empty() ? i18n::format("crosshair.import.profile", {{"n", std::to_string(index + 1)}}) : name;
         if (const Json* f = profile.get("bUsePrimaryCrosshairForADS")) c.primaryWhenAiming = f->asBool(c.primaryWhenAiming);
         if (const Json* f = profile.get("bUseCustomCrosshairOnAllPrimary")) c.primaryForAll = f->asBool(c.primaryForAll);
         if (const Json* f = profile.get("bUseAdvancedOptions")) c.advanced = f->asBool(c.advanced);
@@ -528,13 +529,13 @@ bool importValorantConfig(Settings& settings, const std::filesystem::path& accou
     const auto iniPath = accountDir / L"Windows" / L"RiotUserSettings.ini";
     std::string content;
     if (!readFile(iniPath, content)) {
-        error = "Could not read VALORANT settings file.";
+        error = i18n::text("Could not read VALORANT settings file.");
         return false;
     }
 
     const auto ini = readRiotIni(content);
     if (ini.empty()) {
-        error = "The VALORANT settings file is empty.";
+        error = i18n::text("The VALORANT settings file is empty.");
         return false;
     }
     Settings next = settings;
@@ -611,7 +612,7 @@ bool importValorantConfig(Settings& settings, const std::filesystem::path& accou
 bool importLatestValorantConfig(Settings& settings, ValorantImport& result, std::string& error, const std::filesystem::path& configDir) {
     const auto accounts = valorantAccounts(configDir);
     if (accounts.empty()) {
-        error = "No local VALORANT settings found on this PC.";
+    error = i18n::text("No local VALORANT settings found on this PC.");
         return false;
     }
     return importValorantConfig(settings, accounts.front(), result, error);

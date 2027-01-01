@@ -11,6 +11,7 @@ ValEngine is under the [GNU GPL 3.0](LICENSE). It uses the software below, each 
 | [ww2ogg](https://github.com/hcs64/ww2ogg), only its codebooks | BSD 3-Clause | sounds |
 | [NVorbis](https://github.com/NVorbis/NVorbis) | MIT | sounds |
 | [.NET](https://github.com/dotnet/runtime), inside the releases | MIT | running the extractor |
+| [Noto Sans SC](https://github.com/notofonts/noto-cjk) (this localization fork only) | SIL Open Font License 1.1 | Chinese glyphs in the menus, HUD and editable text |
 
 CUE4Parse brings these, all in the releases:
 
@@ -19,3 +20,7 @@ CUE4Parse brings these, all in the releases:
   OffiUtils, OggVorbisEncoder, Oodle.NET, OodleSharp, SubstreamSharp, System.IO.Hashing, System.Numerics.Tensors, VGAudio, Zlib-ng.NET, ZstdSharp.Port
 - Apache 2.0: Serilog, Serilog.Sinks.Console
 - BSD 2-Clause: Blake3
+
+The Noto Sans SC fonts added by the Simplified Chinese localization are in `resources/fonts/`, together with their SIL OFL 1.1 text in
+`resources/fonts/OFL.txt`. Only Latin glyphs in the original ValEngine interfaces continue to come from the user's Windows installation or
+the data extracted locally from the game; the localization does not redistribute game fonts.

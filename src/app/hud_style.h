@@ -15,7 +15,8 @@ namespace hud {
 
     enum class Font { Text, Number };  // light for names and phrases, heavy for numbers
     void loadFonts();  // once, after the main font of ImGui
-    void mergeSymbols(float size);  // gives the last font the letters and symbols it lacks
+    // Gives the last added font the symbols and Simplified Chinese glyphs it lacks. weight: Regular, Medium, Bold, Light or Black.
+    void mergeSymbols(float size, const char* weight = "Regular");
 
     // Everything goes to the background list, over the world and under the windows, unless another list is given.
     void draw(Font font, ImVec2 center, float size, ImU32 color, const char* text, ImDrawList* list = nullptr);

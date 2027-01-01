@@ -1,9 +1,11 @@
 #include "app/app.h"
 #include "app/hud_style.h"
+#include "app/i18n/i18n.h"
 #include "engine/render/shader.h"
 #include <algorithm>
 #include <random>
 #include <cctype>
+#include <cstdlib>
 #include <imgui_impl_dx11.h>
 #include <imgui_impl_win32.h>
 #include <psapi.h>
@@ -53,6 +55,18 @@ int App::run(HINSTANCE instance) {
         settings.resolutionHeight = test.resolution[1];
         settings.renderScale = test.renderScale;
         settings.trueStretch = test.trueStretch;
+    }
+    {
+        std::string requested = settings.language < .5f ? "auto" : settings.language < 1.5f ? "zh-CN" : "en-US";
+        if (const char* forced = std::getenv("VAL_LANG"); forced && *forced) requested = forced;
+        i18n::setMissingLog(dataFolder / L"i18n-missing.log");
+        i18n::load(options.exe.parent_path() / "resources" / "lang", requested);
+        if (!i18n::diagnostics().empty()) {
+            std::error_code ignored;
+            std::filesystem::create_directories(dataFolder, ignored);
+            std::ofstream log(dataFolder / L"i18n-diagnostics.log", std::ios::trunc);
+            for (const std::string& line : i18n::diagnostics()) log << line << '\n';
+        }
     }
     keepShaders(dataFolder / L"shaders");
     if (!openWindow(instance)) return 1;

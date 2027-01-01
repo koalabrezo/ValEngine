@@ -19,6 +19,7 @@ configure_file(src/engine/core/data_versions_text.h.in generated/data_versions_t
 
 # Rules without video or sound: everything here is tested without opening a window.
 add_library(val_rules STATIC
+  src/app/i18n/i18n.cpp
   src/engine/assets/puddles.cpp
   src/engine/core/data_versions.cpp
   src/engine/core/safe_file.cpp
@@ -165,6 +166,11 @@ add_executable(ValEngine WIN32
   src/app/app.rc)
 target_link_libraries(ValEngine PRIVATE val_game val_update val_install imgui winmm)
 
+# Interface languages and the OFL Chinese fallback fonts travel next to the executable.
+add_custom_command(TARGET ValEngine POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/resources" "$<TARGET_FILE_DIR:ValEngine>/resources"
+  COMMENT "Copying interface languages and fonts")
+
 # What the player opens, next to the folder of the game.
 add_executable(launcher WIN32 src/launcher/main.cpp src/app/app.rc)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME ValEngine RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/launcher")
@@ -192,3 +198,9 @@ endforeach()
 target_link_libraries(update_tests PRIVATE val_rules val_update ws2_32)
 add_dependencies(update_tests launcher fake_game)
 add_test(NAME update COMMAND update_tests $<TARGET_FILE:launcher> $<TARGET_FILE:fake_game>)
+
+# The runtime loads JSON itself; this optional test also checks duplicate keys, placeholder sets and missing translations.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME i18n_catalogs COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/i18n/check.py" "${CMAKE_SOURCE_DIR}/resources/lang")
+endif()

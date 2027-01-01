@@ -1,5 +1,6 @@
 // The first page of the main menu: a map and what is trained in it, side by side, and the modes that have a place of their own.
 #include "app/app.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cctype>
 
@@ -74,7 +75,8 @@ bool App::placeCard(const std::wstring& map, ImVec2 at, ImVec2 size, const std::
 App::CardPress App::drillCard(ImVec2 at, ImVec2 size, const SavedDrill& d) {
     HudArt& art = kit.art;
     const bool on = d.spots > 0, copied = d.file == drillShared && time - drillSharedAt < 2;
-    const std::string about = std::to_string(d.spots) + (d.defense ? " path" : " place") + (d.spots == 1 ? "" : "s");
+    const std::string about = i18n::format(d.defense ? d.spots == 1 ? "menu.drill.paths.one" : "menu.drill.paths.many"
+        : d.spots == 1 ? "menu.drill.places.one" : "menu.drill.places.many", {{"n", std::to_string(d.spots)}});
     const ImVec2 a = art.measure(HudArt::Regular, 10, about);
     const float end = std::max({a.x, art.measure(HudArt::Medium, 10, "SHARE").x, art.measure(HudArt::Medium, 10, "COPIED").x}) + 28;
     const float left = size.x - end, middle = at.y + size.y / 2, alpha = on ? 1.f : .4f;

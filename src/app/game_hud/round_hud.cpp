@@ -1,8 +1,12 @@
 // The end of a round (Ceremony_RoundOutcome_Default): its places, colors and curves, with the words of who calls. Compared
 // frame by frame with a recording of the game, where nothing moves once the words are in. Only the fade at the end is ours.
 #include "app/game_hud/game_hud.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string_view>
 
 namespace {
     constexpr HudColor kWon{.1333f, .5412f, .3961f}, kLost{.8745f, .1059f, .0941f}, kWhite;
@@ -10,6 +14,32 @@ namespace {
     // A key of the curves of the game. Hold: the value stays until the next key and jumps.
     enum Until { Line, Hold, Curve };
     struct Key { float t, value; Until until = Line; float arrives = 0, leaves = 0; };
+
+    // The training rules stay language-neutral; only the sentence put on the HUD is shaped for the reader here.
+    std::string outcomeDetail(const std::string& raw) {
+        if (!i18n::isChinese()) return raw;
+        constexpr std::string_view best = "BEST TIME: ";
+        if (raw.starts_with(best) && raw.ends_with(" SECONDS")) {
+            const std::string number = raw.substr(best.size(), raw.size() - best.size() - 8);
+            return i18n::format("hud.outcome.best_time", {{"time", number}});
+        }
+        if (raw.ends_with(" SECONDS")) {
+            const std::string number = raw.substr(0, raw.size() - 8);
+            char* end = nullptr;
+            std::strtof(number.c_str(), &end);
+            if (end && *end == 0) return i18n::format("hud.outcome.time", {{"time", number}});
+        }
+        int n = 0, used = 0;
+        if (std::sscanf(raw.c_str(), "%d%n", &n, &used) == 1) {
+            const std::string tail = raw.substr(size_t(used));
+            const std::string count = std::to_string(n);
+            if (tail == " KILLS") return i18n::format("hud.outcome.kills", {{"n", count}});
+            if (tail == " KILL") return i18n::format("hud.outcome.kills_one", {{"n", count}});
+            if (tail == " ENEMIES LEFT") return i18n::format("hud.outcome.enemies_left", {{"n", count}});
+            if (tail == " ENEMY LEFT") return i18n::format("hud.outcome.enemies_left_one", {{"n", count}});
+        }
+        return raw;
+    }
 
     float along(std::initializer_list<Key> keys, float t) {
         const Key* a = keys.begin();
@@ -46,6 +76,7 @@ void GameHud::drawOutcome(const Outcome& o) {
     constexpr float kTop = 135, kHeight = 143, kLeast = 258, kSides = 60, kPoints = 75, kLeaves = .3f;
     constexpr ImVec2 kCap{16, 6};
     const float t = o.since, stays = std::clamp(o.left / kLeaves, 0.f, 1.f), gone = stays * stays * (3 - 2 * stays);  // all of it leaves together
+    const std::string detail = outcomeDetail(o.detail);
     const HudColor& team = o.good ? kWon : kLost;
     const float width = std::max(kLeast, art.measure(HudArt::Title, kPoints, o.title).x + 2 * kSides);
     const float center = art.width() / 2, left = center - width / 2, middle = kTop + kHeight / 2;
@@ -82,5 +113,5 @@ void GameHud::drawOutcome(const Outcome& o) {
         art.centered(HudArt::Title, kPoints, {center + along({{.707f, 243.87f, Curve, 0, -3220.26f}, {.857f, 0, Hold, -381.78f}}, t), titleY}, o.title,
             kWhite.faded(.9f * gone));
     if (const float words = along({{.71f, 0, Curve, 0, 1.14f}, {.861f, 1}}, t) * gone; words > 0)
-        art.centered(HudArt::Medium, 10, {center + along({{.71f, 235.91f}, {.861f, 0}}, t), detailY}, o.detail, kWhite.faded(.75f * words), {0, 0, 0, 0}, 2.67f);
+        art.centered(HudArt::Medium, 10, {center + along({{.71f, 235.91f}, {.861f, 0}}, t), detailY}, detail, kWhite.faded(.75f * words), {0, 0, 0, 0}, 2.67f);
 }

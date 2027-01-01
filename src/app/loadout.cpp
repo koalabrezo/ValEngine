@@ -1,5 +1,6 @@
 // Weapons, skins and everything that is read from the game in the background.
 #include "app/app.h"
+#include "app/i18n/i18n.h"
 #include "engine/core/data_versions.h"
 #include "engine/core/safe_file.h"
 #include <cstring>
@@ -90,8 +91,8 @@ void App::use(const std::string& n, const std::string& color, bool take) {
     if (!args.empty()) {
         if (reader.init(args)) request.reading = true;
         else {
-            weaponNotice = reader.available() ? "Wait for the current read to finish."
-                : "The game file reader was not found.";
+            weaponNotice = reader.available() ? i18n::text("Wait for the current read to finish.")
+                : i18n::text("The game file reader was not found.");
             request = {};
         }
         return;
@@ -237,7 +238,7 @@ void App::pollHands() {
         }
         surfaceSounds.use(agentInUse);
     } catch (const std::exception& e) {
-        weaponNotice = std::string("Could not use these hands: ") + e.what();
+            weaponNotice = i18n::format("notice.hands_error", {{"why", e.what()}});
     }
 }
 
@@ -330,15 +331,15 @@ void App::pollReaders() {
             skins.erase(request.weapon);
             use(request.weapon, request.color, request.take);
             if (request.reading) {
-                weaponNotice = "The read finished without creating the file.";
+                weaponNotice = i18n::text("The read finished without creating the file.");
                 request = {};
             }
         } else if (const Skin* k = r == 2 ? findSkin(request.weapon, request.color) : nullptr; k && isCurrent(weaponFile(request.weapon)) && isCurrent(skinFile(dataFolder, *k), "TRAt")) {
             refresher.tried(skinName(*k));
             use(request.weapon, std::string(request.color), request.take);
-            weaponNotice = "This skin could not be updated, and stays as it was.";
+            weaponNotice = i18n::text("This skin could not be updated, and stays as it was.");
         } else if (r == 2) {
-            weaponNotice = "The read failed. See the log below.";
+            weaponNotice = i18n::text("The read failed. See the log below.");
             request = {};
         }
     }
@@ -458,7 +459,7 @@ void App::pollWeapons() {
     pollAgents();
     const int k = knife.receive(sound, knifeError);
     if (k == 1 && hand != 2) knife.store(sound);
-    if (k == 2) weaponNotice = "Could not use it: " + knifeError;
+    if (k == 2) weaponNotice = i18n::format("notice.cannot_use", {{"why", knifeError}});
     changeHand();
     std::string e;
     const int r = weapon.receive(sound, e);
@@ -466,6 +467,6 @@ void App::pollWeapons() {
         measures.swaps++;
         listRebuilt = false;
     }
-    if (r == 2) weaponNotice = "Could not use it: " + e;
+    if (r == 2) weaponNotice = i18n::format("notice.cannot_use", {{"why", e}});
     if (test.on && findWeapon(test.swapTo) && elapsed() > 1 && wantedWeapon != test.swapTo) use(test.swapTo, "");
 }

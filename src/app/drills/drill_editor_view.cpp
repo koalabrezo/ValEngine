@@ -1,6 +1,7 @@
 // What the editor of drills shows: the marks on the floor of the map and, over them, the panels, in the look of the HUD of the game.
 #include "app/drills/drill_editor.h"
 #include "app/game_hud/key_icon.h"
+#include "app/i18n/i18n.h"
 #include "game/settings/keys.h"
 #include <algorithm>
 #include <cmath>
@@ -186,7 +187,7 @@ void DrillEditor::drawMarks(HudArt& art, const Camera& view, float aspect) const
             const Vec3 c[4] = {{s.from.x, s.from.y, z}, {s.to.x, s.from.y, z}, {s.to.x, s.to.y, z}, {s.from.x, s.to.y, z}};
             for (int k = 0; k < 4; k++) p.dashes(c[k], c[(k + 1) % 4], kMine.packed(), .45f, 1.6f, 0);
             if (ImVec2 at; p.at({middle.x, middle.y, z}, at))
-                art.centered(HudArt::Title, 26, {at.x / unit, at.y / unit}, "SITE " + s.name, kMine.faded(.6f));
+                art.centered(HudArt::Title, 26, {at.x / unit, at.y / unit}, i18n::format("drill.site", {{"name", s.name}}), kMine.faded(.6f));
         }
     if (plan.spike) {
         const bool allowed = !sites || onSite(plan.spike->pos);
@@ -205,15 +206,17 @@ void DrillEditor::drawTitle(GameHud& hud) const {
     HudArt& art = hud.art;
     constexpr float kTop = 24, kHeight = 92, kTitle = 34, kSmall = 11.5f, kGap = 26;
     const float center = art.width() / 2;
-    const std::string title = shortened(art, HudArt::Title, kTitle, capitals(plan.fullTitle()), 700);
+    const std::string title = shortened(art, HudArt::Title, kTitle, capitals(i18n::text(plan.fullTitle())), 700);
     const auto [least, most] = plan.bots();
-    std::vector<std::string> facts{plural(plan.spots.size(), plan.defense ? "PATH" : "PLACE")};
-    if (plan.defense) facts.push_back(plural(size_t(plan.atOnce), "BOT") + " AT ONCE");
-    else if (!plan.spots.empty()) facts.push_back((least == most ? "" : std::to_string(least) + " TO ") + plural(size_t(most), "BOT") + " EACH ROUND");
-    if (plan.spike && plan.defense) facts.push_back(plural(size_t(plan.enemies), "BOT") + " EACH ROUND");
-    if (plan.spike) facts.push_back("SPIKE, " + plural(size_t(plan.spike->seconds), "SECOND"));
-    else if (plan.defense) facts.push_back("WITHOUT END");
-    else facts.push_back(plan.seconds ? plural(size_t(plan.seconds), "SECOND") : "NO TIME LIMIT");
+    const auto count = [](size_t n, const char* one, const char* many) { return i18n::format(n == 1 ? one : many, {{"n", std::to_string(n)}}); };
+    std::vector<std::string> facts{count(plan.spots.size(), plan.defense ? "drill.fact.paths.one" : "drill.fact.places.one", plan.defense ? "drill.fact.paths.many" : "drill.fact.places.many")};
+    if (plan.defense) facts.push_back(i18n::format(plan.atOnce == 1 ? "drill.fact.at_once.one" : "drill.fact.at_once.many", {{"n", std::to_string(plan.atOnce)}}));
+    else if (!plan.spots.empty()) facts.push_back(least == most ? i18n::format(most == 1 ? "drill.fact.each_round.one" : "drill.fact.each_round.many", {{"n", std::to_string(most)}})
+        : i18n::format("drill.fact.each_round.range", {{"least", std::to_string(least)}, {"most", std::to_string(most)}}));
+    if (plan.spike && plan.defense) facts.push_back(i18n::format(plan.enemies == 1 ? "drill.fact.each_round.one" : "drill.fact.each_round.many", {{"n", std::to_string(plan.enemies)}}));
+    if (plan.spike) facts.push_back(i18n::format(plan.spike->seconds == 1 ? "drill.fact.spike.one" : "drill.fact.spike.many", {{"n", std::to_string(plan.spike->seconds)}}));
+    else if (plan.defense) facts.push_back(i18n::text("WITHOUT END"));
+    else facts.push_back(plan.seconds ? count(size_t(plan.seconds), "drill.fact.seconds.one", "drill.fact.seconds.many") : i18n::text("NO TIME LIMIT"));
     float all = kGap * float(facts.size() - 1);
     for (const std::string& f : facts) all += art.measure(HudArt::Medium, kSmall, f, 1).x;
     const float width = std::max({420.f, art.measure(HudArt::Title, kTitle, title).x + 80, all + 60});
@@ -242,16 +245,16 @@ void DrillEditor::drawCard(GameHud& hud) const {
     const DrillSpot* s = selected_ >= 0 && size_t(selected_) < plan.spots.size() ? &plan.spots[size_t(selected_)] : nullptr;
     if (s && plan.defense) {
         static constexpr const char* kWays[] = {"RUNNING", "WALKING", "JUMP AT THE END", "RUNNING"};
-        lines = {{kWheelUp, "Weapon", s->gun < 0 ? "ANY" : capitals(gunName(BotGun(s->gun)))}, {'E', "Path goes on to there", plural(s->path.size(), "STEP")},
+        lines = {{kWheelUp, "Weapon", s->gun < 0 ? "ANY" : capitals(gunName(BotGun(s->gun)))}, {'E', "Path goes on to there", i18n::format(s->path.size() == 1 ? "drill.fact.steps.one" : "drill.fact.steps.many", {{"n", std::to_string(s->path.size())}})},
             {'E', "On a step, to take it out", ""}, {'Q', "Comes", kWays[int(s->way)]}, {'C', "At the end", s->crouched ? "CROUCHED" : "STANDING"},
-            {VK_RBUTTON, "Aims there, on the way too", ""}, {VK_LBUTTON, "Hold on it or a step, to move", ""}, {'X', "Delete", ""}};
+            {VK_RBUTTON, "Aims there, on the way too", ""}, {VK_LBUTTON, "Hold on it or a step, to move", ""}, {'X', "Remove", ""}};
     } else if (s) {
         static constexpr const char* kWays[] = {"RUNNING", "WALKING", "JUMPING", "TO CROUCH"};
         lines = {{kWheelUp, "Weapon", s->gun < 0 ? "ANY" : capitals(gunName(BotGun(s->gun)))}, {'C', "Stance", s->crouched ? "CROUCHED" : "STANDING"},
             {VK_RBUTTON, "Look there", ""}, {'E', s->opens ? "Comes out there, or stays" : "Come out there", s->opens ? "" : "STAYS"}};
         if (s->opens) lines.push_back({'Q', "Comes out", kWays[int(s->way)]});
         lines.push_back({VK_LBUTTON, "Hold to move", ""});
-        lines.push_back({'X', "Delete", ""});
+        lines.push_back({'X', "Remove", ""});
     } else
         lines = {{VK_LBUTTON, plan.defense ? "Place a bot where it comes from" : "Place a bot, on the floor or a box", ""}, {VK_LBUTTON, "Hold and drag to turn it", ""}, {VK_LBUTTON, "On a bot, to change it", ""},
             {'P', "You start there, looking this way", ""}};
@@ -259,7 +262,7 @@ void DrillEditor::drawCard(GameHud& hud) const {
     const float height = kHead + (s ? kGun : 0) + kRow * float(lines.size()) + 12, top = 540 - height / 2;
     hud.drawFrame({kLeft, top}, {kWidth, height}, kGlass);
     float y = top + kHead / 2 + 2;
-    beside(art, HudArt::Title, 30, {kLeft + kSides, y}, s ? "BOT " + std::to_string(selected_ + 1) : plan.defense ? "DEFENSE EDITOR" : "DRILL EDITOR", s ? kMine : kText);
+    beside(art, HudArt::Title, 30, {kLeft + kSides, y}, s ? i18n::format("drill.editor.bot_number", {{"n", std::to_string(selected_ + 1)}}) : plan.defense ? "DEFENSE EDITOR" : "DRILL EDITOR", s ? kMine : kText);
     if (s && s->opens) beside(art, HudArt::Medium, 11, {kLeft + kWidth - kSides, y}, "COMES OUT", kOpens, true);
     art.rect({kLeft + kSides, top + kHead - 4}, {kWidth - 2 * kSides, 1}, kText.faded(.25f));
     y = top + kHead;

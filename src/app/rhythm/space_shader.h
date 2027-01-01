@@ -1,7 +1,9 @@
 // HLSL of space_scene.cpp, compiled when the rhythm room opens. Colors are in linear light.
 #pragma once
+#include <string>
 
-static const char kSpaceShader[] = R"(
+// Kept in two pieces joined at startup: MSVC truncates one literal over 16 KiB (C2026), while the shader is longer than that.
+static const std::string kSpaceShader = std::string(R"(
 struct Ball {
     float4 at;    // center, radius
     float4 look;  // hold, opacity, timing ring (1 far, 0 closed, negative: none), how much of the hold is left
@@ -168,6 +170,7 @@ float4 psMusic(E i) : SV_Target {
 
 float lineAt(float x, float width) { return exp(-abs(x) / width); }
 
+)") + R"(
 float4 psFloor(W i) : SV_Target {
     // broken into plates toward the end
     float2 g = i.w.xy / 105, cell = floor(g), best = 0, from = 0;

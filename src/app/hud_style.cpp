@@ -1,9 +1,11 @@
 #include "app/hud_style.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <filesystem>
 
 namespace {
     ImFont* numbers = nullptr;
+    #include "app/glyph_ranges.inc"
 
     ImFont* fontOf(hud::Font f) { return f == hud::Font::Number && numbers ? numbers : ImGui::GetFont(); }
     ImVec2 measure(ImFont* font, float size, const char* text) { return font->CalcTextSizeA(size, 1e5f, 0, text); }
@@ -15,29 +17,42 @@ namespace {
     }
 }
 
-void hud::mergeSymbols(float size) {
+void hud::mergeSymbols(float size, const char* weight) {
     ImFontConfig merge;
     merge.MergeMode = true;
     for (const char* file : {"C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\seguisym.ttf", "C:\\Windows\\Fonts\\YuGothM.ttc"})
         if (std::filesystem::exists(file)) ImGui::GetIO().Fonts->AddFontFromFileTTF(file, size, &merge);
+    // Latin stays in the font above. GB2312 plus punctuation covers every translated label and normal Chinese input.
+    const std::filesystem::path chinese = i18n::resourcePath("fonts/NotoSansSC-" + std::string(weight) + ".otf");
+    if (std::filesystem::exists(chinese)) {
+        ImFontConfig own;
+        own.MergeMode = true;
+        own.GlyphRanges = kGlyphRanges;
+        ImGui::GetIO().Fonts->AddFontFromFileTTF(chinese.string().c_str(), size, &own);
+    }
 }
 
 void hud::loadFonts() {
-    if (const char* heavy = "C:\\Windows\\Fonts\\impact.ttf"; std::filesystem::exists(heavy))
+    if (const char* heavy = "C:\\Windows\\Fonts\\impact.ttf"; std::filesystem::exists(heavy)) {
         numbers = ImGui::GetIO().Fonts->AddFontFromFileTTF(heavy, 32);
+        mergeSymbols(32, "Bold");  // a Chinese phrase drawn with the number font also has real glyphs
+    }
 }
 
 void hud::draw(Font f, ImVec2 c, float size, ImU32 color, const char* text, ImDrawList* list) {
     ImFont* font = fontOf(f);
-    const ImVec2 t = measure(font, size, text);
-    write(list ? list : ImGui::GetBackgroundDrawList(), font, size, {c.x - t.x / 2, c.y - t.y / 2}, color, text);
+    const std::string shown = i18n::text(text ? text : "");
+    const ImVec2 t = measure(font, size, shown.c_str());
+    write(list ? list : ImGui::GetBackgroundDrawList(), font, size, {c.x - t.x / 2, c.y - t.y / 2}, color, shown.c_str());
 }
 
 void hud::drawLeft(Font f, ImVec2 p, float size, ImU32 color, const char* text) {
-    write(ImGui::GetBackgroundDrawList(), fontOf(f), size, {p.x, p.y - size / 2}, color, text);
+    const std::string shown = i18n::text(text ? text : "");
+    write(ImGui::GetBackgroundDrawList(), fontOf(f), size, {p.x, p.y - size / 2}, color, shown.c_str());
 }
 
 std::string hud::shortened(std::string text, float size, float width) {
+    text = i18n::text(text);
     const auto isWide = [&](const std::string& t) { return measure(ImGui::GetFont(), size, t.c_str()).x > width; };
     if (!isWide(text)) return text;
     do {
@@ -52,7 +67,8 @@ void hud::drawRow(ImVec2 c, const std::vector<Piece>& pieces) {
     float width = 0;
     const Piece* tallest = nullptr;
     for (const Piece& p : pieces) {
-        width += (&p == &pieces.front() ? 0 : p.gap) + measure(fontOf(p.font), p.size, p.text.c_str()).x;
+        const std::string shown = i18n::text(p.text);
+        width += (&p == &pieces.front() ? 0 : p.gap) + measure(fontOf(p.font), p.size, shown.c_str()).x;
         if (!tallest || p.size > tallest->size) tallest = &p;
     }
     if (!tallest) return;
@@ -60,8 +76,9 @@ void hud::drawRow(ImVec2 c, const std::vector<Piece>& pieces) {
     float x = c.x - width / 2;
     for (const Piece& p : pieces) {
         if (&p != &pieces.front()) x += p.gap;
-        write(ImGui::GetBackgroundDrawList(), fontOf(p.font), p.size, {x, base - ascent(p)}, p.color, p.text.c_str());
-        x += measure(fontOf(p.font), p.size, p.text.c_str()).x;
+        const std::string shown = i18n::text(p.text);
+        write(ImGui::GetBackgroundDrawList(), fontOf(p.font), p.size, {x, base - ascent(p)}, p.color, shown.c_str());
+        x += measure(fontOf(p.font), p.size, shown.c_str()).x;
     }
 }
 

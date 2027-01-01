@@ -1,4 +1,5 @@
 #include "app/refresher.h"
+#include "app/i18n/i18n.h"
 #include "engine/core/data_versions.h"
 #include "game/rhythm/beatmap.h"
 #include <algorithm>
@@ -68,7 +69,7 @@ void Refresher::step(const std::vector<std::string>& first, bool busy) {
         args.insert(args.end(), waiting_.begin(), waiting_.end());
         read_ = 0;
         if (reader_.init(args)) return;
-        failure_ = reader_.available() ? "the reader did not start" : "the reader was not found";
+        failure_ = reader_.available() ? i18n::text("the reader did not start") : i18n::text("the reader was not found");
         failed_ += int(waiting_.size());
         tried_.insert(waiting_.begin(), waiting_.end());
         waiting_.clear();
@@ -77,9 +78,11 @@ void Refresher::step(const std::vector<std::string>& first, bool busy) {
 
 std::string Refresher::news() const {
     if (waiting_.empty()) return {};
+    if (now_.empty()) return i18n::format("chat.refresh.starting");
     const std::filesystem::path name(now_);
     const std::string folder = name.parent_path().string(), stem = name.stem().string();
-    const char* what = folder == "hands" ? "hands" : folder == "agents" ? "agents" : folder == "voices" ? "voices" : folder == "icons" ? "pictures of the skins"
-        : folder == "surfaces" ? "steps" : folder == "banners" ? "kill banners" : folder == "skins" ? "skins" : nullptr;
-    return (now_.empty() ? std::string("starting") : what ? what : stem) + ", " + std::to_string(waiting_.size()) + " left";
+    const char* what = folder == "hands" ? "chat.refresh.what.hands" : folder == "agents" ? "chat.refresh.what.agents" : folder == "voices" ? "chat.refresh.what.voices"
+        : folder == "icons" ? "chat.refresh.what.pictures" : folder == "surfaces" ? "chat.refresh.what.steps" : folder == "banners" ? "chat.refresh.what.banners"
+        : folder == "skins" ? "chat.refresh.what.skins" : nullptr;
+    return i18n::format("chat.refresh.count", {{"what", what ? i18n::tr(what) : stem}, {"left", std::to_string(waiting_.size())}});
 }

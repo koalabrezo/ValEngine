@@ -1,6 +1,7 @@
 #include "app/setup.h"
 #include "app/app.h"
 #include "app/hud_style.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -76,8 +77,8 @@ void Setup::step(double time) {
             j.state = Reading;
             reading++;
         } else {
-            j.now = j.reader->available() ? "Could not start the reader. Is there space left on the disk?"
-                : "The reader was not built. See Build in README.md";
+            j.now = j.reader->available() ? i18n::text("Could not start the reader. Is there space left on the disk?")
+                : i18n::text("The reader was not built. See Build in README.md");
             fail(j);
         }
     }
@@ -147,11 +148,12 @@ static void drawSetup(const Setup& s, double seconds) {
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     dl->AddRectFilled({0, 0}, screen, IM_COL32(12, 14, 20, 255));
     const auto last = [&](float y, float size, ImU32 color, const std::string& text) {
-        hud::drawLeft(Font::Text, {right - ImGui::GetFont()->CalcTextSizeA(size, 1e6f, 0, text.c_str()).x, y}, size, color, text.c_str());
+        const std::string shown = i18n::text(text);
+        hud::drawLeft(Font::Text, {right - ImGui::GetFont()->CalcTextSizeA(size, 1e6f, 0, shown.c_str()).x, y}, size, color, shown.c_str());
     };
     float y = 260 * u;
     if (s.blocked()) return drawBlocked(*s.blocked(), x, y, right - x, u);
-    hud::drawLeft(Font::Number, {x, y}, 54 * u, hud::kWhite, s.failed() ? "SOMETHING IS MISSING" : "GETTING THE GAME READY");
+    hud::drawLeft(Font::Number, {x, y}, 54 * u, hud::kWhite, i18n::text(s.failed() ? "SOMETHING IS MISSING" : "GETTING THE GAME READY").c_str());
     hud::drawLeft(Font::Text, {x, y += 62 * u}, 24 * u, hud::kPale,
         s.failed() ? "The game is read from your installed VALORANT, and part of it could not be." : "Reading the maps, the weapons and the sounds from your installed VALORANT.");
     hud::drawLeft(Font::Text, {x, y += 34 * u}, 24 * u, hud::kPale,
@@ -163,15 +165,17 @@ static void drawSetup(const Setup& s, double seconds) {
     for (const Setup::Job& j : s.jobs) {
         y += 44 * u;
         const bool failed = j.state == Setup::Failed, waits = j.state == Setup::Waiting;
-        hud::drawLeft(Font::Text, {x, y}, 28 * u, waits ? IM_COL32(236, 230, 255, 110) : hud::kWhite, j.name.c_str());
-        const float room = right - x - ImGui::GetFont()->CalcTextSizeA(28 * u, 1e6f, 0, j.name.c_str()).x - 24 * u;  // beside the name
-        std::string now = waits ? "waiting" : j.state == Setup::Ready ? "ready" : hud::shortened(j.now.empty() ? "starting" : j.now, 22 * u, std::min(560 * u, room));
-        if (j.state == Setup::Reading && j.parts > 1) now = std::to_string(j.done) + " of " + std::to_string(j.parts);
+        const std::string jobName = i18n::text(j.name);
+        hud::drawLeft(Font::Text, {x, y}, 28 * u, waits ? IM_COL32(236, 230, 255, 110) : hud::kWhite, jobName.c_str());
+        const float room = right - x - ImGui::GetFont()->CalcTextSizeA(28 * u, 1e6f, 0, jobName.c_str()).x - 24 * u;  // beside the localized name
+        std::string now = waits ? i18n::text("waiting") : j.state == Setup::Ready ? i18n::text("ready")
+            : hud::shortened(j.now.empty() ? i18n::text("starting") : j.now, 22 * u, std::min(560 * u, room));
+        if (j.state == Setup::Reading && j.parts > 1) now = i18n::format("setup.progress", {{"done", std::to_string(j.done)}, {"parts", std::to_string(j.parts)}});
         last(y, 22 * u, failed ? hud::kRed : hud::kLilac, now);
     }
     y += 70 * u;
-    if (s.failed()) hud::drawLeft(Font::Text, {x, y}, 24 * u, hud::kWhite, "Enter tries again. Esc closes.");
-    else hud::drawLeft(Font::Text, {x, y}, 22 * u, hud::kLilac, "The agents, the voices and the banners come later, while you already play.");
+    if (s.failed()) hud::drawLeft(Font::Text, {x, y}, 24 * u, hud::kWhite, i18n::text("Enter tries again. Esc closes.").c_str());
+    else hud::drawLeft(Font::Text, {x, y}, 22 * u, hud::kLilac, i18n::text("The agents, the voices and the banners come later, while you already play.").c_str());
     if (!s.failed()) last(y, 22 * u, hud::kLilac, std::to_string(int(seconds) / 60) + ":" + (int(seconds) % 60 < 10 ? "0" : "") + std::to_string(int(seconds) % 60));
 }
 
@@ -224,13 +228,13 @@ std::string App::reading() const {
         {readingImpacts, "bullet marks"}, {readingSurfaces, "steps"}, {readingVoices, "voices"}, {readingBanners, "kill banners"},
         {readingStats, "weapon numbers"}, {readingSky, "sky"}};
     for (const auto& [on, name] : what)
-        if (on) all += (all.empty() ? "" : ", ") + std::string(name);
+        if (on) all += (all.empty() ? "" : i18n::isChinese() ? "、" : ", ") + i18n::text(name);
     return all;
 }
 
 std::string App::readingLine() const {
     const std::string all = reading(), again = refresher.news();
-    return !all.empty() ? "Still reading from your VALORANT: " + all : !again.empty() ? "Updating what comes from your VALORANT: " + again : "";
+    return !all.empty() ? i18n::format("setup.reading_list", {{"items", all}}) : !again.empty() ? i18n::format("setup.updating_list", {{"items", again}}) : "";
 }
 
 void App::drawReading() {

@@ -1,4 +1,5 @@
 #include "app/menu/menu_kit.h"
+#include "app/i18n/i18n.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -171,17 +172,19 @@ void MenuKit::skewed(float left, float right, float top, float bottom, float lea
 }
 
 void MenuKit::middle(HudArt::Face face, float points, ImVec2 at, const std::string& text, const HudColor& color, float spacing) {
-    art.centered(face, points, at, text, color, {0, 0, 0, 0}, spacing);
+    art.centered(face, points, at, i18n::text(text), color, {0, 0, 0, 0}, spacing);
 }
 
 float MenuKit::paragraph(HudArt::Face face, float points, ImVec2 at, float wide, const std::string& text, const HudColor& color) {
+    const std::string shown = i18n::text(text);
     ImFont* font = art.font(face);
     const float size = art.letterHeight(face, points) * art.unit(), wrap = wide * art.unit();
-    art.list()->AddText(font, size, pixels(at), color.packed(), text.c_str(), nullptr, wrap);
-    return font->CalcTextSizeA(size, 1e5f, wrap, text.c_str()).y / art.unit();
+    art.list()->AddText(font, size, pixels(at), color.packed(), shown.c_str(), nullptr, wrap);
+    return font->CalcTextSizeA(size, 1e5f, wrap, shown.c_str()).y / art.unit();
 }
 
 std::string MenuKit::shortened(HudArt::Face face, float points, std::string text, float wide) const {
+    text = i18n::text(text);
     if (art.measure(face, points, text).x <= wide) return text;
     do {
         while (!text.empty() && (text.back() & 0xC0) == 0x80) text.pop_back();  // whole characters
@@ -199,8 +202,10 @@ void MenuKit::fit(const HudImage* g, ImVec2 at, ImVec2 size, const HudColor& tin
 bool MenuKit::tabs(const std::vector<const char*>& names, int& current) {
     constexpr float kPoints = 12, kGap = 50, kTopY = 41, kBottomY = 75, kLean = 28;
     std::vector<float> wide;
+    std::vector<std::string> labels;
+    for (const char* n : names) labels.push_back(i18n::text(n));
     float all = kGap * float(names.size() - 1);
-    for (const char* n : names) all += wide.emplace_back(art.measure(HudArt::Medium, kPoints, n).x);
+    for (const std::string& n : labels) all += wide.emplace_back(art.measure(HudArt::Medium, kPoints, n).x);
     const float from = center() - all / 2;
     const HudColor back = hex(0x0B1118, .8f);
     skewed(from - 58, from + all + 30, kTopY, kBottomY, kLean, {back, back, back, back});
@@ -226,7 +231,7 @@ bool MenuKit::tabs(const std::vector<const char*>& names, int& current) {
     art.rect({markX - 38, kBottomY - 2}, {markWide + 50, 2}, cream());
     x = from;
     for (size_t k = 0; k < names.size(); k++) {
-        middle(HudArt::Medium, kPoints, {x + wide[k] / 2, 59}, names[k], int(k) == current ? HudColor{} : cream(.85f));
+        middle(HudArt::Medium, kPoints, {x + wide[k] / 2, 59}, labels[k], int(k) == current ? HudColor{} : cream(.85f));
         x += wide[k] + kGap;
     }
     return changed;
@@ -235,15 +240,17 @@ bool MenuKit::tabs(const std::vector<const char*>& names, int& current) {
 void MenuKit::subtabs(const std::vector<const char*>& names, int current) {
     constexpr float kPoints = 14, kPad = 14, kGap = 22;
     float all = -kGap;
-    for (const char* n : names) all += art.measure(HudArt::Medium, kPoints, n).x + 2 * kPad + kGap;
+    std::vector<std::string> labels;
+    for (const char* n : names) labels.push_back(i18n::text(n));
+    for (const std::string& n : labels) all += art.measure(HudArt::Medium, kPoints, n).x + 2 * kPad + kGap;
     float x = center() - all / 2, markX = x, markWide = 0;
     for (size_t k = 0; k < names.size(); k++) {
-        const float wide = art.measure(HudArt::Medium, kPoints, names[k]).x + 2 * kPad;
+        const float wide = art.measure(HudArt::Medium, kPoints, labels[k]).x + 2 * kPad;
         bool over = false;
         if (zone((std::string("sub") + names[k]).c_str(), {x, 94}, {wide, 40}, &over, Cue::SubtabHover) && int(k) != current) picked_ = int(k);
         if (int(k) == current) markX = x, markWide = wide;
         art.rect({x, 131}, {wide, 1}, cream(warm(.35f, .8f)));
-        middle(HudArt::Medium, kPoints, {x + wide / 2, 113}, names[k], int(k) == current || over ? HudColor{} : cream(.85f));
+        middle(HudArt::Medium, kPoints, {x + wide / 2, 113}, labels[k], int(k) == current || over ? HudColor{} : cream(.85f));
         x += wide + kGap;
     }
     markX = glide("submark", markX);
@@ -252,7 +259,8 @@ void MenuKit::subtabs(const std::vector<const char*>& names, int current) {
 }
 
 bool MenuKit::back(const char* text) {
-    const float wide = art.measure(HudArt::Medium, 12, text).x;
+    const std::string label = i18n::text(text);
+    const float wide = art.measure(HudArt::Medium, 12, label).x;
     bool over = false;
     const bool clicked = zone("back", {24, 44}, {wide + 60, 44}, &over);
     ImDrawList* l = ImGui::GetWindowDrawList();
@@ -262,7 +270,7 @@ bool MenuKit::back(const char* text) {
     const ImVec2 head[3]{pixels({48 - goes, 57}), pixels({39.5f - goes, 66}), pixels({48 - goes, 75})};
     l->AddPolyline(head, 3, c.packed(), 0, line);
     art.rect({65, 60}, {1, 12}, cream(.4f));
-    middle(HudArt::Medium, 12, {73 + wide / 2, 66}, text, over ? HudColor{} : cream(.7f));
+    middle(HudArt::Medium, 12, {73 + wide / 2, 66}, label, over ? HudColor{} : cream(.7f));
     return clicked;
 }
 
@@ -287,7 +295,7 @@ bool MenuKit::button(const char* text, ImVec2 at, ImVec2 size, Look look, bool o
             HudColor{c.r + (1 - c.r) * w * .8f, c.g + (1 - c.g) * w * .8f, c.b + (1 - c.b) * w * .8f, dim * (1 - .15f * held())});
     }
     float points = std::clamp(size.y * .27f, 10.5f, 14.f);
-    const std::string label = std::strstr(text, "##") ? std::string(text, std::strstr(text, "##")) : text;
+    const std::string label = i18n::text(std::strstr(text, "##") ? std::string_view(text, size_t(std::strstr(text, "##") - text)) : std::string_view(text));
     if (const float wide = art.measure(HudArt::Medium, points, label).x; wide > size.x - 20) points *= (size.x - 20) / wide;
     middle(HudArt::Medium, points, {at.x + size.x / 2, at.y + size.y / 2}, label, (look == Look::Plain ? cream() : dark()).faded(dim));
     return clicked;
@@ -324,6 +332,7 @@ void MenuKit::sideSearch(char* text, size_t size) {
 // Writes over the field of the menu with the text box of ImGui, without its colors.
 bool MenuKit::typing(char* text, size_t size, const char* empty, ImVec2 at, ImVec2 room, float points, bool takesKeys) {
     const bool looks = takesKeys;
+    const std::string hint = i18n::text(empty ? empty : "");
     field(at, room, false);
     if (looks) {
         ImDrawList* l = ImGui::GetWindowDrawList();
@@ -353,7 +362,7 @@ bool MenuKit::typing(char* text, size_t size, const char* empty, ImVec2 at, ImVe
     ImGui::SetCursorScreenPos(pixels({at.x + in, at.y}));
     ImGui::SetNextItemWidth((room.x - in - 8) * art.unit());
     ImGui::PushID(empty);
-    const bool changed = ImGui::InputTextWithHint("##text", empty, text, size, ImGuiInputTextFlags_CallbackAlways, [](ImGuiInputTextCallbackData* d) {
+    const bool changed = ImGui::InputTextWithHint("##text", hint.c_str(), text, size, ImGuiInputTextFlags_CallbackAlways, [](ImGuiInputTextCallbackData* d) {
         bool& f = *static_cast<bool*>(d->UserData);
         if (std::exchange(f, false)) d->CursorPos = d->SelectionStart = d->SelectionEnd = d->BufTextLen;
         return 0;
@@ -495,7 +504,7 @@ MenuKit::Row MenuKit::row(const char* name, const char* hint, float tall) {
         x += 34;
     }
     plate({x, y}, {left_ + wide_ - x, tall}, name);
-    const std::string label(name, std::strstr(name, "##") ? std::strstr(name, "##") : name + std::strlen(name));
+    const std::string label = i18n::text(std::string_view(name, std::strstr(name, "##") ? size_t(std::strstr(name, "##") - name) : std::strlen(name)));
     float points = slim_ ? 10.5f : kRowText;
     const float in = slim_ ? 12 : kLabel, room = edge() - 376 - x - in - (hint ? 30 : 0);  // next to a pair of buttons
     ImVec2 size = art.measure(HudArt::Regular, points, label);
@@ -529,7 +538,7 @@ bool MenuKit::choose(const char* first, const char* second, bool& isSecond, cons
         const float light = k ? where : 1 - where;
         art.rect(at, size, shade(cream(warm(.13f, .2f) + .15f * light * (1 - .4f * warm()) + .08f * held())));
         border(at, size, shade(cream(std::max(warm(.3f, .5f), .53f * light))));
-        const char* name = k ? second : first;
+        const std::string name = i18n::text(k ? second : first);
         const float wide = art.measure(HudArt::Regular, kRowText, name).x;
         middle(HudArt::Regular, wide > size.x - 14 ? kRowText * (size.x - 14) / wide : kRowText, {at.x + size.x / 2, at.y + size.y / 2}, name, shade(cream(lit ? 1.f : .8f)));
     }
@@ -601,7 +610,7 @@ bool MenuKit::number(ImVec2 at, ImVec2 size, float& v, float least, float most, 
             std::snprintf(written_, sizeof written_, "%s", written(v, decimals).c_str());
         }
         art.rect(at, size, shade(cream(warm(.09f, .17f))));
-        middle(HudArt::Medium, kRowText, {at.x + size.x / 2, at.y + size.y / 2}, zero && v == 0 ? std::string(zero) : written(v, decimals) + unit, shade(cream()));
+        middle(HudArt::Medium, kRowText, {at.x + size.x / 2, at.y + size.y / 2}, zero && v == 0 ? i18n::text(zero) : written(v, decimals) + unit, shade(cream()));
         return false;
     }
     art.rect(at, size, cream(.16f));
@@ -682,11 +691,12 @@ int MenuKit::buttons(const std::vector<const char*>& names, const std::vector<co
 
 bool MenuKit::lit(const char* text, ImVec2 at, ImVec2 size, bool on) {
     const bool clicked = zone(text, at, size, nullptr, Cue::SubtabHover);
+    const std::string label = i18n::text(text);
     const float w = warm();
     art.rect(at, size, cream(on ? .26f + .06f * w : .07f + .09f * w));
     border(at, size, cream(on ? .55f : .2f + .25f * w));
     if (on) art.rect({at.x, at.y + size.y - 2}, {size.x, 2}, green());
-    middle(HudArt::Medium, 10.5f, {at.x + size.x / 2, at.y + size.y / 2}, text, cream(on ? 1.f : .7f));
+    middle(HudArt::Medium, 10.5f, {at.x + size.x / 2, at.y + size.y / 2}, label, cream(on ? 1.f : .7f));
     return clicked;
 }
 
@@ -717,8 +727,9 @@ bool MenuKit::choice(const char* id, ImVec2 at, ImVec2 size, int& current, const
             art.rect({x, p.y + tall / 2 - 9}, {18, 18}, hex(colors[k], dim_));
             x += 28;
         }
-        const ImVec2 t = art.measure(HudArt::Medium, kFieldText, options[k]);
-        art.text(HudArt::Medium, kFieldText, {x, p.y + tall / 2 - t.y / 2}, options[k], c);
+        const std::string label = i18n::text(options[k]);
+        const ImVec2 t = art.measure(HudArt::Medium, kFieldText, label);
+        art.text(HudArt::Medium, kFieldText, {x, p.y + tall / 2 - t.y / 2}, label, c);
     };
     art.rect(at, size, shade(cream(warm(.26f, .36f))));
     if (current >= 0 && current < int(options.size())) option(size_t(current), at, size.y, shade(cream()));
@@ -861,16 +872,17 @@ int MenuKit::keys(const char* name, const std::string& first, const std::string&
 
 int MenuKit::actions(const std::string& name, const std::string& detail, const std::vector<const char*>& buttons, unsigned off) {
     constexpr float kButton = 116, kGap = 6;
+    const std::string shownName = i18n::text(name), shownDetail = i18n::text(detail);
     const float y = areaTop() + y_, tall = 56;
     y_ += tall + 4;
     if (!shows(y, tall)) return -1;
     plate({left_, y}, {wide_, tall}, (name + detail).c_str());
     const float from = left_ + wide_ - kRight - float(buttons.size()) * (kButton + kGap) + kGap, room = from - left_ - kLabel - 12;
-    const float used = detail.empty() ? 0 : art.measure(HudArt::Regular, kRowText, detail).x + 14;
-    const std::string shown = shortened(HudArt::Regular, kRowText, name, room - used);
+    const float used = shownDetail.empty() ? 0 : art.measure(HudArt::Regular, kRowText, shownDetail).x + 14;
+    const std::string shown = shortened(HudArt::Regular, kRowText, shownName, room - used);
     const ImVec2 t = art.measure(HudArt::Regular, kRowText, shown);
     art.text(HudArt::Regular, kRowText, {left_ + kLabel, y + tall / 2 - t.y / 2}, shown, cream());
-    if (used) art.text(HudArt::Regular, kRowText, {from - used, y + tall / 2 - t.y / 2}, detail, cream(.5f));
+    if (used) art.text(HudArt::Regular, kRowText, {from - used, y + tall / 2 - t.y / 2}, shownDetail, cream(.5f));
     int pressed = -1;
     for (size_t k = 0; k < buttons.size(); k++)
         if (button(buttons[k], {from + float(k) * (kButton + kGap), y + 8}, {kButton, 40}, Look::Plain, !(off >> k & 1))) pressed = int(k);

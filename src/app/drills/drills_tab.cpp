@@ -1,5 +1,6 @@
 // The drills made in the editor: their list in the menu, going in and out of one, and the frame of the editor.
 #include "app/app.h"
+#include "app/i18n/i18n.h"
 #include "game/drills/drill_code.h"
 #include "game/modes/ranks.h"
 #include <algorithm>
@@ -71,13 +72,13 @@ void App::editDrill(const std::filesystem::path& file) {
 void App::newDrill(bool defense) {
     DrillPlan plan;
     plan.defense = defense;
-    plan.title = defense ? "New defense drill" : "New attack drill";
+    plan.title = i18n::text(defense ? "New defense drill" : "New attack drill");
     plan.map = textOf(level.name);
     plan.start = player.pos;
     plan.yaw = yaw;
     const auto file = newDrillFile(drillsFolder());
     if (!savePlan(plan, file)) {
-        tellOfDrills("Could not save it in the drills folder.");
+        tellOfDrills(i18n::text("Could not save it in the drills folder."));
         return;
     }
     editDrill(file);
@@ -85,33 +86,34 @@ void App::newDrill(bool defense) {
 
 void App::shareDrill(const std::filesystem::path& file) {
     DrillPlan plan;
-    if (!loadPlan(plan, file)) return tellOfDrills("Could not read this drill.");
-    if (plan.spots.empty()) return tellOfDrills("Mark where the bots may be before sharing it.");
+    if (!loadPlan(plan, file)) return tellOfDrills(i18n::text("Could not read this drill."));
+    if (plan.spots.empty()) return tellOfDrills(i18n::text("Mark where the bots may be before sharing it."));
     ImGui::SetClipboardText(writeDrillCode(plan).c_str());
     drillShared = file;
     drillSharedAt = time;
-    tellOfDrills("Code of \"" + plan.fullTitle() + "\" copied. Your friend copies it too and presses IMPORT DRILL CODE.");
+    tellOfDrills(i18n::format("drill.share_copied", {{"title", plan.fullTitle()}}));
 }
 
 const DrillPlan* App::importDrill() {
     const char* copied = ImGui::GetClipboardText();
     std::string why;
     std::error_code e;
-    if (!copied || !*copied) why = "Copy a drill code first: it is taken from the clipboard.";
+    if (!copied || !*copied) why = i18n::text("Copy a drill code first: it is taken from the clipboard.");
     else if (readDrillCode(copied, importedDrill, why)) {
         const std::string place = mapTitle({importedDrill.map.begin(), importedDrill.map.end()}), code = writeDrillCode(importedDrill);
         for (const SavedDrill& d : savedDrills(drillsFolder(), importedDrill.map))
             if (DrillPlan had; loadPlan(had, d.file) && writeDrillCode(had) == code) {
-                tellOfDrills("You already have \"" + d.title + "\", in " + place + ".");
+                tellOfDrills(i18n::format("drill.already_have", {{"title", d.title}, {"place", i18n::text(place)}}));
                 return &importedDrill;
             }
         if (savePlan(importedDrill, newDrillFile(drillsFolder()))) {
             drillLists.clear();
-            tellOfDrills("\"" + importedDrill.fullTitle() + "\" imported, in " + place + ", " + (importedDrill.defense ? "DEFENSE." : "ATTACK.")
-                + (std::filesystem::exists(dataFolder / (importedDrill.map + ".map"), e) ? "" : " It shows up when you have that map."));
+            tellOfDrills(i18n::format("drill.imported", {{"title", importedDrill.fullTitle()}, {"place", i18n::text(place)},
+                {"side", i18n::text(importedDrill.defense ? "DEFENSE" : "ATTACK")},
+                {"missing", std::filesystem::exists(dataFolder / (importedDrill.map + ".map"), e) ? "" : i18n::text(" It shows up when you have that map.")}}));
             return &importedDrill;
         }
-        why = "Could not save it in the drills folder.";
+        why = i18n::text("Could not save it in the drills folder.");
     }
     tellOfDrills(why);
     return nullptr;
@@ -203,8 +205,8 @@ void App::planRows() {
     } else {
         // the one that was moved pushes the other
         const auto [least, most] = plan.bots();
-        const std::string hint = "Of the places marked, how many have a bot in a round. Now it is " + std::to_string(least) + " to " + std::to_string(most) + " bots, of "
-            + std::to_string(plan.spots.size()) + " places, and never more than " + std::to_string(DrillPlan::kMostBots) + ".";
+        const std::string hint = i18n::format("drill.plan.count_hint", {{"least", std::to_string(least)}, {"most", std::to_string(most)},
+            {"places", std::to_string(plan.spots.size())}, {"cap", std::to_string(DrillPlan::kMostBots)}});
         if (kit.slider("Places With a Bot Each Round: At Least", plan.few, 5, 100, hint.c_str(), nullptr, "%")) plan.many = std::max(plan.few, plan.many);
         changed |= kit.settled();
         if (kit.slider("Places With a Bot Each Round: At Most", plan.many, 5, 100, nullptr, nullptr, "%")) plan.few = std::min(plan.few, plan.many);
@@ -224,10 +226,10 @@ void App::planRows() {
         editor->save();
         drillTitle = plan.fullTitle();
     }
-    std::string note = plan.defense ? "Mark as many paths as you want: each bot takes one of them." : "Mark as many places as you want: each round draws some of them.";
-    if (plan.defense && !plan.spike) note += " They keep coming, always at this pace, until you leave.";
-    if (!plan.spike) note += " In the map, G plants the spike where you point, on a bomb site.";
-    kit.note(note + " Everything is saved as you go.");
+    std::string note = i18n::text(plan.defense ? "Mark as many paths as you want: each bot takes one of them." : "Mark as many places as you want: each round draws some of them.");
+    if (plan.defense && !plan.spike) note += i18n::text(" They keep coming, always at this pace, until you leave.");
+    if (!plan.spike) note += i18n::text(" In the map, G plants the spike where you point, on a bomb site.");
+    kit.note(note + i18n::text(" Everything is saved as you go."));
     kit.endList();
 }
 
@@ -263,7 +265,7 @@ void App::drillsPage() {
             ui.menuOpen = false;
             return;
         }
-        kit.sideText(keyName(settings.keys.t[ActRestart][0]) + " starts it again and F6 goes to the editor.");
+        kit.sideText(i18n::format("drill.restart_hint", {{"key", i18n::text(keyName(settings.keys.t[ActRestart][0]))}}));
     } else {
         const bool defense = subpage[MatchPage] == 1;
         if (kit.side(defense ? "NEW DEFENSE DRILL" : "NEW ATTACK DRILL")) return newDrill(defense);
@@ -287,7 +289,8 @@ void App::drillList(bool defense) {
         if (const std::string now = siteTitle(d.site); !any || now != site) kit.section((site = now).c_str());
         any = true;
         ImGui::PushID(textOf(d.file.filename()).c_str());
-        const std::string detail = std::to_string(d.spots) + (defense ? " path" : " place") + (d.spots == 1 ? "" : "s");
+        const std::string detail = i18n::format(defense ? d.spots == 1 ? "menu.drill.paths.one" : "menu.drill.paths.many"
+            : d.spots == 1 ? "menu.drill.places.one" : "menu.drill.places.many", {{"n", std::to_string(d.spots)}});
         const int button = kit.actions(d.name, detail, {"PLAY", "EDIT", "SHARE", "DELETE"}, d.spots ? 0 : 5);
         if (button == 0) plays = d.file;
         else if (button == 1) edits = d.file;
@@ -304,7 +307,7 @@ void App::drillList(bool defense) {
     }
     kit.endList();
     const auto doomed = std::find_if(all.begin(), all.end(), [&](const SavedDrill& d) { return d.file == drillToDelete; });
-    if (kit.confirm("delete drill", "DELETE DRILL", "Delete \"" + (doomed == all.end() ? std::string() : doomed->title) + "\" for good?", "DELETE") && !drillToDelete.empty()) {
+    if (kit.confirm("delete drill", "DELETE DRILL", i18n::format("drill.delete.body", {{"title", doomed == all.end() ? std::string() : doomed->title}}), "DELETE") && !drillToDelete.empty()) {
         std::error_code e;
         if (drillFile == drillToDelete) leaveDrill();
         std::filesystem::remove(drillToDelete, e);

@@ -62,6 +62,7 @@ function New-Package {
     if (!(Test-Path "$folder\play\extractor\CUE4Parse-Natives.dll")) { throw 'CUE4Parse-Natives.dll was not built' }
     [void](New-Item -ItemType Directory -Force "$folder\local")
     Copy-Item "$out\cmake\Release\ValEngine.exe" "$folder\play"
+    Copy-Item "$out\cmake\Release\resources" "$folder\play\resources" -Recurse
     Copy-Item "$root\VERSION" "$folder\play\version.txt"
     Copy-Item "$out\cmake\launcher\Release\ValEngine.exe", "$root\.env.example", "$root\README.md", "$root\LICENSE", "$root\THIRD_PARTY.md" $folder
     Copy-Item "$root\third_party\licenses" "$folder\licenses" -Recurse

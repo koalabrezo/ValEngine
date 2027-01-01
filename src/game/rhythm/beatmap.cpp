@@ -1,4 +1,5 @@
 #include "game/rhythm/beatmap.h"
+#include "app/i18n/i18n.h"
 #include "engine/core/safe_file.h"
 #include <algorithm>
 #include <cmath>
@@ -57,11 +58,11 @@ double Beatmap::snap(double time) const {
 static bool readBeatmap(const std::filesystem::path& file, Beatmap& map, std::string& error) {
     std::ifstream in(file);
     std::string line;
-    if (!in) error = "The file could not be opened";
+    if (!in) error = i18n::text("The file could not be opened");
     else {
         std::getline(in, line);
         if (line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);  // some text editors add this mark
-        if (!line.starts_with(kTag)) error = std::string("The first line is not ") + kTag;
+    if (!line.starts_with(kTag)) error = i18n::format("beatmap.bad_first_line", {{"tag", kTag}});
     }
     if (!error.empty()) return false;
     Beatmap m;
@@ -117,7 +118,7 @@ bool loadBeatmap(const std::filesystem::path& file, Beatmap& map, std::string& e
     try {
         return readBeatmap(file, map, error);
     } catch (const std::exception&) {
-        error = "The text of the file is not UTF-8";
+        error = i18n::text("The text of the file is not UTF-8");
         return false;
     }
 }

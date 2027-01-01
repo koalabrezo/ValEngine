@@ -1,5 +1,6 @@
 // New versions, as the player sees them: what is there, the button and how the download goes. The work is in src/update.
 #include "app/app.h"
+#include "app/i18n/i18n.h"
 #include "update/install.h"
 #include <algorithm>
 #include <cstdio>
@@ -24,9 +25,9 @@ void App::pollUpdater() {
     }
     const auto view = program.updater->view();
     if (view.stage == Stage::Offered && !updateReady() && std::exchange(chatTold["version"], view.version) != view.version)
-        chat.say(ChatLog::Channel::System, "Version " + view.version + " is available: Esc, then Update", time);
+        chat.say(ChatLog::Channel::System, i18n::format("chat.update_available", {{"version", view.version}}), time);
     if (std::string& failed = program.notOpened; !failed.empty() && std::exchange(chatTold["not opened"], failed) != failed)
-        chat.say(ChatLog::Channel::Warning, "The new version did not open, and this one came back", time);
+        chat.say(ChatLog::Channel::Warning, i18n::text("chat.update_reopened"), time);
     // the press of the button goes as far as opening the new version, but never in the middle of a fight
     if (view.stage == Stage::Ready && ui.menuOpen && !std::exchange(program.restarted, true)) openUpdate(level.name);
 }
@@ -48,13 +49,13 @@ void App::updateButton(bool isSide) {
     const auto megabytes = [](uint64_t b) { return std::to_string((b + (1 << 19)) >> 20); };
     bool on = true;
     if (updateReady()) label = "UPDATE AND RESTART";
-    else if (view.stage == Stage::Offered) label = "UPDATE", text = "Version " + view.version + " is available";
-    else if (view.stage == Stage::Downloading) label = "CANCEL", text = "Downloading " + megabytes(view.done) + " of " + megabytes(view.total) + " MB";
-    else if (view.stage == Stage::Preparing) label = "CANCEL", text = "Preparing version " + view.version;
-    else if (view.stage == Stage::Cancelling) label = "CANCEL", text = "Cancelling", on = false;
+    else if (view.stage == Stage::Offered) label = "UPDATE", text = i18n::format("updates.version_available", {{"version", view.version}});
+    else if (view.stage == Stage::Downloading) label = "CANCEL", text = i18n::format("updates.downloading", {{"done", megabytes(view.done)}, {"total", megabytes(view.total)}});
+    else if (view.stage == Stage::Preparing) label = "CANCEL", text = i18n::format("updates.preparing", {{"version", view.version}});
+    else if (view.stage == Stage::Cancelling) label = "CANCEL", text = i18n::text("Cancelling"), on = false;
     else if (view.stage == Stage::Failed) label = "TRY AGAIN", text = view.error;
     if (!program.notOpened.empty() && (!label || view.stage == Stage::Offered))
-        text = "The new version did not open, and this one came back." + (label ? " " + text : "");
+        text = i18n::text("The new version did not open, and this one came back.") + (label ? " " + text : "");
     if (!label && text.empty()) return;
 
     const bool cancels = label && std::string(label) == "CANCEL";

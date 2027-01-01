@@ -11,6 +11,7 @@ static const std::string kKeyPrefix = "key.";
 template <class F> static void fields(Settings& a, F f) {
     // The values of the game (movement, view, weapons, bots) are not listed here: neither the menu nor the file can change them.
     f("sens", a.sens, 0.001f, 10.f);
+    f("language", a.language, 0.f, 2.f);
     f("ads_sens", a.adsSens, 0.01f, 10.f);
     f("scope_sens", a.scopeSens, 0.01f, 10.f);
     f("toggle_crouch", a.toggleCrouch, 0.f, 1.f);

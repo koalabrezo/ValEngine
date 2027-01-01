@@ -35,7 +35,7 @@ bool SpaceScene::init(Renderer& renderer, const WallScreen& wall, std::string& e
         P<ID3DBlob> v, f;
         const auto compiles = [&](const char* name, const char* target, P<ID3DBlob>& out) {
             e.Reset();
-            return right(compileShader(kSpaceShader, sizeof kSpaceShader - 1, name, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, &out, &e));
+            return right(compileShader(kSpaceShader.c_str(), kSpaceShader.size(), name, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, &out, &e));
         };
         if (!compiles(p.vs, "vs_5_0", v) || !compiles(p.ps, "ps_5_0", f)
             || !right(dev->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &p.target.vs))
