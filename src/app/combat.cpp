@@ -152,7 +152,15 @@ void App::rhythmKills() {
     for (int k = 0; k < news.perfects; k++) celebrateKill(weapon);
 }
 
+void App::lostDuel(const BotShot& b) {
+    if (!drill || b.who < 0 || size_t(b.who) >= bots.list.size()) return;
+    const GameHud::Fighter who = b.agent < 0 ? GameHud::Fighter{"Bot", ""} : fighter(b.agent);
+    duels.add({true, bots.list[size_t(b.who)].j.pos, player.pos, who.name, who.face, gunName(b.gun), b.region == Head, b.wall});
+}
+
+// Every kill of a bullet, a knife or an ability goes through here.
 void App::feedKill(const Hit& hit, const std::string& weaponName, bool wall) {
+    if (drill && hit.who >= 0 && size_t(hit.who) < bots.list.size()) duels.add({false, bots.list[size_t(hit.who)].j.pos, player.pos, "", "", "", hit.region == Head, wall});
     gameHud.killed({fighter(-1), fighter(hit.agent), weaponName, hit.region == Head, wall, Weapon::match.inRound}, time);
 }
 
@@ -279,6 +287,7 @@ void App::suffer(const Vec3& eye) {
         gameHud.hurt(b.from, time);
         if (narrates()) narrator.say(sound, life > 0 ? narration.hurt(b.damage) : narration.died());
         if (life <= 0) {
+            lostDuel(b);
             die(b.region, d * (-1 / n));
             chatDeath(b);
             gameHud.killed({fighter(b.agent), fighter(-1), gunName(b.gun), b.region == Head, b.wall}, time);

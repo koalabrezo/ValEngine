@@ -53,10 +53,11 @@ Command Opener::move(const DrillSpot& spot, const Bot& b, float dt) {
 
 AttackDrill::AttackDrill(DrillPlan plan, const World& world, std::shared_ptr<const Ways> ways)
     : plan_(std::move(plan)), world_(&world), ways_(waysFor(plan_, world, std::move(ways))), mind_(world, *ways_) {
-    for (const DrillSpot& s : plan_.spots) level_.push_back(headLevel(world, s.looksFrom() + Vec3{0, 0, kEyes}, s.yaw));
+    for (const DrillSpot& s : plan_.spots) spots_.push_back(peekWide(world, s));
+    for (const DrillSpot& s : spots_) level_.push_back(headLevel(world, s.looksFrom() + Vec3{0, 0, kEyes}, s.yaw));
     if (!plan_.spike) return;
     std::vector<Vec3> places;
-    for (const DrillSpot& s : plan_.spots) places.push_back(s.pos);
+    for (const DrillSpot& s : spots_) places.push_back(s.pos);
     routes_.find(world, plan_.spike->pos, places);
 }
 
@@ -104,7 +105,7 @@ void AttackDrill::begin() {
     for (size_t i : drawn_) {
         Actor a;
         a.spot = i;
-        a.as = plan_.spots[i];
+        a.as = spots_[i];
         a.instincts.begin(rng_);
         if (a.as.opens) {
             const Vec3 d = *a.as.opens - a.as.pos;
@@ -252,7 +253,7 @@ bool AttackDrill::takePost(Actor& a, const Bot& b) {
     std::sort(order.begin(), order.end());
     for (const auto& [cost, i] : order) {
         const Vec3 d = all[i].look - all[i].at;
-        if (!a.run.begin(routes_.to(b.j.pos, all[i].at), std::atan2(d.y, d.x))) continue;
+        if (!a.run.begin(*world_, routes_.to(b.j.pos, all[i].at), std::atan2(d.y, d.x))) continue;
         a.post = i;
         return true;
     }
@@ -317,7 +318,7 @@ bool AttackDrill::goDefuse(size_t which, Actor& a, Bot& b, bool sees, float dt) 
         if (looks) away_[which] = far;
         if (!fights && !somebodyGoes(a)) a.patience -= dt;
         if (hold(a, b) || fights || !looks || !b.j.onGround || far < 0 || spare < 0 || !isNearest(a, which)) return true;
-        if (!a.run.begin(routes_, b.j.pos)) return true;
+        if (!a.run.begin(*world_, routes_, b.j.pos)) return true;
         a.turn = Actor::Goes;
         a.regroups = 1e9f;  // the others are already where they hold
     }
@@ -326,7 +327,7 @@ bool AttackDrill::goDefuse(size_t which, Actor& a, Bot& b, bool sees, float dt) 
         if (fights || !looks || !b.j.onGround) return a.tries > 0;
         if (far < 0 || spare < 0 || (a.patience > 0 && spare > kHurries)) return a.tries > 0;
         if (somebodyGoes(a)) return a.tries > 0;
-        a.turn = a.run.begin(routes_, b.j.pos) ? Actor::Goes : Actor::Cannot;
+        a.turn = a.run.begin(*world_, routes_, b.j.pos) ? Actor::Goes : Actor::Cannot;
         if (a.turn == Actor::Cannot) return a.tries > 0;
         constexpr float kTogether = 1200;
         constexpr int kComes = 85;  // of each 100
@@ -381,13 +382,13 @@ std::optional<Vec3> AttackDrill::appear(size_t which, const std::vector<Bot>&, c
         return {};
     }
     a.came = true;
-    return plan_.spots[a.spot].pos;
+    return a.as.pos;
 }
 
 void AttackDrill::prepare(size_t which, Bot& b, float dt) {
     if (which >= actors_.size()) return;
     Actor& a = actors_[which];
-    const DrillSpot& s = plan_.spots[a.spot];
+    const DrillSpot& s = spots_[a.spot];
     b.gun = a.gun;
     const bool plays = !holds() && end_ == End::None, runs = a.reaction.does() == Reaction::Goes || a.reaction.does() == Reaction::Returns;
     a.feet = b.j.pos;
@@ -510,7 +511,7 @@ void Rehearsal::prepare(size_t which, Bot& b, float dt) {
     constexpr float kWaits = 1, kShows = 1.4f;
     if (playing && defense_) {
         Going& w = walkers_[which];
-        b.faces = w.walker.faces(s, which < watched.size() ? watched[which] : Watched{s.looksFrom() + Vec3{std::cos(s.yaw), std::sin(s.yaw), 0} * 1000.f, 0}, b.j.pos);
+        b.faces = w.walker.faces(s, which < watched.size() ? watched[which] : Watched{s.looksFrom() + Vec3{std::cos(s.yaw), std::sin(s.yaw), 0} * 1000.f, 0, {}}, b.j.pos);
         if (!w.walker.there || (w.there += dt) < kShows) return;
         w = {};
     } else if (playing) {

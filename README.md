@@ -75,6 +75,9 @@ looks and where it comes out. Each round draws some of those places and ends whe
 drill the bots come to you instead: you draw the path of each one, and they keep coming, a few at once and always at the same pace,
 until you leave.
 
+The Report page of the Esc menu (Match) shows the duels of the drill on the map: the places you lost the most to, where you died, and who killed
+you most. It also opens when you leave the drill.
+
 Any of them can have the spike already planted: point at a bomb site and press G in the editor, and say in the menu how long until it
 explodes. In an attack drill it is yours, and they come to defuse it; in a defense drill it is theirs, and only defusing it (hold 4) wins.
 

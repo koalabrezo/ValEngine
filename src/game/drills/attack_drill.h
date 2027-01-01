@@ -3,6 +3,7 @@
 // they leave their places to take it back: one of them goes to defuse it, and those who came along spread out to hold the ways to it. It
 // is also won when it explodes.
 #pragma once
+#include "game/drills/angles.h"
 #include "game/drills/defense_drill.h"
 #include "game/drills/drill.h"
 #include "game/drills/drill_plan.h"
@@ -94,6 +95,7 @@ private:
     float between(float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng_); }
 
     DrillPlan plan_;
+    std::vector<DrillSpot> spots_;  // those of the plan, as each bot takes them: see peekWide
     const World* world_;
     std::shared_ptr<const Ways> ways_;
     Awareness mind_;

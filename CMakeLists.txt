@@ -29,6 +29,7 @@ add_library(val_rules STATIC
   src/game/abilities/jett.cpp
   src/game/bots/bot_pose.cpp
   src/game/bots/bots.cpp
+  src/game/drills/angles.cpp
   src/game/drills/attack_drill.cpp
   src/game/drills/awareness.cpp
   src/game/drills/defense_drill.cpp
@@ -39,6 +40,7 @@ add_library(val_rules STATIC
   src/game/drills/walker.cpp
   src/game/maps/map_parts.cpp
   src/game/maps/ways.cpp
+  src/game/modes/duel_report.cpp
   src/game/modes/narration.cpp
   src/game/player/footsteps.cpp
   src/game/player/movement.cpp
@@ -143,6 +145,7 @@ add_executable(ValEngine WIN32
   src/app/menu/main_menu.cpp
   src/app/menu/menu_kit.cpp
   src/app/menu/pause_menu.cpp
+  src/app/menu/report_page.cpp
   src/app/menu/settings_tabs.cpp
   src/app/menu/showcase.cpp
   src/app/menu/skin_pictures.cpp
@@ -173,7 +176,7 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene valorant_config)
+foreach(name abilities chat movement recoil bots crosshair rhythm light angles attack_drill defense_drill drill_code duel_report spike narration walls ways scene valorant_config)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}")

@@ -102,6 +102,7 @@ void App::restartMatch() {
     if (weapon.ready()) weapon.reset();
     if (rhythm) rhythm->restart();
     weapon.clearKills();
+    duels.clear();
     restartBots();
 }
 
@@ -125,12 +126,13 @@ void App::matchPage() {
     std::vector<const char*> names;
     if (own) names.push_back(own);
     const bool hasOptions = takesDrills() && !editor;
-    if (hasOptions) names.insert(names.end(), {"DEFENSE", "OPTIONS"});
+    if (hasOptions) names.insert(names.end(), {"DEFENSE", "OPTIONS", "REPORT"});
     names.push_back("SKIN TEST");
     int& sub = subpage[MatchPage];
     sub = std::clamp(sub, 0, int(names.size()) - 1);
     kit.subtabs(names, sub);
     if (sub == int(names.size()) - 1) return skinTestRows();
+    if (hasOptions && sub == kReportTab) return duelReport();
     if (sub == 2) {
         kit.beginList("options", MenuKit::kUnderSubtabs);
         kit.section("DRILLS");

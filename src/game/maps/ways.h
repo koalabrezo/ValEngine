@@ -6,6 +6,9 @@
 #include <unordered_map>
 #include <vector>
 
+// On foot from one to the other, without going around, over or under anything.
+bool walksStraight(const World& world, const Vec3& a, const Vec3& b);
+
 class Ways {
 public:
     static constexpr float kEach = 75;  // cm between two points

@@ -63,6 +63,11 @@ how a new version is found, downloaded and installed.
   halfway through its path: goes for the player, waits for them there, or goes on with the aim on that side.
   Through walls they only shoot at who they saw go behind one, for a moment and at where it was going (`Bots::suspect`), and only the
   shots that their weapon takes through that wall (`Bots::reaches`, with the same `crossWalls` of the player).
+- **How the bots take a corner:** `angles.h`. `swingWide` takes a path away from the corners it turns at, `cornerYaw` has them look past the
+  corner before getting to it, so what takes them out is a sidestep (A/D) and not a run forward, and `peekWide` stages the marked spots of an
+  attack drill the same way, farther back from the cover. Where there is no room they stay as they were drawn.
+- **Report of the duels:** `DuelReport` (`src/game/modes/duel_report.h`) keeps the duels of the drill, won and lost, and joins the ones of a same
+  place; `ReportPage` (`src/app/menu/report_page.h`) draws it over the floor of `Ways`. It is emptied when another drill starts, not by F5.
 - **Ways of a map:** `Ways` (`src/game/maps/ways.h`) is its whole floor, walked once behind the loading (`App::findWays`). The bots find
   their way with it, and `Ways::detour` says how much longer than straight a sound comes, which is how much the walls muffle it
   (`SurfaceSounds::muffle`, with the curves and the equalizer read from the game).

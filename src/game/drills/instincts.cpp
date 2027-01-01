@@ -135,7 +135,7 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
         does_ = Nothing;
         if (away_ && home) {
             const float yaw = b.yaw;
-            does_ = run_.begin(mind.ways().walk(mind.world(), b.j.pos, *home), yaw) ? Returns : Nothing;
+            does_ = run_.begin(mind.world(), mind.ways().walk(mind.world(), b.j.pos, *home), yaw) ? Returns : Nothing;
         }
     }
     if (does_ == Goes && (run_.there() || run_.stuck())) hold(between(1, 2.5f));
@@ -149,7 +149,7 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
     if (place < 0) return;
     if (leaves && roll < share.goes) {
         const Vec3 at = mind.ways().at(place), d = at - b.j.pos;
-        if (SpikeRun run; run.begin(mind.ways().walk(mind.world(), b.j.pos, at, kNear), std::atan2(d.y, d.x))) {
+        if (SpikeRun run; run.begin(mind.world(), mind.ways().walk(mind.world(), b.j.pos, at, kNear), std::atan2(d.y, d.x))) {
             run_ = run;
             does_ = Goes;
             away_ = true;

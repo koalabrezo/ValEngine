@@ -1,6 +1,7 @@
 // How the bots of the drills go along a path.
 #pragma once
 #include "game/bots/bots.h"
+#include "game/drills/angles.h"
 #include "game/drills/drill_plan.h"
 #include "game/drills/spike_routes.h"
 #include <utility>
@@ -10,6 +11,7 @@
 struct Watched {
     Vec3 at;
     float from = 0;  // cm of the path, walked, when it starts looking there
+    std::vector<Corner> corners;  // of the path: before that, it takes each one looking past it
 };
 // start: where the player holds, which says how far away the place is. Never where the player is now.
 Watched watched(const DrillSpot& spot, const Vec3& start, const World& world);
@@ -34,13 +36,14 @@ std::optional<size_t> blockedAt(const DrillSpot& spot, const World& world);
 class SpikeRun {
 public:
     static constexpr float kSpeed = 480;  // cm per second, with some to spare
-    bool begin(const SpikeRoutes& routes, const Vec3& from);  // false: there is no way
-    bool begin(std::vector<Vec3> path, float yaw);  // to somewhere else, looking there to that side
+    bool begin(const World& world, const SpikeRoutes& routes, const Vec3& from);  // false: there is no way
+    bool begin(const World& world, std::vector<Vec3> path, float yaw);  // to somewhere else, looking there to that side
     bool there() const { return walker_.there; }
     bool stuck() const { return walker_.stuck; }
     Command move(const Bot& b, float dt) { return walker_.move(way_, b, dt); }
-    float faces(const Vec3& pos) const;  // ahead
+    float faces(const Vec3& pos) const;  // ahead, and past each corner before getting to it
 private:
     Walker walker_;
     DrillSpot way_;
+    std::vector<Corner> corners_;
 };

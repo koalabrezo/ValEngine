@@ -5,6 +5,7 @@
 #include "app/frame_clock.h"
 #include "app/game_hud/game_hud.h"
 #include "app/menu/menu_kit.h"
+#include "app/menu/report_page.h"
 #include "app/menu/skin_pictures.h"
 #include "app/options.h"
 #include "app/program.h"
@@ -21,6 +22,7 @@
 #include "game/audio/surface_sounds.h"
 #include "game/bots/bot_renderer.h"
 #include "game/drills/drill.h"
+#include "game/modes/duel_report.h"
 #include "game/modes/scoreboard.h"
 #include "game/maps/level.h"
 #include "game/maps/map_parts.h"
@@ -139,6 +141,7 @@ private:
     void celebrateKill(Weapon& by, bool head = false);
     void hitSound(Judgement judgement);
     void knifeSwing(const KnifeSwing& swing, int which);
+    void lostDuel(const BotShot& shot);
     void feedKill(const Hit& hit, const std::string& weaponName, bool wall);
 
     // simulation.cpp: keys, movement and weapon
@@ -240,6 +243,7 @@ private:
     void say(MenuKit::Cue cue);
     void menuSounds();  // once per frame: the volume, and what opens and closes
     void matchPage();
+    static constexpr int kReportTab = 3;  // of the match page, in a map with drills
     void matchSide();
     void abilityRow();
     void rangeRows();
@@ -296,6 +300,7 @@ private:
     void editorFrame();
     void drillRows();  // what whoever plays chooses, in any drill
     void drillsPage();
+    void duelReport();
     void planRows();
     const std::vector<SavedDrill>& drillsOf(const std::string& map);
     void drillList(bool defense);
@@ -525,6 +530,11 @@ private:
     bool readingAgents = false;
     void pollAgents();
     Scoreboard scoreboard;
+    // The duels of the drill being played. Starting it again adds to them; another drill, or this one after leaving it, begins a new report.
+    DuelReport duels;
+    std::filesystem::path duelsOf;  // the file of that drill; empty: it was left
+    float duelsYaw = 0;  // where it starts looking to
+    ReportPage reportPage;
     bool readingHands = false;
     std::vector<Agent> agents;
     std::string agentInUse = "Wushu", agentLoading;  // Wushu: the name Jett has in the files

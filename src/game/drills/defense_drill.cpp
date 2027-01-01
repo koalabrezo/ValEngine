@@ -15,7 +15,8 @@ namespace {
 DefenseDrill::DefenseDrill(DrillPlan plan, const World& world, std::shared_ptr<const Ways> ways)
     : plan_(std::move(plan)), world_(&world), ways_(waysFor(plan_, world, std::move(ways))), mind_(world, *ways_) {
     std::vector<Vec3> ends;
-    for (const DrillSpot& s : plan_.spots) {
+    for (DrillSpot& s : plan_.spots) {
+        s.path = swingWide(world, s.pos, std::move(s.path));
         watched_.push_back(watched(s, plan_.start, world));
         ends.push_back(s.looksFrom());
     }
@@ -241,7 +242,7 @@ bool DefenseDrill::takePost(Actor& a, const Bot& b) {
     for (const auto& [cost, i] : order) {
         const Vec3 d = spike_->pos() - all[i].at;
         SpikeRun run;
-        if (!run.begin(routes_.to(b.j.pos, all[i].at), std::atan2(d.y, d.x))) continue;
+        if (!run.begin(*world_, routes_.to(b.j.pos, all[i].at), std::atan2(d.y, d.x))) continue;
         a.run = run;
         a.post = i;
         return true;
@@ -260,7 +261,7 @@ void DefenseDrill::goToSpike(Actor& a, const Bot& b, float dt) {
         takePost(a, b);
         return;
     }
-    if (SpikeRun run; run.begin(routes_, b.j.pos)) a.run = run;
+    if (SpikeRun run; run.begin(*world_, routes_, b.j.pos)) a.run = run;
 }
 
 Command DefenseDrill::drive(size_t which, const Bot& b, float dt) {

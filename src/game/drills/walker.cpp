@@ -16,7 +16,7 @@ Watched watched(const DrillSpot& s, const Vec3& start, const World& world) {
     const float reach = std::max(kLeast, flat(end, until));
     const Vec3 at = end + Vec3{std::cos(s.yaw) * reach, std::sin(s.yaw) * reach, until.z - end.z};
     const RayHit wall = world.raycast(end, at);
-    Watched w{wall.found ? end + (at - end) * std::max(0.f, wall.t - 20 / reach) : at, 0};
+    Watched w{wall.found ? end + (at - end) * std::max(0.f, wall.t - 20 / reach) : at, 0, cornersOf(world, s.pos, s.path)};
     // as close as the end itself, the angle would turn too much on the way
     if (flat(w.at, end) < kLeast) w.at = {end.x + std::cos(s.yaw) * kLeast, end.y + std::sin(s.yaw) * kLeast, w.at.z};
     float walked = 0;
@@ -48,6 +48,7 @@ float Walker::nods(const DrillSpot& s, const Watched& watch, const Vec3& pos) co
 float Walker::faces(const DrillSpot& s, const Watched& watch, const Vec3& pos) const {
     if (there || next >= s.path.size()) return s.yaw;
     if (aims(s, watch, pos)) return std::atan2(watch.at.y - pos.y, watch.at.x - pos.x);
+    if (const auto corner = cornerYaw(watch.corners, s.path, next, pos)) return *corner;
     const Vec3& from = next ? s.path[next - 1] : s.pos;
     return std::atan2(s.path[next].y - from.y, s.path[next].x - from.x);
 }
@@ -113,30 +114,33 @@ std::optional<size_t> blockedAt(const DrillSpot& spot, const World& world) {
     return {};
 }
 
-bool SpikeRun::begin(const SpikeRoutes& routes, const Vec3& from) {
+bool SpikeRun::begin(const World& world, const SpikeRoutes& routes, const Vec3& from) {
     walker_ = {};
     way_ = {};
     way_.pos = from;
-    way_.path = routes.from(from);
+    way_.path = swingWide(world, from, routes.from(from));
     if (way_.path.empty()) return false;
     const Vec3& end = way_.path.back();
     const Vec3& before = way_.path.size() > 1 ? way_.path[way_.path.size() - 2] : from;
     way_.yaw = std::atan2(end.y - before.y, end.x - before.x);
+    corners_ = cornersOf(world, from, way_.path);
     return true;
 }
 
-bool SpikeRun::begin(std::vector<Vec3> path, float yaw) {
+bool SpikeRun::begin(const World& world, std::vector<Vec3> path, float yaw) {
     if (path.empty()) return false;
     walker_ = {};
     way_ = {};
     way_.pos = path.front();
-    way_.path = std::move(path);
+    way_.path = swingWide(world, way_.pos, std::move(path));
     way_.yaw = yaw;
+    corners_ = cornersOf(world, way_.pos, way_.path);
     return true;
 }
 
 float SpikeRun::faces(const Vec3& pos) const {
     if (walker_.there || walker_.next >= way_.path.size()) return way_.yaw;
+    if (const auto corner = cornerYaw(corners_, way_.path, walker_.next, pos)) return *corner;
     const Vec3& to = way_.path[walker_.next];
     return flat(to, pos) < 60 ? way_.yaw : std::atan2(to.y - pos.y, to.x - pos.x);
 }

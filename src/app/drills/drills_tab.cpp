@@ -3,7 +3,9 @@
 #include "game/drills/drill_code.h"
 #include "game/modes/ranks.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <utility>
 
 // Only in a map of the game.
 bool App::takesDrills() const {
@@ -20,7 +22,7 @@ void App::changeMatch(const DrillPlan* plan) {
         level.drill = plan->defense ? DefenseDrill::place(*plan) : AttackDrill::place(*plan);
         level.start = {};
         level.start.pos = plan->start + Vec3{0, 0, 1};
-        level.startYaw = plan->yaw;
+        level.startYaw = duelsYaw = plan->yaw;
         drillTitle = plan->fullTitle();
     } else {
         level.drill.reset();
@@ -43,6 +45,7 @@ void App::playDrill(const std::filesystem::path& file) {
     DrillPlan plan;
     if (!loadPlan(plan, file)) return;
     drillFile = file;
+    if (std::exchange(duelsOf, file) != file) duels.clear();
     editor.reset();
     if (plan.defense) drill = std::make_unique<DefenseDrill>(plan, level.world(), ways.valid() ? ways.get() : nullptr);
     else drill = std::make_unique<AttackDrill>(plan, level.world(), ways.valid() ? ways.get() : nullptr);
@@ -122,6 +125,7 @@ void App::leaveDrill() {
     editor.reset();
     drill.reset();
     drillFile.clear();
+    duelsOf.clear();
     changeMatch(nullptr);
 }
 
@@ -260,7 +264,9 @@ void App::drillsPage() {
         if (kit.side("COPY DRILL CODE")) shareDrill(drillFile);
         if (kit.side("LEAVE THE DRILL")) {
             leaveDrill();
-            ui.menuOpen = false;
+            // how it went, before going on
+            if (duels.lost()) subpage[MatchPage] = kReportTab;
+            else ui.menuOpen = false;
             return;
         }
         kit.sideText(keyName(settings.keys.t[ActRestart][0]) + " starts it again and F6 goes to the editor.");
@@ -273,6 +279,13 @@ void App::drillsPage() {
     }
     if (drillNoticeShows()) kit.sideText(drillNotice);
     drillList(subpage[MatchPage] == 1);
+}
+
+// Of the drill being played, or of the one that was just left.
+void App::duelReport() {
+    using namespace std::chrono_literals;
+    const bool walked = ways.valid() && ways.wait_for(0s) == std::future_status::ready;
+    reportPage.draw(kit, duels, walked ? ways.get().get() : nullptr, duelsYaw);
 }
 
 // The ones of a side, in a section for each site.
