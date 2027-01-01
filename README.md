@@ -84,6 +84,8 @@ you most. It also opens when you leave the drill.
 Any of them can have the spike already planted: point at a bomb site and press G in the editor, and say in the menu how long until it
 explodes. In an attack drill it is yours, and they come to defuse it; in a defense drill it is theirs, and only defusing it (hold 4) wins.
 
+There are 470 more drills, for the 13 maps, in [extras/drills](extras/drills/README.md): copy the ones you want into `drills/`, next to `data/`.
+
 Some pieces of a map move or break, as in the game: on Ascent, the doors of A and B start open and F at their switch ("Use Object" in the
 Controls page) closes and opens them, bullets turn them red and then destroy them, and the plates in mid and the glass of A break. Each round puts everything back.
 

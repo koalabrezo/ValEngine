@@ -34,6 +34,8 @@ bool App::isCurrent(const std::filesystem::path& p, const char* version) {
     return f.read(m, 4) && std::memcmp(m, version, 4) == 0;
 }
 
+bool App::opens(const std::filesystem::path& map) { return isCurrent(map, kMapVersion) || isCurrent(map, kOlderMap); }
+
 std::vector<Skin>& App::skinsOf(const std::string& n) {
     auto i = skins.find(n);
     if (i == skins.end()) i = skins.emplace(n, loadSkins(dataFolder / (n + ".skins"))).first;

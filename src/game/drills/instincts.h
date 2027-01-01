@@ -7,6 +7,9 @@
 #include <optional>
 #include <random>
 
+// Seconds before its shot in which one that is moving has to start to stop.
+inline constexpr float kBrakes = .12f;
+
 // How far up or down to look, from there and to that side, to be at the height of the head of who walks there.
 float headLevel(const World& world, const Vec3& eyes, float yaw);
 // Where a player heard at that place would come into sight: the nearest point beside it that can be seen. Empty when there is none.

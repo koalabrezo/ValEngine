@@ -13,8 +13,8 @@ Setup::Setup(const std::filesystem::path& data) : data_(data) {
     };
     const auto file = [&](const char* name) { return textOf(data / name); };
     if (!App::isCurrent(data / "Game.hud", HudArt::kVersion)) add("Interface", {"hud", file("Game.hud")});
-    if (!App::isCurrent(data / "Ascent.map", kMapVersion)) add("Ascent", {"map", "Ascent", file("Ascent.map")});
-    if (!App::isCurrent(data / "Sky.map", kMapVersion)) add("Sky", {"sky", file("Sky.map")});
+    if (!App::opens(data / "Ascent.map")) add("Ascent", {"map", "Ascent", file("Ascent.map")});
+    if (!App::opens(data / "Sky.map")) add("Sky", {"sky", file("Sky.map")});
     std::error_code e;
     bool pictures = App::isCurrent(SkinPictures::file(data / "icons", App::kKnife), SkinPictures::kVersion);
     for (const auto& w : catalog()) pictures = pictures && App::isCurrent(SkinPictures::file(data / "icons", w.name), SkinPictures::kVersion);

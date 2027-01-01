@@ -39,7 +39,7 @@ std::string mapTitle(const std::wstring& map) {
 // Every map of the game, and whatever else is in the data folder.
 void App::findMaps() {
     mapNames.clear();
-    for (const auto& [file, title] : kMaps) mapNames.push_back({file, title, isCurrent(dataFolder / (std::wstring(file) + L".map"), kMapVersion)});
+    for (const auto& [file, title] : kMaps) mapNames.push_back({file, title, opens(dataFolder / (std::wstring(file) + L".map"))});
     std::error_code e;
     for (const auto& f : std::filesystem::directory_iterator(dataFolder, e)) {
         const std::wstring name = f.path().stem().wstring();

@@ -56,7 +56,8 @@ private:
         Instincts instincts;
         Reaction reaction;
         Vec3 feet;
-        float swings = 0;  // seconds it still goes on after seeing the player, before stopping to shoot
+        float swings = 1;  // of the time until its shot, how much it still goes on after seeing the player; 0: it stops
+        float saw = 0;  // seconds seeing the player
         float lost = 0, unseen = 0;  // seconds without fighting, and at the end without seeing the player
         bool called = false, pushes = false;  // heard the player defusing; pushes: goes all the way to the spike
         size_t post = 0;  // of SpikeRoutes::posts, for the others

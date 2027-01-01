@@ -632,6 +632,43 @@ int main() {
         verifies("   and they shoot", float(shots), 20, 1e6f);
     }
 
+    // From coming out and seeing the player to the first shot: faster with the rank, and never twice the same.
+    {
+        DrillPlan one = p;
+        one.spike.reset();
+        one.seconds = 0;
+        one.few = one.many = 100;
+        DrillSpot corner;
+        corner.pos = {1130, 200, 1};
+        corner.opens = Vec3{1130, -120, 1};
+        corner.yaw = kHalf;
+        corner.gun = 13;
+        one.spots = {corner};
+        struct Times { float early, middle, late; };
+        const auto reacts = [&](int rank) {
+            std::vector<float> all;
+            for (unsigned seed = 1; seed <= 60; seed++) {
+                Match t(one, m, seed, rank);
+                t.player.pos = {-700, -150, 1};
+                float saw = -1;
+                while (!t.shots && t.time < 14) {
+                    t.run(kStep);
+                    if (!t.bots.list[0].seesPlayer) saw = -1;
+                    else if (saw < 0) saw = t.time;
+                }
+                if (t.shots && saw >= 0) all.push_back(t.time - saw);
+            }
+            std::sort(all.begin(), all.end());
+            verifies("who comes out shoots", float(all.size()), 60, 60);
+            return all.empty() ? Times{} : Times{all[all.size() / 10], all[all.size() / 2], all[all.size() * 9 / 10]};
+        };
+        const Times iron = reacts(0), gold = reacts(kGold), radiant = reacts(int(kRanks.size()) - 1);
+        verifies("   Iron takes its time", iron.middle, .62f, .9f);
+        verifies("   Gold is faster", gold.middle, .38f, .56f);
+        verifies("   Radiant even more, and does not wait to reach its mark", radiant.middle, .15f, .29f);
+        verifies("   and the same one is not always as fast", gold.late - gold.early, .15f, .45f);
+    }
+
     std::printf("%d failure(s)\n", failures);
     return failures != 0;
 }

@@ -71,7 +71,7 @@ bool loadMap(const std::wstring& file, MapCpu& m, std::string& error) try {
     char mark[4];
     l.copy(mark, 4);
     const bool orientedZones = std::memcmp(mark, kMapVersion, 4) == 0;
-    if (!orientedZones && std::memcmp(mark, "TRMa", 4)) {
+    if (!orientedZones && std::memcmp(mark, kOlderMap, 4)) {
         error = "map file from another version; convert it again";
         return false;
     }

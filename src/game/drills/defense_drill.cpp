@@ -5,7 +5,7 @@
 namespace {
     constexpr float kEyes = 165;
     constexpr float kGoesOn = .8f;  // seconds without seeing the player until it walks again
-    constexpr float kReaction = .66f, kHead = .25f;  // in Gold; the reaction runs from the moment it sees the player, even while it still moves
+    constexpr float kReaction = .56f, kHead = .25f;  // in Gold; the reaction runs from the moment it sees the player, even while it still moves
     constexpr float kLeaves = 6;  // seconds at the end of the path with nobody in sight: it got in
 
     float flat(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y); }
@@ -144,8 +144,8 @@ std::optional<Vec3> DefenseDrill::appear(size_t which, const std::vector<Bot>& l
     a.spot = *spot;
     a.alive = true;
     a.instincts.begin(rng_);
-    // some stop as soon as they see the player, others swing wide
-    a.swings = rng_() % 100 < 35 ? between(.3f, .55f) : between(0, .22f);
+    // nobody stops before taking in what it saw: some do it halfway to the shot, others swing until it is time to shoot
+    a.swings = rng_() % 100 < 35 ? 1 : between(.35f, .8f);
     came_++;
     a.gun = BotGun(s.gun < 0 ? int(rng_() % unsigned(kBotGuns)) : s.gun);
     actors_[which] = a;
@@ -191,7 +191,10 @@ void DefenseDrill::prepare(size_t which, Bot& b, float dt) {
     }
     const bool sees = b.fights();
     a.lost = sees ? 0 : a.lost + dt;
-    if (sees) a.swings -= dt;
+    // the reaction of a sniper rifle only starts once it stands still
+    constexpr float kScopes = .15f;
+    a.saw = sees ? a.saw + dt : 0;
+    if (sees && a.saw > (isSniper(b.gun) ? kScopes : b.reacts - kBrakes) * a.swings) a.swings = 0;
     if (a.lost > .5f) a.instincts.calm();
     if (!ended()) react(a, b, dt);
     // it stops to shoot, and walks on once the player is out of sight

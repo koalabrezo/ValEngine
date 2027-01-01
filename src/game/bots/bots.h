@@ -32,7 +32,7 @@ struct BotRules {
     float slower = 1, misses = 1;  // of the sniper rifles: times the reaction, and times the shots that miss
     bool hears = true;  // turns to the shots of the player nearby
     bool knowsPlayer = false;  // attack drills and tests: always knows where the player is, without having to notice
-    bool lifelike = false;  // drills: gets ready while it still moves, and shoots sooner and closer when its aim was already there
+    bool lifelike = false;  // drills: gets ready while it still moves, shoots sooner and closer when its aim was already there, and never takes the same time
     float corpse = 2.5f;  // seconds a dead one stays on the ground
     std::vector<BotGun> guns{BotGun::Vandal};  // each one that appears rolls one of these; a pilot may give another
 };
@@ -70,7 +70,8 @@ struct Bot {
     bool holdsFire = false, zoomed = false, dozes = false;  // dozes: notices nobody
     bool defuses = false;  // the spike, with the device in its hands
     float nods = 0;  // while it looks where the pilot says, how far up or down
-    float ready = 1;  // lifelike: times the reaction, by how far off the aim was when it saw the player
+    float ready = 1;  // lifelike: times the reaction, by how far off the aim was when it saw the player, and by luck
+    float reacts = .5f;  // lifelike: seconds from seeing the player until it can shoot, this time
     bool dissolves = false;  // killed by the explosion of the spike
     std::optional<float> faces;  // looks there and not at the player; one that has to notice the player looks there again after losing it
     float reaction = 0, accuracy = 1;  // with a sniper rifle: seconds until the shot, and how many of them hit

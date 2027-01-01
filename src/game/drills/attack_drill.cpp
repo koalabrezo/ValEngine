@@ -6,7 +6,7 @@
 namespace {
     constexpr float kAir = .675f;  // seconds of a jump
     constexpr float kEyes = 165;  // height of who looks out
-    constexpr float kReaction = .66f, kHead = .25f;  // in Gold; the reaction runs from the moment it sees the player, even while it still moves
+    constexpr float kReaction = .56f, kHead = .25f;  // in Gold; the reaction runs from the moment it sees the player, even while it still moves
     constexpr float kLongWait = .9f;  // seconds until it can shoot again from which it goes back behind its cover
     constexpr float kView = .96f;  // half of what a bot sees ahead, in radians, as in Bots::watch
 
@@ -444,6 +444,8 @@ void AttackDrill::prepare(size_t which, Bot& b, float dt) {
             a.covers = a.called = true;
             a.delay = between(.15f, .55f);
         }
+    } else if (fights && o.state == Opener::Opening && b.j.onGround && (s.way == OpenWay::Run || s.way == OpenWay::Walk) && b.tSees > 0 && b.tSees > b.reacts - kBrakes) {
+        o.go(Opener::Out);  // it reacted before getting there: it stops to shoot from where it is
     } else if (fights && o.state == Opener::Out && s.way != OpenWay::Crouch && b.wait > kLongWait) {
         o.go(Opener::Returning);
         a.covers = a.called = true;

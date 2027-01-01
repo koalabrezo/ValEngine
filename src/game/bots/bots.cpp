@@ -385,9 +385,11 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
     }
     if (rules.lifelike && b.tSees == 0) {
         // from an aim that was already there to one that has to turn a lot
-        constexpr float kFar = 35 * kDegrees;
+        constexpr float kFar = 35 * kDegrees, kVaries = .2f;  // kVaries: how much one reaction differs from the next
         const float off = std::min(1.f, std::fabs(turnTo(b.yaw, std::atan2(eye.y - from.y, eye.x - from.x))) / kFar);
-        b.ready = .9f + .35f * off;
+        std::normal_distribution<float> g01;
+        b.ready = (.8f + .45f * off) * std::exp(kVaries * std::clamp(g01(rng_), -2.f, 2.f));
+        b.reacts = (isSniper(b.gun) ? b.reaction * rules.slower : rules.reaction) * b.ready;
         b.error = rules.error * (.6f + .4f * off);
     }
     b.tSees += dt;

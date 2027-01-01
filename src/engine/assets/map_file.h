@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-inline constexpr const char* kMapVersion = "TRMb";
+inline constexpr const char* kMapVersion = "TRMb", *kOlderMap = "TRMa";  // the older one still opens, with its fall zones as straight boxes
 
 struct TextureCpu {
     int format, srgb, w, h;

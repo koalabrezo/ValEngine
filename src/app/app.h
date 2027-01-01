@@ -113,6 +113,7 @@ private:
     std::string readingLine() const;  // the two things that may be going on, as the screen says them
     void drawReading();
     static bool isCurrent(const std::filesystem::path& file, const char* version = "TRAm");  // false for a file of another version
+    static bool opens(const std::filesystem::path& map);  // one of the version before also does: it is read again while one plays
     static int slotOf(const std::string& name);
 
     // combat.cpp: who hits whom
