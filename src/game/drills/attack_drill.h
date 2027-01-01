@@ -88,6 +88,7 @@ private:
     void react(Actor& a, const Bot& b, float dt);
     bool goDefuse(size_t which, Actor& a, Bot& b, bool sees, float dt);  // true: it is out of its place
     bool takePost(Actor& a, const Bot& b);  // false: there is none left for it
+    bool stays(const Actor& a) const { return plan_.still && !plan_.spike && !a.as.opens; }  // at its mark, whatever it hears or sees
     bool hold(Actor& a, Bot& b);  // of who has a post; false: it is its turn to defuse
     bool somebodyGoes(const Actor& less) const;
     bool isNearest(const Actor& a, size_t which) const;  // to the spike, of those with a post

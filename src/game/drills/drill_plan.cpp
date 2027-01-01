@@ -78,6 +78,7 @@ bool loadPlan(DrillPlan& plan, const std::filesystem::path& file) {
         else if (what == "seconds") s >> p.seconds;
         else if (what == "fill") s >> p.few >> p.many;
         else if (what == "defense") p.defense = true, s >> p.atOnce >> p.gap;
+        else if (what == "still") s >> p.still;
         else if (what == "enemies") s >> p.enemies;
         else if (what == "spike") {
             SpikeSpot q;
@@ -126,6 +127,7 @@ bool savePlan(const DrillPlan& p, const std::filesystem::path& file) {
     const auto place = [&](const Vec3& v) -> std::ostream& { return out << v.x << ' ' << v.y << ' ' << v.z; };
     out << kHeader << "\ntitle " << p.title << "\nmap " << p.map << "\nsite " << p.site << "\nseconds " << p.seconds << "\nfill " << p.few << ' ' << p.many << '\n';
     if (p.defense) out << "defense " << p.atOnce << ' ' << p.gap << '\n';
+    if (p.still) out << "still 1\n";
     out << "start ";
     place(p.start) << ' ' << p.yaw << '\n';
     if (p.spike) {

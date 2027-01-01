@@ -278,6 +278,7 @@ bool AttackDrill::hold(Actor& a, Bot& b) {
 
 // With no spike it comes back to its place; from a place it holds near the spike, there. Otherwise it goes on from wherever it got to.
 void AttackDrill::react(Actor& a, const Bot& b, float dt) {
+    if (plan_.still && !spike_) return;
     const bool waits = a.turn == Actor::Waits || a.turn == Actor::Cannot, posted = a.turn == Actor::Holds && a.run.there();
     const Opener::State at = a.opener.state;
     const bool leaves = !a.follows && (posted || (waits && at != Opener::Opening && at != Opener::Returning));
@@ -457,6 +458,12 @@ void AttackDrill::prepare(size_t which, Bot& b, float dt) {
 Command AttackDrill::drive(size_t which, const Bot& b, float dt) {
     if (which >= actors_.size()) return {};
     Actor& a = actors_[which];
+    if (stays(a)) {
+        Command c;
+        c.yaw = b.yaw;
+        c.crouch = a.as.crouched;
+        return c;
+    }
     if (a.reaction.away() && end_ == End::None) {
         const bool fights = b.fights() && b.j.onGround;
         return fights ? a.instincts.fight(b, *world_, false, dt) : a.reaction.move(b, dt);

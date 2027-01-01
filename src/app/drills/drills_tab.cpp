@@ -214,6 +214,7 @@ void App::planRows() {
         if (kit.slider("Places With a Bot Each Round: At Most", plan.many, 5, 100, nullptr, nullptr, "%")) plan.few = std::min(plan.few, plan.many);
         changed |= kit.settled();
         if (!plan.spike) {
+            changed |= kit.onOff("Bots Stand Still", plan.still);
             kit.slider("Time", plan.seconds, 0, 180, nullptr, "No limit", " s");
             changed |= kit.settled();
         }
