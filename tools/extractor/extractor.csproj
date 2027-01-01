@@ -14,8 +14,12 @@
     <EmbeddedResource Include="../../data_versions.txt" LogicalName="data_versions.txt" />
     <None Include="../../third_party/ww2ogg/packed_codebooks_aoTuV_603.bin" CopyToOutputDirectory="PreserveNewest" Link="packed_codebooks_aoTuV_603.bin" />
   </ItemGroup>
+  <!-- On macOS, mac/install.sh builds the native arm64 library -->
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <None Include="../../build/CUE4Parse-Natives.dylib" CopyToOutputDirectory="PreserveNewest" Link="CUE4Parse-Natives.dylib" />
+  </ItemGroup>
   <!-- CUE4Parse goes on without its native part when it cannot build it; the animations need it -->
-  <Target Name="NeedNatives" AfterTargets="Build">
+  <Target Name="NeedNatives" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
     <Error Condition="!Exists('$(OutDir)CUE4Parse-Natives.dll')" Text="CUE4Parse-Natives.dll was not built: run tools/dev.ps1 setup" />
   </Target>
 </Project>

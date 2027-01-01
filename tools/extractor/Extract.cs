@@ -31,6 +31,7 @@ static class Extract {
     // Half of the cores, up to 8: leaves machine to play while extracting. Each worker opens the game's files by itself, so more
     // than 5 also need 2 GB of free memory each.
     static int Workers() {
+        if (!OperatingSystem.IsWindows()) return Math.Clamp(Environment.ProcessorCount / 2, 1, 5);
         var n = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
         var m = new Memory { Size = (uint)Marshal.SizeOf<Memory>() };
         var fit = GlobalMemoryStatusEx(ref m) ? (int)(m.Free >> 31) : 0;
@@ -161,6 +162,7 @@ static class Extract {
 
     // Windows' own compression: the file takes about a third less space and opens the same. If it fails, it stays at normal size.
     public static void Shrink(string file) {
+        if (!OperatingSystem.IsWindows()) return;
         try {
             using var c = Process.Start(new ProcessStartInfo("compact.exe", ["/c", "/exe:xpress8k", file]) { CreateNoWindow =
                 true, UseShellExecute = false, RedirectStandardOutput = true });

@@ -171,6 +171,11 @@ set_target_properties(launcher PROPERTIES OUTPUT_NAME ValEngine RUNTIME_OUTPUT_D
 target_link_libraries(launcher PRIVATE val_install)
 target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 
+# On macOS (Wine), the extractor.exe bridge forwards extraction to the native arm64 extractor.
+add_executable(bridge mac/bridge.cpp)
+set_target_properties(bridge PROPERTIES OUTPUT_NAME extractor RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bridge")
+target_compile_definitions(bridge PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
 foreach(name abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene valorant_config)

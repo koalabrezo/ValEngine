@@ -58,6 +58,22 @@ Releases are built by GitHub from the code of this repository. With the [GitHub 
 gh attestation verify <file.zip> --repo koalabrezo/ValEngine
 ```
 
+### macOS (Apple silicon, experimental)
+
+ValEngine can run on Apple silicon Macs (macOS 14+, 45 GB free) via Wine + Apple's Game Porting Toolkit, with a native arm64 extractor bridged over `mac/bridge.cpp` / `mac/bridge.sh`. This port is adapted from [20ch/Val-Macos](https://github.com/20ch/Val-Macos) (GPL 3.0).
+
+```sh
+softwareupdate --install-rosetta --agree-to-license   # once
+xcode-select --install                                # once
+brew install gh zstd && gh auth login
+
+git clone https://github.com/koalabrezo/ValEngine.git ~/Games/ValEngine
+cd ~/Games/ValEngine
+mac/install.sh
+```
+
+The script pauses once to ask for `VAL_AES_KEY` in `.env` (it downloads `local/valorant.usmap` and VALORANT packages automatically), then creates `/Applications/ValEngine.app`. *(Note: Rhythm mode video decoding via AVFoundation is not included in this initial PR.)*
+
 ## In the game
 
 B opens the buy menu, which changes the weapon and lets you keep walking, and Esc the menu with everything else: the match, the Collection, where the

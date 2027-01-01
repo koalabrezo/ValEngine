@@ -36,7 +36,10 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: Package
         shell: powershell
-        run: powershell -File tools/dev.ps1 package
+        run: |
+          powershell -File tools/dev.ps1 package
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item build/bridge/Release/extractor.exe build/package/extractor-bridge.exe -Force
       - uses: actions/upload-artifact@v7
         with:
           name: ValEngine
@@ -45,6 +48,7 @@ jobs:
             build/package/*.update
             build/package/update.txt
             build/package/SHA256SUMS.txt
+            build/package/extractor-bridge.exe
       # GitHub signs that this .zip came out of this repository; it only does it for public ones
       - uses: actions/attest-build-provenance@v4
         if: github.ref_type == 'tag' && !github.event.repository.private
@@ -59,4 +63,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           { echo 'Download the `.zip`, extract it and follow "Play" in the README.'; echo; echo 'Who already has the game updates with its button, and does not need to download anything here.'; echo; echo 'SHA-256:'; echo '```'; cat build/package/SHA256SUMS.txt; echo '```'; } > notes.md
-          gh release create "$GITHUB_REF_NAME" build/package/*.zip build/package/*.update build/package/update.txt build/package/SHA256SUMS.txt --draft --title "ValEngine ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
+          gh release create "$GITHUB_REF_NAME" build/package/*.zip build/package/*.update build/package/update.txt build/package/SHA256SUMS.txt build/package/extractor-bridge.exe --draft --title "ValEngine ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes

@@ -1,3 +1,6 @@
 #!/bin/sh
-# What goes to GitHub has to pass tools/check_clean.ps1. The dev.ps1 setup turns this on.
-exec powershell -NoProfile -ExecutionPolicy Bypass -File tools/check_clean.ps1
+# What goes to GitHub has to pass check_clean. dev.ps1 setup / mac/install.sh turn this on.
+if command -v powershell >/dev/null 2>&1; then
+  exec powershell -NoProfile -ExecutionPolicy Bypass -File tools/check_clean.ps1
+fi
+exec /usr/bin/python3 -I tools/check_clean.py
