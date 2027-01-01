@@ -222,7 +222,30 @@ static void doors() {
     verifies("another round: all in its place", float(ahead(150).part), 1, 1);
 }
 
+// A map with a piece kilometers away answers the same as without it, near the map and near the piece.
+static void farPieces() {
+    const auto fill = [](World& m) {
+        m.add({{-3000, -3000, -50}, {3000, 3000, 0}});
+        for (int i = 0; i < 400; i++) m.add({{i % 20 * 300.f - 3000, i / 20 * 300.f - 3000, 0}, {i % 20 * 300.f - 2900, i / 20 * 300.f - 2900, 300}});
+    };
+    World alone, both;
+    fill(alone);
+    fill(both);
+    both.add({{9e7f, -9e7f, 0}, {9e7f + 1000, -9e7f + 1000, 1000}});
+    alone.prepare();
+    both.prepare();
+    int different = 0;
+    for (int i = 0; i < 2000; i++) {
+        const Vec3 from{i % 50 * 110.f - 2750, i / 50 * 130.f - 2600, 150}, to = from + Vec3{std::cos(i * .7f) * 2500, std::sin(i * .7f) * 2500, -60};
+        const RayHit a = alone.raycast(from, to), b = both.raycast(from, to);
+        different += a.found != b.found || (a.found && std::fabs(a.t - b.t) > 1e-5f);
+    }
+    verifies("a piece far away changes nothing in the map", float(different), 0, 0);
+    verifies("  and it is still there", float(both.raycast({9e7f + 496, -9e7f + 496, 5000}, {9e7f + 496, -9e7f + 496, -500}).found), 1, 1);
+}
+
 int main() {
+    farPieces();
     walls();
     doors();
     feet();

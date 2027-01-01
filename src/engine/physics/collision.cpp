@@ -71,8 +71,22 @@ void World::prepare() {
             x1 = std::max(x1, p->x);
             y1 = std::max(y1, p->y);
         }
-    nx_ = std::clamp(int((x1 - x0_) / kCell) + 1, 1, 2000);
-    ny_ = std::clamp(int((y1 - y0_) / kCell) + 1, 1, 2000);
+    // Some maps have pieces kilometers away. A grid that began at them would leave the whole map in a few of its cells: it goes around the
+    // middle of the triangles, and what is out of it stays in the cells at the edges.
+    constexpr int kMost = 2000;
+    const auto fits = [&](float& base, float end, auto at) {
+        const float whole = (end - base) / kCell + 1;
+        if (whole <= kMost) return std::max(1, int(whole));
+        std::vector<float> all;
+        all.reserve(tri_.size());
+        for (const Tri& t : tri_) all.push_back(at(t.a));
+        const auto middle = all.begin() + std::ptrdiff_t(all.size() / 2);
+        std::nth_element(all.begin(), middle, all.end());
+        base = std::clamp(*middle - kMost * kCell / 2, base, end - kMost * kCell);
+        return kMost;
+    };
+    nx_ = fits(x0_, x1, [](const Vec3& v) { return v.x; });
+    ny_ = fits(y0_, y1, [](const Vec3& v) { return v.y; });
     auto each = [&](auto f) {
         for (uint32_t i = 0; i < tri_.size(); i++) {
             const Tri& t = tri_[i];
