@@ -252,10 +252,18 @@ private:
     void go(const std::wstring& map, const std::filesystem::path& drill = {});  // closes this place and opens another
 
     // menu/main_menu.cpp
+    struct MapName {
+        std::wstring file;
+        std::string title;
+        bool here = false;  // in the data folder; the others can be read from the game
+    };
     void playPage();
     bool placeCard(const std::wstring& map, ImVec2 at, ImVec2 size, const std::string& title, const std::string& about, bool isChosen = false);
     void mapsPage();
     void mapDrills(const std::wstring& map, const std::string& title);
+    void findMaps();
+    void missingMap(const MapName& m);
+    void mapPicture(const std::wstring& map, const std::string& title, ImVec2 at, ImVec2 size);
     enum class CardPress { None, Play, Share };
     CardPress drillCard(ImVec2 at, ImVec2 size, const SavedDrill& drill);
 
@@ -357,7 +365,7 @@ private:
         double read = 0;
     };
     std::map<std::string, DrillList> drillLists;  // of each map, read again every second
-    std::vector<std::pair<std::wstring, std::string>> mapNames;  // the maps in the data folder and what they are called
+    std::vector<MapName> mapNames;
     double mapsRead = 0;
     bool drillKeyDown = false;
     std::optional<std::pair<Player, float>> drillHome;  // where one starts in the map without a drill
@@ -379,6 +387,7 @@ private:
     Progress& extraction;
     int& extracting;
     Refresher& refresher;
+    MapReader& mapReader;
     int refreshFailures = 0;  // already told in the chat
     double extractionChecked = 0, readChecked = 0;
     std::map<std::string, std::vector<Skin>> skins;

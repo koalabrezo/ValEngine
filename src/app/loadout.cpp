@@ -408,6 +408,7 @@ void App::pollReaders() {
         if (r == 1) skins.erase(kKnife);
         if (r == 1 && isCurrent(weaponFile(kKnife))) requestKnife();
     }
+    if (static double checked = 0; isTime(checked, time)) mapReader.step();
     pollRefresher();
 }
 

@@ -68,6 +68,9 @@ wrong; Enter opens it, with everything said so far, and the mouse wheel scrolls 
 In the rhythm mode you shoot orbs that follow a music video. The menu creates a song from any MP4 and opens its editor; the songs
 are saved in `beatmaps/`, and the ones put there by hand show up in the list ([file format](docs/BEATMAPS.md)).
 
+Ascent is read the first time you open ValEngine. The other maps are in the main menu too: choose one and press "Add this map", or add all of them,
+and they are read from your VALORANT while you play. Each one takes a few minutes, once, and space on the disk.
+
 A map has drills: rounds in one part of it, which the main menu lists by side, attack or defense, and by bomb site. F5 starts one again.
 
 You make them yourself: choose "Walk the map" in the main menu, and in the Match page of the Esc menu open the editor. There you fly over the map, click where each bot may be, and say its weapon, where it

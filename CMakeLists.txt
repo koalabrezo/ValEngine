@@ -150,6 +150,7 @@ add_executable(ValEngine WIN32
   src/app/menu/showcase.cpp
   src/app/menu/skin_pictures.cpp
   src/app/map_parts.cpp
+  src/app/map_reader.cpp
   src/app/spike_play.cpp
   src/app/main.cpp
   src/app/narration.cpp

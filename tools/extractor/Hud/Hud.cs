@@ -59,7 +59,7 @@ static class Hud {
         ("mode:Rhythm", Modes + "AROS"),
         ("mode:Skins", Modes + "Range")];
     // every map of the game: how its files call it, its name and the picture seen while it opens
-    static readonly (string File, string Name, string? Loading)[] Maps = [("Ascent", "Ascent", "Loading_Ascent"), ("Bonsai", "Split", "Loading_Split"),
+    internal static readonly (string File, string Name, string? Loading)[] Maps = [("Ascent", "Ascent", "Loading_Ascent"), ("Bonsai", "Split", "Loading_Split"),
         ("Triad", "Haven", "Loading_Haven"), ("Duality", "Bind", "Loading_Bind"), ("Port", "Icebox", "Loading_Icebox"), ("Foxtrot", "Breeze", "Valorant_Loading_Breeze"),
         ("Canyon", "Fracture", "Loading_Canyon"), ("Pitt", "Pearl", "Loading_Pearl"), ("Jam", "Lotus", "Loading_Lotus"), ("Juliett", "Sunset", null),
         ("Infinity", "Abyss", "Valorant_Loading_Abyss"), ("Rook", "Corrode", "Valorant_Loading_Corrode"), ("Plummet", "Summit", "Valorant_Loading_Summit")];

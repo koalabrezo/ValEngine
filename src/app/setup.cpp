@@ -222,7 +222,7 @@ std::string App::reading() const {
     std::string all;
     const std::pair<bool, const char*> what[] = {{readingHud, "interface"}, {readingKnife, "knife"}, {readingHands, "hands"}, {readingAgents, "agents"},
         {readingImpacts, "bullet marks"}, {readingSurfaces, "steps"}, {readingVoices, "voices"}, {readingBanners, "kill banners"},
-        {readingStats, "weapon numbers"}, {readingSky, "sky"}};
+        {readingStats, "weapon numbers"}, {readingSky, "sky"}, {mapReader.isReading(), "map"}};
     for (const auto& [on, name] : what)
         if (on) all += (all.empty() ? "" : ", ") + std::string(name);
     return all;

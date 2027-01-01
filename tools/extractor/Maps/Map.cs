@@ -69,7 +69,7 @@ sealed partial class Map(DefaultFileProvider game, string code) {
 
     void Ignore(string reason) => ignored[reason] = ignored.GetValueOrDefault(reason) + 1;
 
-    static Matrix4x4 Matrix(FTransform t) {
+    internal static Matrix4x4 Matrix(FTransform t) {
         var q = new Quaternion((float)t.Rotation.X, (float)t.Rotation.Y, (float)t.Rotation.Z, (float)t.Rotation.W);
         return Matrix4x4.CreateScale((float)t.Scale3D.X, (float)t.Scale3D.Y, (float)t.Scale3D.Z)
             * Matrix4x4.CreateFromQuaternion(q) * Matrix4x4.CreateTranslation((float)t.Translation.X, (float)t.Translation.Y,
@@ -488,8 +488,8 @@ sealed partial class Map(DefaultFileProvider game, string code) {
         var pieceShadow = pieces.ConvertAll(p => reader.Tex(p.Shadow));
         Log.Step("Contact shadows",
             $"{pieceShadow.Where(i => i >= 0).Distinct().Count()} textures at {pieceShadow.Count(i => i >= 0)} pieces");
+        if (!skyOnly) SaveAir(output);  // first: once the map is in its place nothing of it is missing
         Save(output, reader.Textures, allReady, pieceLight, pieceShadow);
-        if (!skyOnly) SaveAir(output);
         Log.Step("Surfaces", string.Join(", ", collisionSurface.GroupBy(q => q).OrderByDescending(q => q.Count())
             .Select(q => $"{q.Key}: {q.Count()}")));
         Log.Step("Collision and spawns",

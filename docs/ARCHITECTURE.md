@@ -68,6 +68,9 @@ how a new version is found, downloaded and installed.
   attack drill the same way, farther back from the cover. Where there is no room they stay as they were drawn.
 - **Report of the duels:** `DuelReport` (`src/game/modes/duel_report.h`) keeps the duels of the drill, won and lost, and joins the ones of a same
   place; `ReportPage` (`src/app/menu/report_page.h`) draws it over the floor of `Ways`. It is emptied when another drill starts, not by F5.
+- **Maps:** the setup reads Ascent, and the main menu offers the others (`kMaps`, in `menu/main_menu.cpp`): `MapReader` reads the ones asked for,
+  one at a time, from the installed game, and belongs to `Program` so that it goes on from one place to another. The bomb sites of all of them
+  are in `Spike.spike`.
 - **Ways of a map:** `Ways` (`src/game/maps/ways.h`) is its whole floor, walked once behind the loading (`App::findWays`). The bots find
   their way with it, and `Ways::detour` says how much longer than straight a sound comes, which is how much the walls muffle it
   (`SurfaceSounds::muffle`, with the curves and the equalizer read from the game).

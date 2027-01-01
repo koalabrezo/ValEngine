@@ -101,6 +101,7 @@ void App::chatReaders() {
     follow("voices", readingVoices, voicesReader, "the voices");
     follow("banners", readingBanners, bannerReader, "the kill banners");
     follow("stats", readingStats, statsReader, "the weapon numbers");
+    follow("map", mapReader.isReading(), mapReader.reader(), mapTitle(mapReader.now()));
     follow("sky", readingSky, skyReader, "the sky");
     follow("spike", readingSpike, spikeReader, "the spike");
     follow("abilities", readingAbilities, abilitiesReader, "the abilities");

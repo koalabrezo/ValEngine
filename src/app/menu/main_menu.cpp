@@ -24,28 +24,29 @@ namespace {
         return all;
     }
 
-    // Every map in the data folder shows up by itself.
-    std::vector<Place> mapsIn(const std::filesystem::path& data) {
-        std::vector<Place> r;
-        std::error_code e;
-        for (const auto& f : std::filesystem::directory_iterator(data, e)) {
-            const std::wstring name = f.path().stem().wstring();
-            if (f.path().extension() != L".map" || name == L"Sky") continue;  // the sky is only a backdrop
-            r.push_back({name, mapTitle(name), ""});
-        }
-        std::sort(r.begin(), r.end(), [](const Place& a, const Place& b) { return a.title < b.title; });
-        return r;
-    }
-}
-
-// The files of the game call most of the maps by another name.
-std::string mapTitle(const std::wstring& map) {
-    static constexpr std::pair<const wchar_t*, const char*> kNames[]{{L"Ascent", "ASCENT"}, {L"Bonsai", "SPLIT"}, {L"Triad", "HAVEN"}, {L"Duality", "BIND"},
+    // The files of the game call most of the maps by another name.
+    constexpr std::pair<const wchar_t*, const char*> kMaps[]{{L"Ascent", "ASCENT"}, {L"Bonsai", "SPLIT"}, {L"Triad", "HAVEN"}, {L"Duality", "BIND"},
         {L"Port", "ICEBOX"}, {L"Foxtrot", "BREEZE"}, {L"Canyon", "FRACTURE"}, {L"Pitt", "PEARL"}, {L"Jam", "LOTUS"}, {L"Juliett", "SUNSET"},
         {L"Infinity", "ABYSS"}, {L"Rook", "CORRODE"}, {L"Plummet", "SUMMIT"}};
-    for (const auto& [file, title] : kNames)
+}
+
+std::string mapTitle(const std::wstring& map) {
+    for (const auto& [file, title] : kMaps)
         if (map == file) return title;
     return upper(textOf(map));
+}
+
+// Every map of the game, and whatever else is in the data folder.
+void App::findMaps() {
+    mapNames.clear();
+    for (const auto& [file, title] : kMaps) mapNames.push_back({file, title, isCurrent(dataFolder / (std::wstring(file) + L".map"), kMapVersion)});
+    std::error_code e;
+    for (const auto& f : std::filesystem::directory_iterator(dataFolder, e)) {
+        const std::wstring name = f.path().stem().wstring();
+        if (f.path().extension() != L".map" || name == L"Sky") continue;  // the sky is only a backdrop
+        if (std::none_of(mapNames.begin(), mapNames.end(), [&](const MapName& m) { return m.file == name; })) mapNames.push_back({name, mapTitle(name), true});
+    }
+    std::sort(mapNames.begin(), mapNames.end(), [](const MapName& a, const MapName& b) { return a.title < b.title; });
 }
 
 // The card of a place, with its picture. True when it was chosen.
@@ -111,22 +112,64 @@ namespace {
 void App::mapsPage() {
     if (time - mapsRead > 2 || mapsRead == 0) {
         mapsRead = time;
-        mapNames.clear();
-        for (const Place& p : mapsIn(dataFolder)) mapNames.emplace_back(p.map, p.title);
+        findMaps();
     }
-    if (mapNames.empty()) return;
     std::wstring& chosen = program.map;
-    if (std::none_of(mapNames.begin(), mapNames.end(), [&](const auto& m) { return m.first == chosen; })) chosen = mapNames[0].first;
+    if (std::none_of(mapNames.begin(), mapNames.end(), [&](const MapName& m) { return m.file == chosen; })) {
+        const auto first = std::find_if(mapNames.begin(), mapNames.end(), [](const MapName& m) { return m.here; });
+        chosen = (first == mapNames.end() ? mapNames.front() : *first).file;
+    }
     // all of them at once, with no scrolling
     const int n = int(mapNames.size()), columns = n > 6 ? 2 : 1, rows = (n + columns - 1) / columns;
     constexpr float kApart = 10;
     const float wide = (kListWide - kApart * float(columns - 1)) / float(columns), tall = std::min(120.f, (kBottom - kTopY - kApart * float(rows - 1)) / float(rows));
     for (int k = 0; k < n; k++) {
-        const auto& [map, title] = mapNames[size_t(k)];
-        if (placeCard(map, {kListX + (wide + kApart) * float(k % columns), kTopY + (tall + kApart) * float(k / columns)}, {wide, tall}, title, "", map == chosen)) chosen = map;
+        const MapName& m = mapNames[size_t(k)];
+        const ImVec2 at{kListX + (wide + kApart) * float(k % columns), kTopY + (tall + kApart) * float(k / columns)};
+        if (placeCard(m.file, at, {wide, tall}, m.title, "", m.file == chosen)) chosen = m.file;
+        if (m.here) continue;
+        const bool reads = mapReader.now() == m.file, waits = mapReader.waitsFor(m.file), failed = !mapReader.failure(m.file).empty();
+        kit.art.rect({at.x + 1, at.y + 1}, {wide - 2, tall - 2}, MenuKit::dark(.5f));
+        kit.art.text(HudArt::Medium, 9, {at.x + 14, at.y + 9}, reads ? "READING" : waits ? "IN LINE" : failed ? "FAILED" : "NOT ADDED",
+            waits ? MenuKit::green() : failed ? MenuKit::red() : MenuKit::cream(.75f));
     }
-    for (const auto& [map, title] : mapNames)
-        if (map == chosen) mapDrills(map, title);
+    for (const MapName& m : mapNames)
+        if (m.file == chosen) {
+            if (m.here) mapDrills(m.file, m.title);
+            else missingMap(m);
+            break;  // what was pressed there may have changed the list
+        }
+}
+
+// The picture of the map chosen, with its name.
+void App::mapPicture(const std::wstring& map, const std::string& title, ImVec2 at, ImVec2 size) {
+    HudArt& art = kit.art;
+    art.cover(art.find("mode:" + textOf(map)), at, size);
+    const HudColor none = MenuKit::dark(0), full = MenuKit::dark(.9f);
+    kit.skewed(at.x, at.x + size.x, at.y + 20, at.y + size.y, 0, {none, none, full, full});
+    kit.border(at, size, MenuKit::cream(.3f));
+    art.text(HudArt::Title, 46, {at.x + 26, at.y + size.y - 86}, title, MenuKit::cream());
+}
+
+// A map that was not read from the game yet.
+void App::missingMap(const MapName& m) {
+    const float wide = kit.width() - kSide - kStageX;
+    constexpr float kTall = 420, kButton = 240;
+    mapPicture(m.file, m.title, {kStageX, kTopY}, {wide, kTall});
+    float y = kTopY + kTall + 24;
+    const bool waits = mapReader.waitsFor(m.file);
+    if (kit.button(waits ? "ADDING" : "ADD THIS MAP", {kStageX, y}, {kButton, 52}, MenuKit::Look::Plain, !waits)) mapReader.want(m.file);
+    const auto left = [&](const MapName& o) { return !o.here && !mapReader.waitsFor(o.file); };
+    if (kit.button("ADD ALL THE MAPS", {kStageX + kButton + 16, y}, {kButton, 52}, MenuKit::Look::Plain, std::any_of(mapNames.begin(), mapNames.end(), left)))
+        for (const MapName& o : mapNames)
+            if (left(o)) mapReader.want(o.file);
+    y += 76;
+    const std::string why = mapReader.failure(m.file);
+    if (mapReader.now() == m.file) y += kit.paragraph(HudArt::Medium, 13, {kStageX, y}, wide, "Reading: " + mapReader.doing(), MenuKit::green()) + 10;
+    else if (waits) y += kit.paragraph(HudArt::Medium, 13, {kStageX, y}, wide, mapReader.isReading() ? "In line, after " + mapTitle(mapReader.now()) : "In line", MenuKit::green()) + 10;
+    else if (!why.empty()) y += kit.paragraph(HudArt::Medium, 13, {kStageX, y}, wide, "It could not be read: " + why.substr(0, 300), MenuKit::red()) + 10;
+    kit.paragraph(HudArt::Regular, 11.5f, {kStageX, y}, wide, "It is read from your installed VALORANT, once. It takes a few minutes and some space on the disk, and goes on while you play; "
+        "closing ValEngine stops it.", MenuKit::cream(.65f));
 }
 
 // The map chosen: its picture and, under it, its drills: a side at a time, with a column for each site.
@@ -135,11 +178,7 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
     const float wide = kit.width() - kSide - kStageX;
     constexpr float kTall = 176;
     const ImVec2 at{kStageX, kTopY}, size{wide, kTall};
-    art.cover(art.find("mode:" + textOf(map)), at, size);
-    const HudColor none = MenuKit::dark(0), full = MenuKit::dark(.9f);
-    kit.skewed(at.x, at.x + size.x, at.y + 20, at.y + size.y, 0, {none, none, full, full});
-    kit.border(at, size, MenuKit::cream(.3f));
-    art.text(HudArt::Title, 46, {at.x + 26, at.y + size.y - 86}, title, MenuKit::cream());
+    mapPicture(map, title, at, size);
     constexpr float kButton = 240;
     const ImVec2 button{at.x + size.x - kButton - 20, at.y + size.y - 64};
     if (kit.button("WALK THE MAP", button, {kButton, 46})) go(map);
@@ -209,9 +248,9 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
     // at the end: it reads again the lists that were being drawn
     if (!imports) return;
     if (const DrillPlan* fresh = importDrill()) {
-        for (const auto& [file, name] : mapNames) {
-            if (textOf(file) != fresh->map) continue;
-            program.map = file;
+        for (const MapName& m : mapNames) {
+            if (textOf(m.file) != fresh->map) continue;
+            program.map = m.file;
             program.defense = fresh->defense;
         }
     }

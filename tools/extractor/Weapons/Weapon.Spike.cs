@@ -1,5 +1,6 @@
 using CUE4Parse.UE4.Assets.Exports.StaticMesh;
 using CUE4Parse.UE4.Objects.Core.Math;
+using System.Numerics;
 
 // The spike already planted, and the device that defuses it. Goes only to the local data folder.
 sealed partial class Weapon {
@@ -18,20 +19,29 @@ sealed partial class Weapon {
     // Where the logic of the effects names each particle, by the name of its file.
     string? ParticleOf(string fxc, string name) => Uses(fxc).FirstOrDefault(u => Brief(u).Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    // Where the spike may be planted on each map this app has: the volumes of the game mode, a box from their corner.
+    // Where the spike may be planted on each map of the game: the volumes of its mode, a box from their corner. One that is turned becomes the
+    // straight box around it. A map that the installed game does not have, or that cannot be read, is left without them and does not stop the others.
     void WriteSites(BinaryWriter w) {
-        var sites = new List<(string Map, string Name, FVector From, FVector To)>();
-        foreach (var map in new[] { "Ascent" }) {
-            var parts = game.LoadPackage($"/Game/Maps/{map}/{map}_Mode_BombMode").GetExports().ToArray();
-            foreach (var volume in parts.Where(e => e.ExportType == "BP_BombDestinationVolume_C" && !e.Name.StartsWith("Default__"))) {
-                var root = parts.First(e => e.Name == "TheScene" && e.Outer?.Name == volume.Name);
-                var trigger = parts.First(e => e.Name == "TriggerBox" && e.Outer?.Name == volume.Name);
-                if (root.GetOrDefault("RelativeRotation", new FRotator(0, 0, 0)) is var turn && Math.Abs(turn.Pitch) + Math.Abs(turn.Yaw) + Math.Abs(turn.Roll) > .01) throw new InvalidDataException("bomb site that is turned");
-                var at = root.GetOrDefault("RelativeLocation", FVector.ZeroVector) + trigger.GetOrDefault("RelativeLocation", FVector.ZeroVector);
-                var side = root.GetOrDefault("RelativeScale3D", FVector.OneVector) * trigger.GetOrDefault("RelativeScale3D", FVector.OneVector) * 100;
-                sites.Add((map, volume.Name[(volume.Name.LastIndexOf('_') + 1)..], at, at + side));
+        var sites = new List<(string Map, string Name, Vector3 From, Vector3 To)>();
+        foreach (var (map, _, _) in Hud.Maps)
+            try {
+                var parts = game.LoadPackage($"/Game/Maps/{map}/{map}_Mode_BombMode").GetExports().ToArray();
+                foreach (var volume in parts.Where(e => e.ExportType == "BP_BombDestinationVolume_C" && !e.Name.StartsWith("Default__"))) {
+                    var root = parts.First(e => e.Name == "TheScene" && e.Outer?.Name == volume.Name);
+                    var trigger = parts.First(e => e.Name == "TriggerBox" && e.Outer?.Name == volume.Name);
+                    var place = Map.Matrix(new FTransform(root.GetOrDefault("RelativeRotation", FRotator.ZeroRotator),
+                        root.GetOrDefault("RelativeLocation", FVector.ZeroVector), FVector.OneVector));
+                    var at = trigger.GetOrDefault("RelativeLocation", FVector.ZeroVector);
+                    var side = root.GetOrDefault("RelativeScale3D", FVector.OneVector) * trigger.GetOrDefault("RelativeScale3D", FVector.OneVector) * 100;
+                    var corners = Enumerable.Range(0, 8).Select(i => Vector3.Transform(new Vector3((float)(at.X + side.X * (i & 1)),
+                        (float)(at.Y + side.Y * (i >> 1 & 1)), (float)(at.Z + side.Z * (i >> 2))), place)).ToArray();
+                    // the letter, wherever it is in the name of the volume
+                    var words = volume.Name.Split('_');
+                    sites.Add((map, words.LastOrDefault(n => n is "A" or "B" or "C") ?? words[^1], corners.Aggregate(Vector3.Min), corners.Aggregate(Vector3.Max)));
+                }
+            } catch (Exception e) {
+                Log.Step("Bomb sites not read", $"{map}: {e.Message}");
             }
-        }
         if (sites.Count == 0) throw new InvalidDataException("no bomb sites");
         w.Write(sites.Count);
         foreach (var (map, name, from, to) in sites) {
