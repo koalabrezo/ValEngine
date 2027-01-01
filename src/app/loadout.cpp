@@ -3,6 +3,7 @@
 #include "game/ui/language.h"
 #include "engine/core/data_versions.h"
 #include "engine/core/safe_file.h"
+#include <algorithm>
 #include <cstring>
 #include <random>
 #include <utility>
@@ -55,6 +56,8 @@ void App::saveLoadout() {
     f << "hands\t" << agentInUse << '\n';
     for (const auto& [n, c] : skinInUse)
         if (!c.empty()) f << n << '\t' << c << '\n';
+    for (const auto& [n, c] : buddyInUse)
+        if (!c.empty()) f << "buddy\t" << n << '\t' << c << '\n';
     f.close();
     if (f) settleFile(fresh, dataFolder / L"loadout.txt");
 }
@@ -67,6 +70,11 @@ void App::readSavedLoadout() {
         const size_t t = l.find('\t');
         if (t == l.npos) continue;
         const std::string n = l.substr(0, t), c = l.substr(t + 1);
+        if (n == "buddy") {
+            const size_t t2 = c.find('\t');
+            if (t2 != c.npos && findWeapon(c.substr(0, t2))) buddyInUse[c.substr(0, t2)] = c.substr(t2 + 1);
+            continue;
+        }
         if (n == "weapon" || n == "other") {
             if (findWeapon(c)) {
                 loadout[size_t(slotOf(c))] = c;
@@ -134,6 +142,7 @@ void App::use(const std::string& n, const std::string& color, bool take) {
     }
     weapon.ask(renderer, n, weaponFile(n).wstring(), skinPath.wstring(), side);
     wantedWeapon = n;
+    applyBuddy();
     if (take) hand = slotOf(n);
     loadout[size_t(slotOf(n))] = n;
     skinInUse[n] = request.color;
@@ -318,6 +327,12 @@ void App::startReaders() {
         if (std::filesystem::exists(bannersFolder / L"list.txt", e)) banner.init(renderer.dev(), bannersFolder, bannerError);
         else readingBanners = bannerReader.init({"kill-banners", textOf(dataFolder)});
     }
+    if (hasWeapons) {
+        buddies = loadBuddies(dataFolder / L"charms");
+        // the list, and the rank and Riot buddies first; the rest are read when chosen
+        if (buddies.empty() && !test.on) readingBuddies = buddyReader.init({"buddies", textOf(dataFolder), "rank"});
+        else applyBuddy();
+    }
     banner.skull(settings.skull > 0);
     // the banners are there but the skull is not: reads only it
     if (hasWeapons && !readingBanners && !std::filesystem::exists(bannersFolder / L"tex" / L"Base_Emblem.mature.tex", e))
@@ -355,6 +370,7 @@ void App::pollSkinText() {
 
 void App::pollReaders() {
     pollSkinText();
+    pollBuddies();
     if (extracting == 0 && isTime(extractionChecked, time)) {
         extracting = extractor.check();
         progress(extractor.log(), extraction);
@@ -515,4 +531,52 @@ void App::pollWeapons() {
     }
     if (r == 2) weaponNotice = tr("Could not use it: ") + e;
     if (test.on && findWeapon(test.swapTo) && elapsed() > 1 && wantedWeapon != test.swapTo) use(test.swapTo, "");
+}
+
+// Gun buddies: chosen per weapon in the Collection, read from the game the first time, hanging in hand and on stage.
+void App::useBuddy(const std::string& weaponName, const std::string& file) {
+    if (file.empty()) buddyInUse.erase(weaponName);
+    else buddyInUse[weaponName] = file;
+    saveLoadout();
+    if (weaponName == wantedWeapon) applyBuddy();
+    showcase.key.clear();  // the stage shows it too
+}
+
+void App::applyBuddy() {
+    const std::string file = buddyInUse[wantedWeapon];
+    if (file.empty()) {
+        weapon.setBuddy(nullptr);
+        showcase.weapon.setBuddy(nullptr);
+        return;
+    }
+    if (buddies.empty()) buddies = loadBuddies(dataFolder / L"charms");
+    const auto at = std::find_if(buddies.begin(), buddies.end(), [&](const BuddyInfo& b) { return b.file == file; });
+    if (at == buddies.end()) return;
+    const auto path = buddyFile(dataFolder / L"charms", *at);
+    if (!isCurrent(path, kHandsVersion)) {
+        if (!readingBuddies) {
+            buddyWanted = wantedWeapon;
+            readingBuddies = buddyReader.init({"buddy", textOf(path), at->primary});
+        }
+        return;
+    }
+    try {
+        auto buddy = readHands(renderer.dev(), path);
+        weapon.setBuddy(buddy);
+        showcase.weapon.setBuddy(buddy);
+    } catch (const std::exception& e) {
+        weaponNotice = std::string("The buddy could not be read: ") + e.what();
+    }
+}
+
+void App::pollBuddies() {
+    if (!readingBuddies) return;
+    static double checked = 0;
+    if (!isTime(checked, time, .25)) return;
+    const int r = buddyReader.check();
+    if (!r) return;
+    readingBuddies = false;
+    buddies = loadBuddies(dataFolder / L"charms");
+    if (r == 1) applyBuddy();
+    else weaponNotice = "The buddy could not be read. See buddies.log in the data folder.";
 }

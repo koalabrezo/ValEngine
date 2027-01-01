@@ -28,7 +28,7 @@ static MapReads& mapReadsOf(Program& p, const std::filesystem::path& data) {
 App::App(Options o, Program& p)
     : options(std::move(o)), test(options.test), program(p), renderer(p.renderer),
       dataFolder(options.preview ? (test.on ? test.folder : options.exe.parent_path()) / L"preview" : std::filesystem::path(options.map).parent_path()),
-      reader(dataFolder), skinTextReader(dataFolder, L"skin-text.log"), extractor(extractorOf(p, dataFolder)),
+      reader(dataFolder), skinTextReader(dataFolder, L"skin-text.log"), buddyReader(dataFolder, L"buddies.log"), extractor(extractorOf(p, dataFolder)),
       extraction(p.extraction), extracting(p.extracting), refresher(refresherOf(p, dataFolder)), mapReads(mapReadsOf(p, dataFolder)),
       knifeReader(dataFolder, L"knife.log"),
       impactsFile(dataFolder / L"Impacts.fx"), impactsReader(dataFolder, L"impacts.log"), spikeFile(dataFolder / L"Spike.spike"), spikeReader(dataFolder, L"spike.log"),
