@@ -130,6 +130,7 @@ void App::simulate() {
     else if (hand == 2) mov.weaponFactor = knife.ready() ? knife.speed() : 1;
     else if (weapon.ready())
         mov.weaponFactor = weapon.speed();
+    useRope();
     const double before = now();
     const World& world = level.world();
     int steps = 0;
@@ -140,7 +141,7 @@ void App::simulate() {
         holdDefuse(c);
         Command pushed = c;
         pushAbilities(pushed, kStep);
-        stepMovement(player, pushed, mov, world, kStep, &others);
+        if (!rope.step(level.ropes, player, pushed, pitch, mov, world)) stepMovement(player, pushed, mov, world, kStep, &others);
         stepAbilities(pushed);
         if (drill) drill->confine(player);
         playSteps(mov);
@@ -166,7 +167,9 @@ void App::lookAhead(Command c, const MovementSettings& mov) {
     }
     const auto others = botsActive() ? bots.bodies() : std::vector<OtherBody>{};
     pushAbilities(c, float(stepTime));
-    stepMovement(shown, c, mov, level.world(), float(stepTime), &others);
+    RopeRide ahead = rope;
+    if (!ahead.step(level.ropes, shown, c, pitch, mov, level.world(), float(stepTime)))
+        stepMovement(shown, c, mov, level.world(), float(stepTime), &others);
 }
 
 // otherwise: when there is no ground below
@@ -276,7 +279,8 @@ void App::updateWeapons() {
     if (!fire) triggerReleased = true;
     const WeaponButtons buttons = test.on && test.keys.empty() ? testButtons(fire) : handsButtons(fire);
     const auto state = [&](float weaponSpeed) {
-        return ShotState{horizontalSpeed(player) / (settings.mov.maxSpeed * weaponSpeed), player.onGround,
+        // on a rope the bullets go almost as from somebody walking
+        return ShotState{rope.holds() ? settings.mov.walkFactor : horizontalSpeed(player) / (settings.mov.maxSpeed * weaponSpeed), player.onGround || rope.holds(),
             player.height < settings.mov.height - 1, false};
     };
     weapon.walking = shown.vel;

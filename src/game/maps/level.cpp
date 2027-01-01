@@ -113,12 +113,30 @@ void buildLevel(Level& level, const std::wstring& request) {
     level.blocksWorld.prepare();
 }
 
+// They have no place of their own in the file: they are known by the name of their drawing.
+std::vector<Rope> ropesOf(const MapCpu& map) {
+    std::vector<Rope> ropes;
+    for (const PieceCpu& p : map.pieces) {
+        const MeshCpu& mesh = map.meshes[size_t(p.mesh)];
+        if (mesh.name.find("Ascender_0_Cable") == std::string::npos && mesh.name.find("_ZipRope") == std::string::npos) continue;
+        std::vector<Vec3> corners;
+        for (const Vertex& v : mesh.v)
+            corners.push_back({v.p.x * p.m[0] + v.p.y * p.m[4] + v.p.z * p.m[8] + p.m[12], v.p.x * p.m[1] + v.p.y * p.m[5] + v.p.z * p.m[9] + p.m[13],
+                v.p.x * p.m[2] + v.p.y * p.m[6] + v.p.z * p.m[10] + p.m[14]});
+        if (Rope r = ropeThrough(corners); !r.path.empty()) ropes.push_back(std::move(r));
+    }
+    return ropes;
+}
+
 bool loadLevelFile(Level& level, std::string& error) {
     level.hasMap = loadMap(level.file, level.map, error);
     if (level.hasMap && level.isBackdrop) placeSky(level.map);
     else if (level.hasMap && level.air.load(std::filesystem::path(level.file).replace_extension(L".air").wstring()))
         level.air.scale(level.map.indirectLight);
-    if (level.hasMap && !level.isBackdrop) level.puddles = findPuddles(level.map);
+    if (level.hasMap && !level.isBackdrop) {
+        level.puddles = findPuddles(level.map);
+        level.ropes = ropesOf(level.map);
+    }
     return level.hasMap;
 }
 

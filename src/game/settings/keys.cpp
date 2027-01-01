@@ -15,9 +15,11 @@ void Keys::standard() { for (size_t i = 0; i < t.size(); i++) t[i] = {kActionInf
 
 void Keys::bind(int action, int place, int key) {
     if (key)
-        for (auto& a : t)
-            for (int& k : a)
+        for (int a = 0; a < kActionCount; a++) {
+            if ((a == ActUse && action == ActSpike) || (a == ActSpike && action == ActUse)) continue;  // next to a planted spike it defuses
+            for (int& k : t[size_t(a)])
                 if (k == key) k = 0;
+        }
     t[size_t(action)][size_t(place)] = key;
 }
 

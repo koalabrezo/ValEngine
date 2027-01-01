@@ -7,6 +7,7 @@
 #include "engine/render/renderer.h"
 #include "game/drills/drill.h"
 #include "game/player/movement.h"
+#include "game/player/ropes.h"
 #include <optional>
 #include <string>
 #include <vector>
@@ -33,6 +34,7 @@ struct Level {
     std::wstring file;  // empty when nothing was requested on the command line
     bool hasMap = false;  // true: drawn from map; false: drawn from blocks
     MapCpu map;
+    std::vector<Rope> ropes;
     World puddles;  // what is wet on the ground
     AirLight air;  // what lights weapons and people
     std::vector<Block> blocks;

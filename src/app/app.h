@@ -184,6 +184,8 @@ private:
     void resetParts();
     void placeParts();
     void stepParts();
+    void useRope();
+    void hudNote(const Vec3& center, float size, const std::string& what, bool ready);
     void partSound(const std::string& name, const Vec3& at, bool stops);
     void hitParts(const std::vector<Bullet>& bullets, const Damage& damage);
     void hudUse();
@@ -531,6 +533,7 @@ private:
     std::future<std::shared_ptr<const Hands>> handsLoad;
 
     // Player
+    RopeRide rope;
     Player player, previousPlayer;
     Player shown;  // the player now, between two steps: what the camera follows
     float yaw = 0, pitch = 0;

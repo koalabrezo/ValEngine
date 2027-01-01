@@ -37,10 +37,19 @@ void App::placeParts() {
     }
 }
 
+// The key of the doors, which come first, also grabs a rope and lets it go.
+void App::useRope() {
+    if (!alive) return rope.letGo();
+    if (!clicked[ActUse] || canDefuse()) return;
+    if (rope.holds()) return rope.drop();
+    if (parts.count() && parts.atHand(camera.eye) >= 0) return;
+    if (const int at = RopeRide::atHand(level.ropes, player, level.world()); at >= 0) rope.grab(level.ropes, at, player, level.world());
+}
+
 void App::stepParts() {
     if (!parts.count()) return;
     const float radius = settings.mov.radius;
-    if (const int at = alive ? parts.atHand(camera.eye) : -1; at >= 0 && clicked[ActUse]) parts.use(at);
+    if (const int at = alive ? parts.atHand(camera.eye) : -1; at >= 0 && clicked[ActUse] && !canDefuse()) parts.use(at);
     parts.step(dt, player.pos, radius, player.height);
     for (const MapParts::News& n : parts.takeNews()) {
         const PartCpu& p = level.map.parts[size_t(n.part)];
@@ -81,13 +90,25 @@ void App::hitParts(const std::vector<Bullet>& bullets, const Damage& damage) {
 // The words of the switches (Interactable_Strings), on a panel that hangs in the world next to the switch and faces the camera. The
 // numbers are of InWorldUsableWidgetZOffsetCurve and InWorldUsableWidgetScalingCurve, by the distance to the player.
 void App::hudUse() {
-    const int part = alive ? parts.atHand(camera.eye) : -1;
-    if (part < 0) return;
+    if (!alive || rope.holds()) return;
+    const int part = parts.count() ? parts.atHand(camera.eye) : -1;
+    if (part < 0) {
+        const int at = RopeRide::atHand(level.ropes, player, level.world());
+        if (at < 0) return;
+        const Rope& r = level.ropes[size_t(at)];
+        return hudNote(r.at(r.nearest(camera.eye)) - Vec3{0, 0, r.upright ? 30.f : 0.f}, 1, r.upright ? "USE ASCENDER" : "USE ZIPLINE", true);
+    }
     const int seconds = int(std::ceil(parts.wait(part)));
     const float (&m)[16] = level.map.parts[size_t(part)].switchAt;
     const Vec3 d = player.pos + Vec3{0, 0, player.height / 2} - Vec3{m[12], m[13], m[14]};
     const float away = std::sqrt(dot(d, d)) / 12000, up = -30 - 320 * away, size = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
-    const Vec3 center{m[12] + m[8] * up, m[13] + m[9] * up, m[14] + m[10] * up};
+    hudNote({m[12] + m[8] * up, m[13] + m[9] * up, m[14] + m[10] * up}, size,
+        seconds ? "Available in " + std::to_string(seconds) + (seconds == 1 ? " Second" : " Seconds") : "TOGGLE DOOR", !seconds);
+}
+
+void App::hudNote(const Vec3& center, float size, const std::string& what, bool ready) {
+    const Vec3 d = player.pos + Vec3{0, 0, player.height / 2} - center;
+    const float away = std::sqrt(dot(d, d)) / 12000;
     const float unit = (.2f + 9.1f * away) * size;
     Vec3 ahead = center - viewCamera().eye;
     ahead = ahead * (1 / std::max(1.f, std::sqrt(dot(ahead, ahead))));
@@ -102,6 +123,5 @@ void App::hudUse() {
             (1 - (vp[4] * p.x + vp[5] * p.y + vp[6] * p.z + vp[7]) / w) * screen.y / 2};
     };
     if (vp[12] * center.x + vp[13] * center.y + vp[14] * center.z + vp[15] < 5) return;  // behind
-    gameHud.drawUse(settings.keys.t[ActUse][0] ? settings.keys.t[ActUse][0] : settings.keys.t[ActUse][1],
-        seconds ? "Available in " + std::to_string(seconds) + (seconds == 1 ? " Second" : " Seconds") : "TOGGLE DOOR", !seconds, place);
+    gameHud.drawUse(settings.keys.t[ActUse][0] ? settings.keys.t[ActUse][0] : settings.keys.t[ActUse][1], what, ready, place);
 }

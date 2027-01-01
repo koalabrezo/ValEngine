@@ -89,6 +89,7 @@ void App::drillKills() {
 
 void App::backToStart() {
     dropDefuse(false);
+    rope.letGo();
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
     pitch = 0;
