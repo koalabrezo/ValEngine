@@ -177,8 +177,8 @@ void MenuKit::middle(HudArt::Face face, float points, ImVec2 at, const std::stri
 
 float MenuKit::paragraph(HudArt::Face face, float points, ImVec2 at, float wide, const std::string& text, const HudColor& color) {
     const std::string shown = i18n::text(text);
-    ImFont* font = art.font(face);
-    const float size = art.letterHeight(face, points) * art.unit(), wrap = wide * art.unit();
+    ImFont* font = art.font(face, shown);
+    const float size = art.letterHeight(face, points, shown) * art.unit(), wrap = wide * art.unit();
     art.list()->AddText(font, size, pixels(at), color.packed(), shown.c_str(), nullptr, wrap);
     return font->CalcTextSizeA(size, 1e5f, wrap, shown.c_str()).y / art.unit();
 }
@@ -339,7 +339,9 @@ bool MenuKit::typing(char* text, size_t size, const char* empty, ImVec2 at, ImVe
         l->AddCircle(pixels({at.x + 23, at.y + room.y / 2 - 2}), 7 * art.unit(), cream().packed(), 0, 2 * art.unit());
         l->AddLine(pixels({at.x + 28, at.y + room.y / 2 + 3}), pixels({at.x + 33, at.y + room.y / 2 + 9}), cream().packed(), 2.4f * art.unit());
     }
-    const float letters = art.letterHeight(HudArt::Regular, points) * art.unit(), in = looks ? 45.f : 10.f;
+    const std::string script = i18n::isChinese() ? "\xE4\xB8\xAD" : hint;  // Chinese input uses the same body face as translated labels
+    ImFont* font = art.font(HudArt::Regular, script);
+    const float letters = art.letterHeight(HudArt::Regular, points, script) * art.unit(), in = looks ? 45.f : 10.f;
     static bool toEnd = false;
     const ImGuiIO& io = ImGui::GetIO();
     if (takesKeys && !io.WantTextInput && !ImGui::IsAnyItemActive() && !io.KeyCtrl && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
@@ -355,7 +357,7 @@ bool MenuKit::typing(char* text, size_t size, const char* empty, ImVec2 at, ImVe
             toEnd = true;
         }
     }
-    ImGui::PushFont(art.font(HudArt::Regular), letters / ImGui::GetStyle().FontScaleDpi);
+    ImGui::PushFont(font, letters / ImGui::GetStyle().FontScaleDpi);
     for (const ImGuiCol k : {ImGuiCol_FrameBg, ImGuiCol_Border, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive}) ImGui::PushStyleColor(k, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{0, std::max(0.f, (room.y * art.unit() - ImGui::GetFontSize()) / 2)});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
@@ -471,15 +473,18 @@ void MenuKit::tip(const char* text) {
 
 void MenuKit::bubble(const std::string& text) {
     constexpr float kMost = 420, kPoints = 11;
-    const float u = art.unit(), size = art.letterHeight(HudArt::Regular, kPoints) * u;
-    const ImVec2 t = art.font(HudArt::Regular)->CalcTextSizeA(size, 1e5f, kMost * u, text.c_str()), mouse = ImGui::GetIO().MousePos;
+    const float u = art.unit();
+    const std::string shown = i18n::text(text);
+    ImFont* font = art.font(HudArt::Regular, shown);
+    const float letters = art.letterHeight(HudArt::Regular, kPoints, shown) * u;
+    const ImVec2 t = font->CalcTextSizeA(letters, 1e5f, kMost * u, shown.c_str()), mouse = ImGui::GetIO().MousePos;
     const ImVec2 room{t.x / u + 26, t.y / u + 20};
     const ImVec2 at{std::clamp(mouse.x / u + 14, 6.f, std::max(6.f, width() - room.x - 6)), mouse.y / u + 22 + room.y > 1074 ? mouse.y / u - room.y - 10 : mouse.y / u + 22};
     ImDrawList* const before = art.list();
     art.onto(ImGui::GetForegroundDrawList());
     art.rect(at, room, hex(0x17212B, .98f));
     border(at, room, cream(.35f));
-    paragraph(HudArt::Regular, kPoints, {at.x + 13, at.y + 10}, kMost, text, cream());
+    paragraph(HudArt::Regular, kPoints, {at.x + 13, at.y + 10}, kMost, shown, cream());
     art.onto(before);
 }
 

@@ -42,7 +42,11 @@ public:
     ImDrawList* list() const { return list_ ? list_ : ImGui::GetBackgroundDrawList(); }
     float unit() const { return scale_; }  // pixels
     ImFont* font(Face face) const { return fonts_[face] ? fonts_[face] : ImGui::GetFont(); }  // the common one, before the file is read
+    // A translated string that contains Han characters uses its own face, including its Latin letters and digits. It falls
+    // back to font(face) for English and for strings that are only numbers or symbols.
+    ImFont* font(Face face, const std::string& text) const;
     float letterHeight(Face face, float points) const { return points * 96 / 72 * heights_[face]; }  // in units, as ImGui sizes a font
+    float letterHeight(Face face, float points, const std::string& text) const;
     float width() const { return width_; }  // of the screen, in units
     // Takes to another place what was drawn since drawn() gave that number. where: from units to the screen, in pixels
     int drawn() const;
@@ -93,7 +97,7 @@ public:
 
 private:
     ImVec2 middleOf(Face face, float points, const std::string& text, float spacing) const;  // of what is seen of the letters
-    void letters(Face face, float size, ImVec2 at, ImU32 color, const std::string& text, float spacing) const;
+    void letters(ImFont* font, float size, ImVec2 at, ImU32 color, const std::string& text, float spacing) const;
     struct Material { float kind = 0, full = 0, time = 0, spare = 0, a[4]{}, b[4]{}; };
     struct Call { const HudArt* art; Material m; };
     static void bind(const ImDrawList*, const ImDrawCmd* cmd);
@@ -102,6 +106,7 @@ private:
     void box(const HudImage* image, ImVec2 at, ImVec2 size, bool mirrored, bool flipped, ImU32 color, const Material* m);
     std::shared_ptr<const HudPack> pack_;
     std::array<ImFont*, kFaces> fonts_{};
+    std::array<ImFont*, kFaces> chinese_{};  // complete Noto Sans SC faces, used only when the text contains Han characters
     std::array<float, kFaces> heights_{1.2f, 1.2f, 1.2f, 1.2f, 1.2f};  // of a line, for each unit of the size of the letters
     std::array<const HudImage*, 4> fire_{};
     mutable P<ID3D11Texture2D> screen_;  // what was drawn so far, for the blur

@@ -123,6 +123,22 @@ float4 main(Input i) : SV_Target {
         for (size_t i = 0, step; i < s.size(); i += step, n++) codePoint(s, i, step);
         return n;
     }
+
+    bool hasHan(const std::string& s) {
+        for (size_t i = 0, step; i < s.size(); i += step) {
+            const uint32_t cp = codePoint(s, i, step);
+            if ((cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0xF900 && cp <= 0xFAFF)) return true;
+        }
+        return false;
+    }
+
+    // The game's DIN and Tungsten faces are narrow, with small lowercase letters; Noto's Han glyphs fill almost their whole
+    // em square. Drawing both at the same size makes Chinese labels either tower over a heading or shrink into a 10 px row.
+    // These are the Chinese-only optical sizes: body and control text is opened up for legibility, while the condensed
+    // display title is brought back to the cap height and weight of Tungsten. Every glyph of a Chinese string uses one face,
+    // so HUD, VALORANT and numbers mixed into a translated label follow the same size.
+    constexpr const char* kChineseWeight[HudArt::kFaces]{"Regular", "Medium", "Bold", "Regular", "Bold"};
+    constexpr float kChineseScale[HudArt::kFaces]{1.20f, 1.12f, 1.08f, 1.15f, 0.88f};
 }
 
 ImU32 HudColor::packed() const {
@@ -213,10 +229,20 @@ void HudArt::use(std::shared_ptr<const HudPack> pack) {
     for (size_t k = 0; k < kFaces; k++) {
         const std::vector<char>& data = pack_->fonts[k];
         fonts_[k] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char*>(data.data()), int(data.size()), 32, &own);
-        // The game's Latin faces stay first. Symbols, song names and every Chinese label come from the fallback beside them.
+        // The game's Latin faces stay first. The merged copy keeps song names, input fields and the engine's own Latin text
+        // working; translated labels are drawn with the complete Chinese face added below.
         hud::mergeSymbols(32, kWeight[k]);
+        chinese_[k] = hud::addChineseFont(32, kChineseWeight[k]);
     }
     fire_ = {find("fire_flames"), find("fire_noise"), find("fire_smoke"), find("fire_shape")};
+}
+
+ImFont* HudArt::font(Face face, const std::string& text) const {
+    return chinese_[face] && hasHan(text) ? chinese_[face] : font(face);
+}
+
+float HudArt::letterHeight(Face face, float points, const std::string& text) const {
+    return letterHeight(face, points) * (chinese_[face] && hasHan(text) ? kChineseScale[face] : 1.f);
 }
 
 const HudImage* HudArt::find(const std::string& name) const {
@@ -383,22 +409,23 @@ void HudArt::diamond(ImVec2 c, float r, const HudColor& tint, bool filled) {
 // The sizes of the game are in points, of which there are 72 for every 96 units.
 ImVec2 HudArt::measure(Face face, float points, const std::string& source, float spacing) const {
     const std::string text = i18n::text(source);
-    const float size = points * 96 / 72 * heights_[face];
-    return {font(face)->CalcTextSizeA(size * scale_, 1e5f, 0, text.c_str()).x / scale_ + spacing * float(std::max<size_t>(countLetters(text), 1) - 1), size};
+    ImFont* used = font(face, text);
+    const float size = points * 96 / 72 * heights_[face] * (used == chinese_[face] && chinese_[face] ? kChineseScale[face] : 1.f);
+    return {used->CalcTextSizeA(size * scale_, 1e5f, 0, text.c_str()).x / scale_ + spacing * float(std::max<size_t>(countLetters(text), 1) - 1), size};
 }
 
-void HudArt::letters(Face face, float size, ImVec2 at, ImU32 color, const std::string& text, float spacing) const {
+void HudArt::letters(ImFont* font, float size, ImVec2 at, ImU32 color, const std::string& text, float spacing) const {
     ImDrawList* l = list();
     // to the nearest pixel, which ImGui would cut to the previous one
     const auto write = [&](const char* from, const char* to) {
-        l->AddText(font(face), size, {std::round(at.x), std::round(at.y)}, color, from, to);
+        l->AddText(font, size, {std::round(at.x), std::round(at.y)}, color, from, to);
     };
     if (spacing == 0) return write(text.c_str(), text.c_str() + text.size());
     for (const char *c = text.c_str(), *end = c + text.size(); c < end;) {
         const char* next = c + 1;
         while (next < end && (*next & 0xC0) == 0x80) next++;  // the other bytes of the same letter
         write(c, next);
-        at.x += font(face)->CalcTextSizeA(size, 1e5f, 0, c, next).x + spacing * scale_;
+        at.x += font->CalcTextSizeA(size, 1e5f, 0, c, next).x + spacing * scale_;
         c = next;
     }
 }
@@ -412,7 +439,7 @@ void HudArt::centered(Face face, float points, ImVec2 at, const std::string& tex
 ImVec2 HudArt::middleOf(Face face, float points, const std::string& source, float spacing) const {
     const std::string text = i18n::text(source);
     const ImVec2 size = measure(face, points, text, spacing);
-    ImFontBaked* baked = font(face)->GetFontBaked(size.y * scale_);
+    ImFontBaked* baked = font(face, text)->GetFontBaked(size.y * scale_);
     const float unit = size.y / baked->Size;
     const auto glyph = [&](uint32_t cp) { return baked->FindGlyph(cp <= 0xFFFF ? static_cast<ImWchar>(cp) : static_cast<ImWchar>(0xFFFD)); };
     const uint32_t digitCode = '0';
@@ -437,8 +464,9 @@ void HudArt::cutLetters(Face face, float points, float grown, ImVec2 at, const s
     const std::string text = i18n::text(source);
     if (text.empty()) return;
     ImDrawList* l = list();
-    const float tall = points * grown * 96 / 72 * heights_[face] * scale_;
-    ImFontBaked* baked = font(face)->GetFontBaked(tall);
+    ImFont* used = font(face, text);
+    const float tall = points * grown * 96 / 72 * heights_[face] * (used == chinese_[face] && chinese_[face] ? kChineseScale[face] : 1.f) * scale_;
+    ImFontBaked* baked = used->GetFontBaked(tall);
     const ImVec2 middle = middleOf(face, points * grown, text, 0);
     const float left = (at.x - middle.x) * scale_, y = (at.y - middle.y) * scale_, wide = measure(face, points * grown, text).x * scale_;
     float x = left;
@@ -462,13 +490,14 @@ void HudArt::text(Face face, float points, ImVec2 at, const std::string& source,
     float spacing) {
     const std::string text = i18n::text(source);
     if (text.empty()) return;
-    const float size = points * 96 / 72 * heights_[face] * scale_;
+    ImFont* used = font(face, text);
+    const float size = points * 96 / 72 * heights_[face] * (used == chinese_[face] && chinese_[face] ? kChineseScale[face] : 1.f) * scale_;
     if (outline.a > 0)
         for (int k = 0; k < 8; k++) {
             const float a = float(k) * .7853982f, d = spread * scale_;
-            letters(face, size, {at.x * scale_ + std::cos(a) * d, at.y * scale_ + std::sin(a) * d}, outline.faded(.3f).packed(), text, spacing);
+            letters(used, size, {at.x * scale_ + std::cos(a) * d, at.y * scale_ + std::sin(a) * d}, outline.faded(.3f).packed(), text, spacing);
         }
-    letters(face, size, {at.x * scale_, at.y * scale_}, color.packed(), text, spacing);
+    letters(used, size, {at.x * scale_, at.y * scale_}, color.packed(), text, spacing);
 }
 
 void HudArt::portrait(const HudImage* face, ImVec2 at, ImVec2 size, const HudColor& back, float alpha, bool mirrored) {

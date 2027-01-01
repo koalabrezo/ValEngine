@@ -17,6 +17,9 @@ namespace hud {
     void loadFonts();  // once, after the main font of ImGui
     // Gives the last added font the symbols and Simplified Chinese glyphs it lacks. weight: Regular, Medium, Bold, Light or Black.
     void mergeSymbols(float size, const char* weight = "Regular");
+    // Adds a complete Simplified Chinese face. Unlike mergeSymbols, every glyph in a translated string comes from this font,
+    // so Latin words and digits inside a Chinese label keep the same metrics as the characters around them.
+    ImFont* addChineseFont(float size, const char* weight = "Regular");
 
     // Everything goes to the background list, over the world and under the windows, unless another list is given.
     void draw(Font font, ImVec2 center, float size, ImU32 color, const char* text, ImDrawList* list = nullptr);

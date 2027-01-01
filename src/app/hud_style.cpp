@@ -32,6 +32,14 @@ void hud::mergeSymbols(float size, const char* weight) {
     }
 }
 
+ImFont* hud::addChineseFont(float size, const char* weight) {
+    const std::filesystem::path chinese = i18n::resourcePath("fonts/NotoSansSC-" + std::string(weight) + ".otf");
+    if (!std::filesystem::exists(chinese)) return nullptr;
+    ImFontConfig own;
+    own.GlyphRanges = kGlyphRanges;
+    return ImGui::GetIO().Fonts->AddFontFromFileTTF(chinese.string().c_str(), size, &own);
+}
+
 void hud::loadFonts() {
     if (const char* heavy = "C:\\Windows\\Fonts\\impact.ttf"; std::filesystem::exists(heavy)) {
         numbers = ImGui::GetIO().Fonts->AddFontFromFileTTF(heavy, 32);
