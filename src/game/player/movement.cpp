@@ -230,7 +230,11 @@ void stepMovement(Player& j, const Command& c, const MovementSettings& a, const 
     j.tLanded += dt;
     float tagged = 1;
     for (size_t k = 0; k < j.tTagged.size(); k++) tagged = std::min(tagged, tagSlowdown(Tag(k), j.tTagged[k] += dt));
-    const float fell = 1 + (landingSlowdown(j.tLanded) - 1) * j.landingForce * a.slowOnLanding,
+    // Landing slow scales the standing speed. Crouched, the limit is already down to the crouch speed, so it does not cut it
+    // in half again: the speed above it slides off with the ordinary overspeed decay instead of stopping at once.
+    const float fell = j.onGround && !c.crouch
+            ? 1 + (landingSlowdown(j.tLanded) - 1) * j.landingForce * a.slowOnLanding
+            : 1,
         shot = 1 + (tagged - 1) * a.slowWhenHit;
     const float maxV = a.maxSpeed * a.weaponFactor * c.top * e.vel * shot * (j.onGround ? fell : 1.0f);
 

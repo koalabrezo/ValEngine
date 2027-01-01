@@ -243,6 +243,38 @@ int main() {
     verifies("drops to half after the jump", vMin, 265, 275);
     for (int i = 0; i < 64; i++) stepMovement(j, w, a, ground);
     verifies("recovers after landing", horizontalSpeed(j), 539, 541);
+    // Jumping while crouched keeps the crouch speed through the air and after landing, instead of cutting to nothing.
+    j = onGround(a, ground);
+    for (int i = 0; i < 256; i++) stepMovement(j, ag, a, ground);
+    Command crouchJump = ag;
+    crouchJump.jump = true;
+    stepMovement(j, crouchJump, a, ground);
+    float crouchAir = 9999;
+    while (!j.onGround) {
+        stepMovement(j, ag, a, ground);
+        if (!j.onGround) crouchAir = std::fmin(crouchAir, horizontalSpeed(j));
+    }
+    verifies("crouched jump keeps speed in the air", crouchAir, 183, 190);
+    float crouchLanding = 9999;
+    for (int i = 0; i < 16; i++) {
+        stepMovement(j, ag, a, ground);
+        crouchLanding = std::fmin(crouchLanding, horizontalSpeed(j));
+    }
+    verifies("crouched jump keeps speed after landing", crouchLanding, 183, 190);
+    // A running crouch-jump lands with its momentum and slides down to the crouch speed, rather than stopping at once.
+    j = onGround(a, ground);
+    for (int i = 0; i < 256; i++) stepMovement(j, w, a, ground);
+    stepMovement(j, pw, a, ground);
+    Command inAir = w;
+    inAir.crouch = true;
+    while (!j.onGround) stepMovement(j, inAir, a, ground);
+    const float landingX = j.pos.x;
+    for (int i = 0; i < 8; i++) stepMovement(j, inAir, a, ground);
+    verifies("crouch-jump landing still moving (uu/s)", horizontalSpeed(j), 390, 430);
+    for (int i = 0; i < 12; i++) stepMovement(j, inAir, a, ground);
+    verifies("crouch-jump slides after landing (uu)", j.pos.x - landingX, 52, 70);
+    for (int i = 0; i < 20; i++) stepMovement(j, inAir, a, ground);
+    verifies("crouch-jump settles at crouch speed", horizontalSpeed(j), 188, 190);
     walk(w, 256);
     j.tag(Tag::Bullet);
     vMin = 9999;
