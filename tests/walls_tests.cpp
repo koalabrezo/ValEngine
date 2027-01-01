@@ -244,11 +244,36 @@ static void farPieces() {
     verifies("  and it is still there", float(both.raycast({9e7f + 496, -9e7f + 496, 5000}, {9e7f + 496, -9e7f + 496, -500}).found), 1, 1);
 }
 
+static void fallZones() {
+    const FallZone axis = FallZone::fromBox({{0, 0, 100}, {100, 200, 300}});
+    verifies("fall zone: inside axis box", float(axis.touches({50, 100, 150}, 196)), 1, 1);
+    verifies("fall zone: head reaches bottom of box", float(axis.touches({50, 100, 0}, 196)), 1, 1);
+    verifies("fall zone: standing on top face is safe", float(axis.touches({50, 100, 300}, 196)), 0, 0);
+    verifies("fall zone: outside X is safe", float(axis.touches({101, 100, 150}, 196)), 0, 0);
+    verifies("fall zone: degenerate box never triggers", float(FallZone::fromBox({{0, 0, 0}, {0, 100, 100}}).touches({0, 50, 50}, 196)), 0, 0);
+
+    // 45-degree rotated perimeter slab: half-extents (2000, 200, 1000) centered at (1000, 4800, 1500).
+    // Its world AABB would cover roughly [-555..2555, 3245..6355], swallowing playable corners far from the slab.
+    const float c = .70710678f;
+    const Vec3 center{1000, 4800, 1500}, hx{2000, 200, 1000};
+    FallZone diag;
+    diag.axis[0] = {c / hx.x, c / hx.x, 0};
+    diag.axis[1] = {-c / hx.y, c / hx.y, 0};
+    diag.axis[2] = {0, 0, 1.f / hx.z};
+    diag.offset = {-dot(diag.axis[0], center), -dot(diag.axis[1], center), -dot(diag.axis[2], center)};
+    diag.minZ = center.z - hx.z;
+    verifies("fall zone: center of 45-deg slab hits", float(diag.touches({1000, 4800, 800}, 196)), 1, 1);
+    verifies("fall zone: along 45-deg slab hits", float(diag.touches({1800, 5600, 800}, 196)), 1, 1);
+    verifies("fall zone: bloated AABB corner is safe", float(diag.touches({2400, 3400, 800}, 196)), 0, 0);
+    verifies("fall zone: opposite AABB corner is safe", float(diag.touches({-400, 6200, 800}, 196)), 0, 0);
+}
+
 int main() {
     farPieces();
     walls();
     doors();
     feet();
+    fallZones();
     std::printf("%d failures\n", failures);
     return failures != 0;
 }

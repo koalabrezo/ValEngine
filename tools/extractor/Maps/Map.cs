@@ -62,7 +62,7 @@ sealed partial class Map(DefaultFileProvider game, string code) {
     // playerOnly: invisible walls bullets go through; bulletOnly: walls the player never touches, because there is an invisible
     // one in front, but that stop bullets and sight
     readonly List<Vector3> collision = [], playerOnly = [], bulletOnly = [];
-    readonly List<(Vector3 Min, Vector3 Max)> fallZones = [];
+    readonly List<(Vector3 Axis0, Vector3 Axis1, Vector3 Axis2, Vector3 Offset, float MinZ)> fallZones = [];
     readonly Dictionary<string, Vector3[]> shapes = [];
     readonly List<(Vector3 Pos, float Yaw, string Type)> spawnPoints = [];
     Vector3 sun = new(-.5f, .35f, .8f), sunColor = Vector3.One;
@@ -274,8 +274,18 @@ sealed partial class Map(DefaultFileProvider game, string code) {
         var m = InWorld(c);
         var type = c.Outer?.Load()?.ExportType ?? "";
         if (type.Contains("PlayerKillVolume")) {
-            var q = f.Select(v => Vector3.Transform(v, m)).ToArray();
-            if (q.Length > 0) fallZones.Add((q.Aggregate(Vector3.Min), q.Aggregate(Vector3.Max)));
+            if (f.Length > 0) {
+                var lo = f.Aggregate(Vector3.Min);
+                var hi = f.Aggregate(Vector3.Max);
+                var center = (lo + hi) * .5f;
+                var half = (hi - lo) * .5f;
+                if (half.X > 1e-3f && half.Y > 1e-3f && half.Z > 1e-3f
+                    && Matrix4x4.Invert(Matrix4x4.CreateScale(half) * Matrix4x4.CreateTranslation(center) * m, out var inv)) {
+                    var minZ = f.Min(v => Vector3.Transform(v, m).Z);
+                    fallZones.Add((new(inv.M11, inv.M21, inv.M31), new(inv.M12, inv.M22, inv.M32),
+                        new(inv.M13, inv.M23, inv.M33), new(inv.M41, inv.M42, inv.M43), minZ));
+                }
+            }
             return;
         }
         if (PartOf(c) is var part and >= 0) {
@@ -555,10 +565,10 @@ sealed partial class Map(DefaultFileProvider game, string code) {
         }
     }
 
-    // "TRMa"; sun; indirect light; fog; filtered reflection (128, 8 levels, 6 half precision RGBA faces); spawns; textures
+    // "TRMb"; sun; indirect light; fog; filtered reflection (128, 8 levels, 6 half precision RGBA faces); spawns; textures
     // (BC1/BC3/BC5 as in the game); materials; meshes (40-byte vertices, indices, sections); vertex colors; pieces (4x4 row
     // matrix, materials and the surface of each, colors and baked light); world collision triangles and the surface of each; the same for those that only
-    // block the player and for those that only block bullets; fall zone boxes; the parts that move or break (Map.Parts).
+    // block the player and for those that only block bullets; oriented fall zones; the parts that move or break (Map.Parts).
     void Save(string output, List<Texture> textures, List<Material> allReady, List<int> pieceLight, List<int> pieceShadow) {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         var tmp = output + ".parcial";
@@ -573,7 +583,7 @@ sealed partial class Map(DefaultFileProvider game, string code) {
                 w.Write(v.Y);
                 w.Write(v.Z);
             }
-            w.Write("TRMa"u8);
+            w.Write("TRMb"u8);
             V3(sun);
             V3(sunColor);
             V3(indirectLight);
@@ -641,9 +651,12 @@ sealed partial class Map(DefaultFileProvider game, string code) {
                 w.Write(p.ToArray());
             }
             w.Write(fallZones.Count);
-            foreach (var (a, b) in fallZones) {
-                V3(a);
-                V3(b);
+            foreach (var (a0, a1, a2, off, minZ) in fallZones) {
+                V3(a0);
+                V3(a1);
+                V3(a2);
+                V3(off);
+                w.Write(minZ);
             }
             SaveParts(w);
         }

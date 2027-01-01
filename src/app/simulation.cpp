@@ -194,10 +194,9 @@ void App::leaveFallZones() {
     const Vec3& p = player.pos;
     bool fell = false;
     float bottom = level.start.pos.z - 2500;
-    for (const Box& q : level.map.fallZones) {
-        bottom = std::min(bottom, q.min.z);
-        fell |= p.x > q.min.x && p.x < q.max.x && p.y > q.min.y && p.y < q.max.y && p.z < q.max.z
-            && p.z + player.height > q.min.z;
+    for (const FallZone& q : level.map.fallZones) {
+        bottom = std::min(bottom, q.minZ);
+        fell |= q.touches(p, player.height);
     }
     if (fell || p.z < bottom) backToStart();
 }

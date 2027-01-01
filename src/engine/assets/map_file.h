@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-inline constexpr const char* kMapVersion = "TRMa";
+inline constexpr const char* kMapVersion = "TRMb";
 
 struct TextureCpu {
     int format, srgb, w, h;
@@ -85,7 +85,7 @@ struct MapCpu {
     std::vector<uint32_t> colors;
     std::vector<PieceCpu> pieces;
     World collision;
-    std::vector<Box> fallZones;
+    std::vector<FallZone> fallZones;
     std::vector<PartCpu> parts;
     std::vector<PartSound> partSounds;
 };

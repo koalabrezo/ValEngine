@@ -70,7 +70,8 @@ bool loadMap(const std::wstring& file, MapCpu& m, std::string& error) try {
     }
     char mark[4];
     l.copy(mark, 4);
-    if (std::memcmp(mark, kMapVersion, 4)) {
+    const bool orientedZones = std::memcmp(mark, kMapVersion, 4) == 0;
+    if (!orientedZones && std::memcmp(mark, "TRMa", 4)) {
         error = "map file from another version; convert it again";
         return false;
     }
@@ -139,10 +140,19 @@ bool loadMap(const std::wstring& file, MapCpu& m, std::string& error) try {
         m.collision.expect(ts.size());
         for (size_t i = 0; i < ts.size(); i++) m.collision.add(ts[i][0], ts[i][1], ts[i][2], only, ps[i]);
     }
-    m.fallZones.resize(l.count(24));
-    for (auto& q : m.fallZones) {
-        q.min = l.one<Vec3>();
-        q.max = l.one<Vec3>();
+    if (orientedZones) {
+        m.fallZones.resize(l.count(52));
+        for (auto& q : m.fallZones) {
+            for (Vec3& a : q.axis) a = l.one<Vec3>();
+            q.offset = l.one<Vec3>();
+            q.minZ = l.one<float>();
+        }
+    } else {
+        m.fallZones.resize(l.count(24));
+        for (auto& q : m.fallZones) {
+            const Vec3 mn = l.one<Vec3>(), mx = l.one<Vec3>();
+            q = FallZone::fromBox({mn, mx});
+        }
     }
     readParts(l, m);
     m.collision.prepare();

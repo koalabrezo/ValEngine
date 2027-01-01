@@ -1,6 +1,9 @@
 // Collision of the player capsule with triangles, using a grid on the XY plane.
 #pragma once
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 struct Vec3 { float x = 0, y = 0, z = 0; };
@@ -11,6 +14,44 @@ inline float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline Vec3 cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 
 struct Box { Vec3 min, max; };
+
+// Oriented box that sends whoever enters it back to spawn (PlayerKillVolume).
+// axis[0..2] and offset map world space into the zone's normalized (-1, 1)^3 box.
+struct FallZone {
+    Vec3 axis[3]{};
+    Vec3 offset{2, 2, 2};
+    float minZ = 0;
+
+    static FallZone fromBox(const Box& b) {
+        FallZone z;
+        z.minZ = b.min.z;
+        const Vec3 c = (b.min + b.max) * .5f, h = (b.max - b.min) * .5f;
+        if (h.x <= 1e-4f || h.y <= 1e-4f || h.z <= 1e-4f) return z;
+        z.axis[0] = {1.f / h.x, 0, 0};
+        z.axis[1] = {0, 1.f / h.y, 0};
+        z.axis[2] = {0, 0, 1.f / h.z};
+        z.offset = {-c.x / h.x, -c.y / h.y, -c.z / h.z};
+        return z;
+    }
+
+    bool touches(const Vec3& feet, float height) const {
+        const float a[3]{dot(axis[0], feet) + offset.x, dot(axis[1], feet) + offset.y, dot(axis[2], feet) + offset.z};
+        const float d[3]{axis[0].z * height, axis[1].z * height, axis[2].z * height};
+        float t0 = 0, t1 = 1;
+        for (int i = 0; i < 3; i++) {
+            if (std::fabs(d[i]) < 1e-6f) {
+                if (a[i] <= -1.f || a[i] >= 1.f) return false;
+            } else {
+                float lo = (-1.f - a[i]) / d[i], hi = (1.f - a[i]) / d[i];
+                if (lo > hi) std::swap(lo, hi);
+                t0 = std::max(t0, lo);
+                t1 = std::min(t1, hi);
+                if (t0 >= t1) return false;
+            }
+        }
+        return true;
+    }
+};
 
 struct GroundContact {
     float background = 0;
