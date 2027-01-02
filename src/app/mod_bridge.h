@@ -23,6 +23,7 @@ public:
     struct Posed { Matrix place; ModPose pose; };
     std::vector<MeshView::Item> meshes;
     std::optional<Posed> posed;
+    std::optional<Bots::AnimHeld> animPosed;
     MeshView meshView;
     ModPoints pointsOf;
     BotOrders orders;
@@ -70,6 +71,7 @@ public:
     void drive(const Vec3& pos, const Vec3& vel, bool onGround) override;
     float between() override;
     void pose(const Matrix& place, const ModPose& p) override;
+    bool animate(const ModFile& who, const std::string& name, const std::filesystem::path& file, const Matrix& place, float time, bool loop) override;
     std::string mesh(const ModFile& who, const std::string& name, const std::filesystem::path& file, const Matrix& place, const ModLook& look) override;
     void shadow(const Matrix& place, float dark) override;
     int points(const ModFile& who, const PointSource& from, std::shared_ptr<Points>& out) override;
@@ -123,6 +125,7 @@ private:
     struct Read { ModMesh mesh; std::string error; };
     struct Model { std::shared_ptr<const MeshView::Loaded> loaded; std::string error; std::future<Read> reading; };
     std::map<std::string, Model> models_;  // the same names
+    std::map<std::string, std::shared_ptr<AnimClip>> anims_;  // cached skeletal animation clips (null = failed to load)
     struct Loop { std::string mod; SoundEvent sound; float volume = 1, pitch = 1; bool sounds = false; };
     std::map<int, std::unique_ptr<Loop>> loops_;
     void hush(Loop& l);

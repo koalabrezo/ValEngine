@@ -191,6 +191,7 @@ Positions are in centimetres: `x` and `y` on the ground, and `z` up. Angles are 
 | `player.aims_at()` | the `id` of the bot under the crosshair and its distance, or `nil` |
 | `player.drive(x, y, z, vx, vy, vz, on_ground)` | with the rule `own_movement`, where the player is after this step and how fast. Inside `on_step` |
 | `player.pose(place, how)` | seen from outside, the body sits on something or holds on to it. Inside `on_draw` |
+| `player.animate(place, file, time, loop)` | plays a skeletal animation (`.viana`, `.json`, or `.txt`, up to 66 body and finger bones) on the body of the player. Inside `on_draw` |
 | `player.set_speed(n)` | the same as `rules.set("speed", n)` |
 | `player.set_gravity(n)` | the same as `rules.set("gravity", n)` |
 
@@ -398,6 +399,27 @@ What goes in the `how` of `player.pose`, with each point as `{x, y, z}` inside t
 | `left_grip`, `right_grip` | the direction of what it closes around, away from the middle |
 | `left_foot`, `right_foot` | where each foot rests |
 | `bend`, `side`, `look`, `nod` | degrees: the back to the front, the body to the right, the head to the right, and up |
+
+`player.animate` reads `.viana` (compact binary), `.json`, or `.txt` files from the mod folder. For `.json` and `.txt`, root offsets are in centimetres (`+X` forward, `+Y` right, `+Z` up) and bone values are character-space delta quaternions `[qx, qy, qz, qw]`. Bone names match the skeleton (`Pelvis`, `Spine1`..`Spine4`, `Neck`, `Head`, `L_Clavicle`..`L_Hand`, `L_Thumb1`..`L_Pinky3`, `L_Hip`..`L_Toe`, and the `R_` side); omitted bones keep their rest rotation.
+
+A `.json` file:
+
+    {
+      "fps": 30,
+      "loop": true,
+      "intro_frame": 0,
+      "frames": [
+        { "root": [0, 0, 0], "bones": { "L_Index1": [0, 0.3, 0, 0.95] } }
+      ]
+    }
+
+A `.txt` file (`#` starts a comment, `frame` starts a keyframe with optional root offset):
+
+    fps 30
+    loop 1
+    intro 0
+    frame 0 0 0
+    L_Index1 0 0.3 0 0.95
 
 A board that flies where you look, with the key `k`:
 

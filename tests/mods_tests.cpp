@@ -2,12 +2,15 @@
 #include "engine/core/safe_file.h"
 #include "game/mods/mod_mesh.h"
 #include "game/mods/mod_script.h"
+#include "game/mods/mod_anim.h"
 #include "game/settings/keys.h"
 #include "own_temp.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 
 #define NOMINMAX
@@ -79,6 +82,7 @@ struct Fake : ModHost {
     void drive(const Vec3& p, const Vec3& v, bool on) override { me.pos = p, me.vel = v, me.onGround = on; }
     float between() override { return .5f; }
     void pose(const Matrix& m, const ModPose& p) override { posed = transformPoint(p.hand[1], m); }
+    bool animate(const ModFile&, const std::string& n, const fs::path&, const Matrix&, float, bool) override { return drawn.push_back("anim:" + n), true; }
     std::string mesh(const ModFile&, const std::string& n, const fs::path&, const Matrix& m, const ModLook& k) override { return drawn.push_back(n + k.part), meshAt = m, n == "bad.obj" ? "broken" : ""; }
     void shadow(const Matrix&, float) override { drawn.push_back("shadow"); }
     Pieces last;
@@ -519,6 +523,95 @@ int main(int, char**) {
         check(!s->runs() && s->error.find("kaboom") != std::string::npos, "error inside a command stops only the mod");
         host.said.clear();
         host.commands.clear();
+    }
+
+    // skeletal animations (readAnim for .viana, .json, .txt + player.animate)
+    {
+        const auto writeViana = [](const fs::path& p, const char* magic, uint32_t ver, uint32_t nb, uint32_t nf, uint32_t introF, uint32_t loops, float px, float py, float pz, float qx, float qy, float qz, float qw, bool truncate = false) {
+            fs::create_directories(p.parent_path());
+            const size_t boneSz = ver >= 4 ? 44 : 32;
+            const size_t hdr = 68 + size_t(nb) * boneSz;
+            const size_t stride = 12 + size_t(nb) * 16;
+            std::vector<char> buf(hdr + size_t(nf) * stride, 0);
+            std::memcpy(buf.data(), magic, 4);
+            const auto putU = [&](size_t o, uint32_t v) { std::memcpy(buf.data() + o, &v, 4); };
+            const auto putF = [&](size_t o, float v) { std::memcpy(buf.data() + o, &v, 4); };
+            putU(4, ver); putF(8, 30.f); putU(12, nf); putU(16, nb); putU(20, loops); putU(24, introF);
+            for (size_t fi = 0; fi < size_t(nf); fi++) {
+                const size_t fo = hdr + fi * stride;
+                putF(fo + 0, px); putF(fo + 4, py); putF(fo + 8, pz);
+                for (size_t b = 0; b < size_t(nb); b++) {
+                    const size_t qo = fo + 12 + b * 16;
+                    putF(qo + 0, qx); putF(qo + 4, qy); putF(qo + 8, qz); putF(qo + 12, qw);
+                }
+            }
+            if (truncate && buf.size() > 8) buf.resize(buf.size() - 8);
+            std::ofstream out(p, std::ios::binary);
+            out.write(buf.data(), std::streamsize(buf.size()));
+        };
+
+        const fs::path v3p = all / "one/test_v3.viana", v4p = all / "one/test_v4.viana";
+        writeViana(v3p, "VIAN", 3, 66, 4, 1, 1, 1.f, 2.f, 3.f, 0.f, 0.f, 0.f, 2.f);
+        const auto c3 = readAnim(v3p);
+        check(c3 && c3->mode == AnimClip::Mode::BinaryAbs && c3->frames == 4 && c3->introFrame == 1 && c3->loops
+              && std::fabs(c3->rootPos[0].x - 200.f) < .01f && std::fabs(c3->rootPos[0].y - 100.f) < .01f && std::fabs(c3->rootPos[0].z - 300.f) < .01f
+              && std::fabs(c3->quats[0][0].w - 1.f) < .001f, "readAnim reads .viana ver=3 and normalizes quaternions");
+
+        writeViana(v4p, "VALA", 4, 66, 3, 0, 0, 1.f, 2.f, 3.f, 0.f, 0.f, 0.f, 1.f);
+        const auto c4 = readAnim(v4p);
+        check(c4 && c4->mode == AnimClip::Mode::BinaryDelta && c4->frames == 3 && !c4->loops
+              && std::fabs(c4->rootPos[0].x + 200.f) < .01f && std::fabs(c4->rootPos[0].y + 100.f) < .01f && std::fabs(c4->rootPos[0].z - 300.f) < .01f,
+              "readAnim reads .viana ver=4 with VALA magic");
+
+        const fs::path jp = all / "one/test_anim.json";
+        write(jp, R"({
+            "fps": 24,
+            "loop": false,
+            "intro_frame": 1,
+            "frames": [
+                { "root": [1, 2, 3], "bones": { "L_Index1": [0, 0, 0, 2] } },
+                { "bones": { "R_Thumb2": [0, 0.6, 0, 0.8] } }
+            ]
+        })");
+        const auto cj = readAnim(jp);
+        check(cj && cj->mode == AnimClip::Mode::ValDelta && std::fabs(cj->fps - 24.f) < .01f && !cj->loops && cj->frames == 2 && cj->introFrame == 1
+              && std::fabs(cj->rootPos[0].x - 1.f) < .01f && std::fabs(cj->rootPos[0].z - 3.f) < .01f
+              && std::fabs(cj->quats[0][size_t(animBoneSlot("L_Index1"))].w - 1.f) < .001f
+              && std::fabs(cj->quats[1][size_t(animBoneSlot("R_Thumb2"))].y - 0.6f) < .001f,
+              "readAnim reads .json with body and finger bones");
+
+        const fs::path tp = all / "one/test_anim.txt";
+        write(tp, "# sample text animation\nfps 30\nloop 1\nintro 0\nframe 4 5 6\nL_Index2 0 0 0 2\nframe\nR_Pinky1 0 0.6 0 0.8\n");
+        const auto ct = readAnim(tp);
+        check(ct && ct->mode == AnimClip::Mode::ValDelta && ct->loops && ct->frames == 2
+              && std::fabs(ct->rootPos[0].x - 4.f) < .01f && std::fabs(ct->rootPos[0].y - 5.f) < .01f
+              && std::fabs(ct->quats[0][size_t(animBoneSlot("L_Index2"))].w - 1.f) < .001f
+              && std::fabs(ct->quats[1][size_t(animBoneSlot("R_Pinky1"))].y - 0.6f) < .001f,
+              "readAnim reads .txt with comments and finger bones");
+
+        const fs::path badMagic = all / "one/bad_magic.viana", badBones = all / "one/bad_bones.viana",
+                       badTrunc = all / "one/bad_trunc.viana", badNan = all / "one/bad_nan.viana",
+                       badJson = all / "one/bad.json", badTxt = all / "one/bad.txt", badExt = all / "one/bad.bin";
+        write(badMagic, "NOPE1234567890");
+        writeViana(badBones, "VALA", 4, 65, 2, 0, 1, 0, 0, 0, 0, 0, 0, 1);
+        writeViana(badTrunc, "VALA", 4, 66, 2, 0, 1, 0, 0, 0, 0, 0, 0, 1, true);
+        writeViana(badNan, "VALA", 4, 66, 2, 0, 1, std::numeric_limits<float>::quiet_NaN(), 0, 0, 0, 0, 0, 1);
+        write(badJson, "{ broken");
+        write(badTxt, "L_Index1 0 0 0 1\n");
+        write(badExt, "hello");
+        check(!readAnim(badMagic) && !readAnim(badBones) && !readAnim(badTrunc) && !readAnim(badNan)
+              && !readAnim(badJson) && !readAnim(badTxt) && !readAnim(badExt),
+              "readAnim rejects invalid files and extensions");
+
+        host.drawn.clear();
+        s = run("function on_draw() assert(player.animate(place.at(0, 0, 0), 'test_v4.viana', 0.5, true)) assert(player.animate(place.at(0, 0, 0), 'test_anim.json', 0.2, false)) assert(player.animate(place.at(0, 0, 0), 'test_anim.txt', 0.1, true)) end");
+        s->draw();
+        check(s->runs() && host.drawn == std::vector<std::string>{"anim:test_v4.viana", "anim:test_anim.json", "anim:test_anim.txt"},
+              "player.animate works inside on_draw for .viana, .json, .txt " + s->error);
+        check(!run("player.animate(place.at(0, 0, 0), 'test_v4.viana', 0, true)")->runs(), "player.animate refused outside on_draw");
+        s = run("function on_draw() player.animate(place.at(0, 0, 0), '../a.viana', 0, true) end");
+        s->draw();
+        check(!s->runs(), "player.animate refused outside mod folder");
     }
 
     // everything a mod can call is in the documentation, and every example of it runs

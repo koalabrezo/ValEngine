@@ -62,6 +62,7 @@ add_library(val_rules STATIC
   src/game/mods/mod_file.cpp
   src/game/mods/mod_mesh.cpp
   src/game/mods/mod_script.cpp
+  src/game/mods/mod_anim.cpp
   src/game/modes/narration.cpp
   src/game/player/footsteps.cpp
   src/game/player/movement.cpp
