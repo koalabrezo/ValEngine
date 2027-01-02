@@ -131,6 +131,38 @@ std::vector<ChatCommand> ChatCommands::matching(const ParsedCommand& parsed) con
     return out;
 }
 
+std::vector<ChatSuggestion> ChatCommands::suggest(const std::string& draft) const {
+    const std::string t = trim(draft);
+    if (t.empty() || t[0] != '/' || t.find_first_of(" \t") != std::string::npos) return {};
+    const std::string body = lower(t.substr(1));
+    const size_t colon = body.find(':');
+
+    const auto all = list();
+    std::vector<ChatSuggestion> prefix, contains;
+    for (const ChatCommand& c : all) {
+        std::string token;
+        if (colon != std::string::npos) {
+            if (c.ownerId.empty()) continue;
+            token = lower(c.ownerId) + ":" + c.name;
+        } else {
+            int count = 0;
+            for (const ChatCommand& o : all)
+                if (o.name == c.name) count++;
+            token = (count > 1 && !c.ownerId.empty()) ? lower(c.ownerId) + ":" + c.name : c.name;
+        }
+        const std::string owner = c.ownerId.empty() ? "" : c.ownerName;
+        if (token.starts_with(body) || (colon == std::string::npos && c.name.starts_with(body))) {
+            prefix.push_back({token, owner, c.about});
+        } else if (!body.empty()
+            && (token.find(body) != std::string::npos || lower(c.about).find(body) != std::string::npos
+                || lower(c.ownerName).find(body) != std::string::npos)) {
+            contains.push_back({token, owner, c.about});
+        }
+    }
+    prefix.insert(prefix.end(), contains.begin(), contains.end());
+    return prefix;
+}
+
 std::vector<std::string> ChatCommands::candidates(const std::string& draft) const {
     const std::string t = trim(draft);
     if (t.empty() || t[0] != '/' || t.find_first_of(" \t") != std::string::npos) return {};

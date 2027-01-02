@@ -48,6 +48,8 @@ void App::readKeys() {
     if (!chatActive) {
         chatOpen = false;
         chatDraft.clear();
+        chatSuggestIndex = 0;
+        chatSuggestMoved = false;
         chatCommands.resetHistoryCursor();
         ui.chatChars.clear();
         ui.chatKeys.clear();
@@ -94,6 +96,8 @@ void App::readKeys() {
     if (!chatActive && clicked[ActChat] && chatShows()) {
         chatOpen = true;
         chatDraft.clear();
+        chatSuggestIndex = 0;
+        chatSuggestMoved = false;
         chatCommands.resetHistoryCursor();
         ui.chatChars.clear();
         ui.chatKeys.clear();

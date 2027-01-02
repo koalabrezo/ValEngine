@@ -664,6 +664,8 @@ private:
     ChatLog chat;
     ChatCommands chatCommands;
     std::string chatDraft;
+    int chatSuggestIndex = 0;
+    bool chatSuggestMoved = false;
     bool chatOpen = false, chatUpdate = false;
     struct ChatJob {
         int line = 0;  // of the chat; 0: nothing being read

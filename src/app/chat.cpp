@@ -217,36 +217,68 @@ void App::stepChatInput() {
             i = next;
         }
         ui.chatChars.clear();
+        chatSuggestIndex = 0;
+        chatSuggestMoved = false;
     }
     const auto keys = std::exchange(ui.chatKeys, {});
     for (const UiState::ChatKey k : keys) {
         if (k == UiState::ChatKey::Back) {
             ChatCommands::popUtf8Char(chatDraft);
+            chatSuggestIndex = 0;
+            chatSuggestMoved = false;
         } else if (k == UiState::ChatKey::Up) {
-            chatDraft = chatCommands.historyPrev(chatDraft);
+            const auto sugg = chatCommands.suggest(chatDraft);
+            if (!sugg.empty()) {
+                const int n = int(sugg.size());
+                chatSuggestIndex = (std::clamp(chatSuggestIndex, 0, n - 1) - 1 + n) % n;
+                chatSuggestMoved = true;
+            } else {
+                chatDraft = chatCommands.historyPrev(chatDraft);
+                chatSuggestIndex = 0;
+                chatSuggestMoved = false;
+            }
         } else if (k == UiState::ChatKey::Down) {
-            chatDraft = chatCommands.historyNext();
+            const auto sugg = chatCommands.suggest(chatDraft);
+            if (!sugg.empty()) {
+                const int n = int(sugg.size());
+                chatSuggestIndex = (std::clamp(chatSuggestIndex, 0, n - 1) + 1) % n;
+                chatSuggestMoved = true;
+            } else {
+                chatDraft = chatCommands.historyNext();
+                chatSuggestIndex = 0;
+                chatSuggestMoved = false;
+            }
         } else if (k == UiState::ChatKey::Tab) {
-            const std::string done = chatCommands.complete(chatDraft);
-            if (done != chatDraft) chatDraft = done;
-            else if (const auto cands = chatCommands.candidates(chatDraft); cands.size() > 1) {
-                std::string all;
-                for (const std::string& c : cands) all += (all.empty() ? "/" : ", /") + c;
-                chat.say(Channel::System, all, time);
+            const auto sugg = chatCommands.suggest(chatDraft);
+            if (!sugg.empty()) {
+                const int idx = std::clamp(chatSuggestIndex, 0, int(sugg.size()) - 1);
+                chatDraft = "/" + sugg[size_t(idx)].token + " ";
+                chatSuggestIndex = 0;
+                chatSuggestMoved = false;
             }
         } else if (k == UiState::ChatKey::Escape) {
             chatDraft.clear();
+            chatSuggestIndex = 0;
+            chatSuggestMoved = false;
             chatCommands.resetHistoryCursor();
             chatOpen = false;
             ui.chatTyping = false;
             return;
         } else if (k == UiState::ChatKey::Enter) {
-            const std::string submitted = std::exchange(chatDraft, {});
+            const auto sugg = chatCommands.suggest(chatDraft);
+            std::string submitted = std::exchange(chatDraft, {});
+            const bool moved = std::exchange(chatSuggestMoved, false);
+            const int idx = std::exchange(chatSuggestIndex, 0);
             chatCommands.resetHistoryCursor();
             if (submitted.find_first_not_of(" \t\r\n") == std::string::npos) {
                 chatOpen = false;
                 ui.chatTyping = false;
                 return;
+            }
+            if (!sugg.empty()) {
+                const ParsedCommand parsed = ChatCommands::parse(submitted);
+                const bool exact = parsed.valid && !chatCommands.matching(parsed).empty();
+                if (moved || !exact) submitted = "/" + sugg[size_t(std::clamp(idx, 0, int(sugg.size()) - 1))].token;
             }
             submitChat(submitted);
             return;
@@ -316,5 +348,7 @@ void App::submitChat(const std::string& raw) {
 }
 
 void App::hudChat() {
-    gameHud.drawChat(chat, chatOpen, chatPopups(), tr("Type /help for commands..."), chatDraft);
+    const auto sugg = chatOpen ? chatCommands.suggest(chatDraft) : std::vector<ChatSuggestion>{};
+    const int idx = sugg.empty() ? 0 : std::clamp(chatSuggestIndex, 0, int(sugg.size()) - 1);
+    gameHud.drawChat(chat, chatOpen, chatPopups(), tr("Type /help for commands..."), chatDraft, sugg, idx);
 }
