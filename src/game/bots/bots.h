@@ -180,6 +180,10 @@ public:
     // walls: what the bullet crossed, which takes from the damage of who is behind; pellet: one of many of the same shot
     Hit shoot(const Vec3& from, const Vec3& dir, float until, const Damage& damage = {}, float k = 1, const BulletPath* walls = nullptr,
         bool pellet = false);
+    // Split hit detection (lag-compensated at trigger time) and damage/kill confirmation (for simulated network RTT).
+    Hit checkShot(const Vec3& from, const Vec3& dir, float until, const Damage& damage = {}, float k = 1, const BulletPath* walls = nullptr,
+        bool pellet = false, Tag* outTag = nullptr);
+    Hit applyShot(const Hit& planned, const Vec3& dir, Tag tag = Tag::Bullet);
     // knife: sphere sweeping in front of the eye; where: point of the body it touched. region: always the body, the knife has no
     // multiplier
     Hit strike(const Vec3& from, const Vec3& dir, const KnifeSwing& g, const World& m, Vec3& where, float k = 1);

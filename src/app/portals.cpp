@@ -57,6 +57,7 @@ void App::stepPortals() {
     player.smooth = player.smoothSpeed = 0;
     yaw = std::remainder(yaw + p->turn(), 6.28318531f);
     previousPlayer = player;
+    playerHistory.clear();
 }
 
 // What is seen and heard of a bot that goes through one.

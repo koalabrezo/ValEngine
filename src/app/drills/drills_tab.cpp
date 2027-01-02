@@ -179,6 +179,10 @@ void App::drillRows() {
     kit.onOff(tr("Bots Shoot Back"), settings.botsShoot);
     kit.onOff(tr("Armor"), settings.botsArmor);
     kit.onOff(tr("Headshot Only"), settings.headshotOnly, tr("Only headshots deal damage to bots."));
+    int ping = int(settings.simulatedPing);
+    if (kit.slider(tr("Simulated Ping (RTT)"), ping, 0, 150,
+            tr("Delays hit confirmation by RTT and bot sight of you by RTT/2 to match online VALORANT."), tr("Off"), " ms"))
+        settings.simulatedPing = float(ping);
     kit.onOff(tr("Show Hitboxes"), settings.botsHitboxes);
 }
 

@@ -132,8 +132,9 @@ void App::playAbilities() {
 void App::throwKnives(const AbilityShot& s) {
     static const Damage damage = daggerDamage();
     const Vec3 x = s.dir, y = Vec3{-std::sin(yaw), std::cos(yaw), 0}, z = cross(x, y);
-    std::vector<std::pair<Hit, bool>> dead;
-    bool head = false, body = false, isNew = true;
+    const double rtt = settings.simulatedPing * .001;
+    PendingShot shot{time + rtt, kDagger, true, {}};
+    bool isNew = true;
     mods.cause = kDagger;
     for (int k = 0; k < s.count; k++) {
         // in a burst, one in the middle and the others around it
@@ -143,34 +144,20 @@ void App::throwKnives(const AbilityShot& s) {
         const RayHit wall = level.world().raycast(camera.eye, camera.eye + dir * kDaggerRange);
         Bullet b{camera.eye, dir, {}};
         b.path.until = wall.found ? wall.t * kDaggerRange : kDaggerRange;
+        Tag tag = Tag::Bullet;
         const Hit hit = botsActive() && !(drill && drill->wait() > 0)
-            ? bots.shoot(b.from, dir, b.path.until, damage, drawAlpha, &b.path, s.count > 1) : Hit{};
-        scoreboard.shot(hit, std::exchange(isNew, false));
+            ? bots.checkShot(b.from, dir, b.path.until, damage, drawAlpha, &b.path, s.count > 1, &tag) : Hit{};
         const float reach = hit.found ? hit.dist : b.path.until;
         abilityView.flies(s.first + k + 1, b.from + dir * reach, !hit.found && wall.found);
-        if (hit.found) {
-            hitEffect(hit, b.from + dir * hit.dist, dir, 1);
-            if (hit.damage > 0) (hit.region == Head ? head : body) = true;
-            if (hit.killed) dead.emplace_back(hit, false);
-        } else if (wall.found) {
+        shot.bullets.push_back({hit, b.from + dir * hit.dist, dir, 1.f, false, std::exchange(isNew, false), tag});
+        if (!hit.found && wall.found) {
             if (wall.part >= 0) parts.damage(wall.part, damage.at(b.path.until, 0));
             impacts.swing(b.from + dir * b.path.until, dot(wall.n, dir) > 0 ? wall.n * -1 : wall.n, dir, 0, "");
             if (hasSound) surfaceSounds.knife(sound, "", wall.surface, b.path.until);
         }
     }
-    if ((head || body) && hasSound) sound.play(botRenderer.sounds[head ? 1 : 0]);
-    if (dead.empty()) return;
-    for (size_t i = 0; i < dead.size(); i++) {
-        const Hit& hit = dead[i].first;
-        Weapon::match.victim = botRenderer.agents.portrait(hit.agent);
-        abilityKill = true;
-        celebrateKill(weapon, hit.region == Head);
-        abilityKill = false;
-        feedKill(hit, kDagger, false);
-        narrateKill(hit, false, int(dead.size() - 1 - i));
-        abilities->killed(true);
-    }
-    life = mode->lifeAfterKill(life, settings);
+    if (rtt > 0) pendingShots.push(std::move(shot));
+    else confirmShot(shot);
 }
 
 void App::hudAbilities() {

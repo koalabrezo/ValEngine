@@ -222,7 +222,7 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities mods chat movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
+foreach(name language abilities mods chat movement recoil bots network_sim crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}" MODS_FOLDER="${CMAKE_SOURCE_DIR}/mods")

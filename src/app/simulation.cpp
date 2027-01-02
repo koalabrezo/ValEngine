@@ -221,7 +221,9 @@ void App::simulate() {
         if (drill) drill->confine(player);
         playSteps(c, mov);
         stepPortals();
-        if (botsActive()) bots.step(world, player, settings.mov);
+        simTime += kStep;
+        playerHistory.record(player, simTime);
+        if (botsActive()) bots.step(world, playerHistory.rewind(simTime, settings.simulatedPing * .001, player), settings.mov);
         else bots.stepFallen(world, player, kStep);
     }
     feelExplosion();

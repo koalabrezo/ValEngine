@@ -56,6 +56,7 @@ template <class F> static void fields(Settings& a, F f) {
     f("deathmatch_goal", a.deathmatchGoal, 5.f, 100.f);
     f("drill_ammo", a.drillAmmo, 0.f, 2.f);
     f("heal_on_kill", a.healOnKill, 0.f, 2.f);
+    f("simulated_ping", a.simulatedPing, 0.f, 150.f);
     f("bots_armor", a.botsArmor, 0.f, 1.f);
     f("headshot_only", a.headshotOnly, 0.f, 1.f);
     f("bots_hitboxes", a.botsHitboxes, 0.f, 1.f);

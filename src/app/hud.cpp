@@ -219,7 +219,7 @@ void App::hudBoard() {
     } else {
         // nobody plays from afar: the ping never changes
         board.columns = {{tr("ULTIMATE"), 144, {abilities ? text(abilities->ultimate.now) + " / " + text(abilities->ultimate.most) : "0 / 7"}}, {"KDA", 144, {text(s.kills), text(deaths), "0"}},
-            {tr("LOADOUT"), 180, {}, loadout[0].empty() ? loadout[1] : loadout[0]}, {tr("PING"), 66, {"0"}}};
+            {tr("LOADOUT"), 180, {}, loadout[0].empty() ? loadout[1] : loadout[0]}, {tr("PING"), 66, {text(int(std::lround(settings.simulatedPing)))}}};
     }
     for (GameHud::Column& c : board.columns)
         if (c.width == 0) c.width = GameHud::Board::kColumns / float(board.columns.size());
@@ -244,6 +244,7 @@ void App::hudInfo() {
         std::snprintf(b, sizeof b, "%.2f\xC2\xB0", double(shotErrors.current().total()));
         stats.push_back({tr("Shooting Error"), b});
     }
+    if (settings.showInfo > 0 && settings.simulatedPing > 0) stats.push_back({tr("Network RTT"), whole(settings.simulatedPing) + "ms"});
     if (settings.showInfo > 0 && updateReady()) stats.push_back({tr("New version"), "Esc"});
     gameHud.drawStats(stats);
 }

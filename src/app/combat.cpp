@@ -103,6 +103,8 @@ void App::backToStart() {
     dropDefuse(false);
     shotErrors.clear();
     player = previousPlayer = shown = level.start;
+    playerHistory.clear();
+    pendingShots.clear();
     yaw = level.startYaw;
     pitch = 0;
     bots.rise();
@@ -195,6 +197,51 @@ void App::tellShot(const std::vector<Bullet>& bullets) {
     modEvent("on_shot", {}, std::move(f));
 }
 
+void App::confirmShot(const PendingShot& shot) {
+    mods.cause = shot.weaponName;
+    bool body = false, head = false;
+    int dead = 0;
+    std::vector<std::pair<Hit, bool>> kills;  // through a wall or not
+    for (const PendingBullet& pb : shot.bullets) {
+        const Hit c = pb.hit.found ? bots.applyShot(pb.hit, pb.dir, pb.tag) : Hit{};
+        scoreboard.shot(c, pb.isNew);
+        if (!c.found) continue;
+        hitEffect(c, pb.at, pb.dir, pb.falloff);
+        if (c.damage > 0) (c.region == Head ? head : body) = true;
+        if (!shot.ability)
+            modEvent("on_hit", {}, {{"damage", double(c.damage)}, {"headshot", c.region == Head}, {"distance", double(c.dist / 100)}, {"bot", double(c.who)}, {"killed", c.killed}});
+        dead += c.killed;
+        if (!c.killed) continue;
+        Weapon::match.victim = botRenderer.agents.portrait(c.agent);
+        kills.emplace_back(c, pb.wall);
+    }
+    if ((head || body) && (!shot.ability || hasSound)) sound.play(botRenderer.sounds[head ? 1 : 0]);
+    if (!dead) return;
+    if (shot.ability) {
+        for (size_t i = 0; i < kills.size(); i++) {
+            const Hit& hit = kills[i].first;
+            Weapon::match.victim = botRenderer.agents.portrait(hit.agent);
+            abilityKill = true;
+            celebrateKill(weapon, hit.region == Head);
+            abilityKill = false;
+            feedKill(hit, shot.weaponName, false);
+            narrateKill(hit, false, int(kills.size() - 1 - i));
+            if (abilities) abilities->killed(true);
+        }
+    } else {
+        celebrateKill(weapon, head);
+        for (const auto& [hit, wall] : kills) feedKill(hit, shot.weaponName, wall);
+        for (size_t i = 0; i < kills.size(); i++) narrateKill(kills[i].first, false, int(kills.size() - 1 - i));
+    }
+    life = mode->lifeAfterKill(life, settings);
+    if (!shot.ability) rewardKills(dead);
+}
+
+void App::deliverPendingShots() {
+    if (pendingShots.empty()) return;
+    for (const PendingShot& shot : pendingShots.takeReady(time)) confirmShot(shot);
+}
+
 void App::playerShot(std::vector<Bullet>& bullets, const Damage& common, bool isNew) {
     Damage damage = common;
     for (float& r : damage.regions) r *= mods.rules[RuleDamage];
@@ -205,36 +252,24 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& common, bool is
         tellShot(bullets);
         return hitParts(bullets, damage);
     }
-    bool body = false, head = false;
-    int dead = 0;
-    std::vector<std::pair<Hit, bool>> kills;  // through a wall or not
+    const double rtt = settings.simulatedPing * .001;
+    PendingShot shot{time + rtt, mods.cause, false, {}};
+    shot.bullets.reserve(bullets.size());
     for (Bullet& b : bullets) {
         Damage own = damage;
         for (float& r : own.regions) r *= b.times;
-        const Hit c = bots.shoot(b.from, b.dir, b.path.until, own, drawAlpha, &b.path, bullets.size() > 1);
-        scoreboard.shot(c, std::exchange(isNew, false));
+        Tag tag = Tag::Bullet;
+        const Hit c = bots.checkShot(b.from, b.dir, b.path.until, own, drawAlpha, &b.path, bullets.size() > 1, &tag);
         b.didHit = c.found;
         b.hitAt = c.dist;
         b.who = c.who;
-        if (!c.found) continue;
-        hitEffect(c, b.from + b.dir * c.dist, b.dir, damage.falloff(c.dist) * b.path.left(c.dist));
-        if (c.damage > 0) (c.region == Head ? head : body) = true;
-        modEvent("on_hit", {}, {{"damage", double(c.damage)}, {"headshot", c.region == Head}, {"distance", double(c.dist / 100)}, {"bot", double(c.who)}, {"killed", c.killed}});
-        dead += c.killed;
-        if (!c.killed) continue;
-        Weapon::match.victim = botRenderer.agents.portrait(c.agent);
-        kills.emplace_back(c, b.path.left(c.dist) < 1);
+        shot.bullets.push_back({c, b.from + b.dir * c.dist, b.dir, c.found ? damage.falloff(c.dist) * b.path.left(c.dist) : 1.f,
+            c.found && b.path.left(c.dist) < 1, std::exchange(isNew, false), tag});
     }
     tellShot(bullets);
     hitParts(bullets, damage);
-    if (head || body) sound.play(botRenderer.sounds[head ? 1 : 0]);
-    if (dead) {
-        celebrateKill(weapon, head);
-        for (const auto& [hit, wall] : kills) feedKill(hit, mods.cause, wall);
-        for (size_t i = 0; i < kills.size(); i++) narrateKill(kills[i].first, false, int(kills.size() - 1 - i));
-        life = mode->lifeAfterKill(life, settings);
-        rewardKills(dead);
-    }
+    if (rtt > 0) pendingShots.push(std::move(shot));
+    else confirmShot(shot);
 }
 
 void App::knifeSwing(const KnifeSwing& common, int which) {

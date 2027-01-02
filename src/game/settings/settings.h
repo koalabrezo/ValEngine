@@ -52,6 +52,7 @@ struct Settings {
     float deathmatchGoal = 40;  // kills that win it
     float drillAmmo = 1;  // in drills: 0 the magazine never empties, 1 only the reserve, 2 as in a match
     float healOnKill = 0;  // 0 by mode (defense heals, attack does not), 1 always heal to full, 2 never heal
+    float simulatedPing = 0;  // simulated online network RTT in ms (0 = offline/LAN)
     float outline = 1, outlineColor = 0;  // see BotHighlight
     // only for the tests: bots that appear around the player on an open map; see BotsMode
     float botsEnabled = 0, botsCount = 3, botsMode = 0;

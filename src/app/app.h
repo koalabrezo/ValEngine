@@ -32,6 +32,7 @@
 #include "game/maps/map_use.h"
 #include "game/maps/ways.h"
 #include "game/modes/game_mode.h"
+#include "game/modes/network_sim.h"
 #include "game/settings/settings.h"
 #include "app/mod_bridge.h"
 #include "game/abilities/ability_view.h"
@@ -147,6 +148,8 @@ private:
     int surfaceUnder(const Vec3& feet, int otherwise) const;
     void playerShot(std::vector<Bullet>& bullets, const Damage& damage, bool isNew);
     void tellShot(const std::vector<Bullet>& bullets);  // the mods
+    void confirmShot(const PendingShot& shot);
+    void deliverPendingShots();
     void rhythmShot(std::vector<Bullet>& bullets);
     void rhythmKills();
     bool showsBanner() const;
@@ -685,6 +688,9 @@ private:
     bool readingAgents = false;
     void pollAgents();
     Scoreboard scoreboard;
+    PlayerHistory playerHistory;
+    PendingShotQueue pendingShots;
+    double simTime = 0;
     bool readingHands = false;
     std::vector<Agent> agents;
     std::string agentInUse = "Wushu", agentLoading;  // Wushu: the name Jett has in the files
