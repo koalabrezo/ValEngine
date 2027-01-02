@@ -226,7 +226,7 @@ void WorkshopPage::detail(MenuKit& kit, const Local& local) {
     y = kTopY + map.y + kGap;
     const float title = kTitle * std::clamp(infoWide / std::max(art.measure(HudArt::Title, kTitle, i.title).x, 1.f), .7f, 1.f);  // a long name is smaller, in the same line
     art.text(HudArt::Title, title, {infoX, y - 4}, kit.shortened(HudArt::Title, title, i.title, infoWide), MenuKit::cream());
-    const std::string where = whereOf(local, i.map, i.defense), by = i.author.empty() ? "" : "   " + tr("by ") + i.author;
+    const std::string where = whereOf(local, i.map, i.defense), by = i.author.empty() ? "" : std::string("   ") + tr("by ") + i.author;
     const float whereWide = art.measure(HudArt::Medium, 11, where).x;
     art.text(HudArt::Medium, 11, {infoX, y + 36}, where, MenuKit::green());
     art.text(HudArt::Regular, 11, {infoX + whereWide, y + 36}, kit.shortened(HudArt::Regular, 11, by, infoWide - whereWide), MenuKit::cream(.7f));
