@@ -10,7 +10,7 @@ sealed partial class Script {
     // Plays a whole action and returns its laps on each material. When the action rolls (RGX colors), there is one lap for each
     // roll result.
     public (List<Recovery> Laps, int Times) Play(string fxc, float until, bool colors = true, string action = "",
-        List<(float T, string Category)>? banners = null) {
+        List<(float T, string Category)>? banners = null, bool layersOnly = false) {
         _ = Silent;
         var r = new List<Recovery>();
         var times = 1;
@@ -53,8 +53,12 @@ sealed partial class Script {
                 if (turn == 0) Stances.Clear();
                 var didStore = turn > 0 ? Stances.ToList() : null;
                 foreach (var (tq, cl) in banners ?? []) waits.Add((tq, () => Note(cl, player)));
-                var qs = new List<Dictionary<(int, int), State>>();
-                void Photo() => qs.Add(now.ToDictionary(p => p.Key, p => p.Value.Copy()));
+                var qs = layersOnly ? null : new List<Dictionary<(int, int), State>>();
+                Dictionary<(int, int), State>? prevSnap = null;
+                void Photo() {
+                    if (qs != null) qs.Add(now.ToDictionary(p => p.Key, p => p.Value.Copy()));
+                    else prevSnap = now.ToDictionary(p => p.Key, p => p.Value.Copy());
+                }
                 // Whoever was already listening to the weapon (the ORA permanent effect) reacts to the state change: 2 equipping,
                 // 3 inspecting, 5 firing, 6 reloading.
                 if (Silent)
@@ -72,7 +76,7 @@ sealed partial class Script {
                 Photo();
                 /* effects that act on every frame (the music on the Champions 2022 logo) or on a repeating clock also run, until they stay still for 3 s */
                 var max = (int)(Math.Min(until, 15) / Step);
-                var ticks = player.C != null && Find(player.C, "ReceiveTick") != null;
+                var ticks = player.C != null && player.C.HasReceiveTick;
                 var still = 0;
                 while (frame < max && (waits.Count > 0 || moments.Any(h => !h.Loop && !h.Stopped)
                     || durations.Any(t => t.T!.Walks && !eternal.Contains(t))
@@ -82,8 +86,17 @@ sealed partial class Script {
                     Walk(Step);
                     if (Silent) Tick();
                     if (ticks && player.V.GetValueOrDefault("ticks") is not false) Call(player, "ReceiveTick", [(double)Step]);
-                    Photo();
-                    still = qs[^1].All(p => qs[^2].TryGetValue(p.Key, out var a) && a.Equal(p.Value)) ? still + 1 : 0;
+                    if (qs != null) {
+                        Photo();
+                        still = qs[^1].All(p => qs[^2].TryGetValue(p.Key, out var a) && a.Equal(p.Value)) ? still + 1 : 0;
+                    } else {
+                        var same = now.All(p => prevSnap!.TryGetValue(p.Key, out var a) && a.Equal(p.Value));
+                        if (same) still++;
+                        else {
+                            still = 0;
+                            prevSnap = now.ToDictionary(p => p.Key, p => p.Value.Copy());
+                        }
+                    }
                 }
                 foreach (var t in eternal) {
                     t.T!.Walks = false;
@@ -97,15 +110,16 @@ sealed partial class Script {
                     foreach (var t in durations) t.T!.Walks = false;
                 waits.Clear();
                 moments.Clear();
-                var ss = new List<Dictionary<(int, int), State>>();
+                var ss = layersOnly ? null : new List<Dictionary<(int, int), State>>();
                 for (var i = 0; i < 120 && durations.Any(t => t.T!.Walks); i++) {
                     Walk(Step);
-                    ss.Add(now.ToDictionary(p => p.Key, p => p.Value.Copy()));
+                    ss?.Add(now.ToDictionary(p => p.Key, p => p.Value.Copy()));
                 }
                 if (didStore != null) {
                     Stances.Clear();
                     Stances.AddRange(didStore);
                 }
+                if (layersOnly) continue;
                 if (colors && turn == 0 && span > 1 && cuts.Count > 0) times = Math.Min(span, 6);
                 if (action == Names.Equip && !colors && turn == 0 && rolls > 0)
                     times = Rolled;  // the BlastX paper: color and logo rolled when drawing, and gold 5% of the time
@@ -130,7 +144,7 @@ sealed partial class Script {
                         foreach (var (n, x) in now[k].E)
                             if ((from.E.TryGetValue(n, out var x0) ? x0 : Number?.Invoke(k.Item1, k.Item2, n)) is {} y0
                                 && y0 != x) {
-                                var i = qs.FindIndex(q => q.GetValueOrDefault(k) is {} e && e.E.TryGetValue(n, out var z)
+                                var i = qs!.FindIndex(q => q.GetValueOrDefault(k) is {} e && e.E.TryGetValue(n, out var z)
                                     && z == x);
                                 if (i > 0) cuts[k] = Math.Min(cuts.GetValueOrDefault(k, i), i);
                                 Queued.Add((k.Item1, k.Item2, n));
@@ -140,10 +154,10 @@ sealed partial class Script {
                 }
                 foreach (var k in now.Keys) {
                     var empty = basic.GetValueOrDefault(k) ?? new();
-                    var l = qs.Select(q => q.GetValueOrDefault(k) ?? empty).ToList();
+                    var l = qs!.Select(q => q.GetValueOrDefault(k) ?? empty).ToList();
                     Trim(l);
                     var fi = now[k];
-                    var s = ss.Select(q => q.GetValueOrDefault(k) ?? empty).ToList();
+                    var s = ss!.Select(q => q.GetValueOrDefault(k) ?? empty).ToList();
                     while (s.Count > 0 && s[^1].Equal(fi)) s.RemoveAt(s.Count - 1);
                     if (l.All(x => x.Equal(empty)) && fi.Equal(empty) && s.Count == 0 && !moves.ContainsKey(k))
                         continue;
@@ -222,13 +236,13 @@ sealed partial class Script {
             Notify("Comp_FXC_Game_Event_InitEffect");
             for (var i = 0; i < 120; i++) Walk(Step);
             eternal.AddRange(durations.Where(t => t.T is { Walks: true, Loop: true } && !eternal.Contains(t)));
-            if (Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") != null) {
+            if (LogicEnv != null) {
                 foreach (var t in durations.Where(t => t.T!.Walks))
                     Console.WriteLine(
                         $"RUNNING line {t.Name} lasts {t.T!.Dur} pace {t.T.Pace} loop {t.T.Loop} de {((Thing)t.V["owner"]!).C?.Names.First()}");
                 Console.WriteLine($"RUNNING {waits.Count} waits, {moments.Count(h => h.Loop)} despertadores");
                 foreach (var v in living)
-                    if (v.C != null && Find(v.C, "ReceiveTick") != null)
+                    if (v.C != null && v.C.HasReceiveTick)
                         Console.WriteLine("RUNNING every frame " + v.C.Names.First());
             }
             foreach (var (k, v) in now)
@@ -251,7 +265,7 @@ sealed partial class Script {
 
     void Save() {
         const int N = 1500;
-        var tick = living.Where(v => v.C != null && Find(v.C, "ReceiveTick") != null).ToArray();
+        var tick = living.Where(v => v.C != null && v.C.HasReceiveTick).ToArray();
         var f = new Dictionary<(int Q, int L, string N, int K), float[]>();
         for (var i = 0; i < N; i++) {
             Walk(Step);
@@ -290,18 +304,35 @@ sealed partial class Script {
         if (gap.Length == 0) return;
         var start = N / 3;
         var recovery = N - start;
-        for (var k = 3; k <= (N - start) * 2 / 3; k++)
-            if (gap.All(p => {
-                var a = p.Value;
-                var span = a.Skip(start).Max() - a.Skip(start).Min();
+        var spans = new float[gap.Length];
+        for (var gi = 0; gi < gap.Length; gi++) {
+            var a = gap[gi].Value;
+            float mn = a[start], mx = a[start];
+            for (var i = start + 1; i < N; i++) {
+                if (a[i] < mn) mn = a[i];
+                if (a[i] > mx) mx = a[i];
+            }
+            spans[gi] = mx - mn;
+        }
+        for (var k = 3; k <= (N - start) * 2 / 3; k++) {
+            var ok = true;
+            var limit = (N - start - k) / 40;
+            for (var gi = 0; gi < gap.Length; gi++) {
+                var a = gap[gi].Value;
+                var tol = .04f * spans[gi];
                 var bad = 0;
                 for (var i = start; i + k < N; i++)
-                    if (MathF.Abs(a[i] - a[i + k]) > .04f * span) bad++;
-                return bad <= (N - start - k) / 40;
-            })) {
+                    if (MathF.Abs(a[i] - a[i + k]) > tol && ++bad > limit) {
+                        ok = false;
+                        break;
+                    }
+                if (!ok) break;
+            }
+            if (ok) {
                 recovery = k;
                 break;
             }
+        }
         foreach (var g in gap.GroupBy(p => (p.Key.Q, p.Key.L))) {
             var moves = new State();
             var qs = Enumerable.Range(0, recovery + 1).Select(i => {
@@ -330,7 +361,7 @@ sealed partial class Script {
         var r = new Dictionary<(int, int), State>();
         Read(() => {
             foreach (var player in living)
-                if (player.C != null && Find(player.C, "ReceiveTick") != null) {
+                if (player.C != null && player.C.HasReceiveTick) {
                     var photos = new List<Dictionary<(int, int), State>>();
                     for (var i = 0; i < 4; i++) {
                         Call(player, "ReceiveTick", [.05]);

@@ -13,7 +13,7 @@ sealed partial class Script {
         var before = game.ReadScriptData;
         game.ReadScriptData = true;
         try {
-            foreach (var f in game.LoadPackage(package).GetExports().OfType<UStruct>())
+            foreach (var f in FastCache.For(game).GetExports(package).OfType<UStruct>())
                 foreach (var e in f.ScriptBytecode ?? [])
                     if ((e switch { EX_Let a => a.Assignment, EX_LetBase b => b.Assignment, _ => e }) is EX_Context {
                         ObjectExpression: EX_VariableBase part, ContextExpression: EX_FinalFunction call }
@@ -31,7 +31,7 @@ sealed partial class Script {
         var before = game.ReadScriptData;
         game.ReadScriptData = true;
         try {
-            var ex = game.LoadPackage(package).GetExports().ToArray();
+            var ex = FastCache.For(game).GetExports(package);
             var standard = Stats.Inheritance(ex.First(e => e.Name.StartsWith("Default__")));
             double? Valid(KismetExpression? e) => e switch { EX_FloatConst c => c.Value, EX_DoubleConst c => c.Value,
                 EX_IntConst c => c.Value, EX_True => 1, EX_False => 0, EX_Cast c => Valid(c.Target),
@@ -71,7 +71,7 @@ sealed partial class Script {
         var before = game.ReadScriptData;
         game.ReadScriptData = true;
         try {
-            foreach (var s in game.LoadPackage(file).GetExports().OfType<UStruct>()) {
+            foreach (var s in FastCache.For(game).GetExports(file).OfType<UStruct>()) {
                 var on = false;
                 foreach (var e in s.ScriptBytecode ?? []) {
                     var v = e switch { EX_LetBool l => l.Assignment, EX_LetBase l => l.Assignment, EX_Let l => l.Assignment, _ => null };
@@ -96,7 +96,7 @@ sealed partial class Script {
         var before = game.ReadScriptData;
         game.ReadScriptData = true;
         try {
-            var all = game.LoadPackage(file).GetExports().OfType<UStruct>().SelectMany(s => s.ScriptBytecode ?? []).ToArray();
+            var all = FastCache.For(game).GetExports(file).OfType<UStruct>().SelectMany(s => s.ScriptBytecode ?? []).ToArray();
             bool Named(KismetExpression? e) => e switch {
                 EX_Let a => Named(a.Assignment), EX_LetBase a => Named(a.Assignment), EX_Context c => Named(c.ContextExpression),
                 EX_FinalFunction f => f.Parameters.Any(Named), EX_VirtualFunction f => f.Parameters.Any(Named),
@@ -115,9 +115,6 @@ sealed partial class Script {
 
     static string Field(FKismetPropertyPointer? p) => p?.New?.Path.LastOrDefault().Text ?? "";
 
-    // Value stored in a game file, in the format we use here.
-    readonly Dictionary<string, Dictionary<string, double>?> lists = [];
-
     // A name from a game option list ("Ego2_State_Enum::NewEnumerator2") becomes the number the logic compares.
     object? OfList(string n) {
         var i = n.IndexOf("::");
@@ -127,15 +124,15 @@ sealed partial class Script {
             // the game's own list, without a file: the number is in the name (AresVariant1Color = 1). Without it the Phaseguard
             // camouflage is purple on every variant
             return n.EndsWith("Color") && char.IsDigit(n[^6]) ? (double)(n[^6] - '0') : 0.0;
-        if (!lists.TryGetValue(which, out var l)) {
+        var cache = FastCache.For(game);
+        if (!cache.ScriptEnums.TryGetValue(which, out var l)) {
             l = null;
-            if (game.Files.Keys.FirstOrDefault(k => k.EndsWith("/" + which + ".uasset",
-                StringComparison.OrdinalIgnoreCase)) is {} f && game.TryLoadPackage(f[..^".uasset".Length], out var p)
+            if (cache.FindEnumAsset(which) is {} f && game.TryLoadPackage(f[..^".uasset".Length], out var p)
                 && p.GetExports().OfType<UEnum>().FirstOrDefault() is {} u) {
                 l = [];
                 foreach (var (a, b) in u.Names) l.TryAdd(a.Text, b);
             }
-            lists[which] = l;
+            cache.ScriptEnums[which] = l;
         }
         return l != null && l.TryGetValue(n, out var x) ? x : n;
     }
@@ -170,12 +167,11 @@ sealed partial class Script {
             return leader ? champion : null;  // whoever leads in kills (MVP): separate state, which the training menu turns on and off
         if (c.V.TryGetValue(n, out var v)) return v;
         if (c.C != null) {
-            if (Timeline(c, n) is {} t) return c.V[n] = t;
+            if (c.C.TimelineTemplates.ContainsKey(n) && Timeline(c, n) is {} t) return c.V[n] = t;
             if (c.Type == "Eu" && n.StartsWith("Comp_FXC_MaterialSwitcher_") && Piece1(c, n) is {} co)
                 return c.V[n] = co;
-            foreach (var o in c.C.Defaults)
-                if (o.Properties.FirstOrDefault(p => p.Name.Text.Equals(n, StringComparison.OrdinalIgnoreCase)) is {} p)
-                    return c.V[n] = OfFile(p.Tag?.GenericValue);
+            if (c.C.TryGetDefaultProp(n, out var rawDefault))
+                return c.V[n] = OfFile(rawDefault);
         }
         if (c.Type == "Eu" && n == "bCurrentPerspectiveIsFirstPerson") return true;
         if (c.Type == "Eu" && n.StartsWith("Comp_FXC_AudioSpectralVisualizer")) {
@@ -189,7 +185,7 @@ sealed partial class Script {
             return fs1.Select(f => Meter(f ?? "", clock) is {} mv ? (object?)(double)mv : Nd).ToList();
         if (n == "RTPCOutput")
             return new List<object?> { Nd, Nd, Nd, Nd };  // meter of the playing audio: only exists with the game open
-        if (c.Type == "Eu" && c.C != null && c.C.Levels.SelectMany(x => x.Ex)
+        if (c.Type == "Eu" && c.C != null && c.C.GenVariables.ContainsKey(n) && c.C.Levels.SelectMany(x => x.Ex)
             .Where(e => e.Name.Equals(n + "_GEN_VARIABLE", StringComparison.OrdinalIgnoreCase))
             .Select(e => Stats.Package(Stats.Value([e], "AkAudioEvent"))).FirstOrDefault(x => x != null) is {} ak)
             return c.V[n] = new Thing("Sound") { Name = ak };
@@ -243,8 +239,13 @@ sealed partial class Script {
         if (ms.Length == 0 || Stats.Inheritance(ms[^1]) is not { Count: > 0 } h || ms[^1].Class?.Package?.Name is not {} pk)
             return null;
         var c = Open(pk);
-        var r = new Thing("Comp") { Name = n, C = new Category { Levels = c.Levels, F = c.F, Names = c.Names,
-            Defaults = [.. ms, .. h, .. c.Defaults] } };
+        var r = new Thing("Comp") { Name = n, C = new Category {
+            Levels = c.Levels, F = c.F, FlatF = c.FlatF, Names = c.Names,
+            TimelineTemplates = c.TimelineTemplates, GenVariables = c.GenVariables,
+            VariableTypes = c.VariableTypes, ParticleVars = c.ParticleVars,
+            HasReceiveTick = c.HasReceiveTick,
+            Defaults = [.. ms, .. h, .. c.Defaults]
+        } };
         r.V["owner"] = owner;
         return r;
     }
@@ -252,19 +253,7 @@ sealed partial class Script {
     static bool WeaponName(string n) => n.Contains("Equippable", StringComparison.OrdinalIgnoreCase)
         || n.EndsWith("Gun", StringComparison.OrdinalIgnoreCase);
 
-    static bool KeepsParticles(Thing c, string n) => c.C!.Levels.SelectMany(x => x.Ex)
-        .OfType<CUE4Parse.UE4.Objects.Engine.UBlueprintGeneratedClass>()
-        .SelectMany(s => s.ChildProperties ?? []).OfType<FObjectProperty>()
-        .Any(p => p.Name.Text.Equals(n, StringComparison.OrdinalIgnoreCase)
-            && p.PropertyClass.Name.EndsWith("ParticleSystemComponent"))
-        && !c.C.Levels.SelectMany(x => x.Ex).Any(e => e.Name.Equals(n + "_GEN_VARIABLE", StringComparison.OrdinalIgnoreCase));
+    static bool KeepsParticles(Thing c, string n) => c.C!.ParticleVars.Contains(n);
 
-    static string? Variable(Thing c, string n) {
-        foreach (var (_, ex) in c.C!.Levels)
-            foreach (var s in ex.OfType<UStruct>())
-                if (s is CUE4Parse.UE4.Objects.Engine.UBlueprintGeneratedClass
-                    && s.ChildProperties?.FirstOrDefault(p => p.Name.Text.Equals(n, StringComparison.OrdinalIgnoreCase)) is {} f)
-                    return f.GetType().Name.TrimStart('F');
-        return null;
-    }
+    static string? Variable(Thing c, string n) => c.C!.VariableTypes.GetValueOrDefault(n);
 }

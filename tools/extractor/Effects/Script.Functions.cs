@@ -43,8 +43,14 @@ sealed partial class Script {
         object? P(int i) => i < ps.Length ? V(ps[i], q) : null;
         double? D(int i) => N(P(i));
         void Exits(int i, object? v) { if (i < ps.Length) Per(ps[i], v, q); }
+        object?[] EvalArgs() {
+            if (ps.Length == 0) return [];
+            var a = new object?[ps.Length];
+            for (var i = 0; i < ps.Length; i++) a[i] = V(ps[i], q);
+            return a;
+        }
         var owner = from as Thing;
-        if (Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") == "4")
+        if (LogicEnv == "4")
             // study
             Console.WriteLine(
                 $"   calls {q.F.S.Name}: {from}.{name}[{e.GetType().Name[3..]} {package}]({string.Join("; ", ps.Take(3).Select(x => V(x, q) is { } z ? z is double[] zs ? string.Join(",", zs) : z.ToString() : "null"))})");
@@ -55,7 +61,7 @@ sealed partial class Script {
         if (owner?.C != null && !Ready.Contains(name)) {
             var comes = package != null && package.StartsWith("/Game") ? package : null;
             if (Find(owner.C, name, comes) is {} fu && !(name is "ReceiveTick"))
-                return Call(owner, name, [.. ps.Select(x => V(x, q))], fu.Package, Exits);
+                return Call(owner, name, EvalArgs(), fu.Package, Exits);
         }
         // Blueprint function library (Anomaly_Weapon_Functions: it plays the Divergence timeline). Those that only spawn
         // particles stay out: they are read through the lists.
@@ -63,10 +69,10 @@ sealed partial class Script {
             && !name.Contains("Spawn")) {
             var bi = owner.Name.Split('.')[0];
             if (Find(Open(bi), name) != null)
-                return Call(new Thing("Library") { C = Open(bi) }, name, [.. ps.Select(x => V(x, q))], null, Exits);
+                return Call(new Thing("Library") { C = Open(bi) }, name, EvalArgs(), null, Exits);
         }
         if (owner?.Type == "Weapon" && !Ready.Contains(name) && skin.C != null && Find(skin.C, name) != null)
-            return Call(skin, name, [.. ps.Select(x => V(x, q))], null, Exits);
+            return Call(skin, name, EvalArgs(), null, Exits);
         if (owner?.Type == "Psc" && name is ("SetVisibility" or "SetHiddenInGame")) {
             if (Yes(P(0)) == (name == "SetVisibility")) hidden.Remove(owner.Name!);
             else hidden.Add(owner.Name!);
@@ -628,9 +634,9 @@ sealed partial class Script {
             return N(x) is {} m && N(y) is {} n ? f(m, n) : Nd;
         }
         object? Compares(Func<double, double, bool> f) => D(0) is {} x && D(1) is {} y ? f(x, y) : (object)false;
-        var pre = name.Split('_')[0];
-        if (name.Contains('_') || pre == "Percent")
-            switch (pre) {
+        var us = name.IndexOf('_');
+        if (us >= 0 || name == "Percent")
+            switch (us >= 0 ? name[..us] : name) {
                 case "Multiply":
                     return Two((a, b) => a * b);
                 case "Add":

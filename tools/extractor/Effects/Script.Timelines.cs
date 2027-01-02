@@ -117,7 +117,7 @@ sealed partial class Script {
             void Um() {
                 Walk(Step);
                 foreach (var c in living)
-                    if (c.C != null && Find(c.C, "ReceiveTick") != null) Call(c, "ReceiveTick", [(double)Step]);
+                    if (c.C != null && c.C.HasReceiveTick) Call(c, "ReceiveTick", [(double)Step]);
             }
             var rises = new List<Dictionary<(int, int), State>> { Photo() };
             var descends = new List<Dictionary<(int, int), State>>();
@@ -191,35 +191,51 @@ sealed partial class Script {
     void Walk(float dt) {
         dtStep = dt;
         clock += dt;
-        foreach (var e in waits.Where(e => e.When <= clock + 1e-4f).ToArray()) {
-            waits.Remove(e);
-            e.Does();
-        }
-        foreach (var h in moments.ToArray()) {
-            if (h.Stopped || !moments.Contains(h)) continue;
-            h.Went += dt;
-            if (h.Went < h.Dur - 1e-4f) continue;
-            if (h.Loop) h.Went = 0;
-            // while it runs, the game still counts it as active (the Evori asks that before going back to its usual face)
-            Call(h.Owner, h.F, []);
-            if (!h.Loop) moments.Remove(h);
-        }
-        foreach (var t in durations.ToArray())
-            if (t.T is { Walks: true } l) {
-                var before = l.Pos;
-                l.Pos += (l.Recovery ? -dt : dt) * l.Pace;
-                var end = l.Recovery ? l.Pos <= 0 : l.Pos >= l.Dur;
-                if (l.Loop && l.Dur > 0 && end) {
-                    l.Pos = l.Recovery ? l.Pos + l.Dur : l.Pos % l.Dur;
-                    end = false;
-                    before = -1;
+        if (waits.Count > 0) {
+            List<(float When, Action Does)>? ready = null;
+            for (var i = 0; i < waits.Count; i++)
+                if (waits[i].When <= clock + 1e-4f) (ready ??= []).Add(waits[i]);
+            if (ready != null)
+                foreach (var e in ready) {
+                    waits.Remove(e);
+                    e.Does();
                 }
-                l.Pos = Math.Clamp(l.Pos, 0, l.Dur);
-                if (end) l.Walks = false;
-                Update(t, before, l.First);
-                l.First = false;
-                if (end) Call((Thing)t.V["owner"]!, l.Name + "__FinishedFunc", []);
+        }
+        if (moments.Count > 0)
+            foreach (var h in moments.ToArray()) {
+                if (h.Stopped || !moments.Contains(h)) continue;
+                h.Went += dt;
+                if (h.Went < h.Dur - 1e-4f) continue;
+                if (h.Loop) h.Went = 0;
+                // while it runs, the game still counts it as active (the Evori asks that before going back to its usual face)
+                Call(h.Owner, h.F, []);
+                if (!h.Loop) moments.Remove(h);
             }
+        if (durations.Count > 0) {
+            var anyWalking = false;
+            for (var i = 0; i < durations.Count; i++)
+                if (durations[i].T is { Walks: true }) {
+                    anyWalking = true;
+                    break;
+                }
+            if (anyWalking)
+                foreach (var t in durations.ToArray())
+                    if (t.T is { Walks: true } l) {
+                        var before = l.Pos;
+                        l.Pos += (l.Recovery ? -dt : dt) * l.Pace;
+                        var end = l.Recovery ? l.Pos <= 0 : l.Pos >= l.Dur;
+                        if (l.Loop && l.Dur > 0 && end) {
+                            l.Pos = l.Recovery ? l.Pos + l.Dur : l.Pos % l.Dur;
+                            end = false;
+                            before = -1;
+                        }
+                        l.Pos = Math.Clamp(l.Pos, 0, l.Dur);
+                        if (end) l.Walks = false;
+                        Update(t, before, l.First);
+                        l.First = false;
+                        if (end) Call((Thing)t.V["owner"]!, l.Name + "__FinishedFunc", []);
+                    }
+        }
     }
 
     void Update(Thing t, float before, bool first) {
@@ -242,56 +258,52 @@ sealed partial class Script {
     bool tick;
 
     bool Silent {
-        get { if (silent is {} c) return c; tick = living.Any(v => v.C != null && Find(v.C, "ReceiveTick") != null);
+        get { if (silent is {} c) return c; tick = living.Any(v => v.C != null && v.C.HasReceiveTick);
             silent = false; silent = Cycle.Count == 0 && (eternal.Count > 0 || tick) && Run().Count == 0; return silent.Value; }
     }
 
     void Tick() {
         foreach (var c in living)
-            if (c.C != null && c.V.GetValueOrDefault("ticks") is not false && Find(c.C, "ReceiveTick") != null)
+            if (c.C != null && c.C.HasReceiveTick && c.V.GetValueOrDefault("ticks") is not false)
                 Call(c, "ReceiveTick", [(double)Step]);
     }
 
     object? WasMissing(int q, int l, string n) {
-        if (Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") == "4")
+        if (LogicEnv == "4")
             Console.WriteLine($"   MISSED {q}:{l} {n} {Number != null}");
         return Nd;
     }
 
     Thing? Timeline(Thing player, string name) {
-        foreach (var (_, ex) in player.C!.Levels)
-            if (ex.FirstOrDefault(e => e.ExportType == "TimelineTemplate"
-                && e.Name.Equals(name + "_Template", StringComparison.OrdinalIgnoreCase)) is {} t) {
-                var l = new Time { Name = name, Dur = t.GetOrDefault("TimelineLength", 5f),
-                    Loop = t.GetOrDefault<bool>("bLoop") };
-                var ult = 0f;
-                foreach (var (field, dice, n) in new[] { ("FloatTracks", "CurveFloat", 1), ("VectorTracks", "CurveVector", 3),
-                    ("LinearColorTracks", "CurveLinearColor", 4), ("EventTracks", "CurveKeys", 0) })
-                    foreach (var f in t.GetOrDefault<FStructFallback[]>(field, [])) {
-                        var c = f.GetOrDefault<FPackageIndex>(dice)?.Load();
-                        if (c == null) continue;
-                        var k = c.Properties.Where(q => q.Name.Text is "FloatCurve" or "FloatCurves").OrderBy(q => q.ArrayIndex)
-                            .Select(q => (q.ArrayIndex, K: Lines.Keys(q.Tag?.GenericValue))).ToArray();
-                        ult = Math.Max(ult, k.SelectMany(q => q.K).Select(q => q.Time).DefaultIfEmpty(0).Max());
-                        if (n == 0) {
-                            l.Notices.Add((f.GetOrDefault<FName>("FunctionName").Text,
-                                [.. k.SelectMany(q => q.K).Select(q => q.Time)]));
-                            continue;
-                        }
-                        var cs = Enumerable.Range(0, n).Select(i => k.FirstOrDefault(q => q.ArrayIndex == i).K ?? []).ToArray();
-                        l.Names[f.GetOrDefault<FName>("TrackName").Text] = (f.GetOrDefault<FName>("PropertyName").Text,
-                            cs.SelectMany(q => q).Select(q => q.Time).DefaultIfEmpty(0).Max());
-                        l.Spans.Add((f.GetOrDefault<FName>("PropertyName").Text,
-                            new() { N = n, F = x => [.. cs.Select(q => Lines.Curve(q, x))] }));
-                    }
-                if (t.GetOrDefault<FName>("LengthMode").Text.Contains("LastKeyFrame")) {
-                    l.Dur = ult;
-                    l.LastKey = true;
+        if (!player.C!.TimelineTemplates.TryGetValue(name, out var t)) return null;
+        var l = new Time { Name = name, Dur = t.GetOrDefault("TimelineLength", 5f),
+            Loop = t.GetOrDefault<bool>("bLoop") };
+        var ult = 0f;
+        foreach (var (field, dice, n) in new[] { ("FloatTracks", "CurveFloat", 1), ("VectorTracks", "CurveVector", 3),
+            ("LinearColorTracks", "CurveLinearColor", 4), ("EventTracks", "CurveKeys", 0) })
+            foreach (var f in t.GetOrDefault<FStructFallback[]>(field, [])) {
+                var c = f.GetOrDefault<FPackageIndex>(dice)?.Load();
+                if (c == null) continue;
+                var k = c.Properties.Where(q => q.Name.Text is "FloatCurve" or "FloatCurves").OrderBy(q => q.ArrayIndex)
+                    .Select(q => (q.ArrayIndex, K: Lines.Keys(q.Tag?.GenericValue))).ToArray();
+                ult = Math.Max(ult, k.SelectMany(q => q.K).Select(q => q.Time).DefaultIfEmpty(0).Max());
+                if (n == 0) {
+                    l.Notices.Add((f.GetOrDefault<FName>("FunctionName").Text,
+                        [.. k.SelectMany(q => q.K).Select(q => q.Time)]));
+                    continue;
                 }
-                var r = new Thing("Time") { Name = name, T = l };
-                r.V["owner"] = player;
-                return r;
+                var cs = Enumerable.Range(0, n).Select(i => k.FirstOrDefault(q => q.ArrayIndex == i).K ?? []).ToArray();
+                l.Names[f.GetOrDefault<FName>("TrackName").Text] = (f.GetOrDefault<FName>("PropertyName").Text,
+                    cs.SelectMany(q => q).Select(q => q.Time).DefaultIfEmpty(0).Max());
+                l.Spans.Add((f.GetOrDefault<FName>("PropertyName").Text,
+                    new() { N = n, F = x => [.. cs.Select(q => Lines.Curve(q, x))] }));
             }
-        return null;
+        if (t.GetOrDefault<FName>("LengthMode").Text.Contains("LastKeyFrame")) {
+            l.Dur = ult;
+            l.LastKey = true;
+        }
+        var r = new Thing("Time") { Name = name, T = l };
+        r.V["owner"] = player;
+        return r;
     }
 }

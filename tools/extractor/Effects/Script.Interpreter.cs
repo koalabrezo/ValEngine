@@ -26,18 +26,14 @@ sealed partial class Script {
         if (background == 1) spent = 0;
         try {
             var q = new Frame { Eu = player, F = f };
-            var ps = (f.S.ChildProperties ?? []).OfType<FProperty>().Where(p => p.PropertyFlags.HasFlag(EPropertyFlags.Parm))
-                .ToArray();
-            var ret = ps.FirstOrDefault(p => p.PropertyFlags.HasFlag(EPropertyFlags.ReturnParm));
-            var ent = ps.Where(p => p != ret).ToArray();
-            for (var i = 0; i < ent.Length && i < args.Length; i++) q.L[ent[i].Name.Text] = args[i];
-            if (name.StartsWith("ExecuteUbergraph") && args.Length > 0) q.L["EntryPoint"] = args[0];
+            var ent = f.EntNames;
+            for (var i = 0; i < ent.Length && i < args.Length; i++) q.L[ent[i]] = args[i];
+            if (f.IsUbergraph && args.Length > 0) q.L["EntryPoint"] = args[0];
             Run(q);
-            if (returns != null)
+            if (returns != null && f.HasOut)
                 for (var i = 0; i < ent.Length && i < args.Length; i++)
-                    if (ent[i].PropertyFlags.HasFlag(EPropertyFlags.OutParm))
-                        returns(i, q.L.GetValueOrDefault(ent[i].Name.Text));
-            return ret != null ? q.L.GetValueOrDefault(ret.Name.Text, q.Recovery) : q.Recovery;
+                    if (f.EntOut[i]) returns(i, q.L.GetValueOrDefault(ent[i]));
+            return f.RetName != null ? q.L.GetValueOrDefault(f.RetName, q.Recovery) : q.Recovery;
         } finally { background--; }
     }
 
@@ -59,7 +55,7 @@ sealed partial class Script {
         }
         while (i < b.Length) {
             if (++spent > 400000) {
-                Leave($"logic too long: {q.F.S.Name}" + (Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") != null
+                Leave($"logic too long: {q.F.S.Name}" + (LogicEnv != null
                     ? " " + string.Join(" ", q.Eu.V.Concat(q.L).Where(x => x.Value is List<object?> or double
                     && (x.Value is List<object?> || x.Key.StartsWith("Temp")))
                     .Select(x => $"{x.Key}={(x.Value is List<object?> l ? "list " + l.Count : x.Value)}")) : ""));
@@ -150,7 +146,7 @@ sealed partial class Script {
             case EX_LocalVariable or EX_LocalOutVariable:
                 {
                     var n = Field(((EX_VariableBase)e).Variable);
-                    return q.L.TryGetValue(n, out var v) ? v : q.F.S.Name.StartsWith("ExecuteUbergraph")
+                    return q.L.TryGetValue(n, out var v) ? v : q.F.IsUbergraph
                         ? q.Eu.V.GetValueOrDefault("#" + n) : null;
                 }
             case EX_VariableBase c:
@@ -168,7 +164,7 @@ sealed partial class Script {
                     var o = V(c.Target, q);
                     if (o is not Thing x) return null;
                     var to = c.ClassPtr?.Name ?? "";
-                    if (Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") == "4")
+                    if (LogicEnv == "4")
                         Console.WriteLine($"   turns {q.F.S.Name}: {x.Type}:{x.Name} em {to}");
                     if (x.Type is "Other" or "Context" && (to is "Gun_C" or "Gun" || to.Contains("Equippable")))
                         return weapon;
@@ -292,7 +288,7 @@ sealed partial class Script {
             case EX_LocalVariable or EX_LocalOutVariable:
                 {
                     var n = Field(((EX_VariableBase)where).Variable);
-                    if (q.F.S.Name.StartsWith("ExecuteUbergraph")) q.Eu.V["#" + n] = v;
+                    if (q.F.IsUbergraph) q.Eu.V["#" + n] = v;
                     else q.L[n] = v;
                     break;
                 }

@@ -33,6 +33,7 @@ sealed record Recovery(int Who, int Place, int Turn, List<State> Frames, int Cut
 // It only knows materials, timelines, waits, rolls and math; the rest (sound, network, particles) passes without effect.
 sealed partial class Script {
     public const float Step = 1 / 40f;
+    static readonly string? LogicEnv = Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC");
     readonly DefaultFileProvider game;
     public readonly SortedDictionary<string, int> Outside = [];
     // Numbers the shot sets to the share of the cone that is open (the Spectrum colors run with time from there on).
@@ -72,6 +73,11 @@ sealed partial class Script {
         public required UStruct S;
         public required Dictionary<int, int> Where;
         public required string Package;
+        public required string[] EntNames;
+        public required bool[] EntOut;
+        public required bool HasOut;
+        public required string? RetName;
+        public required bool IsUbergraph;
     }
 
     // Game class with its inheritance: from newest to oldest.
@@ -85,8 +91,46 @@ sealed partial class Script {
     sealed class Category {
         public List<(string Package, UObject[] Ex)> Levels = [];
         public Dictionary<(string, string), Function> F = new(NoBox);
+        public Dictionary<string, Function> FlatF = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> Names = new(StringComparer.OrdinalIgnoreCase);
         public List<UObject> Defaults = [];
+        public Dictionary<string, UObject> TimelineTemplates = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, UObject> GenVariables = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> VariableTypes = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> ParticleVars = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, object?>? DefaultProps;
+        public bool HasReceiveTick;
+
+        public void BuildIndexes() {
+            foreach (var (_, ex) in Levels) {
+                foreach (var e in ex) {
+                    if (e.ExportType == "TimelineTemplate" && e.Name.EndsWith("_Template", StringComparison.OrdinalIgnoreCase))
+                        TimelineTemplates.TryAdd(e.Name[..^"_Template".Length], e);
+                    if (e.Name.EndsWith("_GEN_VARIABLE", StringComparison.OrdinalIgnoreCase))
+                        GenVariables.TryAdd(e.Name[..^"_GEN_VARIABLE".Length], e);
+                    if (e is CUE4Parse.UE4.Objects.Engine.UBlueprintGeneratedClass bpgc && bpgc.ChildProperties != null)
+                        foreach (var prop in bpgc.ChildProperties) {
+                            var pn = prop.Name.Text;
+                            VariableTypes.TryAdd(pn, prop.GetType().Name.TrimStart('F'));
+                            if (prop is FObjectProperty op && op.PropertyClass.Name.EndsWith("ParticleSystemComponent"))
+                                ParticleVars.Add(pn);
+                        }
+                }
+            }
+            ParticleVars.ExceptWith(GenVariables.Keys);
+            HasReceiveTick = FlatF.ContainsKey("ReceiveTick");
+        }
+
+        public bool TryGetDefaultProp(string name, out object? rawVal) {
+            if (DefaultProps == null) {
+                var d = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var o in Defaults)
+                    foreach (var p in o.Properties)
+                        d.TryAdd(p.Name.Text, p.Tag?.GenericValue);
+                DefaultProps = d;
+            }
+            return DefaultProps.TryGetValue(name, out rawVal);
+        }
     }
 
     readonly Thing weapon = new("Weapon"), skin = new("Skin"), person = new("Person"), bullets = new("Bullets");
@@ -199,8 +243,6 @@ sealed partial class Script {
         try { a(); } finally { game.ReadScriptData = before; }
     }
 
-    readonly Dictionary<string, Category> classes = [];
-
     public bool Has(string package, string f) {
         var r = false;
         Read(() => r = Find(Open(package), f) != null);
@@ -208,34 +250,54 @@ sealed partial class Script {
     }
 
     Category Open(string package) {
-        if (classes.TryGetValue(package, out var c)) return c;
-        classes[package] = c = new();
+        var cache = FastCache.For(game);
+        if (cache.ScriptClasses.TryGetValue(package, out var existing)) return (Category)existing;
+        var c = new Category();
+        cache.ScriptClasses[package] = c;
         var seen = new HashSet<string>();
         for (var p = package; p != null && seen.Add(p);) {
-            if (!game.TryLoadPackage(p, out var pk)) break;
-            var ex = pk.GetExports().ToArray();
+            var ex = cache.TryGetExports(p);
+            if (ex == null) break;
             c.Levels.Add((p, ex));
             c.Names.Add(p[(p.LastIndexOf('/') + 1)..] + "_C");
             if (ex.FirstOrDefault(e => e.Name.StartsWith("Default__")) is {} d) c.Defaults.Add(d);
             foreach (var s in ex.OfType<UStruct>())
                 if (s.ScriptBytecode is { Length: > 0 } b) {
-                    var o = new Dictionary<int, int>();
+                    var o = new Dictionary<int, int>(b.Length);
                     for (var i = 0; i < b.Length; i++) o.TryAdd(b[i].StatementIndex, i);
-                    c.F.TryAdd((p, s.Name), new() { S = s, Where = o, Package = p });
+                    var entNames = new List<string>();
+                    var entOut = new List<bool>();
+                    string? retName = null;
+                    var hasOut = false;
+                    foreach (var prop in s.ChildProperties ?? []) {
+                        if (prop is not FProperty fp || !fp.PropertyFlags.HasFlag(EPropertyFlags.Parm)) continue;
+                        if (retName == null && fp.PropertyFlags.HasFlag(EPropertyFlags.ReturnParm)) {
+                            retName = fp.Name.Text;
+                            continue;
+                        }
+                        entNames.Add(fp.Name.Text);
+                        var isOut = fp.PropertyFlags.HasFlag(EPropertyFlags.OutParm);
+                        entOut.Add(isOut);
+                        hasOut |= isOut;
+                    }
+                    var fn = new Function {
+                        S = s, Where = o, Package = p,
+                        EntNames = [.. entNames], EntOut = [.. entOut], HasOut = hasOut,
+                        RetName = retName, IsUbergraph = s.Name.StartsWith("ExecuteUbergraph")
+                    };
+                    c.F.TryAdd((p, s.Name), fn);
+                    c.FlatF.TryAdd(s.Name, fn);
                 }
             p = ex.OfType<CUE4Parse.UE4.Objects.Engine.UBlueprintGeneratedClass>()
                 .FirstOrDefault()?.SuperStruct?.ResolvedObject?.Package?.Name is {} parent && parent.StartsWith("/Game") ? parent
                 : null;
         }
+        c.BuildIndexes();
         return c;
     }
 
-    static Function? Find(Category c, string name, string? from = null) {
-        if (from != null) return c.F.GetValueOrDefault((from, name));
-        foreach (var (p, _) in c.Levels)
-            if (c.F.TryGetValue((p, name), out var f)) return f;
-        return null;
-    }
+    static Function? Find(Category c, string name, string? from = null) =>
+        from != null ? c.F.GetValueOrDefault((from, name)) : c.FlatF.GetValueOrDefault(name);
 
     // Material an action puts for a while on an extra piece: becomes a layer of its own (owner 100 onwards), drawn over the piece
     // and hidden outside the action.
