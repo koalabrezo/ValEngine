@@ -26,6 +26,7 @@ public:
     const char* pose() const override {
         return hands_ == Beam || (hands_ == Slide && back_ == Beam) ? "held" : hands_ == Sprint || hands_ == Slide ? "sprint" : "";
     }
+    bool armsLocomotion() const override { return true; }
     bool sprinting() const { return sprint_; }
     bool sliding() const { return slide_ < kSlideLasts; }
     float concussed() const { return dazed_; }  // seconds the player's own bolt still holds
