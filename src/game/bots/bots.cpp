@@ -344,6 +344,81 @@ void Bots::suspect(Bot& b, const World& m, const Player& player, float dt) {
     b.guessIn = .1f + .25f * u(rng_);
 }
 
+// Whether any of it is in sight from there: its weapon, its arms or what the bullets hit.
+bool Bots::shows(const Bot& b, const World& m, const Vec3& eye) const {
+    const Vec3 d = eye - b.j.pos, ahead{std::cos(b.yaw), std::sin(b.yaw), 0};
+    const float away = std::max(1.f, std::hypot(d.x, d.y));
+    const Vec3 right{-d.y / away, d.x / away, 0};
+    for (const float far : {45.f, 75.f})  // the weapon
+        if (m.sees(eye, b.j.pos + ahead * far + Vec3{0, 0, b.j.height * .76f})) return true;
+    for (const float side : {34.f, -34.f})  // the arms, wider than what the bullets hit
+        if (m.sees(eye, b.j.pos + right * side + Vec3{0, 0, b.j.height * .7f})) return true;
+    const auto o = bones(b, 1);
+    for (const Hitbox& c : skeleton.boxes) {
+        const Vec3 at = (transformPoint(c.a, o[size_t(c.bone)]) + transformPoint(c.b, o[size_t(c.bone)])) * .5f;
+        for (const float side : {0.f, .8f, -.8f})
+            if (m.sees(eye, at + right * (side * c.radius))) return true;
+    }
+    return false;
+}
+
+// Whether it sees the player. In the drills any part of the body is enough, as it is for the player: a shoulder out of a corner gives them away.
+void Bots::spot(Bot& b, const World& m, const Player& player) const {
+    constexpr float kShoulder = 17;  // cm to each side, inside of the body that the bullets hit
+    constexpr float kArms = 34, kCone = 75 * kDegrees, kNotices = .35f, kFarthest = 4500, kLooks = 8 * kStep;
+    constexpr float kView = 55 * kDegrees, kSide = 80 * kDegrees, kCorner = 110 * kDegrees;  // as in watch; the corner of the eye ends there
+    constexpr float kSideTakes = .25f, kCornerTakes = .6f, kPartTakes = .3f, kCornerFar = 3000, kLow = 118, kStaysLow = 1.2f;
+    const Vec3 from = b.j.pos + Vec3{0, 0, head(b)}, eye = player.pos + Vec3{0, 0, player.eye};
+    const Vec3 d = eye - from;
+    const float away = std::max(1.f, std::hypot(d.x, d.y)), turned = std::fabs(turnTo(b.yaw, std::atan2(d.y, d.x)));
+    b.headHidden = false;
+    b.leans = 0;
+    b.lowers = std::max(0.f, b.lowers - kLooks);
+    b.seesPlayer = m.sees(from, eye);
+    const Vec3 right{-d.y / away, d.x / away, 0};
+    if (!b.seesPlayer && rules.lifelike) {
+        const float chest = player.height * .68f, belly = player.height * .5f;
+        for (const Vec3& p : {Vec3{0, 0, chest}, right * kShoulder + Vec3{0, 0, chest}, right * -kShoulder + Vec3{0, 0, chest},
+                 right * kShoulder + Vec3{0, 0, belly}, right * -kShoulder + Vec3{0, 0, belly}, Vec3{0, 0, player.height * .25f}, Vec3{0, 0, player.height * .08f}})
+            if (m.sees(from, player.pos + p)) {
+                b.seesPlayer = b.headHidden = true;
+                b.sight = p;
+                break;
+            }
+    }
+    if (!rules.lifelike) return;
+    if (b.dozes || away > kFarthest) {
+        b.shown = b.aside = 0;
+        return;
+    }
+    // low already, and it would not see standing: it stays so
+    if (b.seesPlayer && b.j.height < 170 && !m.sees(b.j.pos + Vec3{0, 0, 165}, eye)) b.lowers = kStaysLow;
+    if (b.seesPlayer && turned < kView) {
+        b.shown = b.aside = 0;
+        return;
+    }
+    // some of it is in sight of the player, its eyes are not: whoever holds the corner knows
+    const bool part = !b.seesPlayer && turned < kCorner && shows(b, m, eye);
+    // out of where it looks it takes longer to notice, and nothing is noticed behind it
+    if (turned >= kView && turned < kCorner && (b.seesPlayer || part) && (turned < kSide || away < kCornerFar)) {
+        b.aside += kLooks;
+        if (b.aside > (turned < kSide ? kSideTakes : kCornerTakes) + (part ? kPartTakes : 0) + rules.reaction * .5f) b.tCalled = std::max(b.tCalled, .5f);
+    } else b.aside = 0;
+    if (!part || turned > kCone) {
+        b.shown = 0;
+        return;
+    }
+    b.shown += kLooks;
+    b.leanFor = b.shown - kNotices - rules.reaction * .5f;
+    if (b.leanFor <= 0) return;
+    if (m.sees(b.j.pos + Vec3{0, 0, kLow}, eye)) {
+        b.lowers = kStaysLow;  // something covers its head only
+        return;
+    }
+    for (const float s : {1.f, -1.f})
+        if (m.sees(eye, b.j.pos + right * (s * kArms) + Vec3{0, 0, b.j.height * .7f})) b.leans = s;
+}
+
 // The chest, or the head when what covers the chest stops the bullet.
 Vec3 Bots::exposed(const World& m, const Vec3& from, const Player& player, BotGun gun) const {
     const Vec3 chest = player.pos + Vec3{0, 0, player.height * .62f}, d = chest - from;
@@ -358,7 +433,7 @@ void Bots::snipe(Bot& b, const World& m, const Player& player, float dt) {
     b.wait = std::max(0.f, b.wait - dt);
     if (b.tSees < b.reaction * rules.slower * b.ready || b.wait > 0 || b.holdsFire) return;
     std::uniform_real_distribution<float> u(0, 1);
-    const Vec3 from = b.j.pos + Vec3{0, 0, head(b)}, v = exposed(m, from, player, b.gun) - from;
+    const Vec3 from = b.j.pos + Vec3{0, 0, head(b)}, v = (b.headHidden ? player.pos + b.sight : exposed(m, from, player, b.gun)) - from;
     const bool hits = u(rng_) < (1 - (1 - b.accuracy) * rules.misses) * (horizontalSpeed(player) > 200 ? kMoving : 1);
     const float away = norm(v), off = hits ? 0 : (45 + 50 * u(rng_)) * (rng_() & 1 ? 1.f : -1.f) / away,
         g = std::atan2(v.y, v.x) + off, h = std::atan2(v.z, std::hypot(v.x, v.y));
@@ -411,7 +486,7 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
     constexpr float kSweeps = 45, kSweep = 6;  // cm; radians per second
     const float across = std::atan2(b.guess.y - from.y, b.guess.x - from.x), swept = kSweeps * std::sin(b.guesses * kSweep) * b.pulls;
     const Vec3 target = blind ? b.guess + Vec3{-std::sin(across) * swept, std::cos(across) * swept, 120}
-        : b.aimsAtHead ? eye : exposed(m, from, player, b.gun), v = target - from;
+        : b.headHidden ? player.pos + b.sight : b.aimsAtHead ? eye : exposed(m, from, player, b.gun), v = target - from;
     if (std::fabs(turnTo(b.yaw, std::atan2(v.y, v.x))) > 12 * kDegrees) return;  // still turning
     const float ang = u(rng_) * 6.2831853f,
         r = std::sqrt(u(rng_)) * (b.error + 3 * std::min(1.f, horizontalSpeed(b.j) / 200));
@@ -631,7 +706,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             }
         }
         const bool looks = (step_ + n++) % 8 == 0;
-        if (looks) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
+        if (looks) spot(b, m, player);
         b.ant = b.j;
         b.before = b.motion;
         suspect(b, m, player, dt);
@@ -660,6 +735,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             }
             breakIn(b, did, dt);
         }
+        if (pilot && b.lowers > 0 && b.j.onGround && (b.fights() || (c.forward == 0 && c.side == 0))) c.crouch = true;
         auto others = bodies(&b);
         others.push_back({player.pos, player.height});
         MovementSettings own = mov;
@@ -757,6 +833,7 @@ void Bots::hurt(Bot& target, Hit& a, const Vec3& dir) {
         target.motion.hit = 0;
         target.motion.hitClip = sideClip("HitReact", a.region, dir, target.motion.feet);
         target.tCalled = 1;
+        if (pilot) pilot->hit(size_t(&target - list.data()));
         return;
     }
     a.killed = true;
@@ -846,7 +923,7 @@ Hit Bots::strike(const Vec3& from, const Vec3& dir, const KnifeSwing& g, const W
 Hit Bots::shoot(const Vec3& from, const Vec3& dir, float until, const Damage& damage, float k, const BulletPath* walls,
     bool pellet) {
     constexpr float kHeard = 2500;
-    if (pilot) pilot->heard(from);
+    if (pilot) pilot->heard(from), pilot->bullet(from, dir);
     if (rules.shootBack && rules.hears)
         for (Bot& b : list)
             if (b.alive && norm(b.j.pos - from) < kHeard) b.tCalled = 1;
