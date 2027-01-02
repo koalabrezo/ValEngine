@@ -89,6 +89,7 @@ void hud::loadFonts() {
     }
     const char* even = "C:\\Windows\\Fonts\\consola.ttf";
     code = std::filesystem::exists(even) ? ImGui::GetIO().Fonts->AddFontFromFileTTF(even, 20) : nullptr;
+    if (code) mergeChinese(20);  // mod console and the first column of the recipes
 }
 
 ImFont* hud::codeFont() { return code ? code : ImGui::GetFont(); }

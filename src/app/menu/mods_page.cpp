@@ -79,8 +79,34 @@ namespace {
     }
 
     const std::vector<Topic>& topics() {
+        if (inChinese()) {
+            static const auto chinese = topicsOf(embedded(L"MODS_ZH_CN"));
+            if (!chinese.empty()) return chinese;
+        }
         static const std::vector<Topic> all = topicsOf(embedded(L"MODS_EN"));
         return all;
+    }
+
+    std::string modTitle(const ModFile& file) {
+        if (file.id == "example" && file.author == "ValEngine" && file.name == "Example") return tr("Example");
+        return file.name;
+    }
+
+    // Only the menu copy changes. Lua compares option.side with "Left" and "Right".
+    void translateExample(ModFile& file) {
+        file.name = modTitle(file);
+        constexpr auto about = trLater("A panel with your kills, your accuracy and your best streak. Its code is short and explained, to copy and change.");
+        if (file.about != about) return;
+        file.about = tr(about);
+        for (ModOption& o : file.options) {
+            if (o.id == "show" && o.name == "Show or hide the panel") o.name = tr("Show or hide the panel");
+            if (o.id == "best" && o.name == "Best streak") o.name = tr("Best streak");
+            if (o.id == "side" && o.name == "Side of the screen") {
+                o.name = tr("Side of the screen");
+                for (auto& side : o.choices)
+                    if (side == "Left" || side == "Right") side = tr(side);
+            }
+        }
     }
 }
 
@@ -137,7 +163,7 @@ void App::modsInstalled() {
         art.rect(at, {kWide, kHigh}, MenuKit::cream((isOpen ? .2f : .07f) + .08f * kit.warm() + .08f * kit.held()));
         kit.border(at, {kWide, kHigh}, MenuKit::cream(isOpen ? 1.f : kit.warm(.16f, .6f)));
         art.rect(at, {4, kHigh}, broken ? MenuKit::red() : isOn ? MenuKit::green() : MenuKit::cream(.25f));
-        art.text(HudArt::Title, 17, {at.x + 24, at.y + 14}, kit.shortened(HudArt::Title, 17, upperCase(f.name), kWide - 110), MenuKit::cream());
+        art.text(HudArt::Title, 17, {at.x + 24, at.y + 14}, kit.shortened(HudArt::Title, 17, upperCase(modTitle(f)), kWide - 110), MenuKit::cream());
         art.text(HudArt::Regular, 9.5f, {at.x + 24, at.y + 50}, kit.shortened(HudArt::Regular, 9.5f, f.author.empty() ? f.id : tr("by ") + f.author, kWide - 110), MenuKit::cream(.6f));
         kit.middle(HudArt::Medium, 10, {at.x + kWide - 42, at.y + kHigh / 2}, broken ? tr("ERROR") : isOn ? tr("ON") : tr("OFF"), broken ? MenuKit::red() : isOn ? MenuKit::green() : MenuKit::cream(.5f));
     }
@@ -149,20 +175,22 @@ void App::modsInstalled() {
     }
 
     const float wide = kit.width() - kAside - kStage;
-    const ModFile* f = modFile(m.open);
-    if (!f) {
+    const ModFile* selected = modFile(m.open);
+    if (!selected) {
         art.text(HudArt::Title, 33, {kStage, 176}, tr("NO MODS"), MenuKit::cream());
         kit.paragraph(HudArt::Regular, 11, {kStage, 232}, 700, tr("Make one in CREATE, or drop the folder of one here."), MenuKit::cream(.7f));
         return;
     }
-    const bool isOn = m.choices.mods[f->id].on;
-    const auto live = m.live.find(f->id);
+    ModFile file = *selected;  // what follows may read the folder again
+    translateExample(file);
+    const bool isOn = m.choices.mods[file.id].on;
+    const auto live = m.live.find(file.id);
     const ModScript* script = live == m.live.end() ? nullptr : live->second.script.get();
-    const std::string error = script && !script->error.empty() ? script->error : f->error;
-    art.text(HudArt::Title, 33, {kStage, 176}, kit.shortened(HudArt::Title, 33, upperCase(f->name), wide), MenuKit::cream());
-    art.text(HudArt::Regular, 10.5f, {kStage, 232}, (f->author.empty() ? "" : tr("by ") + f->author + "     ") + (f->version.empty() ? "" : tr("version ") + f->version + "     ") + tr("folder ") + f->id, MenuKit::cream(.5f));
+    const std::string error = script && !script->error.empty() ? script->error : file.error;
+    art.text(HudArt::Title, 33, {kStage, 176}, kit.shortened(HudArt::Title, 33, upperCase(file.name), wide), MenuKit::cream());
+    art.text(HudArt::Regular, 10.5f, {kStage, 232}, (file.author.empty() ? "" : tr("by ") + file.author + "     ") + (file.version.empty() ? "" : tr("version ") + file.version + "     ") + tr("folder ") + file.id, MenuKit::cream(.5f));
     float y = 262;
-    if (!f->about.empty()) y += kit.paragraph(HudArt::Regular, 11.5f, {kStage, y}, wide, f->about, MenuKit::cream(.85f)) + 14;
+    if (!file.about.empty()) y += kit.paragraph(HudArt::Regular, 11.5f, {kStage, y}, wide, file.about, MenuKit::cream(.85f)) + 14;
     if (!error.empty()) {
         constexpr float kIn = 16;
         const float tall = 46 + 20 * float(1 + error.size() * 9 / size_t(wide));
@@ -177,7 +205,6 @@ void App::modsInstalled() {
     // the options, and next to them what it prints
     constexpr float kConsole = 420;
     const float bottom = kEnd - 72, rows = wide - kConsole - 28;
-    const ModFile file = *f;  // what follows may read the folder again
     kit.beginPanel(("options" + file.id).c_str(), {kStage, y}, {rows, bottom - y});
     kit.section(tr("OPTIONS"));
     if (file.options.empty()) kit.note(tr("This mod has nothing to choose."));

@@ -522,7 +522,7 @@ int main(int, char**) {
     }
 
     // everything a mod can call is in the documentation, and every example of it runs
-    for (const char* name : {"MODS.md"}) {
+    for (const char* name : {"MODS.md", "MODS.zh-CN.md"}) {
         std::ifstream f(fs::path(MODS_FOLDER).parent_path() / "docs" / name, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(f), {}};
         std::string missing;
