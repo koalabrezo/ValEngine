@@ -6,7 +6,9 @@ using CUE4Parse.UE4.Assets.Exports.Texture;
 // The drawings, fonts and countdown of the game's own HUD, in one file. The places, sizes, colors and animations of each panel are in the
 // application (src/app/game_hud), next to what they show; the command "widget" prints them from the game.
 // "TRUl"; images: name, whether it holds linear numbers, format, width, height, mips; fonts: name, file;
-// the sounds: the last three seconds before a round, a round won, a round lost and a new line in the chat, and those of the menus.
+// the sounds: the last three seconds before a round, a round won, a round lost and a new line in the chat, and those of the menus;
+// the minimaps: how many, and of each one its map and the numbers x, x0, y, y0 of the game: the place (X, Y) of the map is at
+// (Y * x + x0, X * y + y0) of the drawing "minimap:<map>", from 0 to 1, with the second one down.
 static class Hud {
     const string Panels = "/Game/UI/InGame/HUD/", Shared = Panels + "Shared/Textures/", Feed = Panels
         + "KillCallout/KillFeed_Assists/Textures/", Vfx = "/Game/VFX/Textures/",
@@ -74,7 +76,18 @@ static class Hud {
 
     public static int Read(DefaultFileProvider game, string output) {
         var images = Drawings.ToList();
+        var minimaps = new List<(string Map, float[] Numbers)>();
         foreach (var (file, name, loading) in Maps) {
+            try {
+                // the drawing of the minimap is the icon of the map
+                var ui = Stats.Inheritance(Stats.Standard(game, $"/Game/Maps/{file}/{file}_UIData"));
+                var numbers = new[] { "XMultiplier", "XScalarToAdd", "YMultiplier", "YScalarToAdd" }.Select(n => Stats.Num(ui, n, 0)).ToArray();
+                if (Stats.Package(Stats.Value(ui, "DisplayIcon")) is not {} icon || numbers[0] == 0 || numbers[2] == 0) throw new InvalidDataException("it has no minimap");
+                images.Add(("minimap:" + file, icon));
+                minimaps.Add((file, numbers));
+            } catch (Exception e) {
+                Log.Step("Notice", $"minimap of {name} not read: {e.Message}");
+            }
             images.Add(("mode:" + file, $"/Game/UI/Textures/MapBackgrounds/TX_UI_Background_Map_{name}_Lobby"));
             if (loading != null) images.Add(("loading:" + file, "/Game/UI/OutOfGame/Transitions/Assets/" + loading));
         }
@@ -136,9 +149,14 @@ static class Hud {
                 "Play_UI_Shop_Open", "Play_UI_Shop_Close", "Play_UI_Shop_Mouseover", "Play_UI_Shop_Item_Buy", "Play_UI_MainLobby_MenuDropDown",
                 "Play_UI_MainLobby_ExitPanel_Open", "Play_UI_MainLobby_ExitPanel_Close",
                 "UI_ModelViewer_Skins_Pressed", "Play_UI_MatchFound_Sweetener"], layeredFrom: 4);
+            s.Write(minimaps.Count);
+            foreach (var (map, numbers) in minimaps) {
+                Weapon.Text(s, map);
+                foreach (var n in numbers) s.Write(n);
+            }
         }
         File.Move(output + ".partial", output, true);
         Log.Step("HUD of the game ready", $"{good} drawings of {images.Count}, {Fonts.Length} fonts");
-        return good == images.Count ? 0 : 1;
+        return good == images.Count && minimaps.Count == Maps.Length ? 0 : 1;
     }
 }
