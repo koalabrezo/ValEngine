@@ -207,8 +207,9 @@ void App::hudAbilities() {
     // the kills only count while the ability is spent
     h.kills = a.slots[AbilityE].ready ? -1 : a.recharge.now;
     h.killsNeeded = a.recharge.needed;
-    // our choice: the fuel shows on the same bar, until the fuel widget of the game is read
-    h.left = a.timer.whole > 0 ? a.timer.left / a.timer.whole : a.fuel >= 0 ? a.fuel : -1;
-    h.fuel = a.timer.whole <= 0 && a.fuel >= 0;
+    h.left = a.timer.whole > 0 ? a.timer.left / a.timer.whole : -1;
+    h.fuel = a.fuel;
+    // Is Slide Available of the fuel widget: SignatureAbilityResource.GetCurrentCharges() > 0
+    h.slide = a.slots[AbilityE].charges > 0;
     gameHud.drawAbilities(h);
 }

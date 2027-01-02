@@ -67,8 +67,8 @@ These are in shared files but only know one agent. Make each one general when th
 
 Already general, since Neon: the damage, reach and kill feed name of the shots (`shotDamage`, `shotRange`, `shotCause`); the events bots
 hear (`AbilityEvent::loud`); blasts that daze the bots (`blasts`); walls that only hide (`screens`, checked by `World::sees`); damage per
-second near something (`harm`, bots only); how the weapon comes back (`draw`); a fuel shown on the bar over the abilities (`fuel`); the
-pose of the hands (`pose`); the arms, read from the agent's own folder, and a set without anything held besides them.
+second near something (`harm`, bots only); how the weapon comes back (`draw`); a fuel shown on the game's own fuel gauge (`fuel`,
+`fuel_gauge.h`); the pose of the hands (`pose`); the arms, read from the agent's own folder, and a set without anything held besides them.
 
 Things that are aimed on the map, turrets and traps do not exist yet. They are new pieces, and it is worth choosing the next agent knowing
 that one who smokes or moves costs much less than one who builds.
@@ -83,7 +83,6 @@ that one who smokes or moves costs much less than one who builds.
   files; where each one sits is still to be checked by eye against the game.
 - The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`); its effects are the tracer and the `Sprinter_X_1P_*`
   particles of the file.
-- The fuel uses the bar over the abilities: the game's fuel widget (`Widget_Sprinter_E_Energy_AbilityHUD_Fuel`) is not read yet.
 - Her voice lines (`Play_VO_Sprinter_E04_*`): the events are found, but the audio files they name are not in the installed game's
   `WwiseAudio/Media` folders nor in its banks (the same happens to Jett's lines), so the reader gets no audio from them.
 - High Gear speeds up the acceleration with the run (x1.35): without it the friction of this movement stops the run at 774 uu/s.

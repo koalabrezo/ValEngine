@@ -1,5 +1,6 @@
 // The abilities between the life and the ammo: Widget_Abilities, with one Widget_Ability_Standard for each.
 #include "app/game_hud/game_hud.h"
+#include "app/game_hud/fuel_gauge.h"
 #include "game/ui/language.h"
 #include "app/game_hud/key_icon.h"
 #include "game/settings/keys.h"
@@ -33,6 +34,7 @@ void GameHud::drawAbilities(const Abilities& a) {
     const auto centered = [&](const char* name, float x, float up, ImVec2 size, const HudColor& tint) {
         art.image(name, {x - size.x / 2, kEnds - up - size.y / 2}, size, tint);
     };
+    if (a.fuel >= 0) drawFuel(a.fuel, a.slide);
     if (a.kills > abilityKills_ && abilityKills_ >= 0) abilityKillAt_ = now_;
     abilityKills_ = a.kills;
     for (size_t k = 0; k < a.slots.size(); k++) {
@@ -87,5 +89,28 @@ void GameHud::drawAbilities(const Abilities& a) {
     for (const float x : {at.x, at.x + kWide - 1}) art.rect({x, at.y}, {1, kHigh}, {});
     art.rect({at.x + kInside, at.y + kInside}, {kWide - 2 * kInside, kHigh - 2 * kInside}, {1, 1, 1, .2f});
     art.rect({at.x + kInside, at.y + kInside}, {(kWide - 2 * kInside) * a.left, kHigh - 2 * kInside}, kTime);
-    if (!a.fuel) art.centered(HudArt::Regular, 8, {at.x + kWide / 2, at.y + kHigh + 10}, tr("[ PRESS AGAIN TO DASH ]"), HudColor{1, 1, 1, .5f});
+    art.centered(HudArt::Regular, 8, {at.x + kWide / 2, at.y + kHigh + 10}, tr("[ PRESS AGAIN TO DASH ]"), HudColor{1, 1, 1, .5f});
+}
+
+// Widget_AbilitySlot_Sprinter_E_Fuel. It is behind the abilities (ZOrder 0 against 1 of Widget_FullAbilityHUD_Prototype).
+void GameHud::drawFuel(float fuel, bool slide) {
+    const fuelGauge::Layout l = fuelGauge::layout(art.width());
+    const auto box = [&](const fuelGauge::Box& b, const HudColor& tint) { art.rect({b.x, b.y}, {b.w, b.h}, tint); };
+    // an Image without a picture is white; its color is TintColor of the brush times ColorAndOpacity
+    constexpr HudColor kBack{.0097f, .0097f, .0097f, .498f * .5f}, kGlow{1, 1, 1, .2f * .5f}, kEmpty{1, 1, 1, .2f}, kHalf{1, 1, 1, .5f};
+    // GetFillColorAndOpacity_0, as seen by who is not observing an attacker
+    constexpr HudColor kFill{.132868f, .545725f, .396755f};
+    art.blur({l.whole.x, l.whole.y}, {l.whole.w, l.whole.h}, fuelGauge::kBlur);
+    box(l.whole, kBack);
+    box(l.glow, kGlow);
+    box(l.bar, kEmpty);  // BackgroundImage: 00_White_DIFF
+    // ProgressBar_0 as SProgressBar draws it: the whole picture, cut from the left at the percent
+    if (slide) art.part("fuel_slide", {l.bar.x, l.bar.y}, {l.bar.w, l.bar.h}, fuel, {});
+    else box({l.bar.x, l.bar.y, l.bar.w * std::clamp(fuel, 0.f, 1.f), l.bar.h}, kFill);
+    for (const fuelGauge::Box& m : l.marks) box(m, kHalf);
+    for (const fuelGauge::Box& e : l.edges) box(e, kHalf);  // TX_HUD_1px_border is all white
+    for (const fuelGauge::Box& c : l.corners) box(c, {});
+    // our choice: the game asks for "SemiBold" of the font it uses by default, which is not in these files; Medium is the nearest we read
+    const std::string text = fuelGauge::percent(fuel);
+    art.text(HudArt::Medium, fuelGauge::kPoints, {l.textRight - art.measure(HudArt::Medium, fuelGauge::kPoints, text).x, l.textTop}, text, {});
 }

@@ -115,7 +115,8 @@ public:
         int points = 0, pointsMost = 0;
         int kills = -1, killsNeeded = 0;  // of the third one; below 0: it does not need any now
         float left = -1;  // of the bar over them, from 0 to 1; below 0: none
-        bool fuel = false;  // the bar is of the fuel, not of the dash that waits for the key
+        float fuel = -1;  // of the agents that have it, from 0 to 1; below 0: none
+        bool slide = false;  // the fuel gauge shows that a slide is left
     };
     void drawAbilities(const Abilities& a);
     void drawKills();
@@ -152,6 +153,7 @@ private:
     float fighterWidth(const Row& r, bool left) const;
     double now_ = 0;
     float chatScroll_ = 0;  // units up from the newest line
+    void drawFuel(float fuel, bool slide);  // behind the abilities
     void drawUltimate(const Top& top, float x);
     void drawClock(double seconds);
     Ultimate ultimate_ = Ultimate::None;
