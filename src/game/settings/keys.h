@@ -1,4 +1,4 @@
-// Keys of each action, with two slots per action. Codes: the Windows ones (1 to 254) and the mouse wheel.
+// Keys of each action, with four independent slots and optional modifiers.
 #pragma once
 #include <array>
 #include <string>
@@ -10,6 +10,15 @@ enum Action {
 };
 
 inline constexpr int kWheelUp = 256, kWheelDown = 257, kNumpadEnter = 258, kKeyCount = 259;
+inline constexpr int kBindingSlots = 4, kBindingShift = 9, kBindingMask = 511;
+enum KeyModifier { ModCtrl = 1, ModShift = 2, ModAlt = 4, ModWin = 8 };
+inline int bindingKey(int binding) { return binding & kBindingMask; }
+inline int bindingModifiers(int binding) { return binding >> kBindingShift; }
+inline int makeBinding(int key, int mods) { return key | (mods << kBindingShift); }
+inline bool validBinding(int binding) { return binding >= 0 && bindingModifiers(binding) <= 15 && bindingKey(binding) < kKeyCount && (binding == 0 || bindingKey(binding) != 0); }
+int keyModifier(int key);
+int heldModifiers(const std::array<bool, kKeyCount>& pressed);
+bool bindingDown(int binding, const std::array<bool, kKeyCount>& pressed);
 inline bool isWheel(int key) { return key == kWheelUp || key == kWheelDown; }
 
 // key: name in the settings file
@@ -22,10 +31,11 @@ struct ActionInfo {
 extern const std::array<ActionInfo, kActionCount> kActionInfos;
 
 struct Keys {
-    std::array<std::array<int, 2>, kActionCount> t;
+    std::array<std::array<int, kBindingSlots>, kActionCount> t;
     Keys() { standard(); }
     void standard();
     void bind(int action, int place, int key);  // actions may share a key; each action uses it once
+    int first(Action action) const;
 };
 
 std::string keyName(int key);

@@ -25,8 +25,7 @@ void App::generalPage() {
 
     kit.section("INTERFACE");
     kit.onOff("Show HUD", settings.showHud, "Off: only the crosshair and the kill banner stay.");
-    const auto& chatKey = settings.keys.t[ActChat];
-    kit.onOff("Show Chat", settings.showChat, ("Off: no message comes up. " + keyName(chatKey[chatKey[0] ? 0 : 1]) + " still opens it.").c_str());
+    kit.onOff("Show Chat", settings.showChat, ("Off: no message comes up. " + keyName(settings.keys.first(ActChat)) + " still opens it.").c_str());
     kit.onOff("Show Kill Banner", settings.killBanner, "Off: no kill sound either.");
     kit.inside(true);
     kit.enabled(settings.killBanner > 0);
@@ -42,22 +41,24 @@ void App::generalPage() {
 
 void App::keyRow(Action a) {
     auto& slots = settings.keys.t[size_t(a)];
-    const int box = kit.keys(kActionInfos[size_t(a)].name, keyName(slots[0]), keyName(slots[1]), ui.captureAction == a ? ui.captureSlot : -1);
+    std::vector<std::string> labels;
+    for (int binding : slots) labels.push_back(keyName(binding));
+    const int box = kit.keys(kActionInfos[size_t(a)].name, labels, ui.captureAction == a ? ui.captureSlot : -1);
     if (box < 0 || ui.captureAction >= 0) return;
-    if (box >= 2) slots[size_t(box - 2)] = 0;
+    if (box >= kBindingSlots) slots[size_t(box - kBindingSlots)] = 0;
     else {
         ui.captureAction = a;
         ui.captureSlot = box;
         ui.captureInput = 0;
+        ui.captureModifier = ui.captureMods = 0;
         ui.captureReleased = false;
     }
 }
 
 void App::controlsPage() {
-    kit.sideText("Click a box and press a key or mouse button, or scroll. Press Backspace while binding to clear the box.");
-    kit.sideText("The same key can be assigned to multiple actions.");
-    const auto& menu = settings.keys.t[ActMenu];
-    if (!menu[0] && !menu[1]) kit.sideText("Shift + Escape opens the menu while it has no binding.");
+    kit.sideText("Click a slot and press a key or hold Ctrl, Shift, Alt or Win with another key or mouse button. Backspace or right-click clears a binding.");
+    kit.sideText("Four bindings per action. A key can be assigned to multiple actions.");
+    if (!settings.keys.first(ActMenu)) kit.sideText("Shift + Escape opens the menu while it has no binding.");
     if (ui.captureAction >= 0 && kit.side("CANCEL BIND")) {
         ui.captureAction = -1;
         ui.captureInput = 0;

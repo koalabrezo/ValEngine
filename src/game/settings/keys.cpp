@@ -23,7 +23,42 @@ void Keys::bind(int action, int place, int key) {
     slots[size_t(place)] = key;
 }
 
+int Keys::first(Action action) const {
+    for (int binding : t[size_t(action)]) if (binding) return binding;
+    return 0;
+}
+
+int keyModifier(int key) {
+    switch (key) {
+    case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL: return ModCtrl;
+    case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: return ModShift;
+    case VK_MENU: case VK_LMENU: case VK_RMENU: return ModAlt;
+    case VK_LWIN: case VK_RWIN: return ModWin;
+    default: return 0;
+    }
+}
+
+int heldModifiers(const std::array<bool, kKeyCount>& pressed) {
+    int mods = 0;
+    for (int key : {VK_LCONTROL, VK_RCONTROL, VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN})
+        if (pressed[size_t(key)]) mods |= keyModifier(key);
+    return mods;
+}
+
+bool bindingDown(int binding, const std::array<bool, kKeyCount>& pressed) {
+    const int mods = bindingModifiers(binding);
+    return binding && validBinding(binding) && pressed[size_t(bindingKey(binding))] && (heldModifiers(pressed) & mods) == mods;
+}
+
 std::string keyName(int k) {
+    if (const int mods = bindingModifiers(k)) {
+        std::string name;
+        if (mods & ModCtrl) name += "Ctrl + ";
+        if (mods & ModShift) name += "Shift + ";
+        if (mods & ModAlt) name += "Alt + ";
+        if (mods & ModWin) name += "Win + ";
+        return name + keyName(bindingKey(k));
+    }
     switch (k) {
         case 0:
             return "-";

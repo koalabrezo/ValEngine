@@ -74,7 +74,7 @@ public:
     // A number with a button at each side; step: what each one adds
     bool stepper(const char* name, float& v, float least, float most, float step, int decimals, const char* hint = nullptr, const char* unit = "");
     int buttons(const std::vector<const char*>& names, const std::vector<const char*>& hints = {}, unsigned off = 0);  // a row of them; as in actions
-    int keys(const char* name, const std::string& first, const std::string& second, int listening);  // the slot clicked, -1: none; +2: to clear it
+    int keys(const char* name, const std::vector<std::string>& bindings, int listening);  // slot, -1: none; +count: clear it
     int actions(const std::string& name, const std::string& detail, const std::vector<const char*>& buttons, unsigned off = 0);  // the button pressed; off: bits of the ones that cannot be
     bool settled() const { return settled_; }  // the last control has just been let go with another value
     void enabled(bool on);  // for the rows that follow

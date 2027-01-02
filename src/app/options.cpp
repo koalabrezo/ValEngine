@@ -60,7 +60,7 @@ namespace {
         t.left = env("VAL_LEFT");
         std::istringstream keys(env("VAL_KEYS"));
         for (FakeKey q; keys >> q.k >> q.from >> q.until;)
-            if (q.k > 0 && q.k < kKeyCount) t.keys.push_back(q);
+            if (q.k > 0 && (q.k < kKeyCount || (t.action == "bindkeys" && validBinding(q.k)))) t.keys.push_back(q);
         std::istringstream clicks(env("VAL_CLICKS"));
         for (FakeClick c; clicks >> c.button >> c.from >> c.until >> c.x0 >> c.y0 >> c.x1 >> c.y1;)
             if (c.button >= 0 && c.button <= 2) t.clicks.push_back(c);

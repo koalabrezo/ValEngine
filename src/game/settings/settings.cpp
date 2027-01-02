@@ -84,12 +84,15 @@ bool loadSettings(Settings& a, const std::string& file) {
         }
         if (name.starts_with(kKeyPrefix)) {
             std::istringstream ts(line.substr(p + 1));
-            int k0 = 0, k1 = 0;
-            if (ts >> k0 >> k1)
+            std::array<int, kBindingSlots> slots{};
+            int value = 0, count = 0;
+            while (count < kBindingSlots && ts >> value)
+                slots[size_t(count++)] = validBinding(value) ? value : 0;
+            if (count)
                 for (size_t i = 0; i < kActionCount; i++)
                     if (name.substr(kKeyPrefix.size()) == kActionInfos[i].lookupKey) {
                         read[i] = true;
-                        a.keys.t[i] = {k0 > 0 && k0 < kKeyCount ? k0 : 0, k1 > 0 && k1 < kKeyCount ? k1 : 0};
+                        a.keys.t[i] = slots;
                     }
             continue;
         }
@@ -113,8 +116,12 @@ bool saveSettings(const Settings& a, const std::string& file) {
     std::ofstream out(fresh, std::ios::trunc);
     Settings copy = a;
     fields(copy, [&](const char* n, float& v, float, float) { out << n << '=' << v << '\n'; });
-    for (size_t i = 0; i < kActionCount; i++)
-        out << kKeyPrefix << kActionInfos[i].lookupKey << '=' << a.keys.t[i][0] << ' ' << a.keys.t[i][1] << '\n';
+    for (size_t i = 0; i < kActionCount; i++) {
+        out << kKeyPrefix << kActionInfos[i].lookupKey << '=';
+        for (size_t slot = 0; slot < kBindingSlots; slot++)
+            out << (slot ? " " : "") << a.keys.t[i][slot];
+        out << '\n';
+    }
     for (const Crosshair& c : a.crosshairs) out << "crosshair=" << c.name << '\t' << writeCode(c) << '\n';
     out.close();
     return out && settleFile(fresh, file);

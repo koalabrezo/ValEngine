@@ -162,12 +162,10 @@ void App::hudAbilities() {
     GameHud::Abilities h;
     h.agent = agentInUse;
     for (size_t k = 0; k < kAbilities; k++) {
-        const auto& keys = settings.keys.t[ActAbilityC + k];
-        h.slots[k] = {a.slots[k].charges, a.slots[k].most, a.slots[k].ready, a.slots[k].held, keys[0] ? keys[0] : keys[1]};
+        h.slots[k] = {a.slots[k].charges, a.slots[k].most, a.slots[k].ready, a.slots[k].held, settings.keys.first(Action(ActAbilityC + k))};
     }
     for (size_t k = 0; k < h.uses.size(); k++) {
-        const auto& keys = settings.keys.t[k ? ActAim : ActFire];
-        h.uses[k] = keys[0] ? keys[0] : keys[1];
+        h.uses[k] = settings.keys.first(k ? ActAim : ActFire);
     }
     h.points = a.ultimate.now;
     h.pointsMost = a.ultimate.most;

@@ -18,7 +18,7 @@ void App::drawHud() {
     if (editor) {
         if (!ui.menuOpen && gameHud.art.ready()) {
             gameHud.begin(screenSize(), time);
-            const auto key = [&](Action a) { return settings.keys.t[a][0] ? settings.keys.t[a][0] : settings.keys.t[a][1]; };
+            const auto key = [&](Action a) { return settings.keys.first(a); };
             editor->draw(gameHud, viewCamera(), renderer.aspect(), {key(ActRestart), key(ActWalk), key(ActJump), key(ActCrouch)});
         }
         return;
@@ -115,9 +115,8 @@ void App::hudGame() {
     };
     for (size_t k = 0; k < items.size(); k++) {
         const std::string name = k < 2 ? loadout[k] : kKnife;
-        const auto& keys = settings.keys.t[size_t(ActPrimary) + k];
         const Skin* skin = skinInUse[name].empty() ? nullptr : findSkin(name, skinInUse[name]);
-        items[k] = {name, k < 2 ? capitals(name) : "MELEE", skin ? capitals(skin->name) : "", keyName(keys[0] ? keys[0] : keys[1])};
+        items[k] = {name, k < 2 ? capitals(name) : "MELEE", skin ? capitals(skin->name) : "", keyName(settings.keys.first(Action(ActPrimary + k)))};
     }
     gameHud.drawInventory(items, hand);
     if (parts.count()) hudUse();

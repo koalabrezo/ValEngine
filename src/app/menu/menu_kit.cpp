@@ -842,18 +842,21 @@ bool MenuKit::picker(ImVec2 at, unsigned& rgba) {
     return changed;
 }
 
-int MenuKit::keys(const char* name, const std::string& first, const std::string& second, int listening) {
-    const Row r = row(name, nullptr, 58);
+int MenuKit::keys(const char* name, const std::vector<std::string>& bindings, int listening) {
+    const Row r = row(name, nullptr, 58 + 46 * float((bindings.size() - 1) / 2));
     ImGui::PushID(name);
     int clicked = -1;
-    for (int k = 0; k < 2; k++) {
-        const ImVec2 at{left_ + wide_ - kRight - 510 + float(k) * 260, r.y + 9}, size{250, 40};
+    for (int k = 0; k < int(bindings.size()); k++) {
+        const ImVec2 at{left_ + wide_ - kRight - 510 + float(k % 2) * 260, r.y + 9 + float(k / 2) * 46}, size{250, 40};
         bool over = false;
-        if (zone(k ? "second" : "first", at, size, &over)) clicked = k;
-        if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) clicked = k + 2;
+        ImGui::PushID(k);
+        if (zone("binding", at, size, &over)) clicked = k;
+        ImGui::PopID();
+        if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) clicked = k + int(bindings.size());
         const bool hears = listening == k;
         field(at, size, over, hears);
-        middle(HudArt::Medium, kRowText, {at.x + size.x / 2, at.y + size.y / 2}, hears ? "Press a key" : k ? second : first, hears ? green() : shade(cream()));
+        const std::string label = hears ? "Press key or combo" : bindings[size_t(k)] == "-" ? "+ Add binding" : bindings[size_t(k)];
+        middle(HudArt::Medium, kRowText, {at.x + size.x / 2, at.y + size.y / 2}, shortened(HudArt::Medium, kRowText, label, size.x - 16), hears ? green() : shade(cream()));
     }
     ImGui::PopID();
     return clicked;

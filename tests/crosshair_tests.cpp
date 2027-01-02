@@ -65,6 +65,17 @@ int main() {
     q.bind(ActJump, 1, kWheelDown);
     verifies("two slots", q.t[ActJump][0] == ' ' && q.t[ActJump][1] == kWheelDown);
     q.bind(ActCrouch, 1, ' ');
+    q.bind(ActJump, 2, makeBinding('F', ModCtrl));
+    q.bind(ActJump, 3, makeBinding(kWheelUp, ModShift));
+    verifies("four independent bindings", q.t[ActJump][0] == ' ' && q.t[ActJump][1] == kWheelDown
+        && q.t[ActJump][2] == makeBinding('F', ModCtrl) && q.t[ActJump][3] == makeBinding(kWheelUp, ModShift));
+    std::array<bool, kKeyCount> down{};
+    down['F'] = true;
+    verifies("chord requires its modifier", !bindingDown(q.t[ActJump][2], down));
+    down[0xA2] = true; // left Ctrl
+    verifies("chord works while Ctrl is held", bindingDown(q.t[ActJump][2], down) && keyName(q.t[ActJump][2]) == "Ctrl + F");
+    down[kWheelUp] = down[0xA0] = true; // left Shift
+    verifies("multiple chords can be active together", bindingDown(q.t[ActJump][2], down) && bindingDown(q.t[ActJump][3], down));
     verifies("one key may trigger multiple actions", q.t[ActJump][0] == ' ' && q.t[ActCrouch][1] == ' ');
     q.bind(ActNextWeapon, 1, kWheelDown);
     verifies("mouse wheel can be shared", q.t[ActJump][1] == kWheelDown && q.t[ActNextWeapon][1] == kWheelDown

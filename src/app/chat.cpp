@@ -187,6 +187,5 @@ bool App::chatShows() const { return gameHud.art.ready() && !ui.menuOpen && !edi
 bool App::chatPopups() const { return settings.showHud > 0 && settings.showChat > 0; }
 
 void App::hudChat() {
-    const auto& keys = settings.keys.t[ActChat];
-    gameHud.drawChat(chat, chatOpen, chatPopups(), "Mouse wheel scrolls, " + keyName(keys[0] ? keys[0] : keys[1]) + " closes");
+    gameHud.drawChat(chat, chatOpen, chatPopups(), "Mouse wheel scrolls, " + keyName(settings.keys.first(ActChat)) + " closes");
 }

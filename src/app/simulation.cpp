@@ -9,6 +9,7 @@ namespace {
 }
 
 void App::readKeys() {
+    const auto previousPressed = pressed;
     const bool inputTest = test.on && (test.action == "weaponcycle" || test.action == "bindmouse" || test.action == "bindkeys");
     if (inputTest)
         for (FakeKey& key : test.keys) {
@@ -19,14 +20,21 @@ void App::readKeys() {
             else if (key.k == VK_MBUTTON)
                 SendMessageW(window, WM_MBUTTONDOWN, MK_MBUTTON, 0);
             else if (test.action == "bindkeys") {
-                if (key.k == VK_VOLUME_UP) SendMessageW(window, WM_APPCOMMAND, WPARAM(window), LPARAM(APPCOMMAND_VOLUME_UP) << 16);
-                else {
-                    const int vk = key.k == kNumpadEnter ? VK_RETURN : key.k;
+                const auto event = [&](int k, UINT type) {
+                    const int vk = k == kNumpadEnter ? VK_RETURN : k;
                     const auto scan = MapVirtualKeyW(UINT(vk), MAPVK_VK_TO_VSC_EX);
-                    const LPARAM data = 1 | LPARAM((scan & 255) << 16) | (key.k == kNumpadEnter ? 1L << 24 : 0L);
-                    SendMessageW(window, WM_KEYDOWN, WPARAM(vk), data);
-                    SendMessageW(window, WM_KEYUP, WPARAM(vk), data);
-                }
+                    const LPARAM data = 1 | LPARAM((scan & 255) << 16)
+                        | (k == kNumpadEnter || (scan >> 8) == 0xE0 ? 1L << 24 : 0L);
+                    SendMessageW(window, type, WPARAM(vk), data);
+                };
+                const int mods = bindingModifiers(key.k), k = bindingKey(key.k);
+                const int modifiers[][2] = {{ModCtrl, VK_LCONTROL}, {ModShift, VK_LSHIFT}, {ModAlt, VK_LMENU}, {ModWin, VK_LWIN}};
+                for (const auto& modifier : modifiers) if (mods & modifier[0]) event(modifier[1], WM_KEYDOWN);
+                if (isWheel(k)) SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, k == kWheelUp ? WHEEL_DELTA : -WHEEL_DELTA), 0);
+                else if (k == VK_MBUTTON) SendMessageW(window, WM_MBUTTONDOWN, MK_MBUTTON, 0);
+                else if (k == VK_VOLUME_UP) SendMessageW(window, WM_APPCOMMAND, WPARAM(window), LPARAM(APPCOMMAND_VOLUME_UP) << 16);
+                else { event(k, WM_KEYDOWN); event(k, WM_KEYUP); }
+                for (const auto& modifier : modifiers) if (mods & modifier[0]) event(modifier[1], WM_KEYUP);
             }
         }
     if (playing() && !test.on && !ui.shopOpen) {
@@ -70,7 +78,7 @@ void App::readKeys() {
         for (const FakeKey& q : test.keys)
             if (elapsed() >= q.from && elapsed() < q.until) pressed[size_t(q.k)] = true;
     const auto& menuKeys = settings.keys.t[ActMenu];
-    const bool menuDown = menuKeys[0] || menuKeys[1] ? pressed[size_t(menuKeys[0])] || pressed[size_t(menuKeys[1])]
+    const bool menuDown = settings.keys.first(ActMenu) ? std::any_of(menuKeys.begin(), menuKeys.end(), [&](int key) { return bindingDown(key, pressed); })
         : pressed[VK_ESCAPE] && (pressed[VK_LSHIFT] || pressed[VK_RSHIFT]);
     const bool menuPressed = !std::exchange(ui.menuKeyDown, menuDown) && menuDown;
     if (menuPressed && ui.focused && !test.on && ui.captureAction < 0 && !ui.holdsEscape) {
@@ -79,17 +87,18 @@ void App::readKeys() {
     }
     valid = held = clicked = {};
     for (size_t q = 0; q < kActionCount; q++) {
-        bool turned = false, middleClick = false;
+        bool turned = false, middleClick = false, newlyPressed = false;
         for (int tc : settings.keys.t[q])
-            if (tc && pressed[size_t(tc)]) {
-                (isWheel(tc) ? turned : held[q]) = true;
-                middleClick |= tc == VK_MBUTTON && middlePressed;
+            if (bindingDown(tc, pressed)) {
+                (isWheel(bindingKey(tc)) ? turned : held[q]) = true;
+                middleClick |= bindingKey(tc) == VK_MBUTTON && middlePressed;
+                newlyPressed |= !bindingDown(tc, previousPressed);
             }
         valid[q] = held[q] || turned;
         // with the buy menu open the player still walks, as in the game; the mouse and the other keys are of the menu
         const bool moves = q <= ActWalk || q == ActShop;
         if (typing || ui.menuOpen || (ui.shopOpen && !moves)) valid[q] = held[q] = false;
-        clicked[q] = valid[q] && (turned || middleClick || !wasValid[q]);
+        clicked[q] = valid[q] && (turned || middleClick || newlyPressed || !wasValid[q]);
     }
     wasValid = valid;
     if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
@@ -105,9 +114,9 @@ void App::captureKey() {
         return;
     }
     int which = input;
-    if (!which) {
+    if (!which && !ui.captureModifier) {
         for (int q = 1; q < kKeyCount && !which; q++)
-            if (pressed[size_t(q)] && q != VK_SHIFT && q != VK_CONTROL && q != VK_MENU)
+            if (pressed[size_t(q)] && !keyModifier(q))
                 which = q;
         if (!ui.captureReleased) {
             ui.captureReleased = !which;
@@ -115,12 +124,13 @@ void App::captureKey() {
         }
     }
     if (which) {
-        const int key = which == VK_BACK ? 0 : which;
+        const int key = bindingKey(which) == VK_BACK ? 0 : which;
         settings.keys.bind(ui.captureAction, ui.captureSlot, key);
         if (test.on && (test.action == "bindmouse" || test.action == "bindkeys"))
             std::ofstream(test.folder / L"bound-mouse.txt", std::ios::app)
                 << kActionInfos[size_t(ui.captureAction)].lookupKey << ' ' << ui.captureSlot << ' ' << key << '\n';
         ui.captureAction = -1;
+        ui.captureModifier = ui.captureMods = 0;
     }
 }
 

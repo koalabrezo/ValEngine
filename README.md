@@ -70,6 +70,10 @@ are saved in `beatmaps/`, and the ones put there by hand show up in the list ([f
 
 A map has drills: rounds in one part of it, which the main menu lists by side, attack or defense, and by bomb site. F5 starts one again.
 
+The [competitive community drill pack](community-drills/bombsites-and-mid/README.txt) contains 179 attack and defense drills across nine maps. The files and import codes are included; see the pack instructions.
+
+In Controls each action has four independent binding slots. Click an empty slot and press a key, mouse button or wheel; hold Ctrl, Shift, Alt or Win with another input to record a chord. Right-click a slot or press Backspace while capturing to clear that slot. Existing two-slot settings load unchanged and the additional slots persist on restart.
+
 You make them yourself: choose "Walk the map" in the main menu, and in the Match page of the Esc menu open the editor. There you fly over the map, click where each bot may be, and say its weapon, where it
 looks and where it comes out. Each round draws some of those places and ends when you clear them, die or run out of time. In a defense
 drill the bots come to you instead: you draw the path of each one, and they keep coming, a few at once and always at the same pace,

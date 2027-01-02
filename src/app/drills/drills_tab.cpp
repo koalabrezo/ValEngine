@@ -265,7 +265,7 @@ void App::drillsPage() {
             ui.menuOpen = false;
             return;
         }
-        kit.sideText(keyName(settings.keys.t[ActRestart][0]) + " starts it again and F6 goes to the editor.");
+        kit.sideText(keyName(settings.keys.first(ActRestart)) + " starts it again and F6 goes to the editor.");
     } else {
         const bool defense = subpage[MatchPage] == 1;
         if (kit.side(defense ? "NEW DEFENSE DRILL" : "NEW ATTACK DRILL")) return newDrill(defense);

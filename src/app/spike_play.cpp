@@ -97,7 +97,6 @@ void App::seeSpike(bool runs) {
 
 void App::hudSpike() {
     if (const bool defuses = defuse.since >= 0 && defuse.leaves < 0; defuses || canDefuse()) {
-        const auto& keys = settings.keys.t[ActSpike];
-        gameHud.drawDefuse(keys[0] ? keys[0] : keys[1], defuses ? spikeHere()->progress() / Spike::kDefuse : -1);
+        gameHud.drawDefuse(settings.keys.first(ActSpike), defuses ? spikeHere()->progress() / Spike::kDefuse : -1);
     }
 }

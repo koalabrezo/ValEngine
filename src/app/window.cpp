@@ -44,7 +44,16 @@ static int mediaKey(LPARAM data) {
 static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     const auto captureInput = [](int key) {
         if (!key || !ui.menuOpen || ui.captureAction < 0) return false;
-        if (!ui.captureInput) ui.captureInput = key;
+        if (ui.captureInput) return true;
+        if (keyModifier(key)) {
+            if (!ui.captureModifier) ui.captureModifier = key;
+            ui.captureMods |= keyModifier(key);
+            return true;
+        }
+        int mods = ui.captureMods;
+        if (!ui.unattended) for (int modifier : {VK_LCONTROL, VK_RCONTROL, VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN})
+            if (GetAsyncKeyState(modifier) & 0x8000) mods |= keyModifier(modifier);
+        ui.captureInput = makeBinding(key, mods);
         return true;
     };
     const auto keyboardDown = [&](int key) {
@@ -60,10 +69,18 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if ((m == WM_KEYUP || m == WM_SYSKEYUP) && w == VK_RETURN)
         ((l & (1L << 24)) ? ui.numpadEnterHeld : ui.enterHeld) = false;
+    if ((m == WM_KEYUP || m == WM_SYSKEYUP) && ui.captureAction >= 0 && ui.captureModifier) {
+        const int key = keyCode(UINT(w), (UINT(l) >> 16) & 255, (l & (1L << 24)) != 0);
+        if (key == ui.captureModifier && !ui.captureInput && ui.captureMods == keyModifier(key)) ui.captureInput = key;
+        ui.captureMods &= ~keyModifier(key);
+    }
     if (m == WM_APPCOMMAND && keyboardDown(mediaKey(l))) return TRUE;
     if (m == WM_KEYUP && w == VK_SNAPSHOT && keyboardDown(VK_SNAPSHOT)) return 0;
     if (m == WM_MOUSEWHEEL && captureInput(GET_WHEEL_DELTA_WPARAM(w) < 0 ? kWheelDown : kWheelUp)) return 0;
     if ((m == WM_MBUTTONDOWN || m == WM_MBUTTONDBLCLK) && captureInput(VK_MBUTTON)) return 0;
+    if (m == WM_LBUTTONDOWN && captureInput(VK_LBUTTON)) return 0;
+    if (m == WM_RBUTTONDOWN && captureInput(VK_RBUTTON)) return 0;
+    if (m == WM_XBUTTONDOWN && captureInput(GET_XBUTTON_WPARAM(w) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2)) return TRUE;
     // Releasing a key or button always goes to the interface: if the window closed before that (Esc, click on the weapon), it
     // thought the key was still down and the search erased or swallowed what was typed.
     const bool released = m == WM_KEYUP || m == WM_SYSKEYUP || m == WM_LBUTTONUP || m == WM_RBUTTONUP || m == WM_MBUTTONUP
@@ -72,6 +89,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_KILLFOCUS) {
         ui.middlePressed = false;
         ui.captureInput = 0;
+        ui.captureModifier = ui.captureMods = 0;
         ui.keyPressed = {};
         ui.enterHeld = ui.numpadEnterHeld = false;
         ui.menuKeyDown = false;

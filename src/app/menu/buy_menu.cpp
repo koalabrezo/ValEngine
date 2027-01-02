@@ -101,8 +101,7 @@ void App::drawShop() {
     }
     shopStats(viewed, {x, kTopY + kHeader});
     if (request.reading) kit.middle(HudArt::Medium, 12, {kit.center(), 910}, "Reading " + request.weapon + " from your VALORANT...", MenuKit::cream());
-    const auto& keys = settings.keys.t[ActShop];
-    kit.middle(HudArt::Medium, 10, {kit.center(), 1010}, keyName(keys[0] ? keys[0] : keys[1]) + " OR ESC TO CLOSE", MenuKit::cream(.6f), 1);
+    kit.middle(HudArt::Medium, 10, {kit.center(), 1010}, keyName(settings.keys.first(ActShop)) + " OR ESC TO CLOSE", MenuKit::cream(.6f), 1);
     kit.end();
 }
 

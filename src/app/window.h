@@ -14,7 +14,7 @@ struct UiState {
     long wheel[2]{};  // turns up and down since the last frame
     bool middlePressed = false;  // catches a complete click between frames
     int captureAction = -1, captureSlot = 0;  // key being chosen in the menu
-    int captureInput = 0;
+    int captureInput = 0, captureModifier = 0, captureMods = 0;
     std::array<bool, kKeyCount> keyPressed{};
     bool enterHeld = false, numpadEnterHeld = false;
     bool captureReleased = false;
