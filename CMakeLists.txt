@@ -3,7 +3,7 @@ project(ValEngine CXX RC)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
-  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/utf-8> $<$<COMPILE_LANGUAGE:CXX>:/permissive->)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/utf-8> $<$<COMPILE_LANGUAGE:CXX>:/permissive-> $<$<COMPILE_LANGUAGE:CXX>:/MP>)
 endif()
 
 set(IMGUI third_party/imgui)
@@ -86,6 +86,9 @@ add_library(val_rules STATIC
   src/game/weapons/weapon_stats.cpp)
 target_include_directories(val_rules PUBLIC src PRIVATE "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(val_rules PUBLIC user32 PRIVATE lua)
+target_precompile_headers(val_rules PRIVATE
+  <algorithm> <array> <cmath> <cstdint> <filesystem> <fstream> <functional>
+  <map> <memory> <optional> <set> <sstream> <string> <string_view> <unordered_map> <vector>)
 
 # Video, sound and files. Knows nothing about weapons, bots or modes.
 add_library(val_engine STATIC
@@ -110,6 +113,10 @@ add_library(val_engine STATIC
 target_include_directories(val_engine PRIVATE ${IMGUI})
 target_compile_definitions(val_engine PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(val_engine PUBLIC val_rules gdi32 d3d11 dxgi d3dcompiler xaudio2 ole32 oleaut32 cabinet mfplat mfuuid mfreadwrite windowscodecs)
+target_precompile_headers(val_engine PRIVATE
+  <algorithm> <array> <cmath> <cstdint> <filesystem> <fstream> <functional>
+  <map> <memory> <optional> <set> <sstream> <string> <string_view> <unordered_map> <vector>
+  <windows.h> <d3d11.h> <dxgi1_5.h> <wrl/client.h>)
 
 # Weapons, bots, levels and modes on top of the engine.
 add_library(val_game STATIC
@@ -141,6 +148,7 @@ add_library(val_game STATIC
   src/game/weapons/weapon_load.cpp
   src/game/weapons/weapon_pose.cpp)
 target_link_libraries(val_game PUBLIC val_engine)
+target_precompile_headers(val_game REUSE_FROM val_engine)
 
 # New versions: asked for and downloaded by the game, put in their place by the launcher.
 add_library(val_update STATIC src/update/download.cpp src/update/package.cpp src/update/updater.cpp)
@@ -215,6 +223,10 @@ add_executable(ValEngine WIN32
 file(GLOB MOD_TEXTS CONFIGURE_DEPENDS mods/*/*.txt mods/*/*.lua docs/MODS*.md)
 set_source_files_properties(src/app/mods.rc PROPERTIES OBJECT_DEPENDS "${MOD_TEXTS}")
 target_link_libraries(ValEngine PRIVATE val_game val_update val_install imgui winmm)
+target_precompile_headers(ValEngine PRIVATE
+  <algorithm> <array> <cmath> <cstdint> <filesystem> <fstream> <functional>
+  <map> <memory> <optional> <set> <sstream> <string> <string_view> <unordered_map> <vector>
+  <windows.h> <d3d11.h> <dxgi1_5.h> <wrl/client.h> <imgui.h>)
 
 # What the player opens, next to the folder of the game.
 add_executable(launcher WIN32 src/launcher/main.cpp src/app/app.rc)
