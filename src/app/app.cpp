@@ -105,6 +105,7 @@ int App::run(HINSTANCE instance) {
     kit.say = [this](MenuKit::Cue cue) { say(cue); };
     pictures.init(renderer.dev(), dataFolder / L"icons");
     if (rhythm || level.isMenu) ui.menuOpen = true;  // to pick a song, or where to go
+    if (level.isMenu && program.trains) subpage[MatchPage] = kTrainingPage;
     backToStart();
     if (!level.isMenu) startBots();
     if (test.on) testSettings();
@@ -202,6 +203,7 @@ bool App::loadLevel() {
     renderer.sky[0] = sky.x;
     renderer.sky[1] = sky.y;
     renderer.sky[2] = sky.z;
+    if (std::string e; !guideLine.init(renderer.dev(), e) && test.on) std::ofstream(test.folder / L"guide_line.txt") << e;
     if (level.sign) {
         std::string e;
         if (!sign.init(renderer.dev(), level.sign->text, level.sign->center, level.sign->width, level.sign->relief, e) && test.on)
@@ -410,6 +412,7 @@ bool App::frame() {
     if (isPlaying) stepDeathmatch();
     seeSpike(isPlaying && drill && drill->wait() <= 0);
     if (rhythm) rhythmKills();
+    if (isPlaying && !editor) stepFights();
     if (drill) drillKills();
     if (isPlaying && (drill || !ui.shopOpen)) narrate();
     if (test.on) testSequence();

@@ -78,6 +78,7 @@ Write only the English, and put every text the player sees inside `tr()`. Do not
 | --- | --- |
 | `tr("PLAY")` | any text |
 | `trCount("%d left", n)` | a text with one number in it |
+| `trWith("%s of %s", {a, b})` | a text with names or other texts in it, one for each `%s`, in order |
 | `trPlural(" path", n)` | a word that changes with the number. Write the singular; English adds the “s” |
 | `trLater("1ST PLACE")` | a text kept in a table or a variable, which goes through `tr()` only when it is drawn |
 

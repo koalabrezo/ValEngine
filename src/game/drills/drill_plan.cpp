@@ -14,6 +14,27 @@ static constexpr const char* kHeader = "drill 1";
 namespace {
     bool good(const Vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
     int siteOrder(const std::string& site) { return site.empty() ? 2 : site.size() == 1 ? 0 : 1; }
+
+    // Only its first lines: the list is read again every second.
+    bool readTraining(const std::filesystem::path& file, SavedDrill& d) {
+        std::ifstream in(file);
+        std::string line;
+        if (!std::getline(in, line) || !line.starts_with("fights 1")) return false;
+        d = {file, "", 0, false, "", "", true};
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            std::istringstream s(line);
+            std::string what;
+            s >> what >> std::ws;
+            if (what == "fight") break;
+            if (what == "title") std::getline(s, d.name);
+            else if (what == "map") std::getline(s, d.map);
+            else if (what == "side") s >> what, d.defense = what == "defense";
+            else if (what == "count") s >> d.spots;
+        }
+        d.title = d.name;
+        return true;
+    }
 }
 
 bool DrillPlan::settle() {
@@ -167,9 +188,13 @@ std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const s
     std::vector<SavedDrill> r;
     std::error_code e;
     for (const auto& f : std::filesystem::directory_iterator(folder, e)) {
-        DrillPlan p;
-        if (f.path().extension() != L".drill" || !loadPlan(p, f.path()) || p.map != map) continue;
-        r.push_back({f.path(), p.fullTitle(), p.spots.size(), p.defense, p.site, p.title});
+        if (f.path().extension() != L".drill") continue;
+        SavedDrill d;
+        if (DrillPlan p; !readTraining(f.path(), d)) {
+            if (!loadPlan(p, f.path())) continue;
+            d = {f.path(), p.fullTitle(), p.spots.size(), p.defense, p.site, p.title, false, p.map};
+        }
+        if (map.empty() || d.map == map) r.push_back(d);
     }
     std::sort(r.begin(), r.end(), [](const SavedDrill& a, const SavedDrill& b) {
         if (a.site != b.site) return comesBefore(a.site, b.site);

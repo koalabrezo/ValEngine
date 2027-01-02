@@ -74,6 +74,10 @@ void App::renderWorld(bool advance) {
     }
     impacts.draw(renderer, view, light, air, sunVisible, sun, reflection, advance ? dt : 0.f);
     const SpikeView::Frame inHands{camera, light, air, sunVisible, sun, reflection, advance ? dt : 0.f, settings.leftHanded > 0};
+    if (drill && !editor && level.hasMap) {
+        guideLine.follow(alive && settings.guideLine > 0 ? drill->trail() : nullptr, level.world());
+        guideLine.draw(renderer, view, light.exposure);
+    }
     spikeView.draw(renderer, spikeFrame);
     if (deathmatch()) deathmatchView.draw(renderer, spikeFrame);
     if (usesAbilities()) abilityView.draw(renderer, spikeFrame, *abilities, shown.pos);

@@ -1,6 +1,7 @@
 // UI text only. Keep asset names, file formats and user text in their original form.
 #pragma once
 #include <cstring>
+#include <initializer_list>
 #include <span>
 #include <string>
 #include <string_view>
@@ -32,6 +33,7 @@ std::string trPlural(const char* singular, size_t n);
 // Also the accented letters, as in "músicas" and "équiper".
 std::string upperCase(std::string text);
 std::string trCount(const char* english, int count);
+std::string trWith(const char* english, std::initializer_list<std::string> values);  // one for each %s, in order
 std::string doorPrompt(int seconds);
 inline std::string tr(const std::string& english) { return tr(english.c_str()); }
 

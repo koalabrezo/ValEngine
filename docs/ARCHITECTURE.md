@@ -51,6 +51,13 @@ how a new version is found, downloaded and installed.
   (marks and panels); going in and out of a drill, without reading the map again, is `App::changeMatch`, in `drills_tab.cpp`.
   `regionsOf` says which regions a map has, and a new map goes there. `drill_code.cpp` writes a drill as the text that friends send each
   other: what is added to `DrillPlan` has to go there too, with a new `kVersion` that still reads the previous ones.
+- **Training mode:** a `FightPlan`, also a `.drill` file, whose first line is `fights 1`: many short fights, each with its start, its view and
+  its bots. `FightDrill` is the `Drill` that plays them: `startsAt` says where the round that comes starts, `trail` the way to draw on the
+  floor (`GuideLine`) and `caught` that a bot got to the player. What whoever plays changes of a mode is a `FightRule`: a value there, its
+  line in `kFightRules`, which is also how the settings keep it, what the mode has in `FightDrill::made` and its row in `App::fightRows`.
+  `FightDrill::pick` says which fights come. `HiddenStart` moves the start of a bot the player would see appear. `App::trainingPage` is where one is
+  chosen, and what it says of each mode is a line in `kTraining`. The files are in
+  `extras/training-modes`, made by `tools/openaim/convert.mjs`, and `fights_check` walks every way of them on a map that was read.
 - **Volume:** each sound goes to one of two mixes of `Sound`, as in the game: who speaks (`SoundEvent::speech`, set by `Narrator`) and everything
   else. Both are 1 until somebody changes them, and the overall volume comes after both. What `playApart` plays has its own.
 - **Sound with a place:** `App::directionOf` says where it comes from and `Sound::playDistant` pans it. With "Simulate Surround Sound (HRTF)"

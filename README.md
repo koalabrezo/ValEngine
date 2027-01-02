@@ -108,6 +108,9 @@ looks and where it comes out. Each round draws some of those places and ends whe
 drill the bots come to you instead: you draw the path of each one, and they keep coming, a few at once and always at the same pace,
 until you leave.
 
+There are also training modes: short fights, one after the other, each from its own place. Copy the files of [extras/training-modes](extras/training-modes)
+into `drills/` and start them from Play > Modes > Training. While you play one, the Match page chooses which of its fights come, or a single one, and how they come.
+
 Any of them can have the spike already planted: point at a bomb site and press G in the editor, and say in the menu how long until it
 explodes. In an attack drill it is yours, and they come to defuse it; in a defense drill it is theirs, and only defusing it (hold 4) wins.
 

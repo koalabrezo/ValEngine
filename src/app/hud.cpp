@@ -194,8 +194,14 @@ void App::hudTop() {
     else if (drill) top.role = GameHud::Role::Attacker;
     gameHud.drawTop(top);
     if (!drill) return;
+    hudFight();
     if (const Drill::News news = drill->news(); !news.text.empty())
         gameHud.drawOutcome({tr(news.text), news.with, news.good, news.since, news.left});
+}
+
+void App::hudFight() {
+    HudArt& art = gameHud.art;
+    if (const std::string name = drill->label(); !name.empty() && settings.fightName > 0) art.centered(HudArt::Medium, 13, {art.width() / 2, 132}, name, {1, 1, 1, .8f}, {0, 0, 0, .5f});
 }
 
 void App::hudBoard() {

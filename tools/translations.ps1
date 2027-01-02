@@ -1,5 +1,5 @@
 # What is still in English in each language of the interface: tools/translations.ps1 [language]
-# It compares the texts inside tr(), trCount(), trPlural() and trLater() with src/game/ui/locales, and prints the lines that are missing ready to be
+# It compares the texts inside tr(), trCount(), trPlural(), trWith() and trLater() with src/game/ui/locales, and prints the lines that are missing ready to be
 # filled in and pasted there. Nothing fails because of them: an untranslated text shows in English. See docs/TRANSLATING.md.
 param([string]$Language)
 $ErrorActionPreference = 'Stop'
@@ -19,10 +19,10 @@ if ($Language -and !$catalogs.Contains($Language)) { throw "There is no $Languag
 $texts = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
 $singular = @{}  # of each plural: a language that has the first and not the second has no plural
 $isPlural = $false
-$token = [regex]"//[^\r\n]*|$string|'(?:[^'\\\r\n]|\\.)'|\btr(?:Count|Later|Plural)?\(|[()]"
+$token = [regex]"//[^\r\n]*|$string|'(?:[^'\\\r\n]|\\.)'|\btr(?:Count|Later|Plural|With)?\(|[()]"
 foreach ($f in Get-ChildItem "$root\src" -Recurse -Include *.cpp, *.h | Sort-Object FullName) {
     $code = [IO.File]::ReadAllText($f.FullName)
-    if ($code -notmatch '\btr(Count|Later|Plural)?\(') { continue }
+    if ($code -notmatch '\btr(Count|Later|Plural|With)?\(') { continue }
     $depth = 0; $inside = [Collections.Generic.Stack[int]]::new()  # the parentheses that are open, and those of a tr among them
     foreach ($m in $token.Matches($code)) {
         $v = $m.Value

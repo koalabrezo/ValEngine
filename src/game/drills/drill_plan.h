@@ -59,8 +59,10 @@ struct SavedDrill {
     size_t spots = 0;
     bool defense = false;
     std::string site, name;  // as in DrillPlan
+    bool fights = false;  // a training mode (fight_plan.h): spots are the fights that can be chosen
+    std::string map;  // the name of its file
 };
-std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const std::string& map);  // by site and name
+std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const std::string& map);  // by site and name; without a map, the ones of all of them
 std::vector<std::string> regionsOf(const std::string& map);  // the parts of a map, as the game calls them: A, B, C, Mid
 std::string siteTitle(const std::string& site);  // A SITE, MID, OTHERS...
 bool comesBefore(const std::string& siteA, const std::string& siteB);  // the letters, Mid and, at the end, the others

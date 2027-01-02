@@ -35,9 +35,10 @@ void App::workshopPage() {
     local.maps = mapTitles();
     local.drills = [this] {
         std::vector<WorkshopPage::Mine> all;
+        const std::vector<SavedDrill> saved = savedDrills(drillsFolder(), "");  // once, and not for each map: the training modes are many files
         for (const auto& [map, name] : mapTitles())
-            for (const SavedDrill& d : savedDrills(drillsFolder(), map))
-                if (DrillPlan plan; d.spots && loadPlan(plan, d.file)) all.push_back({d.file.filename().string(), plan.fullTitle(), map, writeDrillCode(plan), plan.defense});
+            for (const SavedDrill& d : saved)
+                if (DrillPlan plan; d.map == map && !d.fights && d.spots && loadPlan(plan, d.file)) all.push_back({d.file.filename().string(), plan.fullTitle(), map, writeDrillCode(plan), plan.defense});
         return all;
     };
     local.plays = [this](const workshop::Library::Entry& e) -> std::string {

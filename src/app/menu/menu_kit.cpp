@@ -441,10 +441,65 @@ void MenuKit::enabled(bool on) {
     dim_ = on ? 1 : .35f;
 }
 
-void MenuKit::section(const char* name) {
+void MenuKit::section(const char* name, const char* scope) {
     if (y_ > 0) y_ += slim_ ? 8 : 16;
+    if (scope) art.text(HudArt::Regular, 11, {left_ + wide_ - art.measure(HudArt::Regular, 11, scope).x, areaTop() + y_ + 22}, scope, cream(.5f));
     art.text(HudArt::Title, slim_ ? 18.f : 25.f, {left_, areaTop() + y_ + (slim_ ? 2.f : 6.f)}, name, cream());
     y_ += slim_ ? 36 : 54;
+}
+
+int MenuKit::sectionOfPicks(const char* name, const std::string& count, int on, bool can) {
+    constexpr float kWide = 80, kTall = 32, kGap = 4;
+    section(name);
+    const float top = areaTop() + y_ - 54, right = left_ + wide_;
+    art.text(HudArt::Regular, 11, {left_ + art.measure(HudArt::Title, 25, name).x + 14, top + 22}, count, cream(.5f));
+    enabled(can);
+    int pressed = -1;
+    if (lit(tr("ALL"), {right - 2 * kWide - kGap, top + 14}, {kWide, kTall}, can && on == 0)) pressed = 0;
+    if (lit(tr("NONE"), {right - kWide, top + 14}, {kWide, kTall}, can && on == 1)) pressed = 1;
+    enabled(true);
+    return pressed;
+}
+
+int MenuKit::pick(const std::string& name, const std::string& detail, const char* tag, const Pick& p, int column, bool last) {
+    constexpr float kTall = 44, kGap = 8, kButton = 104;
+    const float wide = (wide_ - kGap) / 2;
+    const ImVec2 at{left_ + float(column) * (wide + kGap), areaTop() + y_}, size{wide, kTall};
+    if (column || last) y_ += kTall + 4;
+    if (!shows(at.y, kTall)) return -1;
+    const float half = at.y + kTall / 2, button = at.x + wide - 6 - kButton;
+    const bool shut = p.locked && !p.only;
+    const float seen = shut ? .5f : p.on || p.only ? 1.f : .6f;
+    ImGui::PushID(name.c_str());
+    dim_ = shut ? .35f : p.on || p.only ? 1.f : .999f;  // only the plate of the locked ones does not light up
+    plate(at, size, "plate");
+    dim_ = 1;
+    if (p.only) {
+        art.rect(at, size, cream(.12f));
+        border(at, size, cream(.5f));
+        art.rect(at, {3, kTall}, green());
+    }
+    int pressed = -1;
+    // it goes first, so that a click on it is not one on the row
+    if (lit(tr("ONLY THIS"), {button, half - 16}, {kButton, 32}, p.only)) pressed = 1;
+    if (!p.locked && zone("pick", at, size)) pressed = 0;
+    const ImVec2 box{at.x + 14, half - 10};
+    border(box, {20, 20}, cream(.7f * seen));
+    if (p.on || p.only) art.rect({box.x + 4, box.y + 4}, {12, 12}, green(seen));
+    float x = button - 16;
+    const auto before = [&](HudArt::Face face, float points, const std::string& text, const HudColor& c, float gap) {
+        const ImVec2 t = art.measure(face, points, text);
+        x -= t.x;
+        art.text(face, points, {x, half - t.y / 2}, text, c);
+        x -= gap;
+    };
+    before(HudArt::Regular, 11, detail, cream(.5f * seen), 18);
+    if (*tag) before(HudArt::Medium, 9.5f, tag, green(), 18);
+    const std::string shown = shortened(HudArt::Regular, kRowText, name, x - at.x - 46);
+    art.text(HudArt::Regular, kRowText, {at.x + 46, half - art.measure(HudArt::Regular, kRowText, shown).y / 2}, shown, cream(seen));
+    if (shown != name && ImGui::IsMouseHoveringRect(pixels(at), pixels({button, at.y + kTall}))) tip(name.c_str());
+    ImGui::PopID();
+    return pressed;
 }
 
 void MenuKit::note(const std::string& text) {
@@ -511,8 +566,40 @@ MenuKit::Row MenuKit::row(const char* name, const char* hint, float tall) {
     }
     art.text(HudArt::Regular, points, {x + in, half - size.y / 2}, label, shade(cream()));
     if (hint) info({x + in + size.x + 13, half}, hint);
+    undone_ = false;
+    if (const std::string before = std::exchange(before_, {}); !before.empty()) {
+        ImGui::PushID(name);
+        const ImVec2 mark{x + in / 2, half};
+        constexpr float r = 4.5f;
+        ImGui::GetWindowDrawList()->AddQuadFilled(pixels({mark.x, mark.y - r}), pixels({mark.x + r, mark.y}), pixels({mark.x, mark.y + r}), pixels({mark.x - r, mark.y}), green().packed());
+        undo({edge() - 611, half}, before, edge() - 611 - (x + in + size.x + (hint ? 30 : 0)));
+        ImGui::PopID();
+    }
     settled_ = false;
     return {y, tall};
+}
+
+// room: what is free before it. Without enough, what it was is said when the mouse rests on the arrow.
+void MenuKit::undo(ImVec2 at, const std::string& before, float room) {
+    const std::string text = trWith("Default: %s", {before});
+    const ImVec2 size = art.measure(HudArt::Regular, 11, text);
+    undone_ = zone("undo", {at.x - 16, at.y - 16}, {32, 32});
+    const bool fits = size.x + 40 < room;
+    if (fits) art.text(HudArt::Regular, 11, {at.x - 23 - size.x, at.y - size.y / 2}, text, cream(.55f));
+    tip(fits ? tr("Put it back") : text.c_str());
+    ImDrawList* l = ImGui::GetWindowDrawList();
+    const ImU32 c = cream(warm(.7f, 1)).packed();
+    l->PathArcTo(pixels({at.x, at.y + .5f}), 6.5f * art.unit(), -2.5f, 2.35f, 20);
+    l->PathStroke(c, 0, 2 * art.unit());
+    l->AddTriangleFilled(pixels({at.x - 10.2f, at.y - 6.8f}), pixels({at.x - 1.6f, at.y - 7.2f}), pixels({at.x - 6.9f, at.y + .4f}), c);
+}
+
+void MenuKit::absent(const char* name, const char* why) {
+    const float before = std::exchange(dim_, .35f);
+    const Row r = row(name, nullptr);
+    dim_ = before;
+    const ImVec2 size = art.measure(HudArt::Regular, 11, why);
+    art.text(HudArt::Regular, 11, {edge() - size.x, r.y + (r.tall - size.y) / 2}, why, cream(.55f));
 }
 
 void MenuKit::field(ImVec2 at, ImVec2 size, bool over, bool lit) {
@@ -689,10 +776,10 @@ int MenuKit::buttons(const std::vector<const char*>& names, const std::vector<co
 bool MenuKit::lit(const char* text, ImVec2 at, ImVec2 size, bool on) {
     const bool clicked = zone(text, at, size, nullptr, Cue::SubtabHover);
     const float w = warm();
-    art.rect(at, size, cream(on ? .26f + .06f * w : .07f + .09f * w));
-    border(at, size, cream(on ? .55f : .2f + .25f * w));
+    art.rect(at, size, shade(cream(on ? .26f + .06f * w : .07f + .09f * w)));
+    border(at, size, shade(cream(on ? .55f : .2f + .25f * w)));
     if (on) art.rect({at.x, at.y + size.y - 2}, {size.x, 2}, green());
-    middle(HudArt::Medium, 10.5f, {at.x + size.x / 2, at.y + size.y / 2}, text, cream(on ? 1.f : .7f));
+    middle(HudArt::Medium, 10.5f, {at.x + size.x / 2, at.y + size.y / 2}, text, shade(cream(on ? 1.f : .7f)));
     return clicked;
 }
 

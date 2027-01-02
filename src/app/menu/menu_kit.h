@@ -57,8 +57,14 @@ public:
     void beginList(const char* id, float top, float bottom = kBottom);
     void beginPanel(const char* id, ImVec2 at, ImVec2 size);  // the same rows, tighter, in a column of a screen with a layout of its own
     void endList();
-    void section(const char* name);
+    void section(const char* name, const char* scope = nullptr);  // scope: what it applies to, at the other side
     void note(const std::string& text);
+    // Of things to pick, in two columns. count: of the section; lit: 0 all of it is picked, 1 none, -1 some. Clicked: 0 all, 1 none, -1.
+    int sectionOfPicks(const char* name, const std::string& count, int lit, bool enabled);
+    struct Pick {
+        bool on = false, locked = false, only = false;  // locked: because of the only one
+    };
+    int pick(const std::string& name, const std::string& detail, const char* tag, const Pick& p, int column, bool last);  // clicked: 0 it, 1 its button, -1
     // hint: what the round "i" next to the name says
     bool onOff(const char* name, bool& on, const char* hint = nullptr);
     bool onOff(const char* name, float& on, const char* hint = nullptr);  // the settings are numbers
@@ -76,6 +82,10 @@ public:
     int buttons(const std::vector<const char*>& names, const std::vector<const char*>& hints = {}, unsigned off = 0);  // a row of them; as in actions
     int keys(const char* name, const std::string& first, const std::string& second, int listening);  // the slot clicked, -1: none; +2: to clear it
     int actions(const std::string& name, const std::string& detail, const std::vector<const char*>& buttons, unsigned off = 0);  // the button pressed; off: bits of the ones that cannot be
+    // The next row was changed: a mark, what it was, and an arrow that puts it back, which undone() tells of after the row.
+    void changed(const std::string& before) { before_ = before; }
+    bool undone() const { return undone_; }
+    void absent(const char* name, const char* why);  // a row that does nothing here
     bool settled() const { return settled_; }  // the last control has just been let go with another value
     void enabled(bool on);  // for the rows that follow
     void inside(bool on) { inside_ = on; }  // the rows that follow depend on the one above
@@ -132,6 +142,9 @@ private:
     struct Row { float y, tall; };
     Row row(const char* name, const char* hint, float tall = 0);
     void plate(ImVec2 at, ImVec2 size, const char* name);
+    void undo(ImVec2 at, const std::string& before, float room);
+    std::string before_;  // see changed()
+    bool undone_ = false;
     bool choose(const char* first, const char* second, bool& isSecond, const Row& r);
     void field(ImVec2 at, ImVec2 size, bool hovered, bool lit = false);
     bool track(ImVec2 at, float wide, float& part);

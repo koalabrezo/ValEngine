@@ -44,6 +44,7 @@ int main() {
         && languageFor("fr_CA") == Language::French, "a language of any country");
     check(trPlural(" path", 1) == " path" && trPlural(" path", 3) == " paths" && trPlural("BOT", 0) == "BOTS", "English plurals");
     check(upperCase("Configurações, ñ, œuvre, 中文, ÷") == "CONFIGURAÇÕES, Ñ, ŒUVRE, 中文, ÷", "capitals with accents");
+    check(trWith("%s of %s", {"%s", "9"}) == "%s of 9", "a value is never taken for a place of another");
     setLanguage(Language::Chinese);
     check(tr("GENERAL") == "常规"sv, "Chinese override");
     check(tr("Warden") == "悍狼"sv && tr("Bandit") == "追猎"sv, "Simplified Chinese weapon names");
