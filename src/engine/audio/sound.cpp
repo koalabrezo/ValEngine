@@ -5,9 +5,21 @@
 #include <random>
 #include <windows.h>
 #include <wrl/client.h>
+#ifdef __MINGW32__
+#include <initguid.h>
+#endif
 #include <xapofx.h>
 #include <xaudio2.h>
 #include <xaudio2fx.h>
+
+#ifdef __MINGW32__
+extern "C" HRESULT WINAPI CreateFX(REFCLSID, IUnknown**, const void*, UINT32);
+#pragma pack(push, 1)
+struct FXMASTERINGLIMITER_PARAMETERS { UINT32 Release, Loudness; };
+struct XAUDIO2FX_VOLUMEMETER_LEVELS { float* pPeakLevels; float* pRMSLevels; UINT32 ChannelCount; };
+#pragma pack(pop)
+constexpr UINT32 FXMASTERINGLIMITER_DEFAULT_RELEASE = 6, FXMASTERINGLIMITER_MIN_LOUDNESS = 1;
+#endif
 
 struct Sound::Data {
     struct Voice {
@@ -70,7 +82,7 @@ Sound::~Sound() {
 
 bool Sound::init(std::string& error) {
     d_->with = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
-    if (FAILED(XAudio2Create(&d_->x)) || FAILED(d_->x->CreateMasteringVoice(&d_->output, 2, 48000))
+    if (FAILED(XAudio2Create(&d_->x, 0, XAUDIO2_DEFAULT_PROCESSOR)) || FAILED(d_->x->CreateMasteringVoice(&d_->output, 2, 48000))
         || FAILED(d_->x->CreateSubmixVoice(&d_->level, 2, 48000, 0, 1))) {
         error = "no sound output available";
         if (d_->output) d_->output->DestroyVoice();
@@ -94,7 +106,12 @@ bool Sound::init(std::string& error) {
     // so the timbre does not change.
     Microsoft::WRL::ComPtr<IUnknown> lim, med;
     FXMASTERINGLIMITER_PARAMETERS p{FXMASTERINGLIMITER_DEFAULT_RELEASE, FXMASTERINGLIMITER_MIN_LOUDNESS};
-    if (SUCCEEDED(CreateFX(__uuidof(FXMasteringLimiter), &lim, &p, sizeof p)) && SUCCEEDED(XAudio2CreateVolumeMeter(&med))) {
+#ifdef __MINGW32__
+    const GUID& limiter = CLSID_FXMasteringLimiter;
+#else
+    const GUID& limiter = __uuidof(FXMasteringLimiter);
+#endif
+    if (SUCCEEDED(CreateFX(limiter, &lim, &p, sizeof p)) && SUCCEEDED(CreateAudioVolumeMeter(&med))) {
         XAUDIO2_EFFECT_DESCRIPTOR e[2] = {{lim.Get(), TRUE, 2}, {med.Get(), TRUE, 2}};
         const XAUDIO2_EFFECT_CHAIN c{2, e};
         d_->blend->SetEffectChain(&c);

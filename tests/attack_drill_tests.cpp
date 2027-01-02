@@ -204,6 +204,22 @@ int main() {
         verifies("   and counts as lost", float(g.drill.score()->second), 1, 1);
     }
 
+    {
+        DrillPlan timed = p;
+        timed.seconds = 2;
+        Match g(timed, m, 3);
+        g.run(3.5f);
+        const float remaining = *g.drill.clock();
+        g.drill.setUnlimitedTime(true);
+        g.run(5);
+        verifies("unlimited time prevents a round timeout", float(g.drill.end() == AttackDrill::End::None), 1, 1);
+        verifies("unlimited time shows the elapsed clock", *g.drill.clock(), 5, 6);
+        g.drill.setUnlimitedTime(false);
+        verifies("turning the timer back on restores the time left", *g.drill.clock(), remaining - .01f, remaining + .01f);
+        g.run(3);
+        verifies("the restored timer can end the round", float(g.drill.end() == AttackDrill::End::TimeOut), 1, 1);
+    }
+
     // from behind
     {
         DrillPlan one = p;

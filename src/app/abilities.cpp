@@ -57,7 +57,8 @@ void App::abilityKeys() {
         abilityClicks.down[k] = held[ActAbilityC + k];
         abilityClicks.clicked[k] |= clicked[ActAbilityC + k];
     }
-    abilityClicks.leaves |= clicked[ActPrimary] || clicked[ActSecondary] || clicked[ActMelee];
+    abilityClicks.leaves |= clicked[ActPrimary] || clicked[ActSecondary] || clicked[ActMelee]
+        || clicked[ActNextWeapon] || clicked[ActPreviousWeapon];
     // the click that chose something in a menu does not throw a knife
     const bool shoots = triggerReleased && !ui.shopOpen && !(drill && drill->holds());
     abilityClicks.fire = shoots && valid[ActFire];

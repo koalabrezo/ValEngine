@@ -47,6 +47,8 @@ void DefenseDrill::reset(unsigned seed) {
 }
 
 void DefenseDrill::begin() {
+    rememberRoundSeed();
+    roundLast_ = last_;
     wait_ = kCountdown;
     actors_.clear();
     mind_.clear();

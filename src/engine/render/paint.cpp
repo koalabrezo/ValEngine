@@ -228,7 +228,8 @@ void Paints::init(ID3D11Device* d) {
     c(d->CreateBuffer(&zc, &sb, &search_));
     const CD3D11_BUFFER_DESC o(kMaxBones * 48, D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
     c(d->CreateBuffer(&o, nullptr, &bones_));
-    const CD3D11_SHADER_RESOURCE_VIEW_DESC v(bones_.Get(), DXGI_FORMAT_R32G32B32A32_FLOAT, 0, kMaxBones * 3);
+    const D3D11_SHADER_RESOURCE_VIEW_DESC v{.Format = DXGI_FORMAT_R32G32B32A32_FLOAT,
+        .ViewDimension = D3D11_SRV_DIMENSION_BUFFER, .Buffer = {.FirstElement = 0, .NumElements = kMaxBones * 3}};
     c(d->CreateShaderResourceView(bones_.Get(), &v, &srvBones_));
     for (int k = 0; k < 32; k++) {
         CD3D11_SAMPLER_DESC a(D3D11_DEFAULT);

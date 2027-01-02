@@ -10,7 +10,13 @@
 static P<ID3D11VertexShader> screenProgram(ID3D11Device* d, const std::vector<char>& pixel) {
     P<ID3D11ShaderReflection> r;
     D3D11_SHADER_DESC sd{};
-    if (FAILED(D3DReflect(pixel.data(), pixel.size(), IID_PPV_ARGS(&r))) || FAILED(r->GetDesc(&sd))) return {};
+#ifdef __MINGW32__
+    constexpr GUID reflection{0x8d536ca1, 0x0cca, 0x4956, {0xa8, 0x37, 0x78, 0x69, 0x63, 0x75, 0x55, 0x84}};
+    const HRESULT reflected = D3DReflect(pixel.data(), pixel.size(), reflection, reinterpret_cast<void**>(r.GetAddressOf()));
+#else
+    const HRESULT reflected = D3DReflect(pixel.data(), pixel.size(), IID_PPV_ARGS(&r));
+#endif
+    if (FAILED(reflected) || FAILED(r->GetDesc(&sd))) return {};
     std::map<UINT, std::pair<std::string, std::string>> fields;
     for (UINT i = 0; i < sd.InputParameters; i++) {
         D3D11_SIGNATURE_PARAMETER_DESC q{};

@@ -233,7 +233,8 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
         for (const auto& s : shot->sounds)
             if (s.first > armBefore && s.first <= tArmShot_) sound.play(shot->owner->events[size_t(s.second)]);
     auto refill = [&](int q) {
-        q = std::min({q, n.magazine - bullets, reserve});
+        q = std::min(q, n.magazine - bullets);
+        if (!infiniteReserve) q = std::min(q, reserve);
         bullets += q;
         if (!infiniteReserve) reserve -= q;
         full_ = true;
@@ -254,7 +255,7 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
             } else if (phase_ == 1 && tAction_ >= r.duration) {
                 tAction_ -= r.duration;
                 full_ = false;
-                if (bullets >= n.magazine || reserve <= 0) phase_ = 2;
+                if (bullets >= n.magazine || (!infiniteReserve && reserve <= 0)) phase_ = 2;
                 else if (at) {
                     phase_ = 1;
                     const float t0 = tAction_;
@@ -372,7 +373,7 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
     if (clickedInspect && !attachedTo && !b.shoot && aim_ <= 0 && !reloading())
         startAction(names::kInspect);
     if (!attachedTo && !reloading() && ((b.reload && bullets < n.magazine) || (bullets == 0 && remaining_ == 0 && wait_ <= 0))
-        && reserve > 0) {
+        && (infiniteReserve || reserve > 0)) {
         remaining_ = 0;
         startAction(bullets == 0 && n.empty.exists && anim(names::kReloadEmpty, 0) ? names::kReloadEmpty : names::kReload);
         return;

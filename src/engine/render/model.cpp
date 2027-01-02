@@ -88,7 +88,8 @@ Model readModel(FileReader& l, ID3D11Device* d, size_t materials) {
             const D3D11_SUBRESOURCE_DATA sd{data, 0, 0};
             P<ID3D11Buffer> b;
             c(d->CreateBuffer(&bd, &sd, &b));
-            const CD3D11_SHADER_RESOURCE_VIEW_DESC vd(b.Get(), fmt, 0, UINT(nv) * each);
+            const D3D11_SHADER_RESOURCE_VIEW_DESC vd{.Format = fmt, .ViewDimension = D3D11_SRV_DIMENSION_BUFFER,
+                .Buffer = {.FirstElement = 0, .NumElements = UINT(nv) * each}};
             c(d->CreateShaderResourceView(b.Get(), &vd, &m.search[k]));
         }
     }

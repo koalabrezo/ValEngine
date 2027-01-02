@@ -80,6 +80,7 @@ void App::feelExplosion() {
     const float radius = s ? s->blast() : 0;
     if (radius <= 0) return;
     if (botsActive()) spikeView.kills(hasSound ? &sound : nullptr, spikeEar(), bots.blast(s->pos(), radius));
+    if (settings.invulnerable > 0) return;
     const Vec3 d = s->pos() - (player.pos + Vec3{0, 0, player.height / 2});
     const float away = std::sqrt(dot(d, d));
     if (life <= 0 || away > radius) return;

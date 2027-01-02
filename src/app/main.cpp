@@ -11,5 +11,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         options.map = std::filesystem::path(options.map).replace_filename(program.next->map + L".map").wstring();
         options.drill = program.next->drill;
         options.test.clicks.clear();
+        options.test.drill.clear();
     }
 }

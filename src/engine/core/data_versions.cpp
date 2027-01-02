@@ -43,7 +43,9 @@ int DataVersions::of(const std::string& name) const {
 
 int DataVersions::madeWith(const fs::path& file) {
     int number = 0;
-    return std::ifstream(file.native() + L".version") >> number ? number : 1;
+    auto versionFile = file;
+    versionFile += L".version";
+    return std::ifstream(versionFile) >> number ? number : 1;
 }
 
 bool DataVersions::isOld(const fs::path& data, const std::string& name) const {

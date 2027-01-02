@@ -24,6 +24,7 @@ void App::drawHud() {
         return;
     }
     if (settings.showCrosshair > 0 && !bots.fallen) hudCrosshair();
+    if (!ui.menuOpen && !ui.shopOpen && !rhythm && alive && botsActive()) hudBotReveal();
     if (settings.showHud <= 0) {
         if (gameHud.art.ready()) {
             gameHud.begin(screenSize(), time);
@@ -104,7 +105,7 @@ void App::hudGame() {
     const auto [health, armor] = lifeAndArmor();
     if (alive) gameHud.drawLife(health, armor, 50);
     if (weaponInHand() && alive && !mode->endlessMagazine(settings))
-        gameHud.drawAmmo(weapon.name(), weapon.bullets, weapon.num().magazine, weapon.reserve, weapon.reloading());
+        gameHud.drawAmmo(weapon.name(), weapon.bullets, weapon.num().magazine, weapon.reserve, weapon.reloading(), mode->endlessReserve(settings));
     if (alive) hudAbilities();
     if (alive && abilityInHand() && abilities->ammo >= 0) gameHud.drawAmmo("Jett:X", abilities->ammo, abilities->magazine, -1, false);
     std::array<GameHud::Item, 3> items;
@@ -122,6 +123,49 @@ void App::hudGame() {
     if (parts.count()) hudUse();
     hudSpike();
     gameHud.drawKills();
+}
+
+bool App::revealBots() {
+    if (!alive || editor || rhythm || !botsActive() || time - botsRevealedAt < .60
+        || std::none_of(bots.list.begin(), bots.list.end(), [](const Bot& bot) { return bot.alive; })) return false;
+    botsRevealedAt = time;
+    constexpr size_t cue = HudArt::MenuClick - HudArt::MenuHover;
+    if (cue < program.menuSounds.size()) {
+        program.menuSound.play(program.menuSounds[cue], 0.f, false, .23f);
+        if (test.on && test.action == "revealcheck") cuesSaid += "reveal-cue ";
+    }
+    return true;
+}
+
+void App::hudBotReveal() {
+    const double age = time - botsRevealedAt;
+    if (botsRevealedAt < 0 || age >= .56 || (age >= .18 && age < .38)) return;
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const ImVec2 screen = screenSize();
+    const float size = std::clamp(screen.y * .012f, 6.f, 16.f);
+    float matrix[16];
+    cameraMatrix(viewCamera(), renderer.aspect(), matrix);
+    for (const Bot& bot : bots.list) {
+        if (!bot.alive) continue;
+        const Vec3 pos = bot.j.pos + Vec3{0, 0, 104};
+        const float depth = matrix[12] * pos.x + matrix[13] * pos.y + matrix[14] * pos.z + matrix[15];
+        const float divisor = std::max(std::abs(depth), 1.f);
+        float x = (matrix[0] * pos.x + matrix[1] * pos.y + matrix[2] * pos.z + matrix[3]) / divisor;
+        float y = -(matrix[4] * pos.x + matrix[5] * pos.y + matrix[6] * pos.z + matrix[7]) / divisor;
+        const float edge = std::max(std::abs(x), std::abs(y));
+        if (depth < 10.f || edge > .91f) {
+            if (edge < .001f) y = .91f;
+            else x *= .91f / edge, y *= .91f / edge;
+        }
+        const ImVec2 at{(1 + x) * screen.x * .5f, (1 + y) * screen.y * .5f};
+        draw->AddCircle(at, size, IM_COL32(15, 21, 25, 225), 24, 4.5f);
+        draw->AddCircle(at, size, IM_COL32(104, 239, 214, 250), 24, 2.f);
+        draw->AddCircleFilled(at, 2.3f, IM_COL32(216, 255, 247, 247), 10);
+        if (test.on && test.action == "revealcheck") {
+            const char* pulse = age < .18 ? "reveal-first " : "reveal-second ";
+            if (cuesSaid.find(pulse) == std::string::npos) cuesSaid += pulse;
+        }
+    }
 }
 
 void App::hudHitboxes() {

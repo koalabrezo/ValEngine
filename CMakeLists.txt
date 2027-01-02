@@ -76,7 +76,11 @@ add_library(val_engine STATIC
   src/engine/video/video_player.cpp)
 target_include_directories(val_engine PRIVATE ${IMGUI})
 target_compile_definitions(val_engine PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(val_engine PUBLIC val_rules gdi32 d3d11 dxgi d3dcompiler xaudio2 ole32 oleaut32 cabinet mfplat mfuuid mfreadwrite)
+set(XAUDIO_LIBRARY xaudio2)
+if(MINGW)
+  set(XAUDIO_LIBRARY xaudio2_9)
+endif()
+target_link_libraries(val_engine PUBLIC val_rules gdi32 d3d11 dxgi d3dcompiler ${XAUDIO_LIBRARY} ole32 oleaut32 cabinet mfplat mfuuid mfreadwrite)
 
 # Weapons, bots, levels and modes on top of the engine.
 add_library(val_game STATIC
@@ -170,6 +174,12 @@ set_target_properties(launcher PROPERTIES OUTPUT_NAME ValEngine RUNTIME_OUTPUT_D
 target_link_libraries(launcher PRIVATE val_install)
 target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 
+if(MINGW)
+  target_link_libraries(imgui PUBLIC dwmapi)
+  target_link_options(ValEngine PRIVATE -municode -static)
+  target_link_options(launcher PRIVATE -municode -static)
+endif()
+
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
 foreach(name abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene)
@@ -177,7 +187,9 @@ foreach(name abilities chat movement recoil bots crosshair rhythm light attack_d
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}")
   add_test(NAME ${name} COMMAND ${name}_tests)
-  target_link_options(${name}_tests PRIVATE /STACK:8388608)  # they keep whole matches in main
+  if(MSVC)
+    target_link_options(${name}_tests PRIVATE /STACK:8388608)  # they keep whole matches in main
+  endif()
 endforeach()
 add_executable(kill_banner_tests tests/kill_banner_tests.cpp)
 target_link_libraries(kill_banner_tests PRIVATE val_game)

@@ -116,7 +116,7 @@ void SpaceScene::run(ID3D11DeviceContext* x, const Program& p, ID3D11DepthStenci
 void SpaceScene::paintSky(ID3D11DeviceContext* x) {
     P<ID3D11Device> dev;
     x->GetDevice(&dev);
-    const CD3D11_VIEWPORT vp(0.f, 0.f, float(kSkySize), float(kSkySize));
+    const D3D11_VIEWPORT vp{0.f, 0.f, float(kSkySize), float(kSkySize), 0.f, 1.f};
     for (UINT face = 0; face < 6; face++) {
         P<ID3D11RenderTargetView> target;
         const CD3D11_RENDER_TARGET_VIEW_DESC d(D3D11_RTV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_R16G16B16A16_FLOAT, 0, face, 1);
@@ -185,7 +185,7 @@ ID3D11ShaderResourceView* SpaceScene::still(ID3D11DeviceContext* x) {
         || FAILED(dev->CreateShaderResourceView(work.Get(), nullptr, &reads))
         || FAILED(dev->CreateShaderResourceView(image.Get(), nullptr, &result)))
         return nullptr;
-    const CD3D11_VIEWPORT vp(0.f, 0.f, float(kStillWidth), float(kStillHeight));
+    const D3D11_VIEWPORT vp{0.f, 0.f, float(kStillWidth), float(kStillHeight), 0.f, 1.f};
     const Camera straight{{0, wall_.center.y, wall_.center.z}, 0, 0, 2 * std::atan(wall_.width / 2 / wall_.center.x) * 57.2957795f};
     x->ClearDepthStencilView(toDepth.Get(), D3D11_CLEAR_DEPTH, 0, 0);
     x->OMSetRenderTargets(1, toWork.GetAddressOf(), toDepth.Get());

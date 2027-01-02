@@ -48,12 +48,19 @@ void App::keyRow(Action a) {
     else {
         ui.captureAction = a;
         ui.captureSlot = box;
+        ui.captureInput = 0;
         ui.captureReleased = false;
     }
 }
 
 void App::controlsPage() {
-    kit.sideText("Click a box and press a key, a mouse button or the wheel. Esc cancels, and the right button clears it.");
+    kit.sideText("Click a box and press a key or mouse button, or scroll. Press Backspace while binding to clear the box.");
+    const auto& menu = settings.keys.t[ActMenu];
+    if (!menu[0] && !menu[1]) kit.sideText("Shift + Escape opens the menu while it has no binding.");
+    if (ui.captureAction >= 0 && kit.side("CANCEL BIND")) {
+        ui.captureAction = -1;
+        ui.captureInput = 0;
+    }
     if (kit.side("RESET KEY BINDINGS")) kit.ask("reset keys");
     if (kit.confirm("reset keys", "RESET KEY BINDINGS", "Every key of the three pages goes back to the default.", "RESET")) settings.keys.standard();
     kit.subtabs({"ACTIONS", "EQUIPMENT", "INTERFACE"}, subpage[ControlsPage]);
@@ -80,12 +87,14 @@ void App::controlsPage() {
             kit.pair("Sniper Rifle Aim", settings.toggleScope, "Hold", "Toggle");
             for (const Action a : {ActReload, ActInspect}) keyRow(a);
             kit.section("EQUIP");
-            for (const Action a : {ActPrimary, ActSecondary, ActMelee}) keyRow(a);
+            for (const Action a : {ActPrimary, ActSecondary, ActMelee, ActNextWeapon, ActPreviousWeapon}) keyRow(a);
+            kit.onOff("Lock Weapon Cycle", settings.lockWeaponCycle,
+                "On stops at either end of the equipped weapons. Off wraps to the other end.");
             kit.pair("Auto-Equip Prioritizes", settings.autoEquip, "Most Recent", "Strongest", "Which weapon comes back after an ability or the spike.");
             break;
         default:
             kit.section("INTERFACE");
-            for (const Action a : {ActShop, ActScoreboard, ActChat, ActRestart}) keyRow(a);
+            for (const Action a : {ActMenu, ActShop, ActScoreboard, ActChat, ActRestart}) keyRow(a);
     }
     kit.endList();
 }

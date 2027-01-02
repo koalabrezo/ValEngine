@@ -29,6 +29,7 @@ template <class F> static void fields(Settings& a, F f) {
     f("endless_abilities", a.endlessAbilities, 0.f, 1.f);
     f("left_handed", a.leftHanded, 0.f, 1.f);
     f("auto_equip", a.autoEquip, 0.f, 1.f);
+    f("lock_weapon_cycle", a.lockWeaponCycle, 0.f, 1.f);
     f("volume", a.volume, 0.f, 1.f);
     f("narration", a.narration, 0.f, 1.f);
     f("music_volume", a.musicVolume, 0.f, 1.f);
@@ -47,6 +48,10 @@ template <class F> static void fields(Settings& a, F f) {
     f("bots_weapon", a.botsGun, -1.f, 19.f);
     f("bots_rank", a.botsRank, 0.f, 8.f);
     f("drill_ammo", a.drillAmmo, 0.f, 2.f);
+    f("unlimited_drill_time", a.unlimitedDrillTime, 0.f, 1.f);
+    f("invulnerable", a.invulnerable, 0.f, 1.f);
+    f("drill_death_retry", a.drillDeathRetry, 0.f, 2.f);
+    f("offer_map_change_on_death", a.offerMapChangeOnDeath, 0.f, 1.f);
     f("bots_armor", a.botsArmor, 0.f, 1.f);
     f("bots_hitboxes", a.botsHitboxes, 0.f, 1.f);
     f("kill_banner", a.killBanner, 0.f, 1.f);

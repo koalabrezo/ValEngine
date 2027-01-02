@@ -130,7 +130,7 @@ void GameHud::drawUse(int key, const std::string& what, bool ready, const std::f
 }
 
 // AmmoHUDElement_CharacterHUD
-void GameHud::drawAmmo(const std::string& weapon, int bullets, int magazine, int reserve, bool reloading) {
+void GameHud::drawAmmo(const std::string& weapon, int bullets, int magazine, int reserve, bool reloading, bool infiniteReserve) {
     const float center = art.width() / 2, line = kBottom - 53;
     art.image("outline", {center + 216, kBottom - 56}, {206, 56}, {}, true);
     if (weapon != std::exchange(lastWeapon_, weapon)) {
@@ -164,9 +164,9 @@ void GameHud::drawAmmo(const std::string& weapon, int bullets, int magazine, int
         art.text(face, points * scale, {at.x - (b.x - a.x) / 2, at.y - (b.y - a.y) / 2}, text, color, kNumberEdge, .5f, spacing * scale);
     };
     const float loadedEnd = center + 369;
-    const std::string loaded = std::to_string(bullets), kept = std::to_string(reserve);
+    const std::string loaded = std::to_string(bullets), kept = infiniteReserve ? "INF" : std::to_string(reserve);
     grown(HudArt::Medium, 36, large, {loadedEnd - art.measure(HudArt::Medium, 36, loaded, kNumberSpacing).x, line + 5}, loaded, number, kNumberSpacing);
-    if (reserve < 0) return;
+    if (reserve < 0 && !infiniteReserve) return;
     art.image("ammo", {loadedEnd, line + 11}, {24, 24}, rest);
     constexpr float kKeptSpacing = -1;
     const ImVec2 size = art.measure(HudArt::Regular, 16, kept, kKeptSpacing);

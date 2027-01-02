@@ -82,6 +82,8 @@ void AttackDrill::reset(unsigned seed) {
 }
 
 void AttackDrill::begin() {
+    rememberRoundSeed();
+    roundStep_ = step_;
     wait_ = kCountdown;
     end_ = End::None;
     left_ = float(plan_.seconds);
@@ -224,8 +226,10 @@ void AttackDrill::tick(float dt) {
     }
     if (actors_.empty()) return;
     played_ += dt;
-    left_ = std::max(0.f, left_ - dt);
-    if (plan_.seconds && left_ <= 0) finish(End::TimeOut);
+    if (countsDown()) {
+        left_ = std::max(0.f, left_ - dt);
+        if (left_ <= 0) finish(End::TimeOut);
+    }
 }
 
 bool AttackDrill::somebodyGoes(const Actor& less) const {

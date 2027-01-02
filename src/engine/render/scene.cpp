@@ -99,7 +99,8 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error) {
         D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE);
     c(d->CreateTexture2D(&td, nullptr, &ts), "shadow");
     if (!ok) return false;
-    const CD3D11_DEPTH_STENCIL_VIEW_DESC dv(D3D11_DSV_DIMENSION_TEXTURE2D, DXGI_FORMAT_D16_UNORM);
+    const D3D11_DEPTH_STENCIL_VIEW_DESC dv{.Format = DXGI_FORMAT_D16_UNORM,
+        .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D, .Texture2D = {0}};
     c(d->CreateDepthStencilView(ts.Get(), &dv, &dsS_), "shadow");
     const CD3D11_SHADER_RESOURCE_VIEW_DESC sv(D3D11_SRV_DIMENSION_TEXTURE2D, DXGI_FORMAT_R16_UNORM);
     c(d->CreateShaderResourceView(ts.Get(), &sv, &srvS_), "shadow");
@@ -449,7 +450,7 @@ void Scene::makeShadow(Renderer& v) {
     x->ClearDepthStencilView(dsS_.Get(), D3D11_CLEAR_DEPTH, 1, 0);
     x->OMSetRenderTargets(0, nullptr, dsS_.Get());
     x->OMSetDepthStencilState(shadowDs_.Get(), 0);
-    const CD3D11_VIEWPORT vp(0.f, 0.f, float(kShadow), float(kShadow));
+    const D3D11_VIEWPORT vp{0.f, 0.f, float(kShadow), float(kShadow), 0.f, 1.f};
     x->RSSetViewports(1, &vp);
     x->RSSetState(rsS_.Get());
     x->VSSetShader(vsS_.Get(), nullptr, 0);

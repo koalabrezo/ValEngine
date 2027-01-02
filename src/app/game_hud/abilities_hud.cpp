@@ -57,7 +57,7 @@ void GameHud::drawAbilities(const Abilities& a) {
         for (int c = 1; c <= s.most; c++)
             centered(("charge:" + std::to_string(s.most) + '_' + std::to_string(c)).c_str(), x, kChargesUp, kCharges,
                 c <= (last && s.ready ? s.most : s.charges) ? kCharged : kEmpty);
-        if (s.key == VK_LBUTTON || s.key == VK_RBUTTON || s.key == VK_MBUTTON || s.key >= kWheelUp)
+        if (s.key == VK_LBUTTON || s.key == VK_RBUTTON || s.key == VK_MBUTTON || isWheel(s.key))
             keyIcon::draw(art, s.key, {x - keyIcon::kHeight / 2, kEnds - kKeyUp - keyIcon::kHeight / 2});
         else art.centered(HudArt::Regular, 10, {x, kEnds - kKeyUp}, keyName(s.key), {});
         art.flipbook("ability_front", {left - 3.5f, 953.37f}, {whole + 9, 102.63f}, {.1333f, .5412f, .3961f}, 4, 4, float((now_ - f.front) / kFlash));

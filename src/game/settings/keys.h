@@ -5,10 +5,11 @@
 
 enum Action {
     ActForward, ActBack, ActLeft, ActRight, ActJump, ActCrouch, ActWalk, ActPrimary, ActSecondary, ActMelee, ActFire, ActAim,
-        ActReload, ActInspect, ActUse, ActSpike, ActAbilityC, ActAbilityQ, ActAbilityE, ActUltimate, ActShop, ActScoreboard, ActChat, ActRestart, kActionCount
+        ActReload, ActInspect, ActUse, ActSpike, ActAbilityC, ActAbilityQ, ActAbilityE, ActUltimate, ActShop, ActScoreboard, ActChat, ActRestart,
+        ActNextWeapon, ActPreviousWeapon, ActMenu, ActRevealBots, kActionCount
 };
 
-inline constexpr int kWheelUp = 256, kWheelDown = 257, kKeyCount = 258;
+inline constexpr int kWheelUp = 256, kWheelDown = 257, kNumpadEnter = 258, kKeyCount = 259;
 inline bool isWheel(int key) { return key == kWheelUp || key == kWheelDown; }
 
 // key: name in the settings file

@@ -9,6 +9,26 @@ namespace {
 }
 
 void App::readKeys() {
+    const bool inputTest = test.on && (test.action == "weaponcycle" || test.action == "bindmouse" || test.action == "bindkeys");
+    if (inputTest)
+        for (FakeKey& key : test.keys) {
+            if (key.from < 0 || elapsed() < key.from) continue;
+            key.from = -1;
+            if (isWheel(key.k))
+                SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, key.k == kWheelUp ? WHEEL_DELTA : -WHEEL_DELTA), 0);
+            else if (key.k == VK_MBUTTON)
+                SendMessageW(window, WM_MBUTTONDOWN, MK_MBUTTON, 0);
+            else if (test.action == "bindkeys") {
+                if (key.k == VK_VOLUME_UP) SendMessageW(window, WM_APPCOMMAND, WPARAM(window), LPARAM(APPCOMMAND_VOLUME_UP) << 16);
+                else {
+                    const int vk = key.k == kNumpadEnter ? VK_RETURN : key.k;
+                    const auto scan = MapVirtualKeyW(UINT(vk), MAPVK_VK_TO_VSC_EX);
+                    const LPARAM data = 1 | LPARAM((scan & 255) << 16) | (key.k == kNumpadEnter ? 1L << 24 : 0L);
+                    SendMessageW(window, WM_KEYDOWN, WPARAM(vk), data);
+                    SendMessageW(window, WM_KEYUP, WPARAM(vk), data);
+                }
+            }
+        }
     if (playing() && !test.on && !ui.shopOpen) {
         RECT r;
         GetClientRect(window, &r);
@@ -30,27 +50,46 @@ void App::readKeys() {
         ImGui::GetIO().ClearInputMouse();
     }
     windowWasOpen = isOpen;
-    for (int q = 1; q < 255; q++)
-        pressed[size_t(q)] = !test.on && ui.focused && (GetAsyncKeyState(q) & 0x8000) != 0;
+    for (int q = 1; q < 255; q++) {
+        const bool justPressed = std::exchange(ui.keyPressed[size_t(q)], false);
+        const bool down = q == VK_RETURN ? ui.enterHeld : (GetAsyncKeyState(q) & 0x8000) != 0;
+        pressed[size_t(q)] = !test.on && ui.focused && (justPressed || down);
+    }
+    const bool numpadPressed = std::exchange(ui.keyPressed[kNumpadEnter], false);
+    pressed[kNumpadEnter] = !test.on && ui.focused && (numpadPressed || ui.numpadEnterHeld);
+    const bool middlePressed = std::exchange(ui.middlePressed, false) && ((ui.focused && !test.on) || inputTest);
+    pressed[VK_MBUTTON] |= middlePressed;
     for (int q = 0; q < 2; q++) {
         const long turns = std::exchange(ui.wheel[q], 0);
         // with the chat open the wheel is only its own
         const bool scrolls = chatOpen && chatShows() && !ui.shopOpen;
         if (scrolls && turns) gameHud.scrollChat(float(q ? -turns : turns));
-        pressed[size_t(kWheelUp + q)] = turns > 0 && !scrolls && !test.on;
+        pressed[size_t(kWheelUp + q)] = turns > 0 && !scrolls && (!test.on || inputTest);
     }
-    for (const FakeKey& q : test.keys)
-        if (elapsed() >= q.from && elapsed() < q.until) pressed[size_t(q.k)] = true;
+    if (!inputTest)
+        for (const FakeKey& q : test.keys)
+            if (elapsed() >= q.from && elapsed() < q.until) pressed[size_t(q.k)] = true;
+    const auto& menuKeys = settings.keys.t[ActMenu];
+    const bool menuDown = menuKeys[0] || menuKeys[1] ? pressed[size_t(menuKeys[0])] || pressed[size_t(menuKeys[1])]
+        : pressed[VK_ESCAPE] && (pressed[VK_LSHIFT] || pressed[VK_RSHIFT]);
+    const bool menuPressed = !std::exchange(ui.menuKeyDown, menuDown) && menuDown;
+    if (menuPressed && ui.focused && !test.on && ui.captureAction < 0 && !ui.holdsEscape) {
+        if (ui.shopOpen) ui.shopOpen = false;
+        else ui.menuOpen = !ui.menuOpen;
+    }
     valid = held = clicked = {};
     for (size_t q = 0; q < kActionCount; q++) {
-        bool turned = false;
+        bool turned = false, middleClick = false;
         for (int tc : settings.keys.t[q])
-            if (tc && pressed[size_t(tc)]) (isWheel(tc) ? turned : held[q]) = true;
+            if (tc && pressed[size_t(tc)]) {
+                (isWheel(tc) ? turned : held[q]) = true;
+                middleClick |= tc == VK_MBUTTON && middlePressed;
+            }
         valid[q] = held[q] || turned;
         // with the buy menu open the player still walks, as in the game; the mouse and the other keys are of the menu
         const bool moves = q <= ActWalk || q == ActShop;
         if (typing || ui.menuOpen || (ui.shopOpen && !moves)) valid[q] = held[q] = false;
-        clicked[q] = valid[q] && (turned || !wasValid[q]);
+        clicked[q] = valid[q] && (turned || middleClick || !wasValid[q]);
     }
     wasValid = valid;
     if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
@@ -60,14 +99,27 @@ void App::readKeys() {
 
 // Choosing a key in the menu: waits for everything to be released and takes the first.
 void App::captureKey() {
-    int which = 0;
-    for (int q = 1; q < kKeyCount; q++)
-        if (pressed[size_t(q)] && q != VK_SHIFT && q != VK_CONTROL && q != VK_MENU && q != VK_ESCAPE && !which)
-            which = q;
-    if (!ui.menuOpen) ui.captureAction = -1;
-    else if (!ui.captureReleased) ui.captureReleased = !which;
-    else if (which) {
-        settings.keys.bind(ui.captureAction, ui.captureSlot, which);
+    const int input = std::exchange(ui.captureInput, 0);
+    if (!ui.menuOpen) {
+        ui.captureAction = -1;
+        return;
+    }
+    int which = input;
+    if (!which) {
+        for (int q = 1; q < kKeyCount && !which; q++)
+            if (pressed[size_t(q)] && q != VK_SHIFT && q != VK_CONTROL && q != VK_MENU)
+                which = q;
+        if (!ui.captureReleased) {
+            ui.captureReleased = !which;
+            return;
+        }
+    }
+    if (which) {
+        const int key = which == VK_BACK ? 0 : which;
+        settings.keys.bind(ui.captureAction, ui.captureSlot, key);
+        if (test.on && (test.action == "bindmouse" || test.action == "bindkeys"))
+            std::ofstream(test.folder / L"bound-mouse.txt", std::ios::app)
+                << kActionInfos[size_t(ui.captureAction)].lookupKey << ' ' << ui.captureSlot << ' ' << key << '\n';
         ui.captureAction = -1;
     }
 }
@@ -85,12 +137,32 @@ Command App::handsCommand() {
     c.crouch = crouches.step(valid[ActCrouch], settings.toggleCrouch > 0);
     if (clicked[ActJump] && alive) jumpRequested = true;
     if (hasWeapons && !request.reading && alive && defuse.since < 0 && !(usesAbilities() && abilities->blocksWeapons())) {
-        for (int q = 0; q < 2; q++)
-            if (clicked[size_t(ActPrimary + q)] && hand != q) {
-                use(loadout[size_t(q)], skinInUse[loadout[size_t(q)]]);
-                break;
+        int slot = hand;
+        if (clicked[ActMelee]) slot = 2;
+        else if (clicked[ActPrimary]) slot = 0;
+        else if (clicked[ActSecondary]) slot = 1;
+        else {
+            const int direction = int(clicked[ActNextWeapon]) - int(clicked[ActPreviousWeapon]);
+            if (direction) {
+                for (int offset = direction; std::abs(offset) < 3; offset += direction) {
+                    int next = hand + offset;
+                    if (settings.lockWeaponCycle > 0 && (next < 0 || next > 2)) break;
+                    next = (next + 3) % 3;
+                    if (next == 2 || !loadout[size_t(next)].empty()) {
+                        slot = next;
+                        break;
+                    }
+                }
             }
-        if (clicked[ActMelee]) hand = 2;
+        }
+        const int before = hand;
+        if (slot == 2) hand = 2;
+        else if (slot != hand && !loadout[size_t(slot)].empty()) {
+            const std::string& name = loadout[size_t(slot)];
+            use(name, skinInUse[name]);
+        }
+        if (test.on && test.action == "weaponcycle" && hand != before)
+            std::ofstream(test.folder / L"weapon-cycle.txt", std::ios::app) << before << ' ' << hand << '\n';
     }
     return c;
 }

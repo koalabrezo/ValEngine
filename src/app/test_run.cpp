@@ -34,6 +34,12 @@ void App::testSettings() {
     if (has('m')) settings.showChat = 0;
     if (has('b')) settings.killBanner = 0;
     settings.botsShoot = has('a');
+    if (test.action == "invulnerability" || test.action == "invulnerability-spike") {
+        char enabled[2]{};
+        size_t count = 0;
+        getenv_s(&count, enabled, "VAL_INVULNERABLE");
+        settings.invulnerable = enabled[0] == '1';
+    }
     if (!test.crosshairCode.empty() && !parseCode(test.crosshairCode, settings.crosshairs[0], crosshairNotice))
         std::ofstream(test.folder / L"crosshair.txt") << crosshairNotice;
     settings.musicVideo = settings.editorVideo = test.songVideo;
@@ -50,13 +56,36 @@ void App::testSettings() {
             for (const Skin& k : skinsOf(shelf.weapon))
                 if (skinFile(dataFolder, k).stem() == test.collection.substr(bar + 1)) shelf.color = k.color;
     }
-    for (const FakeKey& k : test.keys)
-        if (isWheel(k.k)) settings.keys.bind(ActJump, 1, k.k);
+    if (test.action == "weaponcycle") {
+        settings.keys.bind(ActMelee, 1, VK_MBUTTON);
+        char lock[2]{};
+        size_t count = 0;
+        getenv_s(&count, lock, "VAL_WEAPON_CYCLE_LOCK");
+        settings.lockWeaponCycle = lock[0] == '1';
+    } else if (test.action == "bindmouse" || test.action == "bindkeys") {
+        ui.menuOpen = true;
+        page = ControlsPage;
+        chatOpen = true;
+    } else {
+        for (const FakeKey& k : test.keys)
+            if (isWheel(k.k)) settings.keys.bind(ActJump, 1, k.k);
+    }
     if (test.toggle) settings.toggleCrouch = settings.toggleAim = 1;
 }
 
 // "g" in VAL_BOTS_MODE: crouched bots. Action "hunt": aims at the head of the nearest living bot.
 void App::testHunt() {
+    const bool retry = test.action == "retry-menu" && elapsed() >= 3.4;
+    if (retry || (test.action == "invulnerability" && elapsed() >= .4)) {
+        test.action = retry ? "retry-menu-applied" : "invulnerability-applied";
+        BotShot shot;
+        shot.from = player.pos + Vec3{200, 0, 165};
+        shot.dist = 200;
+        shot.damage = 150;
+        shot.dir = {-1, 0, 0};
+        bots.shots.push_back(shot);
+        suffer(camera.eye);
+    }
     if (test.botsMode.find('g') != std::string::npos)
         for (Bot& b : bots.list) b.crouched = true;
     for (size_t i = 0; i < bots.list.size() && !test.botGuns.empty(); i++)

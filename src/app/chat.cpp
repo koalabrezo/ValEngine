@@ -30,7 +30,7 @@ void App::startChat() {
 }
 
 void App::chatDrill() {
-    static constexpr const char* kAmmo[]{"endless magazine", "endless ammo, with reloading", "ammo as in a match"};
+    static constexpr const char* kAmmo[]{"infinite ammo, no reload", "infinite ammo, with reload", "ammo as in a match"};
     chat.say(Channel::Match, drillTitle + ", " + kRanks[size_t(settings.botsRank)].name + " bots, " + kAmmo[std::clamp(int(settings.drillAmmo), 0, 2)], time);
 }
 

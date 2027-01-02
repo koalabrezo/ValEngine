@@ -27,7 +27,8 @@ void App::drawMenu() {
     };
     static constexpr Entry kEntries[]{{"MATCH", MatchPage, &App::matchPage}, {"COLLECTION", CollectionPage, &App::collectionPage},
         {"GENERAL", GeneralPage, &App::generalPage}, {"CONTROLS", ControlsPage, &App::controlsPage}, {"CROSSHAIR", CrosshairPage, &App::crosshairPage},
-        {"VIDEO", VideoPage, &App::videoPage}, {"AUDIO", AudioPage, &App::audioPage}};
+        {"VIDEO", VideoPage, &App::videoPage}, {"AUDIO", AudioPage, &App::audioPage},
+        {"CHEATS", CheatsPage, &App::cheatsPage}};
     const bool playing = level.isMenu && page == MatchPage;
     kit.begin("menu", 0);  // the room is behind it; over a match, some of the match is still seen
     showcase.coverWanted = kMenuCover;
@@ -105,6 +106,50 @@ void App::restartMatch() {
     restartBots();
 }
 
+void App::drawRoundChoice() {
+    kit.begin("round retry", .54f);
+    const float width = 720, height = 300;
+    const float x = kit.center() - width / 2, y = 390;
+    kit.art.rect({x, y}, {width, height}, {0.09f, 0.13f, 0.17f, .98f});
+    kit.border({x, y}, {width, height}, MenuKit::cream(.32f));
+    kit.art.rect({x, y}, {width, 3}, MenuKit::cream());
+    kit.middle(HudArt::Medium, 20, {kit.center(), y + 48}, "DRILL RETRY", MenuKit::cream());
+    kit.middle(HudArt::Regular, 13, {kit.center(), y + 81}, drillTitle, MenuKit::cream(.75f));
+
+    const bool ask = settings.drillDeathRetry < 1;
+    const RetrySeed preferred = settings.drillDeathRetry < 2 ? RetrySeed::Same : RetrySeed::New;
+    std::optional<RetrySeed> retry;
+    constexpr float row = 56, buttonWidth = 265;
+    if (ask) {
+        if (kit.button("SAME SEED", {kit.center() - buttonWidth - 10, y + 123}, {buttonWidth, row}, MenuKit::Look::Main))
+            retry = RetrySeed::Same;
+        if (kit.button("NEW SEED", {kit.center() + 10, y + 123}, {buttonWidth, row}))
+            retry = RetrySeed::New;
+    } else if (kit.button(preferred == RetrySeed::Same ? "RETRY WITH SAME SEED" : "RETRY WITH NEW SEED",
+        {kit.center() - buttonWidth / 2, y + 123}, {buttonWidth, row}, MenuKit::Look::Main)) {
+        retry = preferred;
+    }
+
+    const bool confirmingMap = ImGui::IsPopupOpen("random drill");
+    const bool askMap = settings.offerMapChangeOnDeath > 0
+        && kit.button("RANDOM MAP + DRILL", {kit.center() - buttonWidth / 2, y + 201}, {buttonWidth, row});
+    if (askMap) kit.ask("random drill");
+    if (kit.confirm("random drill", "RANDOM MAP + DRILL", "Start a random drill on another installed map?", "START RANDOM DRILL")) {
+        randomDrillMissing = !goToRandomDrill();
+        if (!randomDrillMissing) roundChoiceOpen = false;
+    } else if (!askMap && !confirmingMap && (retry || ImGui::IsKeyPressed(ImGuiKey_Escape))) {
+        const RetrySeed choice = retry.value_or(preferred);
+        if (test.on && test.action == "retry-menu-applied")
+            std::ofstream(test.folder / L"retry-choice.txt") << (choice == RetrySeed::Same ? "same" : "new") << '\n';
+        stopRoundSounds();
+        respawn(choice);
+        roundChoiceOpen = ui.menuOpen = false;
+    }
+    if (randomDrillMissing)
+        kit.middle(HudArt::Regular, 11, {kit.center(), y + 279}, "No other installed map has a playable drill.", MenuKit::cream(.8f));
+    kit.end();
+}
+
 // The column on the left: what is being played and the ways out of it.
 void App::matchSide() {
     std::string title = drill || editor ? drillTitle : rhythm ? "Rhythm" : level.isSkinsRange ? "Skins range" : textOf(level.name);
@@ -126,12 +171,10 @@ void App::matchPage() {
     if (own) names.push_back(own);
     const bool hasOptions = takesDrills() && !editor;
     if (hasOptions) names.insert(names.end(), {"DEFENSE", "OPTIONS"});
-    names.push_back("SKIN TEST");
     int& sub = subpage[MatchPage];
-    sub = std::clamp(sub, 0, int(names.size()) - 1);
-    kit.subtabs(names, sub);
-    if (sub == int(names.size()) - 1) return skinTestRows();
-    if (sub == 2) {
+    sub = std::clamp(sub, 0, std::max(0, int(names.size()) - 1));
+    if (!names.empty()) kit.subtabs(names, sub);
+    if (hasOptions && sub == 2) {
         kit.beginList("options", MenuKit::kUnderSubtabs);
         kit.section("DRILLS");
         drillRows();
@@ -147,9 +190,35 @@ void App::matchPage() {
     kit.endList();
 }
 
-void App::abilityRow() {
+void App::cheatsPage() {
+    const bool canTestSkin = !level.isMenu && hasWeapons;
+    int& sub = subpage[CheatsPage];
+    if (canTestSkin) kit.subtabs({"PRACTICE", "SKIN TEST"}, sub);
+    else sub = 0;
+    if (sub == 1) return skinTestRows();
+    const bool canReveal = !level.isMenu && alive && !editor && !rhythm && botsActive()
+        && std::any_of(bots.list.begin(), bots.list.end(), [](const Bot& bot) { return bot.alive; });
+    if (canReveal && kit.side("REVEAL BOTS NOW") && revealBots()) ui.menuOpen = false;
+    kit.beginList("cheats", canTestSkin ? MenuKit::kUnderSubtabs : MenuKit::kTop);
+    kit.section("PLAYER");
+    kit.onOff("Invulnerability", settings.invulnerable, "Prevents damage from enemy fire and spike explosions.");
+    if (kit.onOff("Unlimited Round Time", settings.unlimitedDrillTime,
+        "Stops drill round timeouts. A planted spike keeps its own timer.") && drill)
+        drill->setUnlimitedTime(settings.unlimitedDrillTime > 0);
+    bool reserve = settings.drillAmmo == 1;
+    if (kit.onOff("Infinite Ammo (With Reload)", reserve, "Spare ammunition never runs out. Reload as usual."))
+        settings.drillAmmo = reserve ? 1.f : 2.f;
+    bool magazine = settings.drillAmmo == 0;
+    if (kit.onOff("Infinite Ammo (No Reload)", magazine, "Keep firing without reloading."))
+        settings.drillAmmo = magazine ? 0.f : 2.f;
     kit.onOff("Infinite Abilities", settings.endlessAbilities,
         "Off, abilities are spent and recharge as they do in a match. On, they never run out.");
+    kit.section("BOTS");
+    bool noFire = settings.botsShoot <= 0;
+    if (kit.onOff("Disable Bot Fire", noFire)) settings.botsShoot = noFire ? 0.f : 1.f;
+    kit.onOff("Show Hitboxes", settings.botsHitboxes);
+    keyRow(ActRevealBots);
+    kit.endList();
 }
 
 void App::rangeRows() {
@@ -162,8 +231,6 @@ void App::rangeRows() {
         restartBots();
     }
     kit.onOff("Armor", settings.botsArmor);
-    kit.onOff("Show Hitboxes", settings.botsHitboxes);
-    abilityRow();
 }
 
 // What some skins react to, without playing a whole match.

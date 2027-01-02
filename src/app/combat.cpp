@@ -88,6 +88,7 @@ void App::drillKills() {
 }
 
 void App::backToStart() {
+    botsRevealedAt = -1;
     dropDefuse(false);
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
@@ -96,14 +97,35 @@ void App::backToStart() {
     refillAbilities();
 }
 
-void App::respawn() {
+void App::afterRound() {
+    if (roundChoiceOpen || !playing()) return;
+    if (drill && drill->over()) {
+        if (life > 0) return respawn();
+        if (settings.drillDeathRetry < 1 || settings.offerMapChangeOnDeath > 0) {
+            roundChoiceOpen = true;
+            randomDrillMissing = false;
+            ui.menuOpen = ui.holdsEscape = true;
+            ui.shopOpen = false;
+        } else {
+            respawn(settings.drillDeathRetry < 2 ? RetrySeed::Same : RetrySeed::New);
+        }
+    } else if (!drill && life <= 0 && time - diedAt > mode->respawnDelay()) {
+        respawn();
+    }
+}
+
+void App::respawn(RetrySeed seed) {
     backToStart();
     life = kFullLife;
     resetParts();
     bots.list.clear();
     bots.shots.clear();
     bots.steps.clear();
-    if (drill) drill->playerBack();
+    if (drill) {
+        if (seed == RetrySeed::Same) drill->prepareRetry(std::nullopt);
+        if (seed == RetrySeed::New) drill->prepareRetry(test.on ? 86u : std::random_device{}());
+        drill->playerBack();
+    }
     if (weapon.ready()) weapon.reset();
 }
 
@@ -272,7 +294,7 @@ void App::suffer(const Vec3& eye) {
                 const Vec3 at = b.from + b.dir * touch.dist, off = at - eye;
                 if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, std::sqrt(dot(off, off)), sideOf(at, eye));
             }
-        if (b.damage <= 0 || life <= 0) continue;
+        if (b.damage <= 0 || life <= 0 || settings.invulnerable > 0) continue;
         life -= b.damage;
         player.tag(b.wall ? Tag::ThroughWall : Tag::Bullet);
         measures.damageTaken += b.damage;

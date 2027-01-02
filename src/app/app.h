@@ -122,7 +122,11 @@ private:
     void restartDrill();
     void drillKills();
     void backToStart();
-    void respawn();
+    enum class RetrySeed { Continue, Same, New };
+    void respawn(RetrySeed seed = RetrySeed::Continue);
+    void afterRound();
+    void drawRoundChoice();
+    bool goToRandomDrill();
     void suffer(const Vec3& eye);
     void die(int region, const Vec3& dir);  // dir: where the blow goes
     BotGun gunInHand() const;
@@ -196,6 +200,7 @@ private:
     float squeeze() const;
     void hudCrosshair();
     void hudHitboxes();
+    void hudBotReveal();
     void loadHud();
     void roundSounds();
     void stopRoundSounds();
@@ -235,13 +240,14 @@ private:
     void buy(const std::string& weaponName);
 
     // menu/pause_menu.cpp: the menu over the match, which is also the main menu
-    enum Page { MatchPage, CollectionPage, GeneralPage, ControlsPage, CrosshairPage, VideoPage, AudioPage, kPages };
+    enum Page { MatchPage, CollectionPage, GeneralPage, ControlsPage, CrosshairPage, VideoPage, AudioPage, CheatsPage, kPages };
     void drawMenu();
     void say(MenuKit::Cue cue);
     void menuSounds();  // once per frame: the volume, and what opens and closes
     void matchPage();
     void matchSide();
-    void abilityRow();
+    void cheatsPage();
+    bool revealBots();
     void rangeRows();
     void skinTestRows();
     void restartMatch();
@@ -574,6 +580,9 @@ private:
     // Clock
     Limiter limiter;
     double time = 0, startTime = 0, previousTime = 0, stepTime = 0;  // stepTime: time still to simulate
+    double botsRevealedAt = -1;
+    bool roundChoiceOpen = false;
+    bool randomDrillMissing = false;
     float dt = 0;
     std::vector<float> durations;
     float averageFps = 0, worstFps = 0;

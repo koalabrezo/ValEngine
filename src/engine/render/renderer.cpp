@@ -154,8 +154,10 @@ bool Renderer::createTargets() {
         }
     const CD3D11_TEXTURE2D_DESC d(DXGI_FORMAT_R32G8X24_TYPELESS, w_, h_, 1, 1,
         D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE);
-    const CD3D11_DEPTH_STENCIL_VIEW_DESC v(D3D11_DSV_DIMENSION_TEXTURE2D, DXGI_FORMAT_D32_FLOAT_S8X24_UINT),
-        l(D3D11_DSV_DIMENSION_TEXTURE2D, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, 0, 0, 0, D3D11_DSV_READ_ONLY_DEPTH);
+    const D3D11_DEPTH_STENCIL_VIEW_DESC v{.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT,
+        .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D, .Texture2D = {0}},
+        l{.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT, .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D,
+          .Flags = D3D11_DSV_READ_ONLY_DEPTH, .Texture2D = {0}};
     const CD3D11_SHADER_RESOURCE_VIEW_DESC s(D3D11_SRV_DIMENSION_TEXTURE2D, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS),
         sm(D3D11_SRV_DIMENSION_TEXTURE2DMS, DXGI_FORMAT_X32_TYPELESS_G8X24_UINT);
     CD3D11_TEXTURE2D_DESC dz(d);
@@ -243,7 +245,7 @@ bool Renderer::targets() {
     ctx_->ClearRenderTargetView(rtv_.Get(), sky);
     clearDepth();
     ctx_->OMSetRenderTargets(1, rtv_.GetAddressOf(), dsv_.Get());
-    const CD3D11_VIEWPORT vp(0.f, 0.f, float(w_), float(h_));
+    const D3D11_VIEWPORT vp{0.f, 0.f, float(w_), float(h_), 0.f, 1.f};
     ctx_->RSSetViewports(1, &vp);
     return true;
 }
@@ -273,7 +275,7 @@ void Renderer::flash(float exposure) {
         ID3D11ShaderResourceView *nothing[2]{}, *l[2] = {a, b};
         ctx_->PSSetShaderResources(0, 2, nothing);
         ctx_->OMSetRenderTargets(1, flash_[n][target].target.GetAddressOf(), nullptr);
-        const CD3D11_VIEWPORT vp(0.f, 0.f, w, h);
+        const D3D11_VIEWPORT vp{0.f, 0.f, w, h, 0.f, 1.f};
         ctx_->RSSetViewports(1, &vp);
         ctx_->PSSetShader(ps, nullptr, 0);
         ctx_->PSSetConstantBuffers(0, 1, cb_.GetAddressOf());
@@ -299,7 +301,7 @@ void Renderer::flash(float exposure) {
         c.sun[0] = n + 1 < kFlashes ? 1.f : 0.f;
         step(psBlur_.Get(), n, 2, flash_[n][1].reads.Get(), n + 1 < kFlashes ? flash_[n + 1][2].reads.Get() : nullptr, c);
     }
-    const CD3D11_VIEWPORT vp(0.f, 0.f, float(w_), float(h_));
+    const D3D11_VIEWPORT vp{0.f, 0.f, float(w_), float(h_), 0.f, 1.f};
     ctx_->RSSetViewports(1, &vp);
     ID3D11ShaderResourceView* nothing[2]{};
     ctx_->PSSetShaderResources(0, 2, nothing);
@@ -326,7 +328,7 @@ void Renderer::close(float exposure, Finish finish, float glow) {
     std::memcpy(map.pData, &c, sizeof c);
     ctx_->Unmap(cb_.Get(), 0);
     ctx_->OMSetRenderTargets(1, rtvJ_.GetAddressOf(), nullptr);
-    const CD3D11_VIEWPORT vp(0.f, 0.f, screenWidth(), screenHeight());
+    const D3D11_VIEWPORT vp{0.f, 0.f, screenWidth(), screenHeight(), 0.f, 1.f};
     ctx_->RSSetViewports(1, &vp);
     ctx_->RSSetState(rs_.Get());
     ctx_->OMSetDepthStencilState(dsF_.Get(), 0);
@@ -431,7 +433,7 @@ void Renderer::toWindow() {
     if (!srvShown_ || !rtvWindow_) return;
     ID3D11ShaderResourceView* nothing = nullptr;
     ctx_->OMSetRenderTargets(1, rtvWindow_.GetAddressOf(), nullptr);
-    const CD3D11_VIEWPORT vp(0.f, 0.f, windowWidth(), windowHeight());
+    const D3D11_VIEWPORT vp{0.f, 0.f, windowWidth(), windowHeight(), 0.f, 1.f};
     ctx_->RSSetViewports(1, &vp);
     ctx_->RSSetState(rs_.Get());
     ctx_->OMSetDepthStencilState(dsF_.Get(), 0);

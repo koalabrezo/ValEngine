@@ -28,6 +28,10 @@ public:
     void reset(unsigned seed) override;
     void playerDied() override;
     void playerBack() override { begin(); }
+    void prepareRetry(std::optional<unsigned> seed) override {
+        Drill::prepareRetry(seed);
+        last_ = seed ? std::nullopt : roundLast_;
+    }
     Command steer(Command c) const override;
     void confine(Player& p) override { eye_ = p.pos + Vec3{0, 0, p.eye}, mind_.step(p, kStep); }
     void heard(const Vec3& from) override { mind_.shot(from); }
@@ -79,12 +83,11 @@ private:
     const World* world_;
     std::shared_ptr<const Ways> ways_;
     Awareness mind_;
-    std::mt19937 rng_{1};
     std::vector<Watched> watched_;  // of each spot
     SpikeRoutes routes_;
     bool defusing_ = false;  // the player
     std::vector<Actor> actors_;  // by place in the list of the bots
-    std::optional<size_t> last_, along_;  // along_: comes right behind the last one
+    std::optional<size_t> last_, along_, roundLast_;  // along_: comes right behind the last one
     Vec3 eye_;
     float gap_ = 0, sinceEnd_ = 0;  // gap_: seconds until the next one
     float downAt_ = -1;  // when the explosion took the player, after the end

@@ -5,6 +5,7 @@
 #include "game/bots/bots.h"
 #include "game/spike/spike.h"
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,10 @@ public:
     virtual void reset(unsigned seed) = 0;  // everything again, from the countdown
     virtual void playerDied() = 0;
     virtual void playerBack() = 0;  // stands at the start again, without any countdown
+    virtual void prepareRetry(std::optional<unsigned> seed) {
+        if (seed) rng_.seed(*seed);
+        else rng_ = roundRng_;
+    }
     virtual Command steer(Command c) const = 0;  // what the keys can do here
     virtual void confine(Player&) = 0;  // once per step, after the player moves
     virtual int number() const = 0;  // the kills that count for the skins
@@ -40,7 +45,13 @@ public:
     virtual News news() const = 0;  // how the round ended
     float wait() const { return wait_; }  // seconds until it starts
     Spike* spike() { return spike_ ? &*spike_ : nullptr; }  // null in those without one
+    void setUnlimitedTime(bool on) { unlimitedTime_ = on; }
 protected:
+    void rememberRoundSeed() { roundRng_ = rng_; }
+    std::mt19937 rng_{1};
     std::optional<Spike> spike_;  // of this round
+    bool unlimitedTime_ = false;
     float wait_ = kCountdown;
+private:
+    std::mt19937 roundRng_{1};
 };

@@ -2,6 +2,7 @@
 #include "app/app.h"
 #include <algorithm>
 #include <cctype>
+#include <random>
 
 namespace {
     struct Place {
@@ -46,6 +47,34 @@ std::string mapTitle(const std::wstring& map) {
     for (const auto& [file, title] : kNames)
         if (map == file) return title;
     return upper(textOf(map));
+}
+
+bool App::goToRandomDrill() {
+    struct Candidate {
+        std::wstring map;
+        std::vector<SavedDrill> drills;
+    };
+    std::vector<Candidate> choices;
+    for (const Place& place : mapsIn(dataFolder)) {
+        if (place.map == level.name || !isCurrent(dataFolder / (place.map + L".map"), kMapVersion)) continue;
+        auto drills = savedDrills(drillsFolder(), textOf(place.map));
+        std::erase_if(drills, [](const SavedDrill& drill) { return drill.spots == 0; });
+        if (!drills.empty()) choices.push_back({place.map, std::move(drills)});
+    }
+    if (choices.empty()) return false;
+
+    std::mt19937 rng(test.on ? 7u : std::random_device{}());
+    const auto choose = [&](size_t count) { return std::uniform_int_distribution<size_t>(0, count - 1)(rng); };
+    const Candidate& map = choices[choose(choices.size())];
+    const SavedDrill& drill = map.drills[choose(map.drills.size())];
+    if (test.on && test.action == "retry-menu-applied") {
+        std::ofstream(test.folder / L"retry-choice.txt") << "map\n";
+        std::ofstream(test.folder / L"retry-destination.txt") << textOf(map.map) << '\n' << textOf(drill.file.filename()) << '\n';
+    }
+    program.map = map.map;
+    program.defense = drill.defense;
+    go(map.map, drill.file);
+    return true;
 }
 
 // The card of a place, with its picture. True when it was chosen.

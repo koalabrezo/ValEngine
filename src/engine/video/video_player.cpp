@@ -10,14 +10,39 @@
 #include <mfmediaengine.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
+#ifndef __MINGW32__
 #include <wrl/implements.h>
+#else
+#include <new>
+#endif
 
 namespace {
     template <class T> using P = Microsoft::WRL::ComPtr<T>;
 
     // Called from Windows' own threads: only leaves notes.
-    class Notify : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
-        IMFMediaEngineNotify> {
+    class Notify : public
+#ifdef __MINGW32__
+        IMFMediaEngineNotify {
+        std::atomic<ULONG> references_{1};
+
+    public:
+        STDMETHODIMP QueryInterface(REFIID iid, void** target) override {
+            if (!target) return E_POINTER;
+            *target = nullptr;
+            if (iid != __uuidof(IUnknown) && iid != __uuidof(IMFMediaEngineNotify)) return E_NOINTERFACE;
+            *target = static_cast<IMFMediaEngineNotify*>(this);
+            AddRef();
+            return S_OK;
+        }
+        ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+        ULONG STDMETHODCALLTYPE Release() override {
+            const ULONG remaining = --references_;
+            if (!remaining) delete this;
+            return remaining;
+        }
+#else
+        Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IMFMediaEngineNotify> {
+#endif
     public:
         std::atomic<bool> failed = false;
         std::atomic<unsigned> reason = 0, code = 0;
@@ -90,8 +115,12 @@ void VideoPlayer::open(const std::filesystem::path& file, bool onlySound) {
         return fails("Video file not found");
     P<IMFAttributes> a;
     P<IMFMediaEngineClassFactory> factory;
+#ifdef __MINGW32__
+    d_->notify.Attach(new (std::nothrow) Notify);
+#else
     d_->notify = Microsoft::WRL::Make<Notify>();
-    if (FAILED(MFCreateAttributes(&a, 3)) || FAILED(a->SetUnknown(MF_MEDIA_ENGINE_CALLBACK, d_->notify.Get()))
+#endif
+    if (!d_->notify || FAILED(MFCreateAttributes(&a, 3)) || FAILED(a->SetUnknown(MF_MEDIA_ENGINE_CALLBACK, d_->notify.Get()))
         || (!onlySound && (FAILED(a->SetUnknown(MF_MEDIA_ENGINE_DXGI_MANAGER, d_->manager.Get()))
             || FAILED(a->SetUINT32(MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM))))
         || FAILED(CoCreateInstance(CLSID_MFMediaEngineClassFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))

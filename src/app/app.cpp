@@ -108,8 +108,8 @@ bool App::openWindow(HINSTANCE instance) {
             message(renderer.error(), "Video error", MB_ICONERROR);
             return false;
         }
-        const RAWINPUTDEVICE rd{1, 2, 0, window};
-        RegisterRawInputDevices(&rd, 1, sizeof rd);
+        const RAWINPUTDEVICE rd[]{{1, 2, 0, window}, {1, 6, 0, window}};
+        RegisterRawInputDevices(rd, UINT(std::size(rd)), sizeof rd[0]);
     } else {
         window = program.window;
         ui.quit = ui.menuOpen = ui.shopOpen = ui.holdsEscape = false;
@@ -284,7 +284,7 @@ bool App::frame() {
         DispatchMessageW(&m);
     }
     if (test.on) {
-        ui.menuOpen = test.menu;
+        ui.menuOpen = test.menu || roundChoiceOpen;
         ui.shopOpen = test.shop;
     }
     // the main menu never closes: Esc goes back to its first page
@@ -300,12 +300,13 @@ bool App::frame() {
     pollAbilities();
     pollWeapons();
     // in a drill, the end of the round is what brings the player back
-    if (playing() && (drill ? drill->over() : life <= 0 && time - diedAt > mode->respawnDelay())) respawn();
+    afterRound();
     alive = life > 0;
     // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
     const bool isPlaying = playing();
     readKeys();
     drillKeys();
+    if (clicked[ActRevealBots] && playing()) revealBots();
     if (rhythm) {
         rhythm->update(dt, isPlaying && !ui.shopOpen, test.on ? test.volume : settings.musicVolume, settings);
         if (isPlaying && !ui.shopOpen && clicked[ActReload]) rhythm->restart();
@@ -348,10 +349,11 @@ bool App::frame() {
     if (!level.isMenu && !ui.menuOpen) drawHud();
     if (!chatShows() && !ui.menuOpen) drawReading();  // the chat says it too
     if (ui.shopOpen && !ui.menuOpen && hasWeapons) drawShop();
-    if (rhythm && rhythm->isEditing()) {
+    if (roundChoiceOpen) drawRoundChoice();
+    else if (rhythm && rhythm->isEditing()) {
         if (rhythm->drawEditor(renderer, kit, settings)) ui.menuOpen = false;
     } else if (ui.menuOpen) drawMenu();
-    ui.holdsEscape = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) || ImGui::GetIO().WantTextInput;
+    ui.holdsEscape = roundChoiceOpen || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) || ImGui::GetIO().WantTextInput;
     leaveLoading();
     if (rhythm) rhythm->buildCanvas();
     ImGui::Render();

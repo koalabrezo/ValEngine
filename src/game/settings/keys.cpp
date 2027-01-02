@@ -10,7 +10,9 @@ const std::array<ActionInfo, kActionCount> kActionInfos{{{"forward", "Forward", 
     {"aim", "Alternate Fire / Aim Down Sights", VK_RBUTTON}, {"reload", "Reload", 'R'}, {"inspect", "Inspect Weapon", 'Y'},
     {"use", "Use Object (Doors)", 'F'}, {"spike", "Use Spike (Defuse)", '4'}, {"ability1", "Use/Equip Ability: 1", 'C'}, {"ability2", "Use/Equip Ability: 2", 'Q'},
     {"signature", "Use/Equip Ability: Signature", 'E'}, {"ultimate", "Use/Equip Ability: Ultimate", 'X'}, {"shop", "Weapon Menu", 'B'}, {"scoreboard", "Show Scoreboard", VK_TAB}, {"chat", "Open Chat", VK_RETURN},
-    {"restart", "Restart Drill", VK_F5}}};
+    {"restart", "Restart Drill", VK_F5}, {"next_weapon", "Next Weapon", kWheelUp},
+    {"previous_weapon", "Previous Weapon", kWheelDown}, {"menu", "Open or Close Menu", VK_ESCAPE},
+    {"reveal_bots", "Reveal Live Bots", 'H'}}};
 void Keys::standard() { for (size_t i = 0; i < t.size(); i++) t[i] = {kActionInfos[i].standard, 0}; }
 
 void Keys::bind(int action, int place, int key) {
@@ -59,8 +61,14 @@ std::string keyName(int k) {
             return "Caps Lock";
         case VK_RETURN:
             return "Enter";
+        case kNumpadEnter:
+            return "Numpad Enter";
         case VK_BACK:
             return "Backspace";
+        case VK_ESCAPE:
+            return "Escape";
+        case VK_SNAPSHOT:
+            return "Print Screen";
         case VK_UP:
             return "Up";
         case VK_DOWN:
@@ -93,6 +101,20 @@ std::string keyName(int k) {
             return "Right Win";
         case VK_APPS:
             return "Menu";
+        case VK_VOLUME_MUTE:
+            return "Mute";
+        case VK_VOLUME_DOWN:
+            return "Volume Down";
+        case VK_VOLUME_UP:
+            return "Volume Up";
+        case VK_MEDIA_NEXT_TRACK:
+            return "Next Track";
+        case VK_MEDIA_PREV_TRACK:
+            return "Previous Track";
+        case VK_MEDIA_STOP:
+            return "Stop Media";
+        case VK_MEDIA_PLAY_PAUSE:
+            return "Play / Pause";
         case VK_MULTIPLY:
             return "Num *";
         case VK_ADD:

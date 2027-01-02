@@ -36,6 +36,10 @@ public:
     void reset(unsigned seed) override;
     void playerDied() override { downAt_ = sinceEnd_, finish(End::Died); }
     void playerBack() override { begin(); }
+    void prepareRetry(std::optional<unsigned> seed) override {
+        Drill::prepareRetry(seed);
+        if (!seed) step_ = roundStep_;
+    }
     Command steer(Command c) const override;
     void confine(Player& p) override { eye_ = p.pos + Vec3{0, 0, p.eye}, mind_.step(p, kStep); }
     void heard(const Vec3& from) override { mind_.shot(from); }
@@ -45,7 +49,7 @@ public:
     bool attacks() const override { return true; }
     bool holds() const override { return wait_ > 0; }
     std::optional<std::pair<int, int>> score() const override { return std::pair{wins_, losses_}; }
-    std::optional<float> clock() const override { return spike_ ? spike_->left() : plan_.seconds ? left_ : played_; }
+    std::optional<float> clock() const override { return spike_ ? spike_->left() : countsDown() ? left_ : played_; }
     int remaining() const override { return int(actors_.size()) - gone_; }
     News news() const override;
 
@@ -56,6 +60,7 @@ public:
     bool arrived(size_t, const Bot&) override { return false; }
     void died(size_t which) override;
 private:
+    bool countsDown() const { return plan_.seconds > 0 && !unlimitedTime_; }
     struct Actor {
         size_t spot = 0;
         DrillSpot as;  // the spot, coming out a little more or less than marked
@@ -98,7 +103,6 @@ private:
     std::shared_ptr<const Ways> ways_;
     Awareness mind_;
     SpikeRoutes routes_;
-    std::mt19937 rng_{1};
     std::vector<size_t> drawn_;
     std::vector<Actor> actors_;
     Vec3 eye_;
@@ -108,7 +112,7 @@ private:
     float left_ = 0, played_ = 0, sinceEnd_ = 0, downAt_ = -1, best_ = 0;
     int killed_ = 0, gone_ = 0, wins_ = 0, losses_ = 0;
     bool isBest_ = false;
-    unsigned step_ = 0;
+    unsigned step_ = 0, roundStep_ = 0;
 };
 
 // Every marked bot at once, for the editor: standing where it was put or, playing, opening and going

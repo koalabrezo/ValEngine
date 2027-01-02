@@ -46,6 +46,7 @@ void App::playDrill(const std::filesystem::path& file) {
     editor.reset();
     if (plan.defense) drill = std::make_unique<DefenseDrill>(plan, level.world(), ways.valid() ? ways.get() : nullptr);
     else drill = std::make_unique<AttackDrill>(plan, level.world(), ways.valid() ? ways.get() : nullptr);
+    drill->setUnlimitedTime(settings.unlimitedDrillTime > 0);
     changeMatch(&plan);
     chatDrill();
     ui.menuOpen = ui.shopOpen = false;
@@ -164,13 +165,14 @@ void App::editorFrame() {
 void App::drillRows() {
     std::vector<std::string> ranks;
     for (const RankSkill& r : kRanks) ranks.push_back(r.name);
-    int rank = int(settings.botsRank), ammo = int(settings.drillAmmo);
+    int rank = int(settings.botsRank);
     if (kit.dropdown("Difficulty of the Bots", rank, ranks)) settings.botsRank = float(rank);
-    if (kit.dropdown("Ammo", ammo, {"Endless magazine", "Endless, with reloading", "As in a match"})) settings.drillAmmo = float(ammo);
-    abilityRow();
-    kit.onOff("Bots Shoot Back", settings.botsShoot);
     kit.onOff("Armor", settings.botsArmor);
-    kit.onOff("Show Hitboxes", settings.botsHitboxes);
+    int retry = std::clamp(int(settings.drillDeathRetry), 0, 2);
+    if (kit.dropdown("After Drill Death", retry, {"Ask", "Same Seed", "New Seed"}))
+        settings.drillDeathRetry = float(retry);
+    kit.onOff("Offer Random Map on Death", settings.offerMapChangeOnDeath,
+        "After dying, offer to play a random drill on another installed map.");
 }
 
 // What is being made in the editor.
