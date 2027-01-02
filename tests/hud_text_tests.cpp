@@ -35,7 +35,8 @@ int main() {
     ImGui::EndFrame();
     // A minimal Windows installation may not have the optional Chinese fonts.
     if (hud::canDisplay(Language::Chinese)) {
-        for (Language language : {Language::Chinese, Language::English}) {
+        for (Language language : {Language::Chinese, languageFor("zh-TW"), Language::English}) {
+            if (!hud::canDisplay(language)) continue;
             setLanguage(language);
             io.Fonts->ClearFonts();
             ImFont* current = io.Fonts->AddFontDefault();
@@ -43,6 +44,9 @@ int main() {
             if (current->Sources.Size != original + int(inChinese())) ++failures;
             ImGui::NewFrame();
             if (inChinese() && !current->IsGlyphInFont(ImWchar(L'中'))) ++failures;
+            if (language == languageFor("zh-TW"))
+                for (wchar_t glyph : {L'繁', L'體', L'槍', L'讓'})
+                    if (!current->IsGlyphInFont(ImWchar(glyph))) ++failures;
             ImGui::TextUnformatted(tr("GENERAL"));
             ImGui::EndFrame();
         }

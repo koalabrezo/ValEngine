@@ -1,5 +1,11 @@
 # Testing
 
+## 繁體中文回歸測試
+
+`tools/translations.ps1 zh-TW` 列出尚未翻譯的介面字串；本次繁中目錄包含聊天指令與設定讀取失敗提示。
+`language_tests` 驗證繁體語系別名、官方臺灣名稱、格式參數、英文回退與設定檔往返儲存。
+`hud_text_tests` 使用實際 ImGui 字型路徑，檢查繁體中文字形與語言切換；不開啟遊戲視窗、不需要遊戲資產。
+
 The computer may be in use, and the game may be open, while someone works on the project. So everything goes through
 `tools/dev.ps1`, which opens no window, makes no sound, leaves the mouse alone and runs with low priority:
 

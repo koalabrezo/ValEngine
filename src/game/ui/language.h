@@ -6,7 +6,7 @@
 #include <string_view>
 
 // The menu uses this order. Preferences use locale codes. A new one is a file in locales/ and a line in language.cpp (docs/TRANSLATING.md).
-enum class Language { English, Chinese, Portuguese, Spanish, French, Count };
+enum class Language { English, Chinese, Portuguese, Spanish, French, TraditionalChinese, Count };
 
 struct Translation {
     const char *key, *text;
@@ -20,6 +20,7 @@ struct Locale {
 const Locale& localeInfo(Language choice);
 Language languageFor(std::string_view tag);
 void setLanguage(Language choice);
+Language currentLanguage();
 bool inEnglish();
 bool inChinese();
 
