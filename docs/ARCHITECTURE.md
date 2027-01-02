@@ -109,6 +109,8 @@ how a new version is found, downloaded and installed.
 - **Weapon of the body of the player:** the bots have the common weapons of `Bot.bot`, and the player falls with its own skin.
   `Weapon::asSeen` gives the one the hands already had (`HeldGun`), still and with its variant, and `BotRenderer::hold` finds how it
   goes in the hand of the body, by the bones it has in common with the weapon of the bots (`sameAxes`).
+- **Workshop:** `src/workshop` has the rules of the list and what the player chose of it, and `src/app/workshop` is the page ([how it works](WORKSHOP.md)).
+  Everything in the list was written by a stranger and goes through `readList`, `clean` and `readDrillCode`.
 - **Skins map:** `skinsRange`, in `level.cpp`. One walks on blocks; the sky around them is `Sky.map`, only what is far away in Ascent
   (`Level::isBackdrop`), read from the game when missing. `Glass` draws the floor and the walls over it, in the order of `Level::glass`.
 - **HUD of the game:** `src/app/game_hud` draws life, ammo, weapons, kills and danger, `round_hud.cpp` the end of a round,
