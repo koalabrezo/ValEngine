@@ -247,6 +247,10 @@ add_test(NAME skin_text COMMAND skin_text_tests)
 add_executable(polling_probe tests/polling_probe.cpp)
 target_link_libraries(polling_probe PRIVATE val_rules winmm)
 
+add_executable(camera_tests tests/camera_tests.cpp)
+target_link_libraries(camera_tests PRIVATE val_engine)
+add_test(NAME camera COMMAND camera_tests)
+
 add_executable(kill_banner_tests tests/kill_banner_tests.cpp)
 target_link_libraries(kill_banner_tests PRIVATE val_game)
 add_test(NAME kill_banner COMMAND kill_banner_tests ${CMAKE_BINARY_DIR}/data/banners -)
