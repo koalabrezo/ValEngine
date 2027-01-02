@@ -9,3 +9,9 @@
 - Enabled Unicode-entry test executables under MinGW so the Windows test suite builds.
 - Verified shared middle-click input for multiple actions, including Use Spike and an ability, and individual clearing/reassignment.
 - Fixed the drill launch waiting for full-map navigation on large maps. The app now builds a bounded, time-limited local graph if the complete graph is not ready, prioritizes spawn marks, and cancels the background graph when closing or changing maps. Haven A attack and defense were verified in the Windows runtime.
+
+## Site corners and 1v5 retakes
+
+- Replaced the rushing defense drills with 60 1v5 clutch retakes: three start approaches per bombsite, five enemies holding randomized post-plant angles, planted spike, no infinite respawns.
+- Added 40 dedicated bombsite-corner and entrance-angle attack drills and refocused existing entry-clear drills around site cover and chokes. Total: 203 drills (143 attack, 60 defense) across nine maps.
+- Validated the 203 drill files and codes, candidate floor/clearance checks, and the finite five-enemy defense behavior.

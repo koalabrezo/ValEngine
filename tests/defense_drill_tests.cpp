@@ -308,6 +308,35 @@ int main() {
         verifies("   and lands there", b ? away(b->j.pos - s.path[1]) : 1e9f, 0, 80);
     }
 
+    // A real 1v5 retake: five enemies hold their randomized spots, with
+    // the spike already planted and no replenishment after an enemy dies.
+    {
+        DrillPlan clutch = p;
+        clutch.title = "1v5 retake";
+        clutch.atOnce = clutch.enemies = 5;
+        clutch.gap = 0;
+        clutch.spike = SpikeSpot{{-1500, 900, 0}, 0, 45};
+        clutch.spots.clear();
+        for (int i = 0; i < 8; ++i) {
+            DrillSpot s;
+            s.pos = {1400.f + (i % 4) * 250.f, 180.f + (i / 4) * 300.f, 1};
+            s.yaw = kHalf;
+            clutch.spots.push_back(s);
+        }
+        Match g(clutch, m, 9);
+        g.rules.shootBack = false;
+        g.run(3.25f);
+        verifies("clutch starts with exactly five enemies", float(g.drill.living()), 5, 5);
+        verifies("clutch has five enemies remaining", float(g.drill.remaining()), 5, 5);
+        bool holding = true;
+        for (const Bot& b : g.bots.list) if (b.alive)
+            holding &= std::any_of(clutch.spots.begin(), clutch.spots.end(), [&](const DrillSpot& s) { return away(b.j.pos - s.pos) < 40; });
+        verifies("clutch enemies hold their spawn marks", float(holding), 1, 1);
+        verifies("clutch enemy can be eliminated", float(g.kill()), 1, 1);
+        g.run(1);
+        verifies("clutch does not respawn the eliminated enemy", float(g.drill.living()), 4, 4);
+        verifies("clutch has four enemies remaining", float(g.drill.remaining()), 4, 4);
+    }
     // a spike planted by them: only the player defusing it wins
     {
         DrillPlan one = p;

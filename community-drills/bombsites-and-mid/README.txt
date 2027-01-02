@@ -1,24 +1,22 @@
-ValEngine - Competitive site and mid drills
+ValEngine - Competitive site, entry and 1v5 retake drills
 
-179 drills across nine installed competitive maps: 103 attack and 76 defense.
-7,159 candidate bot placements across the pack (some are reused between profiles), plus moving routes and dynamic peeks.
-Attack drills randomize approximately five enemies from up to 40 candidate marks; defense drills send up to five live enemies in waves.
-Post-plant and retake drills include a pre-planted spike. Mid profiles include clearing, holding, rotation and off-angle practice.
+203 drills across nine installed competitive maps: 143 attack and 60 defense. All 20 bombsites have three 1v5 retakes and dedicated tight-corner and entrance-angle attack drills.
+7,360 candidate bot placements across the pack (some are reused between profiles).
+All defense drills in this pack are 1v5 clutches: the spike starts planted, five enemies spawn at the start and hold randomized positions, there are no marching paths and no infinite respawns. Clear the bombsite and defuse to win.
+Attack includes tight bombsite corners, entrance angles, entry clearing, vertical and off-angle practice, rotations, post-plant and mid control.
 
 Install: back up your current drills directory, then copy the .drill files in this folder's drills subdirectory into ValEngine/drills/.
-Alternatively, import one code at a time from Codes.txt through the main menu. Select the map, attack/defense and the region.
+Alternatively, import one code at a time from Codes.txt through the main menu. Select the map, attack/defense and region.
 
-Map / attack / defense / total / named areas checked:
-Abyss / 11 / 8 / 19 / A 9/9, B 7/7, Mid 5/5
-Ascent / 11 / 8 / 19 / A 8/8, B 4/4, Mid 8/8
-Bind / 8 / 6 / 14 / A 10/10, B 11/11
-Breeze / 12 / 9 / 21 / A 6/6, B 7/7, Mid 7/7
-Haven / 15 / 11 / 26 / A 7/7, B 2/2, C 7/7, Mid 3/3
-Icebox / 11 / 8 / 19 / A 6/6, B 14/14, Mid 3/3
-Lotus / 13 / 10 / 23 / A 12/12, B 4/4, C 10/10
-Pearl / 11 / 8 / 19 / A 8/8, B 9/9, Mid 5/5
-Sunset / 11 / 8 / 19 / A 6/6, B 5/5, Mid 4/4
+Map / attack / 1v5 defense / total:
+Abyss / 15 / 6 / 21
+Ascent / 15 / 6 / 21
+Bind / 12 / 6 / 18
+Breeze / 16 / 6 / 22
+Haven / 21 / 9 / 30
+Icebox / 15 / 6 / 21
+Lotus / 19 / 9 / 28
+Pearl / 15 / 6 / 21
+Sunset / 15 / 6 / 21
 
-Validation: floor, standing room, path segments and peek routes checked against the local installed map geometry. Native loader and code round-trip checked every drill.
-
-The pack contains drill definitions only; no game assets, keys, mappings or extracted files are included.
+Validation: all drill files pass the native parser and share-code round-trip. New candidate spawns were checked for a floor and standing clearance; corner and entrance selection uses the installed map geometry. The pack contains drill definitions only; no game assets, keys or mappings are included.
