@@ -497,7 +497,7 @@ private:
     std::filesystem::path drillFile, drillToDelete;  // drillFile: the one open, made in the editor
     std::vector<SavedPlaylist> playlistsCache;
     double playlistsRead = 0, playlistNoticeAt = -99;
-    std::filesystem::path editingPlaylistFile;
+    std::filesystem::path editingPlaylistFile, loadedPlaylistFile;
     Playlist editingPlaylist;
     std::string playlistNotice;
     int playlistAddMap = 0, playlistAddDrill = 0, playlistAddDur = 2;  // 2 -> 60s default

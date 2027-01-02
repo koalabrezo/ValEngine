@@ -119,12 +119,12 @@ void App::playlistMatchSide() {
 }
 
 void App::drawPlaylistEditor(const std::filesystem::path& file, bool inMatch) {
-    if (editingPlaylistFile != file) {
-        editingPlaylistFile = file;
+    if (loadedPlaylistFile != file) {
+        loadedPlaylistFile = file;
         editingPlaylist = {};
         if (!file.empty()) loadPlaylist(editingPlaylist, file);
     }
-    if (editingPlaylistFile.empty()) {
+    if (file.empty()) {
         kit.note(tr("Select a playlist on the left, or create a new one to chain drills across any maps."));
         return;
     }
@@ -155,6 +155,7 @@ void App::drawPlaylistEditor(const std::filesystem::path& file, bool inMatch) {
         if (program.playlist.file == editingPlaylistFile) program.playlist.stop();
         std::filesystem::remove(editingPlaylistFile, e);
         editingPlaylistFile.clear();
+        loadedPlaylistFile.clear();
         editingPlaylist = {};
         playlistsRead = 0;
         return;
@@ -302,6 +303,7 @@ void App::playlistsPage() {
         const auto file = newPlaylistFile(playlistsFolder(), fresh.title);
         if (savePlaylist(fresh, file)) {
             editingPlaylistFile = file;
+            loadedPlaylistFile = file;
             editingPlaylist = fresh;
             playlistsRead = 0;
         }
@@ -369,6 +371,7 @@ void App::matchPlaylistPage() {
         const auto file = newPlaylistFile(playlistsFolder(), fresh.title);
         if (savePlaylist(fresh, file)) {
             editingPlaylistFile = file;
+            loadedPlaylistFile = file;
             editingPlaylist = fresh;
             playlistsRead = 0;
         }
