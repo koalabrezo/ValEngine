@@ -20,6 +20,8 @@ namespace hud {
     bool canDisplay(Language language);
     std::vector<std::string> languageNames();
     void mergeChinese(float size, bool bold = false, ImFont* input = nullptr);
+    // Vietnamese has letters, such as "ế", that Impact and the fonts of the game do not. Null in the other languages.
+    const std::vector<char>* vietnameseFont(bool bold = false);
     void mergeSymbols(float size);  // gives the last font the letters and symbols it lacks
 
     // Everything goes to the background list, over the world and under the windows, unless another list is given.
