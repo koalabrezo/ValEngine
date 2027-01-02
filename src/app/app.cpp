@@ -156,7 +156,7 @@ bool App::openWindow(HINSTANCE instance) {
         RegisterRawInputDevices(&rd, 1, sizeof rd);
     } else {
         window = program.window;
-        ui.quit = ui.menuOpen = ui.shopOpen = ui.holdsEscape = false;
+        ui.quit = ui.menuOpen = ui.shopOpen = ui.chatOpen = ui.holdsEscape = false;
         ui.captureAction = -1;
         Weapon::match = {};
     }
@@ -390,6 +390,7 @@ bool App::frame() {
     if (drill) drillKills();
     if (isPlaying && (drill || !ui.shopOpen)) narrate();
     if (test.on) testSequence();
+    pollNet();
     updateChat();
     followParts();
     ambience.update(sound, hasSound && level.hasMap && !level.isBackdrop && !level.isMenu && !editor, camera.eye,

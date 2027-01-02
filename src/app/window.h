@@ -7,7 +7,7 @@ class Renderer;
 
 struct UiState {
     Renderer* renderer = nullptr;
-    bool quit = false, menuOpen = false, shopOpen = false,  // shopOpen: the buy menu
+    bool quit = false, menuOpen = false, shopOpen = false, chatOpen = false,  // shopOpen: the buy menu
         focused = true, ready = false;
     long mouseX = 0, mouseY = 0;  // counts since the last frame
     long wheel[2]{};  // turns up and down since the last frame

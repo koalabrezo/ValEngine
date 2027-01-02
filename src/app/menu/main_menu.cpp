@@ -277,13 +277,14 @@ void App::addMap(const std::wstring& map, ImVec2 at, ImVec2 size) {
 void App::playPage() {
     HudArt& art = kit.art;
     int& sub = subpage[MatchPage];
-    sub = std::clamp(sub, 0, 1);
+    sub = std::clamp(sub, 0, 2);
     if (kit.button(tr("QUIT GAME"), {kSide, 988}, {220, 52})) kit.ask("quit");
     updateButton(false);
     const std::string version = "ValEngine " + options.version;
     art.text(HudArt::Regular, 9, {kit.width() - kSide - art.measure(HudArt::Regular, 9, version).x, 1010}, version, MenuKit::cream(.5f));
-    kit.subtabs({tr("MAPS"), tr("MODES")}, sub);
+    kit.subtabs({tr("MAPS"), tr("MODES"), "PRIVATE ROOM"}, sub);
     if (sub == 0) mapsPage();
+    else if (sub == 2) privateRoomRows();
     else {
         const float n = float(modes().size()), wide = (kit.width() - 2 * kSide - kGap * (n - 1)) / n;
         float x = kSide;
