@@ -4,6 +4,7 @@ ValEngine - Competitive site, entry and 1v5 retake drills
 7,600 candidate bot placements across the pack (some are reused between profiles).
 All defense drills in this pack are 1v5 clutches: the spike starts planted, five enemies spawn at the start: three or four among 22 site-core positions and one or two among 12 nearby support positions per scenario (such as close entrances, elevated angles or the immediate back of site). There are no marching paths and no infinite respawns. Clear the bombsite and defuse to win.
 Attack includes tight bombsite corners, entrance angles, entry clearing, vertical and off-angle practice, rotations, post-plant and mid control.
+All 203 scenarios start with protection from every initial candidate enemy position. Post-plant player starts are separate from the planted spike, and bots have varied initial viewing angles instead of all facing an exact player spawn. The number of candidate positions and the 1v5 allocation are preserved.
 
 Install: back up your current drills directory, then copy the .drill files in this folder's drills subdirectory into ValEngine/drills/.
 Alternatively, import one code at a time from Codes.txt through the main menu. Balanced retakes use VALDRILL2 codes and require the updated executable. Select the map, attack/defense and region.
@@ -19,4 +20,4 @@ Lotus / 19 / 9 / 28
 Pearl / 15 / 6 / 21
 Sunset / 15 / 6 / 21
 
-Validation: all drill files pass the native parser and share-code round-trip. New candidate spawns were checked for a floor and standing clearance; corner and entrance selection uses the installed map geometry. The pack contains drill definitions only; no game assets, keys or mappings are included.
+Validation: all drill files pass the native parser and share-code round-trip. Candidate spawns were checked for a floor, standing clearance and initial player cover; corner and entrance selection uses the installed map geometry. The pack contains drill definitions only; no game assets, keys or mappings are included.

@@ -22,3 +22,9 @@
 - Authored and validated 22 bombsite-core and 12 nearby support marks per retake (34 candidate marks total). The runtime draws exactly three or four core enemies and one or two nearby support enemies each round. It no longer prefers hidden positions over visible site angles in these specific drills.
 - Recalibrated the core positions using the installed map geometry and nearby floor levels, limited support marks to the immediate site area, and added an automated 40-round test of the allocation.
 - Added VALDRILL2 balanced retake metadata in the native code format; the previous VALDRILL1 attack codes remain unchanged.
+
+## Protected drill starts
+
+- Rechecked every initial enemy mark in all 203 drills against installed map geometry and moved player starts or replaced exposed marks as needed. All 7,600 candidate marks and fixed retake site/support counts were preserved.
+- Separated the post-plant player start from the planted spike and varied initial bot yaw rather than targeting the exact spawn.
+- Rebuilt and round-trip validated all 203 import codes.
