@@ -64,6 +64,7 @@ These are in shared files but only know one agent. Make each one general when th
 | `src/app/abilities.cpp` | the ring of Jett's burst; E as the ability that kills give back (`recharge`); the kill feed name of what hurts by standing near it is the agent of `shotCause` and `:C` |
 | `Weapon.Abilities.cs` | the sound that depends on how many knives are left |
 | `AbilityInput` | there is no second press with a target, such as a place on a map |
+| `ability_view.cpp` | Jett's arms keep their first locomotion (pace-weighted idle, run and walk); only kits with `armsLocomotion` (Neon) use `arms_locomotion.h` |
 
 Already general, since Neon: the damage, reach and kill feed name of the shots (`shotDamage`, `shotRange`, `shotCause`); the events bots
 hear (`AbilityEvent::loud`); blasts that daze the bots (`blasts`); walls that only hide (`screens`, checked by `World::sees`); damage per
@@ -76,7 +77,15 @@ shape and numbers come from the `AbilityWall` of the agent in `Weapon.Abilities.
 (`AbilityBeam` in `Weapon.Abilities.cs`, `ability_beam.h`) that stretches from a bone of the arms to where the view meets a wall or a
 bot, passing its start, end and fuel to the materials through the game's Material Parameter Collection, with a world effect at the end
 every so often and another effect while in the air; effects on a bone of the arms or on the beam (point `Beam`); and the world effect a
-shot leaves on a wall (`shotImpact`, `AbilityImpact`), sized by the distance curve of its `FXC_`.
+shot leaves on a wall (`shotImpact`, `AbilityImpact`), sized by the distance curve of its `FXC_`; and how the arms go on moving under
+any pose (`arms_locomotion.h`, turned on by `AbilityKit::armsLocomotion`), the locomotion layer of `FP_Core_AnimGraph` read from the
+asset: its machines `Idle` (Idle, CrouchIdle), `Movement` (Idle, Walk, Run, CrouchWalk, null, through a conduit), `Jump` (null, Jump,
+JumpLand) and `CrouchTransitions`, with the rules to leave each state (`MovementState` is the game's `EAresShooterAnimMovementState`;
+the two ways out of a jump are `bIsJumping` negated by their copy records), their HermiteCubic crossfades (0.3 s through the conduit,
+jump 0.2, landing in 0.1 and out in 0.5 when less than 0.01 s is left, or 0.4 s above 150 uu/s, idle to crouched 0.2), the idle and the
+movement additives across `SmoothedMovementAdditiveAlpha` (eased at 6 while crouching changes) with the jump added over them, walk, run
+and crouch walk repeating at `TempMovementSpeedModifier` (not at the player's speed), and the alphas of the layer over the pose
+(`1 - 0.6 GunKickBackAlpha - Additive_DisableCurve`) and of the two aim offsets.
 
 Things that are aimed on the map, turrets and traps do not exist yet. They are new pieces, and it is worth choosing the next agent knowing
 that one who smokes or moves costs much less than one who builds.
@@ -116,6 +125,14 @@ that one who smokes or moves costs much less than one who builds.
 - Her voice lines (`Play_VO_Sprinter_E04_*`): the events are found, but the audio files they name are not in the installed game's
   `WwiseAudio/Media` folders nor in its banks (the same happens to Jett's lines), so the reader gets no audio from them.
 - High Gear speeds up the acceleration with the run (x1.35): without it the friction of this movement stops the run at 774 uu/s.
+- The arms' locomotion (`arms_locomotion.h`): the program's rules are read, but what the game's native code feeds it
+  (`UAnimationStateComponent`, not decompiled: see the notes of the binary) is ours: `MovementState` from the ground, crouching, walking
+  and the share of the speed above 0.02; `bIsJumping` is being off the ground; `MovementAdditiveAlpha` eases towards 1 while going at
+  speed 6; `TempMovementSpeedModifier` is 1, its value in the program. Also left out: `CrouchTransitions` (the crouch in and stand up
+  clips are the slide's, played by its event), the curves of the clips (only `FP_Sprinter_S0_E_Equip_Montage` has one,
+  `Additive_DisableCurve`, which would turn the locomotion off while High Gear comes out), the crossfade of a slot when the pose
+  changes (`AnimSlotBlendTime1P`, native), and the camera layer on `Root` (its weight is `CameraMotion_DisableCurve` times the speed /
+  100, and no clip has that curve). A crossfade that interrupts another starts from the weights it finds, where the game keeps a stack.
 
 ## What went wrong with Jett
 
