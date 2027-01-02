@@ -447,8 +447,8 @@ void App::updateEchoes() {
         return !stays;
     });
     for (const auto& r : remotes) {
-        const auto kit = kitOf(r.agent);
-        if (!kit) continue;
+        const auto agentKit = kitOf(r.agent);
+        if (!agentKit) continue;
         Echo* found = echoOf(r.id);
         if (!found) continue;
         Echo& e = *found;
@@ -456,9 +456,9 @@ void App::updateEchoes() {
             const AbilityView* source = agentInUse == r.agent && abilityView.isReady() ? &abilityView : echoSource.isReady() ? &echoSource : nullptr;
             if (!source && echoError.empty() && !readingAbilities) {
                 // read from the game when this computer never had them
-                const auto file = resolveCurrent(kit->file(), AbilityView::kVersion);
+                const auto file = dataFolder / agentKit->file();
                 if (!isCurrent(file, AbilityView::kVersion)) {
-                    readingAbilities = abilitiesReader.init({"abilities", r.agent, textOf(dataFolder / kit->file())});
+                    readingAbilities = abilitiesReader.init({"abilities", r.agent, textOf(file)});
                     readingEcho = readingAbilities;
                 } else if (echoSource.init(renderer, file, echoError)) source = &echoSource;
             }

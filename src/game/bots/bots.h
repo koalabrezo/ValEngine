@@ -69,6 +69,7 @@ struct Bot {
     float tReload = 99;
     // what a pilot decides
     bool holdsFire = false, zoomed = false, dozes = false;  // dozes: notices nobody
+    bool meleeOnly = false;  // holding knife or abilities: hide firearm and muzzle flash
     bool defuses = false;  // the spike, with the device in its hands
     bool busy = false;  // on a rope, or with a door in the way: it is not stuck
     float tBreaks = 0;  // seconds until its next shot at that door

@@ -1,0 +1,45 @@
+ValEngine MP-01 (Multijoueur)  |  Windows 10 et 11 x64  |  1.24.01.6052280
+
+Installation
+Ferme ValEngine. Ouvre l'installeur, vérifie le chemin puis clique sur « Installer MP-01 ».
+Le bon dossier contient ValEngine.exe et play (si tu as déjà ValEngine, sélectionne ton dossier existant
+avec « Parcourir… »). Pour une première installation, choisis un dossier vide.
+Le jeu conserve tes réglages, tes skins, tes cartes et tes exercices personnels. Sur une installation
+existante, le bouton « Restaurer » de ce même installeur remet la version sauvegardée avant MP-01.
+La mise à jour officielle de ValEngine peut remplacer cette édition personnalisée.
+
+Pour jouer, chaque PC doit disposer de VALORANT installé et des fichiers de configuration correspondant
+à sa propre version du jeu (.env et local\valorant.usmap). Ces fichiers restent privés. Voir README.md.
+Ouvre ValEngine.exe et vérifie la mention MP-01 en bas à droite du menu principal.
+
+Salon privé PvP (Deathmatch jusqu'à 10 joueurs)
+1. Chaque joueur sélectionne la même carte dans Play > Maps (par exemple Ascent) et attend qu'elle soit prête.
+2. Dans Play > Private Room, choisis ton pseudo. Une seule personne (l'hôte) clique sur Create Room.
+   Tous les joueurs doivent utiliser MP-01 (les anciennes versions ne sont pas compatibles).
+3. En réseau local ou VPN commun (ex. Radmin VPN) : partage le code ou ton IPv4 suivie de :27777.
+4. Par Internet sans VPN : seul l'hôte active Internet via UPnP avant Create Room (ou ouvre le port
+   UDP 27777 dans sa box + pare-feu Windows). Attends le code Internet dans Échap > Private Room, puis
+   clique sur Copy Code.
+5. Les invités collent le code dans Room Code or IP puis cliquent sur Paste & Join.
+
+Commandes et options du salon
+• Tab : tableau des scores multi-joueurs (kills, morts, série, arme, ping).
+• See Players Through Walls (Échap > Private Room, hôte uniquement) : désactivé par défaut.
+  Active ou désactive la visibilité des pseudos à travers les murs pour tout le salon.
+• Chat : /players, /code, /leave, /name <pseudo>, /reset (hôte), /walls [on|off] (hôte), /help.
+
+Contenu de MP-01
+Cette édition contient uniquement le jeu officiel ValEngine 1.24.01 (main 68c3682) et le mod multijoueur :
+• Salons privés PvP 128 Hz avec lissage des mouvements et transport fiable des tirs, éliminations et chat.
+• Visée réelle (haut/bas/côtés), animations de marche/mort, bruits de pas et vrai agent de chaque joueur.
+• Pouvoirs de Jett synchronisés (fumées, brouillard interne, updraft, dash, glide, couteaux Blade Storm et sons).
+• Match Deathmatch : score et killfeed partagés, tableau Tab, ping en jeu, réapparition intelligente.
+• Option hôte pour autoriser ou interdire la vue des joueurs à travers les murs (désactivée par défaut).
+
+Sources et crédits
+Le code de cette édition se trouve dans Source-MP-01.zip. Voir LICENSE et THIRD_PARTY.md.
+La compilation utilise third_party/CUE4Parse de https://github.com/FabianFG/CUE4Parse au commit
+158f746974212528a4db518ffe7e2bbe10b30e83 et ses sous-modules. Voir tools/dev.ps1 pour la compilation.
+Basé sur koalabrezo/ValEngine (main 68c3682) et xFallinDevil/ValEngine (feat/private-rooms 33f0029),
+étendu pour le protocole v2 (128 Hz, pouvoirs, scoreboard et règles de salon).
+Cette édition communautaire est indépendante de Riot Games.

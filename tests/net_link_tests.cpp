@@ -280,6 +280,21 @@ static void matchScores() {
     host.resetScores();
     run(.5);
     verifies("reset clears scores on all peers", double(host.localScore().kills + one.localScore().kills + one.localScore().deaths + two.localScore().deaths), 0, 0);
+
+    // Reconnect after leaving: fresh session gets current match state cleanly
+    one.leave();
+    run(.4);
+    verifies("player count drops when one leaves", double(host.playerCount()), 3, 3);
+    two.sendKill({host.localId(), 0, 13, 0, 0});
+    run(.3);
+    one.join(where, "OneBack", "Wushu", error);
+    run(1.0);
+    verifies("reconnected guest rejoins cleanly", double(host.playerCount()), 4, 4);
+    int backSawHostKills = -1;
+    for (const auto& p : one.remotePlayers())
+        if (p.name == "Host") backSawHostKills = p.kills;
+    verifies("reconnected guest sees new kill", backSawHostKills, 1, 1);
+
     late.leave();
     one.leave();
     two.leave();

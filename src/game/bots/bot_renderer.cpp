@@ -238,7 +238,7 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
             BoneMatrices os{};
             os.fill(place);
             for (bool t : {false, true}) pi_.draw(x, *defuser.model, os, *defuser.mat, *defuser.tex, *defuser.pin, place, t);
-        } else drawGun(x, gun, b, hand);
+        } else if (!b.meleeOnly) drawGun(x, gun, b, hand);
         if (agent && !agent->fx.places.empty()) {
             if (worn_.size() < all) worn_.resize(all);
             auto& worn = worn_[which];
@@ -272,7 +272,7 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
             pi_.highlight(x, body, bodyBones, bodyMaterials);
             // not the weapon: in the game only the material of the characters has it
         }
-        if (b.alive && b.tFlash < .045f)
+        if (b.alive && !b.meleeOnly && b.tFlash < .045f)
             flashes.push_back({transformPoint(gun.barrel, hand), b.tFlash, float(b.nShot) * 2.4f});
     }
     if (flashes.empty()) return;

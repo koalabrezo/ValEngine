@@ -4,6 +4,7 @@
 #include <winhttp.h>
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -72,42 +73,56 @@ bool httpRequest(const std::string& url, const std::string& method, const std::s
     return true;
 }
 
-// Finds the UPnP IGD description URL via SSDP M-SEARCH.
-std::string discoverIgdLocation() {
+// Finds candidate UPnP IGD description URLs via SSDP M-SEARCH.
+// Collects multiple replies so non-router devices (e.g. Hue bridges, TVs) cannot shadow the gateway.
+std::vector<std::string> discoverIgdLocations() {
+    std::vector<std::string> urls;
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (s == INVALID_SOCKET) return {};
-
-    DWORD timeout = 1200;
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof timeout);
+    if (s == INVALID_SOCKET) return urls;
 
     sockaddr_in dst{};
     dst.sin_family = AF_INET;
     dst.sin_port = htons(1900);
     inet_pton(AF_INET, "239.255.255.250", &dst.sin_addr);
 
-    static constexpr const char* kSearch =
-        "M-SEARCH * HTTP/1.1\r\n"
-        "HOST: 239.255.255.250:1900\r\n"
-        "MAN: \"ssdp:discover\"\r\n"
-        "MX: 1\r\n"
-        "ST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n";
+    for (const char* st : {"urn:schemas-upnp-org:device:InternetGatewayDevice:1",
+                           "urn:schemas-upnp-org:device:InternetGatewayDevice:2"}) {
+        const std::string search =
+            "M-SEARCH * HTTP/1.1\r\n"
+            "HOST: 239.255.255.250:1900\r\n"
+            "MAN: \"ssdp:discover\"\r\n"
+            "MX: 1\r\n"
+            "ST: " + std::string(st) + "\r\n\r\n";
+        sendto(s, search.data(), int(search.size()), 0, reinterpret_cast<const sockaddr*>(&dst), sizeof dst);
+    }
 
-    sendto(s, kSearch, int(std::strlen(kSearch)), 0, reinterpret_cast<const sockaddr*>(&dst), sizeof dst);
-
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1200);
     char buf[2048];
-    const int n = recvfrom(s, buf, sizeof(buf) - 1, 0, nullptr, nullptr);
+    for (int iter = 0; iter < 24; iter++) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) break;
+        const auto remUs = std::chrono::duration_cast<std::chrono::microseconds>(deadline - now).count();
+        fd_set rd{};
+        FD_ZERO(&rd);
+        FD_SET(s, &rd);
+        timeval tv{long(remUs / 1000000), long(remUs % 1000000)};
+        if (select(0, &rd, nullptr, nullptr, &tv) <= 0) break;
+        const int n = recvfrom(s, buf, sizeof(buf) - 1, 0, nullptr, nullptr);
+        if (n <= 0) break;
+        buf[n] = '\0';
+        std::string resp(buf, size_t(n));
+        std::string low = resp;
+        for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+        const size_t pos = low.find("location:");
+        if (pos == std::string::npos) continue;
+        size_t start = pos + 9;
+        while (start < resp.size() && (resp[start] == ' ' || resp[start] == '\t')) start++;
+        size_t end = resp.find_first_of("\r\n", start);
+        std::string loc = resp.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!loc.empty() && std::find(urls.begin(), urls.end(), loc) == urls.end()) urls.push_back(std::move(loc));
+    }
     closesocket(s);
-    if (n <= 0) return {};
-    buf[n] = '\0';
-    std::string resp(buf, size_t(n));
-    std::string low = resp;
-    for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
-    const size_t pos = low.find("location:");
-    if (pos == std::string::npos) return {};
-    size_t start = pos + 9;
-    while (start < resp.size() && (resp[start] == ' ' || resp[start] == '\t')) start++;
-    size_t end = resp.find_first_of("\r\n", start);
-    return resp.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    return urls;
 }
 
 std::string xmlTag(const std::string& xml, const std::string& tag) {
@@ -213,12 +228,12 @@ NetworkInfo discoverAndForward(uint16_t port) {
     NetworkInfo info;
     if (const auto lan = localLanIpv4()) info.lan = Endpoint{*lan, port};
 
-    if (const std::string loc = discoverIgdLocation(); !loc.empty()) {
+    for (const std::string& loc : discoverIgdLocations()) {
         std::string ctrl, st;
-        if (findControlUrl(loc, ctrl, st)) {
-            if (info.lan) info.upnpMapped = soapAddPortMapping(ctrl, st, info.lan->ipString(), port);
-            if (const auto ext = soapExternalIp(ctrl, st)) info.external = Endpoint{*ext, port};
-        }
+        if (!findControlUrl(loc, ctrl, st)) continue;
+        if (info.lan) info.upnpMapped = soapAddPortMapping(ctrl, st, info.lan->ipString(), port);
+        if (const auto ext = soapExternalIp(ctrl, st)) info.external = Endpoint{*ext, port};
+        if (info.upnpMapped || info.external) break;
     }
 
     if (!info.external) {
