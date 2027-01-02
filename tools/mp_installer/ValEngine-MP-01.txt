@@ -6,7 +6,7 @@ Le bon dossier contient ValEngine.exe et play (si tu as déjà ValEngine, sélec
 avec « Parcourir… »). Pour une première installation, choisis un dossier vide.
 Le jeu conserve tes réglages, tes skins, tes cartes et tes exercices personnels. Sur une installation
 existante, le bouton « Restaurer » de ce même installeur remet la version sauvegardée avant MP-01.
-La mise à jour officielle de ValEngine peut remplacer cette édition personnalisée.
+Le bouton de mise à jour intégré pointe vers le dépôt communautaire Shizub/ValEngine.
 
 Pour jouer, chaque PC doit disposer de VALORANT installé et des fichiers de configuration correspondant
 à sa propre version du jeu (.env et local\valorant.usmap). Ces fichiers restent privés. Voir README.md.

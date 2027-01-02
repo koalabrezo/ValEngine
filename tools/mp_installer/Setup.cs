@@ -13,8 +13,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Installation de ValEngine MP-01")]
 [assembly: AssemblyProduct("ValEngine MP-01")]
-[assembly: AssemblyVersion("1.24.1.3")]
-[assembly: AssemblyFileVersion("1.24.1.3")]
+[assembly: AssemblyVersion("1.24.1.4")]
+[assembly: AssemblyFileVersion("1.24.1.4")]
 
 static class Package {
     public const string Backup = "Sauvegarde-avant-MP-01";
