@@ -2,18 +2,18 @@
 
 <img src="assets/logo.png" width="160" alt="ValEngine">
 
-# ValEngine (Private Rooms Multiplayer Fork — MP-02)
+# ValEngine
 
 [简体中文](README.zh-CN.md)
 
-Community multiplayer fork of [koalabrezo/ValEngine](https://github.com/koalabrezo/ValEngine) adding 128 Hz **Private Rooms PvP** on top of ValEngine **1.31.01** (including Deathmatch, Lua mods, HRTF 3D audio, and French/ES/PT-BR/ZH-CN languages; built on the initial `feat/private-rooms` work from [xFallinDevil/ValEngine](https://github.com/xFallinDevil/ValEngine)).
+An aim and skins trainer for Windows, with the feel, weapons and look of VALORANT, on its own engine in C++ and Direct3D 11.
 
-[![Version](https://img.shields.io/github/v/release/Shizub/ValEngine?label=release&color=ff4655)](https://github.com/Shizub/ValEngine/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Shizub/ValEngine/total?label=downloads&color=ff4655)](https://github.com/Shizub/ValEngine/releases)
-[![Check](https://github.com/Shizub/ValEngine/actions/workflows/check.yml/badge.svg?branch=private-rooms)](https://github.com/Shizub/ValEngine/actions/workflows/check.yml)
-[![License](https://img.shields.io/github/license/Shizub/ValEngine?color=lightgrey)](LICENSE)
+[![Version](https://img.shields.io/github/v/release/koalabrezo/ValEngine?label=version&color=ff4655)](https://github.com/koalabrezo/ValEngine/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/koalabrezo/ValEngine/total?label=downloads&color=ff4655)](https://github.com/koalabrezo/ValEngine/releases)
+[![Check](https://github.com/koalabrezo/ValEngine/actions/workflows/check.yml/badge.svg)](https://github.com/koalabrezo/ValEngine/actions/workflows/check.yml)
+[![License](https://img.shields.io/github/license/koalabrezo/ValEngine?color=lightgrey)](LICENSE)
 
-**[Download MP-02](https://github.com/Shizub/ValEngine/releases/latest)** · **[Upstream ValEngine](https://github.com/koalabrezo/ValEngine)**
+**[Download](https://github.com/koalabrezo/ValEngine/releases/latest)**
 
 <img src="assets/screenshot.jpg" width="900" alt="Jett holding the gold Forsaken Operator on Ascent, with an enemy ahead">
 
@@ -25,37 +25,13 @@ it is distributed here.
 ValEngine is a free project made by fans. It is not affiliated with Riot Games nor endorsed by it. VALORANT and everything read from it belong to
 Riot Games.
 
-## Private Rooms Multiplayer (MP-02)
-
-Private PvP Deathmatch for up to 10 friends on any extracted ValEngine map, without touching any solo modes:
-
-- **128 Hz adaptive netcode:** smooth interpolated movement over an adaptive jitter buffer, plus a reliable ordered channel for shots, kills, chat, player info, and room settings (protocol v2).
-- **Full third-person sync:** real horizontal and vertical aim, run/crouch/death animations, spatialized agent footsteps, weapon display (including melee/knives hiding guns), muzzle flashes, and each player's chosen agent.
-- **Synced Jett abilities:** Cloudburst smokes (in-flight trajectory, synchronized bloom, close telegraph, inside-smoke fog, and nameplate occlusion), Updraft, Tailwind dash, Glide, and Blade Storm floating knives/throws with spatialized sounds.
-- **Shared Deathmatch match state:** authoritative host kill tracking, shared killfeed with player names and streak flame, multi-player **Tab** scoreboard (agent portraits, K/D, streak, weapon, ping), always-visible top-right Ping indicator, smart respawn farthest from living opponents, and `/reset`.
-- **Wall-vision control:** seeing players through walls and solo hitboxes are **off by default** in private rooms. The host can toggle **See Players Through Walls** live in `Esc -> Private Room` or via `/walls on` / `/walls off`.
-- **Direct connect + UPnP fix:** share `VAL-...` room codes over LAN, VPN (e.g. Radmin VPN), UPnP (with multi-device SSDP discovery so local bridges like Philips Hue do not shadow the router), or manual UDP port forwarding (`27777`).
-
-> **Privacy note:** `VAL-...` room codes encode the host's IP address and UDP port. Share them privately with friends only.
-
-### Hosting and joining
-
-1. Everyone opens the same map in **Play -> Maps** (for example **Ascent**) and uses the same **MP-02** build.
-2. In **Play -> Private Room**, set your display name. Only one player (the host) clicks **Create Room**.
-   - **LAN or VPN:** leave **Internet via UPnP** off and send the `VAL-...` code (or `ip:27777`).
-   - **Internet without VPN:** enable **Internet via UPnP** on the host PC before clicking **Create Room** (or forward **UDP 27777** on your router and allow `ValEngine.exe` in Windows Firewall), wait a few seconds for the Internet code, then click **Copy Code** in `Esc -> Private Room`.
-3. Friends paste the code into **Room Code or IP** and click **Paste & Join**.
-
-### Room chat commands
-
-`/host [port]` · `/join <code|ip:port>` · `/leave` · `/code` · `/name <nick>` · `/players` · `/reset` (host) · `/walls [on|off]` (host) · `/help`
-
 ## Play
 
 You need 64-bit Windows 10 or 11 and VALORANT installed.
 
-1. Download `ValEngine-MP-02-Installer.exe` from the [latest release](https://github.com/Shizub/ValEngine/releases/latest) (it works on a fresh empty folder or directly updates an existing ValEngine folder while keeping your settings, skins, `.env`, and `local/valorant.usmap` with one-click Restore).
-2. If installing fresh, copy `.env.example` to `.env` and fill in the key of your installed game version, and place your type mappings in `local/valorant.usmap`. This project does not provide either, and some game updates change them.
+1. Download the `.zip` of the [latest release](https://github.com/koalabrezo/ValEngine/releases/latest) and extract it to a folder of its own.
+2. Copy `.env.example` to `.env` and fill in the key of the installed game version. Put its type mappings in `local/valorant.usmap`. This project does not
+   provide either, and some game updates change them.
 3. Open `ValEngine.exe`.
 
 The first time, the game reads the maps, the weapons and the sounds from your VALORANT before it opens, which takes a few
@@ -71,10 +47,17 @@ mappings stay as they are, and if the new version does not open, the previous on
 What is read from VALORANT is not read all over again: each version knows which of those files it changed, and only these are read again, while
 you play with the ones you had.
 
-The application is not signed, so Windows may warn about it. To know that a file came from here, compare its SHA-256 with `SHA256SUMS.txt` in the release, in PowerShell:
+The application is not signed, so Windows may warn about it. To know that a file came from here, compare its SHA-256 with the one of the release, in
+PowerShell:
 
 ```powershell
-Get-FileHash ValEngine-MP-02-Installer.exe
+Get-FileHash ValEngine-*.zip
+```
+
+Releases are built by GitHub from the code of this repository. With the [GitHub CLI](https://cli.github.com), this checks it:
+
+```powershell
+gh attestation verify <file.zip> --repo koalabrezo/ValEngine
 ```
 
 ## In the game
@@ -156,7 +139,7 @@ menu and press CREATE, or read [the documentation](docs/MODS.md). To share one, 
 You need Git, Visual Studio with C++ and the .NET 10 SDK, besides the `.env` of "Play".
 
 ```powershell
-git clone -b private-rooms https://github.com/Shizub/ValEngine.git
+git clone https://github.com/koalabrezo/ValEngine.git
 cd ValEngine
 powershell -ExecutionPolicy Bypass -File tools/dev.ps1 setup
 powershell -ExecutionPolicy Bypass -File tools/dev.ps1 build
@@ -168,10 +151,8 @@ Then open `ValEngine.exe`, which the build leaves in the folder of the project. 
 
 - `src/engine`: video, sound, collision and files
 - `src/game`: player, weapons, bots, maps and modes
-- `src/net`: 128 Hz UDP room transport, adaptive motion buffer, reliable channel, room codes and UPnP
-- `src/app`: window, menus, private room integration and the main loop
+- `src/app`: window, menus and the main loop
 - `tools/extractor`: reads the game files into `data/`
-- `tools/mp_installer`: reversible Windows installer for MP-02
 - `tests`: automatic tests
 
 See [Architecture](docs/ARCHITECTURE.md) to change or add something, and [Testing](docs/TESTING.md) to check it. The game can stay
@@ -181,13 +162,10 @@ Nothing read from the game goes into this repository: not the key, the mappings,
 the table of the weapons that the tests use, `tests/weapon_stats.txt`. `tools/check_clean.ps1` looks for what must not be published, and GitHub
 runs it on every change.
 
-## Credits and Helping
+## Helping
 
-- Upstream engine, renderer, drills, skins and rhythm mode: [koalabrezo/ValEngine](https://github.com/koalabrezo/ValEngine)
-- Initial Private Rooms foundation (`feat/private-rooms`): [xFallinDevil/ValEngine](https://github.com/xFallinDevil/ValEngine)
-- Protocol v2 (128 Hz sync, aim/animations/agents, Jett abilities, shared scoreboard, wall-vision toggle, UPnP fix and installer): this fork ([Shizub/ValEngine](https://github.com/Shizub/ValEngine))
-
-Problems and ideas for this multiplayer fork go in [Issues](https://github.com/Shizub/ValEngine/issues), and changes in a pull request. Never send a key, a mappings file or anything extracted from the game, not even in an issue.
+Problems and ideas go in [Issues](https://github.com/koalabrezo/ValEngine/issues), and changes in a pull request. Never send a key, a mappings file or anything
+extracted from the game, not even in an issue.
 
 To translate the interface you do not need to know how to program, nor to build anything: [Translating](docs/TRANSLATING.md) shows how to do it in the
 browser. Each language has a list of what is missing, and a language that is not there can be added.
