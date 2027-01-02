@@ -35,6 +35,8 @@ struct TestOptions {
     float yaw = 0;  // radians
     double time = 3;  // seconds until the capture
     double limit = 180;  // real seconds until it gives up, so that an unseen test never stays running
+    unsigned seed = 7;  // deterministic test rounds, configurable for spawn regression coverage
+    int botRank = -1;
     double fixedStep = 0;  // fixed clock, to measure without the computer's hiccups
     float volume = 0;
     bool hasCamera = false;  // fixed study camera

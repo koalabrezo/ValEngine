@@ -34,3 +34,9 @@
 - Added 1678 candidate placements on validated elevated structures, including box tops and raised platforms. 1811 total structure-marked positions across 180 drills, spanning all nine maps and 20 bombsites. All previous 7,600 candidate marks and protected starts remain.
 - Attack draws favor one structure angle most rounds, and always select one in dedicated elevated drills when available. Balanced 1v5 retakes favor structure positions without changing the three/four site and one/two support allocation.
 - Added VALDRILL3 structure metadata with version 1 and 2 compatibility; tested native round-trip, attack draw and defense allocation.
+
+## Corrected post-plant scenarios
+
+- Re-authored all 20 attacker-side post-plant scenarios so the spike is planted on the site, the player starts nearby in cover, and five enemy defenders start outside the site on retake approaches. No initial box-top or site-center enemy marks in post-plants.
+- Kept every non-post-plant drill byte-for-byte intact, including the 60 1v5 retakes.
+- Added optional test seed and bot-rank parameters for repeatable real-bot spawn regression tests.

@@ -34,6 +34,7 @@ void App::testSettings() {
     if (has('m')) settings.showChat = 0;
     if (has('b')) settings.killBanner = 0;
     settings.botsShoot = has('a');
+    if (test.botRank >= 0) settings.botsRank = float(test.botRank);
     if (test.action == "invulnerability" || test.action == "invulnerability-spike") {
         char enabled[2]{};
         size_t count = 0;

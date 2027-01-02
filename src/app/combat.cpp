@@ -22,7 +22,7 @@ void App::startBots() {
     bots.fixedSpots = level.botSpots;
     bots.fixedYaw = level.botYaw;
     bots.pilot = drill.get();
-    auto points = !test.bots.empty() && level.botSpots.empty() && !bots.pilot ? walkablePoints(level.world(), level.start.pos + Vec3{0, 0, 2}) : std::vector<Vec3>{};
+    auto points = !test.bots.empty() && test.drill.empty() && level.botSpots.empty() && !bots.pilot ? walkablePoints(level.world(), level.start.pos + Vec3{0, 0, 2}) : std::vector<Vec3>{};
     measures.pointsMs = (now() - before) * 1000;
     bots.arm(statsOf);
     bots.init(std::move(botSkeleton), std::move(points));
@@ -50,8 +50,8 @@ void App::restartBots() {
     narration.reset(test.on ? 7u : std::random_device{}());
     waitsToStart = true;
     resetParts();
-    bots.reset(test.on ? 7u : std::random_device{}());
-    if (drill) drill->reset(test.on ? 7u : std::random_device{}());
+    bots.reset(test.on ? test.seed : std::random_device{}());
+    if (drill) drill->reset(test.on ? test.seed : std::random_device{}());
 }
 
 // Its own key: everything from the start, with the 3, 2, 1.

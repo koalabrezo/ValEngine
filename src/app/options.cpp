@@ -3,6 +3,7 @@
 #include "game/settings/keys.h"
 #include <windows.h>
 #include <cstdlib>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <shellapi.h>
@@ -31,6 +32,8 @@ namespace {
         t.time = number("VAL_TIME", 3);
         t.limit = 180 + 2 * t.time;
         t.fixedStep = number("VAL_DT");
+        t.seed = unsigned(std::clamp(number("VAL_TEST_SEED", 7), 0.0, 4294967295.0));
+        t.botRank = int(std::clamp(number("VAL_BOTS_RANK", -1), -1.0, 8.0));
         t.volume = t.visible ? float(number("VAL_VOLUME")) : 0;
         if (const std::string eye = env("VAL_EYE"); !eye.empty()) {
             float yaw = 0, tilt = 0;
