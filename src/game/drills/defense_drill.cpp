@@ -1,4 +1,5 @@
 #include "game/drills/defense_drill.h"
+#include "platform/dice.h"
 #include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
@@ -220,7 +221,7 @@ void DefenseDrill::hearDefuse() {
     std::vector<Actor*> free;
     for (Actor& a : actors_)
         if (a.alive && !a.fights && (a.walker.there || a.reaction.away())) free.push_back(&a);
-    std::shuffle(free.begin(), free.end(), rng_);
+    dice::shuffle(free.begin(), free.end(), rng_);
     std::stable_sort(free.begin(), free.end(), [](const Actor* a, const Actor* b) { return a->pushes > b->pushes; });
     for (size_t i = 0; i < free.size(); i++) {
         Actor& a = *free[i];

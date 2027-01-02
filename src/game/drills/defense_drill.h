@@ -8,6 +8,7 @@
 #include "game/drills/instincts.h"
 #include "game/drills/spike_routes.h"
 #include "game/drills/walker.h"
+#include "platform/dice.h"
 #include <algorithm>
 #include <memory>
 #include <random>
@@ -74,7 +75,7 @@ private:
     void goToSpike(Actor& a, const Bot& b, float dt);
     bool takePost(Actor& a, const Bot& b);
     std::optional<size_t> draw(const std::vector<Bot>& list, const Vec3& eye);
-    float between(float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng_); }
+    float between(float a, float b) { return dice::uniform_real_distribution<float>(a, b)(rng_); }
 
     DrillPlan plan_;
     const World* world_;

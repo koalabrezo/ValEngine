@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <d3dcompiler.h>
+#include <filesystem>
 #include <fstream>
 
 struct Constants {
@@ -16,7 +17,7 @@ struct Constants {
 bool Renderer::failed(HRESULT hr, const char* stage) {
     if (SUCCEEDED(hr)) return false;
     char b[160];
-    std::snprintf(b, sizeof b, "%s failed (0x%08lX)", stage, static_cast<unsigned long>(hr));
+    std::snprintf(b, sizeof b, "%s failed (0x%08lX)", stage, static_cast<unsigned long>(static_cast<UINT>(hr)));
     error_ = b;
     return true;
 }
@@ -494,7 +495,7 @@ bool Renderer::saveBmp(const std::wstring& file) {
     fh.bfType = 0x4D42;
     fh.bfOffBits = sizeof fh + sizeof ih;
     fh.bfSize = DWORD(fh.bfOffBits + px.size());
-    std::ofstream o(file.c_str(), std::ios::binary);
+    std::ofstream o(std::filesystem::path(file), std::ios::binary);
     o.write(reinterpret_cast<char*>(&fh), sizeof fh);
     o.write(reinterpret_cast<char*>(&ih), sizeof ih);
     o.write(reinterpret_cast<char*>(px.data()), std::streamsize(px.size()));

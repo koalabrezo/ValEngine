@@ -4,6 +4,7 @@
 #include "engine/assets/data_names.h"
 #include "engine/core/file_reader.h"
 #include "engine/render/paint.h"
+#include "platform/dice.h"
 #include <chrono>
 #include <functional>
 #include <map>
@@ -378,7 +379,7 @@ private:
         bool loose = false, off = false, hidden = false, still = false, kept = false;
     };
 
-    float luck() { return std::uniform_real_distribution<float>(0, 1)(rng_); }
+    float luck() { return dice::uniform_real_distribution<float>(0, 1)(rng_); }
     float one(const FxCurve& c, float t, float lacking);
     Vec3 three(const FxCurve& c, float t, float lacking);
     void finish(Alive& v, bool all = false);

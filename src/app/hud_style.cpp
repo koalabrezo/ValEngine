@@ -1,4 +1,5 @@
 #include "app/hud_style.h"
+#include "platform/fonts.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -9,11 +10,16 @@ namespace {
 
     // Chinese faces share the font bytes. Load them only on the first opt-in.
     std::vector<char> readFont(std::initializer_list<const char*> names) {
+#ifdef __APPLE__
+        const std::filesystem::path folder;  // the names are whole paths
+#else
         wchar_t windows[MAX_PATH];
         const UINT n = GetWindowsDirectoryW(windows, MAX_PATH);
         if (!n || n >= MAX_PATH) return {};
+        const auto folder = std::filesystem::path(windows) / "Fonts";
+#endif
         for (const char* file : names) {
-            std::ifstream in(std::filesystem::path(windows) / "Fonts" / file, std::ios::binary | std::ios::ate);
+            std::ifstream in(folder / file, std::ios::binary | std::ios::ate);
             if (!in || in.tellg() <= 0) continue;
             std::vector<char> bytes(static_cast<size_t>(in.tellg()));
             if (in.seekg(0).read(bytes.data(), std::streamsize(bytes.size()))) return bytes;
@@ -22,12 +28,18 @@ namespace {
     }
 
     std::vector<char>& chineseFont(bool bold = false) {
+#ifdef __APPLE__
+        static auto one = readFont({fonts::kChinese[0], fonts::kChinese[1]});
+        static_cast<void>(bold);
+        return one;
+#else
         if (bold) {
             static auto heavy = readFont({"msyhbd.ttc"});
             if (!heavy.empty()) return heavy;
         }
         static auto regular = readFont({"msyh.ttc", "simsun.ttc", "simhei.ttf"});
         return regular;
+#endif
     }
 
     ImFont* fontOf(hud::Font f) { return f == hud::Font::Number && numbers ? numbers : ImGui::GetFont(); }
@@ -65,7 +77,7 @@ void hud::mergeChinese(float size, bool bold, ImFont* input) {
 void hud::mergeSymbols(float size) {
     ImFontConfig merge;
     merge.MergeMode = true;
-    for (const char* file : {"C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\seguisym.ttf", "C:\\Windows\\Fonts\\YuGothM.ttc"})
+    for (const char* file : fonts::kSymbols)
         if (std::filesystem::exists(file)) ImGui::GetIO().Fonts->AddFontFromFileTTF(file, size, &merge);
 }
 
@@ -76,11 +88,11 @@ float hud::paragraph(ImDrawList* list, ImFont* font, float size, ImVec2 at, floa
 
 void hud::loadFonts() {
     auto* atlas = ImGui::GetIO().Fonts;
-    atlas->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 16);
+    atlas->AddFontFromFileTTF(fonts::kText, 16);
     mergeChinese(16);
     mergeSymbols(16);
     numbers = nullptr;
-    if (const char* heavy = "C:\\Windows\\Fonts\\impact.ttf"; std::filesystem::exists(heavy)) {
+    if (const char* heavy = fonts::kHeavy; std::filesystem::exists(heavy)) {
         numbers = ImGui::GetIO().Fonts->AddFontFromFileTTF(heavy, 32);
         mergeChinese(32, true);
     }

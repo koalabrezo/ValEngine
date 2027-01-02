@@ -1,9 +1,11 @@
 #include "game/rhythm/beatmap.h"
 #include "engine/core/safe_file.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 
 static const char kTag[] = "VALBEAT1";
 static constexpr double kShortestCut = 1;  // seconds of song left by a cut
@@ -13,7 +15,40 @@ std::string textOf(const std::filesystem::path& path) {
     return {u.begin(), u.end()};
 }
 
+#ifdef _WIN32
 std::filesystem::path pathOf(const std::string& text) { return std::u8string(text.begin(), text.end()); }
+static std::filesystem::path videoOf(const std::string& text) { return pathOf(text); }
+#else
+static bool isUtf8(const std::string& text) {
+    for (size_t i = 0; i < text.size();) {
+        const auto c = static_cast<unsigned char>(text[i++]);
+        if (c < 0x80) continue;
+        const int more = c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : 0;
+        if (!more || i + size_t(more) > text.size()) return false;
+        const auto second = static_cast<unsigned char>(text[i]);
+        if ((c == 0xE0 && second < 0xA0) || (c == 0xED && second > 0x9F) || (c == 0xF0 && second < 0x90) || (c == 0xF4 && second > 0x8F)) return false;
+        for (int k = 0; k < more; k++)
+            if ((static_cast<unsigned char>(text[i++]) & 0xC0) != 0x80) return false;
+    }
+    return true;
+}
+
+// Windows refuses what is not UTF-8 by itself; here any bytes would do.
+std::filesystem::path pathOf(const std::string& text) {
+    if (!isUtf8(text)) throw std::invalid_argument("not UTF-8");
+    return std::u8string(text.begin(), text.end());
+}
+
+// A beatmap made on Windows: a whole path is still one, so that the video is looked for beside the beatmap.
+static std::filesystem::path videoOf(const std::string& text) {
+    // the one of another computer is only looked for beside the beatmap, as on Windows
+    if (text.starts_with("\\\\") || text.starts_with("//")) return pathOf(text.substr(text.find_last_of("\\/") + 1));
+    if (text.size() < 3 || !std::isalpha(static_cast<unsigned char>(text[0])) || text[1] != ':' || text[2] != '\\') return pathOf(text);
+    std::string path = "/" + text;
+    std::replace(path.begin(), path.end(), '\\', '/');
+    return pathOf(path);
+}
+#endif
 
 void Beatmap::add(Orb orb) {
     orb.id = nextId_++;
@@ -83,7 +118,7 @@ static bool readBeatmap(const std::filesystem::path& file, Beatmap& map, std::st
         };
         const std::string rest = line.size() > name.size() ? line.substr(name.size() + 1) : "";
         if (name == "title") m.title = rest;
-        else if (name == "video") m.video = pathOf(rest);
+        else if (name == "video") m.video = videoOf(rest);
         else if (name == "approach") number(m.approach, 200, 3000);
         else if (name == "size") number(m.size, .03f, .25f);
         else if (name == "perfect") number(m.perfect, 10, 300);

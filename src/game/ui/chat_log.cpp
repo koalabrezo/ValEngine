@@ -47,7 +47,11 @@ void ChatLog::write(const Line& line) const {
     if (file_.empty()) return;
     const std::time_t t = std::time(nullptr);
     std::tm local{};
+#ifdef _WIN32
     localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
     char when[32];
     std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &local);
     std::ofstream(file_, std::ios::app) << when << " (" << name(line.channel) << ") " << line.text << '\n';

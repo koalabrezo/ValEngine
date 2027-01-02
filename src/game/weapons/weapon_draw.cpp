@@ -1,5 +1,6 @@
 // Loose magazine, casings and the drawing of the weapon on screen.
 #include "game/weapons/weapon_internal.h"
+#include "platform/dice.h"
 #include <random>
 
 // Named place of a model: a bone, a socket or, unknown, its root.
@@ -151,7 +152,7 @@ void Weapon::fall(float dt, const Matrix& space, const std::vector<Matrix>& ga, 
     const int o = model(1).bone("Magazine_Main");
     const bool found = o >= 0;
     if (found) magazine = ga[size_t(o)] * space;
-    std::uniform_real_distribution<float> u(-1, 1);
+    dice::uniform_real_distribution<float> u(-1, 1);
     static std::mt19937 rnd{7};
     for (int type : eject_) {
         const Package& p = package(1);

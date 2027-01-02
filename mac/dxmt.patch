@@ -1,0 +1,26 @@
+diff --git a/src/winemetal/unix/winemetal_unix.c b/src/winemetal/unix/winemetal_unix.c
+index 278f52e..0ecdbc0 100644
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -424,7 +424,20 @@ _MTLDevice_newLibrary(void *obj) {
+   struct unixcall_mtldevice_newlibrary *params = obj;
+   id<MTLDevice> device = (id<MTLDevice>)params->device;
+   NSError *err = NULL;
+-  params->ret_library = (obj_handle_t)[device newLibraryWithData:(dispatch_data_t)params->data error:&err];
++  // ValEngine: a library that is not compiled yet is a text, and macOS compiles it (mac/no_xcode_xcrun.sh)
++  NSData *bytes = (NSData *)params->data;
++  if ([bytes length] > 4 && memcmp([bytes bytes], "MTLB", 4)) {
++    NSString *text = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
++    MTLCompileOptions *options = [[MTLCompileOptions alloc] init];
++    options.languageVersion = MTLLanguageVersion3_0;
++    params->ret_library = (obj_handle_t)[device newLibraryWithSource:text options:options error:&err];
++    if (params->ret_library)
++      err = NULL; // only warnings
++    [options release];
++    [text release];
++  } else {
++    params->ret_library = (obj_handle_t)[device newLibraryWithData:(dispatch_data_t)params->data error:&err];
++  }
+   params->ret_error = (obj_handle_t)[err retain]; /* out-errors are autoreleased; the win side owns the handle (WMT::Reference) */
+   return STATUS_SUCCESS;
+ }

@@ -1,8 +1,6 @@
 // Local VALORANT settings importer: RiotUserSettings.ini, SavedCrosshairProfileData and BackupKeybinds.json.
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
 #include "game/settings/valorant_config.h"
-#include <windows.h>
+#include "platform/virtual_keys.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>

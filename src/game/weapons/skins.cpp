@@ -10,6 +10,7 @@
 
 namespace fs = std::filesystem;
 
+#ifndef __APPLE__  // the Mac: src/platform/mac/game_reader.cpp
 GameReader::GameReader(fs::path cache, const wchar_t* log) : cache_(std::move(cache)), log_(cache_ / log) {
     wchar_t p[MAX_PATH];
     GetModuleFileNameW(nullptr, p, MAX_PATH);
@@ -58,6 +59,8 @@ bool GameReader::init(const std::vector<std::string>& args) {
     result_ = 0;
     return true;
 }
+
+#endif
 
 // The log file keeps the extractor's full messages. The screen shows the step and, from the detail, only game names and paths;
 // the notices stay in the file.
@@ -119,6 +122,7 @@ void GameReader::readLog() {
         if (!l.empty()) lines_.push_back(l);
 }
 
+#ifndef __APPLE__
 int GameReader::check() {
     if (!process_) return -1;
     readLog();
@@ -130,6 +134,7 @@ int GameReader::check() {
     readLog();
     return result_ = c == 0 ? 1 : 2;
 }
+#endif
 
 // The first line of an exception says what went wrong, and the others where. Without one, the last thing it said.
 std::string GameReader::failure() const {
@@ -287,7 +292,7 @@ std::pair<int, int> deleteSkins(const fs::path& cache) {
     int failed = 0;
     for (const auto& f : files) {
         failed += !fs::remove(f, e);
-        fs::remove(f.native() + L".version", e);
+        fs::remove(f.wstring() + L".version", e);
     }
     return {int(files.size()) - failed, failed};
 }

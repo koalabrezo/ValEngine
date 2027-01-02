@@ -1,4 +1,5 @@
 #include "game/drills/attack_drill.h"
+#include "platform/dice.h"
 #include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
@@ -97,11 +98,11 @@ void AttackDrill::begin() {
     actors_.clear();
     std::vector<size_t> all(plan_.spots.size());
     for (size_t i = 0; i < all.size(); i++) all[i] = i;
-    std::shuffle(all.begin(), all.end(), rng_);
+    dice::shuffle(all.begin(), all.end(), rng_);
     all = plan_.places(all);
     const auto [least, most] = plan_.bots(all.size());
-    spread(all, size_t(std::uniform_int_distribution<int>(least, most)(rng_)));
-    std::shuffle(drawn_.begin(), drawn_.end(), rng_);
+    spread(all, size_t(dice::uniform_int_distribution<int>(least, most)(rng_)));
+    dice::shuffle(drawn_.begin(), drawn_.end(), rng_);
     for (size_t i : drawn_) {
         Actor a;
         a.spot = i;

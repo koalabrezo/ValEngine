@@ -28,3 +28,9 @@ jobs:
       - name: Extractor
         shell: powershell
         run: powershell -File tools/dev.ps1 setup
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        run: make -C mac -j4 test

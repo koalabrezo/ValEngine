@@ -1,4 +1,5 @@
 #include "game/drills/instincts.h"
+#include "platform/dice.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -51,7 +52,7 @@ Vec3 towards(const World& world, const Vec3& eyes, const Vec3& heard) {
 }
 
 void Instincts::begin(std::mt19937& rng) {
-    std::uniform_real_distribution<float> u(0, 1);
+    dice::uniform_real_distribution<float> u(0, 1);
     *this = {};
     ducks_ = u(rng) < .3f;
     side_ = u(rng) < .5f ? 1.f : -1.f;
@@ -122,7 +123,7 @@ void Instincts::watch(Bot& b, const Awareness& mind, const Vec3& eyes, float yaw
 
 void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, bool leaves, const std::optional<Vec3>& home, float dt, std::mt19937& rng) {
     constexpr float kLosesIt = .35f, kNear = 2600;  // seconds; cm of walking to where they should be
-    const auto between = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+    const auto between = [&](float a, float b) { return dice::uniform_real_distribution<float>(a, b)(rng); };
     auto news = instincts.noticed();
     if (b.fights()) {
         sawIt_ = true;
