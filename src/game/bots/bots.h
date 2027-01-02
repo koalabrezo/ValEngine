@@ -6,6 +6,7 @@
 #include "game/weapons/penetration.h"
 #include "game/weapons/weapon_stats.h"
 #include <functional>
+#include <map>
 #include <optional>
 #include <random>
 #include <utility>
@@ -35,6 +36,8 @@ struct BotRules {
     bool knowsPlayer = false;  // attack drills and tests: always knows where the player is, without having to notice
     bool lifelike = false;  // drills: gets ready while it still moves, and shoots sooner and closer when its aim was already there
     float corpse = 2.5f;  // seconds a dead one stays on the ground
+    bool everyone = false;  // deathmatch: each one for itself. They look for each other as they do for the player, and keep their agents
+    bool playerOut = false;  // with everyone: the player is dead, and nobody looks for them
     std::vector<BotGun> guns{BotGun::Vandal};  // each one that appears rolls one of these; a pilot may give another
 };
 
@@ -42,7 +45,10 @@ struct BotRules {
 std::vector<Vec3> walkablePoints(const World& m, Vec3 start, size_t maximum = 12000);
 
 struct Bot {
+    static constexpr int kPlayer = -1, kNobody = -2;
     Player j, ant;
+    int foe = kPlayer;  // who it fights: a place in Bots::list, or one of the above. What is said of the player below is of this one
+    float safe = 0;  // seconds in which nothing hurts it
     float yaw = 0, life = 0, side = 0, tSwap = 0, tDeath = 0, tFirst = -1;
     bool alive = false, exists = false;
     BotMotion motion, before;  // of this step and of the previous one
@@ -101,6 +107,18 @@ struct BotShot {
     Vec3 dir;
     int part = -1;  // shot at this part of the map, which was in its way, and not at the player
     bool wall = false, blind = false;  // hit through a wall; shot at who it does not see
+    int foe = Bot::kPlayer;  // who it was meant for, as in Bot
+    Vec3 struck;  // with hits: where it reached another bot
+    int hits = -1;  // that bot
+    int regionHit = Body;  // and where it was hit
+    bool kills = false;
+};
+
+// One bot killed by another.
+struct BotKill {
+    int by = 0, who = 0;  // places in Bots::list
+    BotGun gun = BotGun::Vandal;
+    bool head = false, wall = false;
 };
 
 struct BotStep {
@@ -119,6 +137,7 @@ public:
     virtual Command drive(size_t which, const Bot& b, float dt) = 0;
     virtual bool arrived(size_t which, const Bot& b) = 0;  // true: it vanishes, to appear somewhere else
     virtual void died(size_t which) = 0;
+    virtual void slain(size_t which, int) { died(which); }  // the second one: who did it, as in Bot::foe
     virtual void heard(const Vec3&) {}  // a shot of the player, from there
     virtual void noise(const Vec3&) {}  // a door or a portal that the player used, there
 };
@@ -135,6 +154,7 @@ public:
         shots.clear();
         steps.clear();
         crossings.clear();
+        kills.clear();
         time_ = 0;
     }
 
@@ -153,6 +173,7 @@ public:
     std::vector<Vec3> blast(const Vec3& center, float radius);  // kills whoever is within it, and says where each one was
     std::vector<BotShot> shots;  // shots fired by the bots since the last read; the reader empties it
     std::vector<BotStep> steps;  // the same for the feet that made noise
+    std::vector<BotKill> kills;  // and for the bots that others killed
     float pace = .3f, landing = 105;  // as in Footsteps
     float fixedYaw = 0;  // where the bots of fixedSpots face
     std::vector<Vec3> fixedSpots;  // place of each bot, in order; empty: rolls on the map
@@ -174,7 +195,10 @@ public:
     BotSkeleton skeleton;
     size_t points() const { return points_.size(); }
 private:
-    void hurt(Bot& target, Hit& a, const Vec3& dir);
+    void hurt(Bot& target, Hit& a, const Vec3& dir, int by = Bot::kPlayer);
+    bool mayFight(const Bot& b, int who, const Player& player) const;
+    Player bodyOf(int who, const Player& player) const;
+    void chooseFoe(Bot& b, const World& m, const Player& player);
     void walk(Bot& b, const World& m, const Vec3& eye, bool looks, float dt, Command& c);
     bool hideout(Bot& b, const World& m, const Vec3& eye, const Vec3& p);
     void watch(Bot& b, const Vec3& eye, float dt);
@@ -189,7 +213,8 @@ private:
     void reload(Bot& b);
     float reloadTime(BotGun g) const;  // seconds until it shoots again
     float reloadClipTime(const Bot& b) const;  // where the clip of the reload is
-    void fire(Bot& b, const World& m, const Player& player, const Vec3& from, const Vec3& dir, float away);
+    void fire(Bot& b, const World& m, const Vec3& from, const Vec3& dir, float away);
+    Player you_;  // the real one, in this step: who a bot aims at may be another bot
     void breakIn(Bot& b, const MapUse::Did& did, float dt);
     bool spawn(Bot& b, const World& m, const Player& player);
     BotPose pose_;

@@ -21,6 +21,7 @@
 #include "game/audio/ambience.h"
 #include "game/audio/surface_sounds.h"
 #include "game/bots/bot_renderer.h"
+#include "game/deathmatch/deathmatch_view.h"
 #include "game/drills/drill.h"
 #include "game/modes/scoreboard.h"
 #include "game/maps/level.h"
@@ -176,6 +177,21 @@ private:
     void seeSpike(bool runs);
     void hudSpike();
 
+    // deathmatch_play.cpp
+    Deathmatch* deathmatch() const { return dynamic_cast<Deathmatch*>(drill.get()); }  // null in anything else
+    void playDeathmatch();
+    void standUp();  // where the deathmatch says
+    void returnToMatch();
+    void stepDeathmatch();  // once per frame, while playing
+    void rewardKills(int kills);
+    bool mayBuy();
+    void narrateDeathmatch();
+    void hudDeathmatch();
+    void boardDeathmatch();
+    GameHud::Fighter fighterOf(int who) const;  // as in Deathmatch
+    void deathmatchRows();
+    void deathmatchPage();
+
     // abilities.cpp
     bool usesAbilities() const;
     bool abilityInHand() const;  // the weapon is away
@@ -269,7 +285,7 @@ private:
     void rangeRows();
     void skinTestRows();
     void restartMatch();
-    void go(const std::wstring& map, const std::filesystem::path& drill = {});  // closes this place and opens another
+    void go(const std::wstring& map, const std::filesystem::path& drill = {}, bool deathmatch = false);  // closes this place and opens another
 
     // menu/main_menu.cpp
     void playPage();
@@ -489,6 +505,18 @@ private:
     struct Defuse {
         float since = -1, leaves = -1;  // seconds since it began and since it was let go; below 0: no
     } defuse;
+
+    // The deathmatch: what is on the ground, the bullets that the last kills will give, and what was already told.
+    DeathmatchView deathmatchView;
+    std::string deathmatchError;
+    struct MatchMoment {
+        int kills = 0;  // not given yet
+        double rewardAt = 0;
+        bool toldMode = false, toldStart = false, toldShop = false;
+        int rewards = 0, packs = 0;  // how many it gave, for the tests
+        int left = 0, who = 0;  // the last announcement: kills left for a fighter
+        double announcedAt = -99;
+    } matchMoment;
 
     // The abilities of the agent in use; null: it has none yet.
     std::unique_ptr<AbilityKit> abilities;

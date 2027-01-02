@@ -18,7 +18,7 @@ namespace {
 }
 
 // Not over the music, which has no ground to move on, nor with the editor or the main menu open.
-bool App::usesAbilities() const { return abilities && !rhythm && !editor && !level.isMenu; }
+bool App::usesAbilities() const { return abilities && !rhythm && !editor && !level.isMenu && !deathmatch(); }
 
 bool App::abilityInHand() const { return usesAbilities() && abilities->takesHands(); }
 

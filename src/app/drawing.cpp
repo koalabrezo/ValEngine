@@ -26,6 +26,7 @@ void App::renderWorld(bool advance) {
     const SpikeView::Frame spikeFrame{view, light, air, sunVisible, sun, reflection, advance ? dt : 0.f};
     const SpikeView::Frame inHands{camera, light, air, sunVisible, sun, reflection, advance ? dt : 0.f, settings.leftHanded > 0};
     spikeView.draw(renderer, spikeFrame);
+    if (deathmatch()) deathmatchView.draw(renderer, spikeFrame);
     if (usesAbilities()) abilityView.draw(renderer, spikeFrame, *abilities, shown.pos);
     if (defuse.since >= 0 && weapon.hands && spikeView.isReady() && !editor && !bots.fallen)
         spikeView.drawHands(renderer, inHands, *weapon.hands, defuse.since, defuse.leaves,

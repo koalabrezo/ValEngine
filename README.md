@@ -62,8 +62,9 @@ gh attestation verify <file.zip> --repo koalabrezo/ValEngine
 
 ## In the game
 
-ValEngine starts in English. To use Simplified Chinese, choose **General → Language → Simplified Chinese**.
-You can switch back under **常规 → 界面语言 → English**. The change is immediate and is saved on exit.
+ValEngine starts in English. To use Brazilian Portuguese, Spanish, French or Simplified Chinese, choose
+**General → Language**. The change is immediate and is saved on exit. What is not translated yet shows in English:
+[anyone can complete a language or add one](docs/TRANSLATING.md).
 See [Testing](docs/TESTING.md#interface-languages) for font support and language checks.
 
 To try the interface without game files, run `play\ValEngine.exe --preview`. Press Esc to move between the settings
@@ -85,6 +86,10 @@ In the rhythm mode you shoot orbs that follow a music video. The menu creates a 
 are saved in `beatmaps/`, and the ones put there by hand show up in the list ([file format](docs/BEATMAPS.md)).
 
 Ascent comes with the first reading. The other maps of the game are in the main menu too: choose one and press "Add map" to read it from your VALORANT.
+
+A map also has a deathmatch: you against 13 bots, each one for itself, until somebody gets to the number of kills you choose (40, as in the game).
+The rank you choose says how well the bots fight and which weapons they bring. Ammo runs out: a kill gives some back, and
+whoever dies leaves a pack on the floor that fills your life and ammo.
 
 A map has drills: rounds in one part of it, which the main menu lists by side, attack or defense, and by bomb site. F5 starts one again.
 
@@ -144,6 +149,9 @@ It also runs on Macs with Apple silicon, without Wine. There is no download yet:
 
 Problems and ideas go in [Issues](https://github.com/koalabrezo/ValEngine/issues), and changes in a pull request. Never send a key, a mappings file or anything
 extracted from the game, not even in an issue.
+
+To translate the interface you do not need to know how to program, nor to build anything: [Translating](docs/TRANSLATING.md) shows how to do it in the
+browser. Each language has a list of what is missing, and a language that is not there can be added.
 
 ## License
 

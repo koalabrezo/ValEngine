@@ -51,7 +51,16 @@ void App::restartBots() {
     waitsToStart = true;
     resetParts();
     bots.reset(test.on ? 7u : std::random_device{}());
+    deathmatchView.clear(&sound);
+    matchMoment = {};
+    if (Deathmatch* d = deathmatch()) d->setGoal(int(settings.deathmatchGoal)), d->setRank(int(settings.botsRank));
+    if (deathmatch() && test.agent.empty()) {
+        // before the first of them appears
+        botRenderer.agents.apart = agentInUse;
+        bots.agents = botRenderer.agents.bodies();
+    }
     if (drill) drill->reset(test.on ? 7u : std::random_device{}());
+    if (deathmatch()) standUp();
 }
 
 // Its own key: everything from the start, with the 3, 2, 1.
@@ -187,6 +196,7 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& damage, bool is
         for (const auto& [hit, wall] : kills) feedKill(hit, weapon.name(), wall);
         for (size_t i = 0; i < kills.size(); i++) narrateKill(kills[i].first, false, int(kills.size() - 1 - i));
         life = mode->lifeAfterKill(life);
+        rewardKills(dead);
     }
 }
 
@@ -258,6 +268,8 @@ void App::die(int region, const Vec3& dir) {
 }
 
 void App::suffer(const Vec3& eye) {
+    constexpr float kSeen = 6000;  // cm: farther than this, nobody sees the blood of a bot that another one hit
+    Deathmatch* match = deathmatch();
     for (const BotShot& b : bots.shots) {
         const Vec3 d = b.from - eye;
         const float n = std::max(1.f, std::sqrt(dot(d, d)));
@@ -268,6 +280,9 @@ void App::suffer(const Vec3& eye) {
             parts.damage(b.part, b.damage);
             continue;
         }
+        if (b.hits >= 0 && dot(b.struck - eye, b.struck - eye) < kSeen * kSeen)
+            impacts.body(b.struck, b.dir, b.regionHit == Head ? 1 : b.regionHit == Leg ? 2 : 0, b.kills, settings.blood > 0, b.dist, 1, -1);
+        if (b.foe != Bot::kPlayer && b.damage <= 0) continue;  // the fight of two others
         measures.shotsAgainst++;
         if (!botRenderer.isSilenced(b.gun)) gameHud.danger(b.who, b.from, time);
         // who shoots without seeing leaves its marks on the wall: they say where the shots come through
@@ -277,13 +292,14 @@ void App::suffer(const Vec3& eye) {
                 const Vec3 at = b.from + b.dir * touch.dist, off = at - eye;
                 if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, std::sqrt(dot(off, off)), sideOf(at, eye));
             }
-        if (b.damage <= 0 || life <= 0) continue;
+        if (b.damage <= 0 || life <= 0 || (match && match->isSafe())) continue;
         life -= b.damage;
         player.tag(b.wall ? Tag::ThroughWall : Tag::Bullet);
         measures.damageTaken += b.damage;
         gameHud.hurt(b.from, time);
         if (narrates()) narrator.say(sound, life > 0 ? narration.hurt(b.damage) : narration.died());
         if (life <= 0) {
+            if (match) match->killedBy(b.who);
             die(b.region, d * (-1 / n));
             chatDeath(b);
             gameHud.killed({fighter(b.agent), fighter(-1), gunName(b.gun), b.region == Head, b.wall}, time);

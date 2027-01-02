@@ -57,8 +57,11 @@ bool hud::canDisplay(Language language) {
 }
 
 std::vector<std::string> hud::languageNames() {
-    // The English interface can offer Chinese without loading a Chinese font.
-    return {localeInfo(Language::English).name, inChinese() ? localeInfo(Language::Chinese).name : "Simplified Chinese"};
+    std::vector<std::string> names;
+    for (int i = 0; i < int(Language::Count); i++) names.push_back(localeInfo(Language(i)).name);
+    // The others can offer Chinese without loading a Chinese font.
+    if (!inChinese()) names[size_t(Language::Chinese)] = "Simplified Chinese";
+    return names;
 }
 
 void hud::mergeChinese(float size, bool bold, ImFont* input) {

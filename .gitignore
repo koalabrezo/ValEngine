@@ -33,6 +33,8 @@ play/
 *.icons
 *.map
 *.air
+*.amb
+*.dm
 *.bot
 *.fx
 *.hud

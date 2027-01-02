@@ -34,6 +34,7 @@ static class Refresh {
             case "Sky.map": new Map(p, "Ascent").ConvertSky(file); return 0;
             case "Bot.bot": new Weapon(p).Bot(file); return 0;
             case "Spike.spike": new Weapon(p).Spike(file); return 0;
+            case "Deathmatch.dm": new Weapon(p).Deathmatch(file); return 0;
             case "Impacts.fx": new Weapon(p).Impacts(file); return 0;
             case "Jett.abilities": new Weapon(p).Abilities("Wushu", file); return 0;
             case "WeaponStats.txt": return Stats.Table(p, file);

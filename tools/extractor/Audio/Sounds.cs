@@ -192,7 +192,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
         Log.Step("Notice", $"audio {id} not found");
         return null;
     }
-    // Volume by distance: the first curve of the attenuation tied to the sound (property 70).
+    // Volume by distance: the first curve of the attenuation tied to the sound (property 70), or to the nearest node above it that has one.
     // Comes out as gain every 250 uu, from 0 to 10000. The game stores gain minus 1 and the shape of each segment.
     public const int CurvePoints = 41;
     static float Shape(string f, float t) => f switch { "Constant" => 0, "Log3" => 1 - MathF.Pow(1 - t, 3),
@@ -200,7 +200,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
         "Sine" => MathF.Sin(t * MathF.PI / 2), "InvSCurve" => t < .5f ? MathF.Sin(t * MathF.PI) / 2 : 1 - MathF.Sin(t * MathF.PI) / 2,
         "SCurve" => (1 - MathF.Cos(t * MathF.PI)) / 2, "SineRecip" => 1 - MathF.Cos(t * MathF.PI / 2), _ => t };
     float[] Distance(BaseHierarchy b) {
-        var id = b.PropBundle.Props.Where(p => p.Id == 70).Select(p => p.Value.u32).FirstOrDefault();
+        var id = Chain(b).SelectMany(q => q.PropBundle.Props).Where(p => p.Id == 70).Select(p => p.Value.u32).FirstOrDefault(i => i != 0);
         if (id == 0 || Datum(id) is not HierarchyAttenuation a || a.Curves.Length == 0)
             return [.. Enumerable.Repeat(1f, CurvePoints)];
         Log.Step("Distance curve",
@@ -483,7 +483,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
                 float High(int id) => Chain(b).Sum(q => q.PropBundle.PropRanges.Where(p => p.Id == id).Select(p => p.Max.f32).FirstOrDefault());
                 var cents = Sum(2);
                 r.Add(new(db, Sum(59) + actionDelay, cents + Low(2), cents + High(2), v,
-                    Distance(Chain(b).FirstOrDefault(q => q.PropBundle.Props.Any(p => p.Id == 70 && p.Value.u32 != 0)) ?? b))
+                    Distance(b))
                     { Quieter = Low(0), Louder = High(0) });
                 if (Ambient && rep is { LoopCount: not 1 } && rep.PlaylistFlags.ToString().Contains("IsContinuous")) {
                     var pause = (rep.TransitionTime ?? 0) / 1000;

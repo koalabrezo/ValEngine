@@ -109,15 +109,11 @@ void App::hudGame() {
     if (alive) hudAbilities();
     if (alive && abilityInHand() && abilities->ammo >= 0) gameHud.drawAmmo("Jett:X", abilities->ammo, abilities->magazine, -1, false);
     std::array<GameHud::Item, 3> items;
-    const auto capitals = [](std::string t) {
-        for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return t;
-    };
     for (size_t k = 0; k < items.size(); k++) {
         const std::string name = k < 2 ? loadout[k] : kKnife;
         const auto& keys = settings.keys.t[size_t(ActPrimary) + k];
         const Skin* skin = skinInUse[name].empty() ? nullptr : findSkin(name, skinInUse[name]);
-        items[k] = {name, k < 2 ? capitals(tr(name)) : tr("MELEE"), skin ? capitals(skin->displayName()) : "", tr(keyName(keys[0] ? keys[0] : keys[1]))};
+        items[k] = {name, k < 2 ? upperCase(tr(name)) : tr("MELEE"), skin ? upperCase(skin->displayName()) : "", tr(keyName(keys[0] ? keys[0] : keys[1]))};
     }
     gameHud.drawInventory(items, hand);
     hudUse();
@@ -163,6 +159,7 @@ void App::hudHitboxes() {
 
 // The score of each mode: kills against deaths, kills against who got to the center, or the combo against the misses.
 void App::hudTop() {
+    if (deathmatch()) return hudDeathmatch();
     GameHud::Top top;
     if (alive) top.mine.alive = {agentInUse};
     top.life = lifeAndArmor().first / 100;
@@ -199,6 +196,7 @@ void App::hudTop() {
 }
 
 void App::hudBoard() {
+    if (deathmatch()) return boardDeathmatch();
     const auto percent = [](int part, int all) { return std::to_string(all ? 100 * part / all : 0) + "%"; };
     const auto text = [](int n) { return std::to_string(n); };
     GameHud::Board board{agentInUse, nameOf(agentInUse), level.name.empty() ? "" : "[ " + (inEnglish() ? mapName(level.name) : levelTitle()) + " ]", alive, {}};
@@ -222,7 +220,7 @@ void App::hudBoard() {
     }
     for (GameHud::Column& c : board.columns)
         if (c.width == 0) c.width = GameHud::Board::kColumns / float(board.columns.size());
-    gameHud.drawBoard(board);
+    gameHud.drawBoard({board});
 }
 
 void App::hudInfo() {

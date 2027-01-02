@@ -1,5 +1,6 @@
 // Keys, player movement and weapon, once per frame.
 #include "app/app.h"
+#include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -55,7 +56,7 @@ void App::readKeys() {
     wasValid = valid;
     if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
     if (ui.captureAction >= 0) captureKey();
-    if (!ui.menuOpen && hasWeapons && clicked[ActShop]) ui.shopOpen = !ui.shopOpen && !editor;
+    if (!ui.menuOpen && hasWeapons && clicked[ActShop]) ui.shopOpen = !ui.shopOpen && !editor && mayBuy();
 }
 
 // Choosing a key in the menu: waits for everything to be released and takes the first.
@@ -234,7 +235,7 @@ void App::dieOfMap(const std::string& by) {
     if (player.rope) letGo(player);
     die(Body, {std::cos(yaw), std::sin(yaw), 0});
     if (narrates()) narrator.say(sound, narration.died());
-    chat.say(ChatLog::Channel::Match, by == "Fall" ? "Killed by the fall" : "Killed by the door", time);
+    chat.say(ChatLog::Channel::Match, by == "Fall" ? tr("Killed by the fall") : tr("Killed by the door"), time);
     gameHud.killed({fighter(-1), fighter(-1), "Fall"}, time);
 }
 

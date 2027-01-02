@@ -124,7 +124,7 @@ void Bots::dress(Bot& b) {
     for (int i = 0; i < int(agents.size()); i++) {
         if (agents[size_t(i)] < 0) continue;
         all.push_back(i);
-        if (std::none_of(list.begin(), list.end(), [&](const Bot& o) { return &o != &b && o.exists && o.agent == i; })) free.push_back(i);
+        if (std::none_of(list.begin(), list.end(), [&](const Bot& o) { return &o != &b && (o.exists || rules.everyone) && o.agent == i; })) free.push_back(i);
     }
     const auto& from = free.empty() ? all : free;
     b.agent = from.empty() ? -1 : from[rng_() % from.size()];
@@ -161,7 +161,9 @@ bool Bots::spawn(Bot& b, const World& m, const Player& player) {
         b = {};
         if (uses) uses->appeared(size_t(&b - list.data()));
         b.agent = last;
-        dress(b);
+        if (rules.everyone) b.foe = Bot::kNobody;
+        if (rules.everyone && last >= 0 && size_t(last) < agents.size() && agents[size_t(last)] >= 0) b.body = agents[size_t(last)];
+        else dress(b);
         b.j.pos = p + Vec3{0, 0, 2};
         b.ant = b.j;
         b.life = rules.armor ? 150.f : 100.f;
@@ -233,10 +235,52 @@ bool Bots::spawn(Bot& b, const World& m, const Player& player) {
 // reference measurement for automatic weapons.
 static constexpr float kContinuous[3][4] = {{.88f, .83f, .89f, .91f}, {.84f, .69f, .85f, .88f}, {.71f, .46f, .72f, .83f}};
 
-// One shot, straight along dir, with all its pellets. The body of the player is three capsules.
-void Bots::fire(Bot& b, const World& m, const Player& player, const Vec3& from, const Vec3& dir, float away) {
+bool Bots::mayFight(const Bot& b, int who, const Player&) const {
+    if (who == Bot::kPlayer) return !rules.playerOut;
+    return who >= 0 && size_t(who) < list.size() && &list[size_t(who)] != &b && list[size_t(who)].alive;
+}
+
+// Another bot, as the one who aims at it sees the player.
+Player Bots::bodyOf(int who, const Player& player) const {
+    if (who < 0) return player;
+    Player j = list[size_t(who)].j;
+    j.eye = head(list[size_t(who)]);
+    return j;
+}
+
+// It stays with the one it is fighting while it sees them. Otherwise, the nearest one in front of it.
+void Bots::chooseFoe(Bot& b, const World& m, const Player& player) {
+    constexpr float kView = 55 * kDegrees;
+    const Vec3 from = b.j.pos + Vec3{0, 0, head(b)};
+    const auto seen = [&](int who) {
+        const Player j = bodyOf(who, player);
+        return m.sees(from, j.pos + Vec3{0, 0, j.eye});
+    };
+    if (mayFight(b, b.foe, player) && seen(b.foe)) {
+        b.seesPlayer = true;
+        return;
+    }
+    b.seesPlayer = false;
+    std::vector<std::pair<float, int>> ahead;
+    for (int i = Bot::kPlayer; i < int(list.size()); i++) {
+        if (i == b.foe || !mayFight(b, i, player)) continue;
+        const Vec3 d = (i < 0 ? player.pos : list[size_t(i)].j.pos) - b.j.pos;
+        if (std::fabs(turnTo(b.yaw, std::atan2(d.y, d.x))) < kView) ahead.emplace_back(dot(d, d), i);
+    }
+    std::sort(ahead.begin(), ahead.end());
+    for (const auto& [away, who] : ahead) {
+        if (!seen(who)) continue;
+        b.foe = who;
+        b.seesPlayer = true;
+        b.aware = b.knew = false;
+        b.tSees = b.guesses = b.tLost = b.tCalled = 0;
+        return;
+    }
+}
+
+// One shot, straight along dir, with all its pellets. The body of the player is three capsules, and so is the one of another bot.
+void Bots::fire(Bot& b, const World& m, const Vec3& from, const Vec3& dir, float away) {
     const WeaponStats& w = guns_[size_t(b.gun)];
-    const Vec3 eye = player.pos + Vec3{0, 0, player.eye};
     BotShot t;
     t.from = from;
     t.who = int(&b - list.data());
@@ -245,12 +289,22 @@ void Bots::fire(Bot& b, const World& m, const Player& player, const Vec3& from, 
     t.dist = away;
     t.dir = dir;
     t.blind = !b.seesPlayer;
-    const struct {
+    t.foe = b.foe;
+    struct Capsule {
         Vec3 a, b;
         float r;
-        int reg;
-    } c[] = {{eye, eye, 13, Head}, {player.pos + Vec3{0, 0, player.height * .5f}, eye - Vec3{0, 0, 38}, 19, Body},
-        {player.pos + Vec3{0, 0, 14}, player.pos + Vec3{0, 0, player.height * .42f}, 14, Leg}};
+        int reg, who;
+    };
+    std::vector<Capsule> c;
+    const auto body = [&](const Player& j, int who) {
+        const Vec3 eye = j.pos + Vec3{0, 0, j.eye};
+        c.insert(c.end(), {{eye, eye, 13, Head, who}, {j.pos + Vec3{0, 0, j.height * .5f}, eye - Vec3{0, 0, 38}, 19, Body, who},
+            {j.pos + Vec3{0, 0, 14}, j.pos + Vec3{0, 0, j.height * .42f}, 14, Leg, who}});
+    };
+    if (!rules.everyone) body(you_, Bot::kPlayer);
+    else for (int i = Bot::kPlayer; i < int(list.size()); i++) if (mayFight(b, i, you_)) body(bodyOf(i, you_), i);
+    struct Wound { float damage = 0, most = 0, dist = 0; int region = Body; bool wall = false; };
+    std::map<int, Wound> wounds;  // of the other bots
     const float spread = w.shot.pellets > 1 ? curveValue(w.released.error, 0, 3) * kDegrees : 0;
     dice::uniform_real_distribution<float> u(0, 1);
     float most = 0;
@@ -263,11 +317,12 @@ void Bots::fire(Bot& b, const World& m, const Player& player, const Vec3& from, 
             way = way * (1 / norm(way));
         }
         float nearby = 1e9f;
-        int region = Body;
+        int region = Body, who = Bot::kPlayer;
         for (const auto& q : c)
             if (const float d = capsuleRadius(from, way, q.a, q.b, q.r); d >= 0 && d < nearby) {
                 nearby = d;
                 region = q.reg;
+                who = q.who;
             }
         if (nearby > 1e8f) continue;
         float left = 1;
@@ -278,12 +333,34 @@ void Bots::fire(Bot& b, const World& m, const Player& player, const Vec3& from, 
             if (left <= 0) continue;
         }
         const float damage = w.shot.damage.at(nearby, region) * left;
+        if (who >= 0) {
+            Wound& hit = wounds[who];
+            hit.damage += damage;
+            hit.wall |= left < 1;
+            if (damage > hit.most) hit.most = damage, hit.region = region, hit.dist = nearby;
+            continue;
+        }
         t.wall |= left < 1;
         t.damage += damage;
         if (damage > most) {
             most = damage;
             t.region = region;
         }
+    }
+    for (const auto& [who, wound] : wounds) {
+        Bot& target = list[size_t(who)];
+        Hit h;
+        h.found = true;
+        h.region = wound.region;
+        h.damage = wound.damage;
+        h.dist = wound.dist;
+        target.j.tag(wound.wall ? Tag::ThroughWall : Tag::Bullet);
+        hurt(target, h, dir, t.who);
+        t.hits = who;
+        t.struck = from + dir * wound.dist;
+        t.regionHit = wound.region;
+        t.kills = h.killed;
+        if (h.killed) kills.push_back({t.who, who, b.gun, wound.region == Head, wound.wall});
     }
     shots.push_back(t);
     b.tFlash = 0;
@@ -363,7 +440,7 @@ void Bots::snipe(Bot& b, const World& m, const Player& player, float dt) {
     const bool hits = u(rng_) < (1 - (1 - b.accuracy) * rules.misses) * (horizontalSpeed(player) > 200 ? kMoving : 1);
     const float away = norm(v), off = hits ? 0 : (45 + 50 * u(rng_)) * (rng_() & 1 ? 1.f : -1.f) / away,
         g = std::atan2(v.y, v.x) + off, h = std::atan2(v.z, std::hypot(v.x, v.y));
-    fire(b, m, player, from, {std::cos(g) * std::cos(h), std::sin(g) * std::cos(h), std::sin(h)}, away);
+    fire(b, m, from, {std::cos(g) * std::cos(h), std::sin(g) * std::cos(h), std::sin(h)}, away);
     b.wait = std::max(kAimsAgain, 1 / guns_[size_t(b.gun)].shot.fireRate);
     if (--b.magazine <= 0) reload(b);
 }
@@ -428,7 +505,7 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
         b.shooting = false;
         return;
     }
-    fire(b, m, player, from, dir, away);
+    fire(b, m, from, dir, away);
     if (blind && isSniper(b.gun)) b.guesses = 0;  // one is enough
     const WeaponStats& w = guns_[size_t(b.gun)];
     constexpr float kFinger = 1.3f, kSlow = 5;  // a trigger pulled for each shot is slower than the weapon; from here down there are no bursts
@@ -606,6 +683,7 @@ void Bots::stepFallen(const World& m, const Player& player, float dt) {
 
 void Bots::step(const World& m, const Player& player, const MovementSettings& mov, float dt) {
     const Vec3 eye = player.pos + Vec3{0, 0, player.eye};
+    you_ = player;
     step_++;
     unsigned n = 0;
     time_ += dt;
@@ -632,10 +710,20 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             }
         }
         const bool looks = (step_ + n++) % 8 == 0;
-        if (looks) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
+        if (rules.everyone) {
+            b.safe = std::max(0.f, b.safe - dt);
+            if (!mayFight(b, b.foe, player)) {
+                b.foe = Bot::kNobody;
+                b.aware = b.knew = b.seesPlayer = false;
+                b.guesses = b.tCalled = b.tSees = 0;
+            }
+            if (looks) chooseFoe(b, m, player);
+        } else if (looks) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
+        const Player foe = bodyOf(b.foe, player);
+        const Vec3 foeEye = foe.pos + Vec3{0, 0, foe.eye};
         b.ant = b.j;
         b.before = b.motion;
-        suspect(b, m, player, dt);
+        suspect(b, m, foe, dt);
         if (pilot) pilot->prepare(which, b, dt);
         else b.zoomed = isSniper(b.gun) && b.seesPlayer && b.aware;
         const WeaponStats& w = guns_[size_t(b.gun)];
@@ -643,8 +731,8 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             b.loaded = b.gun;
             b.magazine = w.magazine;
         }
-        watch(b, eye, dt);
-        aim(b, m, player, dt);
+        watch(b, foeEye, dt);
+        aim(b, m, foe, dt);
         Command c;
         c.yaw = b.yaw;
         if (pilot) c = pilot->drive(which, b, dt);
@@ -662,7 +750,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             breakIn(b, did, dt);
         }
         auto others = bodies(&b);
-        others.push_back({player.pos, player.height});
+        if (!rules.playerOut) others.push_back({player.pos, player.height});
         MovementSettings own = mov;
         own.weaponFactor = w.speed;
         stepMovement(b.j, c, own, m, dt, &others);
@@ -748,8 +836,9 @@ Hit Bots::aimAt(const Vec3& from, const Vec3& dir, float until, float k, size_t*
     return a;
 }
 
-void Bots::hurt(Bot& target, Hit& a, const Vec3& dir) {
+void Bots::hurt(Bot& target, Hit& a, const Vec3& dir, int by) {
     target.dissolves = false;
+    if (target.safe > 0) a.damage = 0;
     a.agent = target.agent;
     a.who = int(&target - list.data());
     if (target.tFirst < 0) target.tFirst = time_;
@@ -758,12 +847,18 @@ void Bots::hurt(Bot& target, Hit& a, const Vec3& dir) {
         target.motion.hit = 0;
         target.motion.hitClip = sideClip("HitReact", a.region, dir, target.motion.feet);
         target.tCalled = 1;
+        // it turns to who hit it, unless it is already fighting another one
+        if (rules.everyone && target.foe != by && !(target.seesPlayer && target.aware)) {
+            target.foe = by;
+            target.seesPlayer = target.aware = target.knew = false;
+            target.tSees = target.guesses = 0;
+        }
         return;
     }
     a.killed = true;
     a.lasted = time_ - target.tFirst;
     target.alive = false;
-    if (pilot) pilot->died(size_t(&target - list.data()));
+    if (pilot) pilot->slain(size_t(&target - list.data()), by);
     target.tDeath = target.motion.death = 0;
     target.motion.deathClip = sideClip("Death", a.region, dir, target.motion.feet, a.region != Leg && rng_() & 1 ? "_Small" : "");
 }

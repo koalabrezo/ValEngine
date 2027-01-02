@@ -30,6 +30,8 @@ add_library(val_rules STATIC
   src/game/bots/bots.cpp
   src/game/drills/attack_drill.cpp
   src/game/drills/awareness.cpp
+  src/game/deathmatch/deathmatch.cpp
+  src/game/deathmatch/senses.cpp
   src/game/drills/defense_drill.cpp
   src/game/drills/drill_code.cpp
   src/game/drills/drill_plan.cpp
@@ -91,6 +93,7 @@ add_library(val_game STATIC
   src/game/abilities/ability_view.cpp
   src/game/bots/agent_pool.cpp
   src/game/bots/bot_renderer.cpp
+  src/game/deathmatch/deathmatch_view.cpp
   src/game/spike/spike_view.cpp
   src/game/maps/level.cpp
   src/game/modes/game_mode.cpp
@@ -126,6 +129,7 @@ add_executable(ValEngine WIN32
   src/app/chat.cpp
   src/app/combat.cpp
   src/app/crosshair_view.cpp
+  src/app/deathmatch_play.cpp
   src/app/drawing.cpp
   src/app/drills/drill_editor.cpp
   src/app/drills/drill_editor_view.cpp
@@ -133,6 +137,7 @@ add_executable(ValEngine WIN32
   src/app/file_picker.cpp
   src/app/game_hud/abilities_hud.cpp
   src/app/game_hud/chat_hud.cpp
+  src/app/game_hud/free_for_all_hud.cpp
   src/app/game_hud/game_hud.cpp
   src/app/game_hud/hud_art.cpp
   src/app/game_hud/key_icon.cpp
@@ -181,7 +186,7 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene valorant_config)
+foreach(name language abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene valorant_config)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}")

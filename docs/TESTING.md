@@ -40,7 +40,7 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 
 | Variable | Effect |
 | --- | --- |
-| `VAL_LANGUAGE` | Set `zh-CN` for Simplified Chinese. Unset, `en-US` or unsupported values select English. Tests ignore saved preferences. |
+| `VAL_LANGUAGE` | The language, such as `pt-BR`, `es`, `fr` or `zh-CN`. Unset, `en-US` or unsupported values select English. Tests ignore saved preferences. |
 | `VAL_SHOW` | `1` shows the window and lets the sound out, with `VAL_VOLUME`. Only when the person asks to watch |
 | `VAL_TIME`, `VAL_DT` | seconds until the capture; fixed step, for runs that repeat exactly |
 | `VAL_WEAPON`, `VAL_SKIN`, `VAL_REQUEST`, `VAL_SWAP` | weapon; skin file; skin by name; weapon to change to at 1 s |
@@ -64,6 +64,7 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_RESOLUTION`, `VAL_TRUE_STRETCH`, `VAL_RENDER_SCALE` | `1440 1080`; `1` stretches the world too; in %. With a resolution, `VAL_CLICKS` is in its pixels |
 | `VAL_SHOP`, `VAL_FULLSCREEN`, `VAL_CROSSHAIR`, `VAL_TOGGLE`, `VAL_VOLUME`, `VAL_BLOOD`, `VAL_VOICES`, `VAL_TRACERS`, `VAL_BLOOM`, `VAL_NOFX` | interface, sound and image |
 | `VAL_SONG`, `VAL_SONG_FROM`, `VAL_EDITOR`, `VAL_NEW_SONG` | rhythm mode: beatmap to open, with its full path; second where it starts; `1` with the menu open shows the editor, and `VAL_NEW_SONG=1` makes it place the first orbs, which are saved in the file. `VAL_ACTION=hunt` plays the song |
+| `VAL_DEATHMATCH` | plays the deathmatch of the map, with this number of kills as the goal and, after it, the rank of the bots (`40 8`, from 0 to 8) |
 | `VAL_DRILL` | name of a file of `build/drills`, without extension: plays it on the map; with `VAL_EDITOR=1`, opens it in the editor, from `VAL_EYE`. Needs `VAL_BOTS` to show anybody |
 | `VAL_CLIPBOARD` | what the clipboard has when the test starts: a drill code, a crosshair code. The one of the computer is not touched |
 | `VAL_SONG_VIDEO` | `1` shows the video of the song, in the game and in the editor; without it, the map |
@@ -89,8 +90,8 @@ what they print easier to read ([how to use them](NEW_AGENT.md)).
 
 ## Interface languages
 
-The game starts in English regardless of the Windows display language. Players can opt into Simplified Chinese
-in **General → Language**. Normal exit saves the selection as `en-US` or `zh-CN` in `settings.ini`. A missing or
+The game starts in English regardless of the Windows display language. Players choose another one
+in **General → Language**. Normal exit saves its code, such as `pt-BR`, in `settings.ini`. A missing or
 unsupported value selects English. The earlier preview's explicit `language=2` selection still opens in Chinese.
 
 Use `build\Release\ValEngine.exe --preview` for an interactive, windowed preview. It opens General and saves settings
@@ -115,8 +116,7 @@ Check the door prompt at one and three seconds. English should display “Availa
 The UI falls back to English if the necessary Simplified Chinese font is missing.
 
 The [Simplified Chinese catalog](../src/game/ui/locales/zh-CN.inc) uses the displayed English text as keys.
-Keep format conversions, file names and `##` button IDs intact and run the `language` test. New locales should
-be reviewed by a native speaker before they are added to the release.
+[Translating](TRANSLATING.md) explains how to find what is missing, fill it in and add a language.
 
 ### Skin names
 
