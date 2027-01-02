@@ -448,6 +448,18 @@ static bool invert(const float m[16], float r[16]) {
     return true;
 }
 
+void Impacts::putSpray(Vec3 point, Vec3 normal, ID3D11ShaderResourceView* image) {
+    if (!image || !data_ || (!sprays_.empty() && sprays_.back().age < 3.f)) return;
+    normal = straight(normal);
+    WallSpray item{};
+    item.point = point;
+    item.normal = normal;
+    item.right = straight(cross(normal, Vec3{0, 0, 1}));
+    item.image = image;
+    if (sprays_.size() >= 3) sprays_.erase(sprays_.begin());
+    sprays_.push_back(std::move(item));
+}
+
 void Impacts::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun,
     ID3D11ShaderResourceView* reflection, float dt) {
     if (!data_) return;
@@ -456,7 +468,9 @@ void Impacts::draw(Renderer& v, const Camera& cam, const Light& light, const Vec
     takeMeasure(v, cam);
     for (Mark& m : marks_) m.t += dt;
     std::erase_if(marks_, [](const Mark& m) { return m.t >= m.l->life; });
-    if (!marks_.empty()) {
+    for (auto& item : sprays_) item.age += dt;
+    std::erase_if(sprays_, [](const WallSpray& item) { return item.age >= 30.f; });
+    if (!marks_.empty() || !sprays_.empty()) {
         struct {
             float vp[16], inv[16];
             float p[4], n[4], a[4], screen[4], tone[4], glow[4];
@@ -478,6 +492,21 @@ void Impacts::draw(Renderer& v, const Camera& cam, const Light& light, const Vec
             x->PSSetSamplers(0, 1, sa_.GetAddressOf());
             x->PSSetShaderResources(0, 1, &z);
             const float cy = std::cos(cam.yaw), sy = std::sin(cam.yaw), cp = std::cos(cam.tilt), sp = std::sin(cam.tilt);
+            // Use the existing depth projector in full-colour alpha mode.
+            for (const auto& item : sprays_) {
+                const Vec3 p = item.point - cam.eye, n = item.normal, a = item.right;
+                if (dot(p, n) >= 0) continue;
+                const float values[24] = {
+                    p.x,p.y,p.z,30.f, n.x,n.y,n.z,4.f,
+                    a.x,a.y,a.z,std::min(1.f,30.f-item.age),
+                    v.width(),v.height(),1.f,1.f, 0,0,0,0, 0,0,0,0
+                };
+                std::memcpy(q.p, values, sizeof values);
+                x->UpdateSubresource(cb_.Get(), 0, nullptr, &q, 0, 0);
+                x->OMSetBlendState(covers_.Get(), nullptr, ~0u);
+                x->PSSetShaderResources(1, 1, item.image.GetAddressOf());
+                x->Draw(36, 0);
+            }
             for (const Mark& m : marks_) {
                 const Vec3 p = m.p - cam.eye;
                 if (p.x * cy * cp + p.y * sy * cp + p.z * sp < -m.tam * 2) continue;

@@ -53,6 +53,17 @@ void App::saveLoadout() {
     std::ofstream f(fresh);
     f << "weapon\t" << wantedWeapon << "\nother\t" << loadout[size_t(1 - slotOf(wantedWeapon))] << '\n';
     f << "hands\t" << agentInUse << '\n';
+    // Save all four spray wheel slots
+    for (size_t i = 0; i < spraySlots.size(); ++i) {
+        if (!spraySlots[i].empty()) {
+            f << "spray" << i << '\t'
+              << spraySlots[i] << '\n';
+        }
+    }
+
+    // Save the active spray slot
+    f << "activeSpraySlot\t"
+      << activeSlot << '\n';
     for (const auto& [n, c] : skinInUse)
         if (!c.empty()) f << n << '\t' << c << '\n';
     f.close();
@@ -72,10 +83,37 @@ void App::readSavedLoadout() {
                 loadout[size_t(slotOf(c))] = c;
                 if (n == "weapon") wantedWeapon = c;
             }
-        } else if (n == "hands") agentInUse = c;
+        } else if (n == "hands") {
+            agentInUse = c;
+        }
+        else if (n.size() == 6 &&
+                 n.starts_with("spray") &&
+                 n[5] >= '0' && n[5] <= '3') {
+
+            const size_t index =
+                size_t(n[5] - '0');
+
+            if (c.size() == 36 &&
+                c.find_first_not_of(
+                    "0123456789abcdefABCDEF-"
+                ) == std::string::npos) {
+
+                spraySlots[index] = c;
+            }
+        }
+        else if (n == "activeSpraySlot") {
+            if (c.size() == 1 &&
+                c[0] >= '0' && c[0] <= '3') {
+
+                activeSlot = c[0] - '0';
+            }
+        }
         else if (findWeapon(n) || n == kKnife)
             if (const Skin* k = findSkin(n, c); k && isCurrent(skinFile(dataFolder, *k), "TRAt")) skinInUse[n] = c;
     }
+
+    // Restore active spray after reading all slots
+    equippedSpray = spraySlots[activeSlot];
 }
 
 void App::use(const std::string& n, const std::string& color, bool take) {

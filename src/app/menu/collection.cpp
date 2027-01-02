@@ -2,12 +2,65 @@
 // where a skin is chosen, and choosing one never changes the weapon in the hand. The hands of the agent are here too.
 #include "app/app.h"
 #include "game/ui/language.h"
+#include "engine/assets/picture.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <fstream>
 
 namespace {
+    // Load and cache a spray thumbnail
+    const HudImage* loadSprayTexture(
+        HudArt& art,
+        ID3D11Device* device,
+        const std::filesystem::path& folder,
+        const std::string& uuid)
+    {
+        const std::string key = "spray:" + uuid;
+
+        // Reuse an already loaded texture
+        if (art.owns(key))
+            return art.find(key);
+
+        // Accept UUID characters only
+        if (uuid.empty() ||
+            uuid.find_first_not_of(
+                "0123456789abcdefABCDEF-"
+            ) != std::string::npos)
+            return nullptr;
+
+        const auto file = folder / (uuid + ".png");
+
+        if (!device)
+            return nullptr;
+
+        try {
+            const auto picture = readPicture(file, 256);
+
+            if (!picture)
+                return nullptr;
+
+            auto textures = createTextures(
+                device, {*picture}
+            );
+
+            if (textures.empty() || !textures[0])
+                return nullptr;
+
+            art.own(key, {
+                textures[0],
+                false,
+                float(picture->w),
+                float(picture->h)
+            });
+
+            return art.find(key);
+        }
+        catch (const std::exception&) {
+            return nullptr;
+        }
+    }
     // A skin with its variants: the first is the skin as it comes.
     struct Family {
         std::string_view key;
@@ -374,29 +427,599 @@ void App::collectionAgents() {
 
 // Collection - Sprays page
 void App::collectionSprays() {
+    HudArt& art = kit.art;
     const float center = kit.center();
 
-    // Page title
+    loadSprayCatalog();
+
+    showcase.behindWanted.clear();
+
+    if (sprayCatalog.empty()) {
+        kit.middle(
+            HudArt::Regular, 22,
+            {center, 450},
+            "Spray catalogue missing or empty",
+            MenuKit::cream(.75f)
+        );
+        return;
+    }
+
+
+    static std::string previousSearch;
+
+    // Remember missing images to avoid repeated disk reads
+    static std::map<std::string, bool> missingImages;
+
+    const auto sprayFolder =
+        settingsFile.parent_path()
+        .parent_path().parent_path()
+        / L"local" / L"sprays";
+
+    auto sprayImage = [&](const std::string& id)
+        -> const HudImage* {
+
+        if (id.empty()) return nullptr;
+
+        if (missingImages.contains(id))
+            return nullptr;
+
+        const HudImage* image = loadSprayTexture(
+            art, renderer.dev(), sprayFolder, id
+        );
+
+        if (!image)
+            missingImages[id] = true;
+
+        return image;
+    };
+
+    if (selectedSpray.empty())
+        selectedSpray = sprayCatalog.front().uuid;
+
+    // -----------------------------------------
+    // LEFT PANEL - SEARCH
+    // -----------------------------------------
+
+    constexpr float listX = 44;
+    constexpr float listY = 220;
+    constexpr float listWidth = 388;
+    constexpr float listHeight = 710;
+    constexpr float side = 120;
+    constexpr float pitch = 128;
+
+    kit.typing(
+        sprayFilter,
+        sizeof sprayFilter,
+        tr("Search"),
+        {listX, 150},
+        {listWidth - 55, 52},
+        13,
+        true
+    );
+
+    if (kit.button(
+        "X##clear-spray-search",
+        {listX + listWidth - 48, 150},
+        {48, 52}
+    )) {
+        sprayFilter[0] = 0;
+    }
+
+    if (previousSearch != sprayFilter) {
+        previousSearch = sprayFilter;
+        ImGui::SetNextWindowScroll({0, 0});
+    }
+
+    const std::string search =
+        upperCase(std::string(sprayFilter));
+
+    // -----------------------------------------
+    // LEFT PANEL - SCROLLABLE SPRAY GRID
+    // -----------------------------------------
+
+    kit.beginArea(
+        "spray-inventory",
+        {listX, listY},
+        {listWidth, listHeight}
+    );
+
+    int count = 0;
+
+    for (const auto& spray : sprayCatalog) {
+
+        if (!search.empty() &&
+            upperCase(spray.name).find(search)
+                == std::string::npos)
+            continue;
+
+        const ImVec2 at{
+            listX + float(count % 3) * pitch,
+            kit.areaTop() + float(count / 3) * pitch
+        };
+
+        ++count;
+
+        // Skip items outside the visible area
+        if (!kit.shows(at.y, side))
+            continue;
+
+        const ImVec2 size{side, side};
+
+        ImGui::PushID(spray.uuid.c_str());
+
+        bool over = false;
+
+        if (kit.zone(
+            "spray-card",
+            at, size, &over,
+            HudArt::MenuHover,
+            HudArt::MenuClick
+        )) {
+            selectedSpray = spray.uuid;
+        }
+
+        const bool selected =
+            selectedSpray == spray.uuid;
+
+        const bool worn =
+            std::find(
+                spraySlots.begin(),
+                spraySlots.end(),
+                spray.uuid
+            ) != spraySlots.end();
+
+        // Card background
+        art.rect(
+            at, size,
+            selected
+                ? MenuKit::green(.19f)
+                : MenuKit::cream(over ? .15f : .06f)
+        );
+
+        // Thumbnail
+        const HudImage* image =
+            sprayImage(spray.uuid);
+
+        if (image) {
+            kit.fit(
+                image,
+                {at.x + 7, at.y + 7},
+                {side - 14, side - 14}
+            );
+        }
+        else {
+            // Temporary text fallback
+            kit.middle(
+                HudArt::Regular,
+                10,
+                {at.x + side / 2, at.y + side / 2},
+                kit.shortened(
+                    HudArt::Regular,
+                    10,
+                    spray.name,
+                    side - 14
+                ),
+                MenuKit::cream(.65f)
+            );
+        }
+
+        // Selection border
+        kit.border(
+            at, size,
+            selected
+                ? MenuKit::green()
+                : MenuKit::cream(over ? .75f : .25f)
+        );
+
+        // Equipped indicator
+        if (worn) {
+            art.rect(
+                {at.x, at.y + side - 4},
+                {side, 4},
+                MenuKit::green()
+            );
+        }
+
+        // Animated spray indicator
+        if (spray.animated) {
+            art.rect(
+                {at.x + 4, at.y + 4},
+                {36, 19},
+                {0, 0, 0, .75f}
+            );
+
+            art.text(
+                HudArt::Bold,
+                9,
+                {at.x + 8, at.y + 6},
+                "ANI",
+                MenuKit::green()
+            );
+        }
+
+        if (ImGui::IsItemHovered(
+            ImGuiHoveredFlags_DelayShort
+        )) {
+            ImGui::SetTooltip(
+                "%s",
+                spray.name.c_str()
+            );
+        }
+
+        ImGui::PopID();
+    }
+
+    kit.endArea(
+        std::max(
+            1.f,
+            float((count + 2) / 3) * pitch
+                - (pitch - side)
+        )
+    );
+
+    // Inventory counter
+    kit.middle(
+        HudArt::Medium,
+        13,
+        {listX + listWidth / 2, 960},
+        std::to_string(count) + " SPRAYS",
+        MenuKit::cream(.65f)
+    );
+
+    // -----------------------------------------
+    // CENTRE PANEL - SELECTED SPRAY
+    // -----------------------------------------
+
+    const auto selectedEntry = std::find_if(
+        sprayCatalog.begin(),
+        sprayCatalog.end(),
+        [&](const SprayEntry& spray) {
+            return spray.uuid == selectedSpray;
+        }
+    );
+
+    const float wheelX = kit.width() - 265.f;
+    const float previewX =
+        (listX + listWidth + wheelX - 215.f) / 2.f;
+
+    const float previewSize = std::clamp(
+        wheelX - 215.f - (listX + listWidth) - 60.f,
+        140.f,
+        420.f
+    );
+
+    if (selectedEntry != sprayCatalog.end()) {
+
+        const std::string title =
+            upperCase(selectedEntry->name);
+
+        const float titleWidth =
+            art.measure(HudArt::Title, 30, title).x;
+
+        const float maxTitleWidth =
+            std::max(120.f, previewSize + 40.f);
+
+        const float titleSize =
+            titleWidth > maxTitleWidth
+                ? 30.f * maxTitleWidth / titleWidth
+                : 30.f;
+
+        kit.middle(
+            HudArt::Title,
+            titleSize,
+            {previewX, 185},
+            title,
+            MenuKit::cream()
+        );
+
+        const HudImage* preview =
+            sprayImage(selectedSpray);
+
+        if (preview) {
+            kit.fit(
+                preview,
+                {
+                    previewX - previewSize / 2,
+                    510 - previewSize / 2
+                },
+                {previewSize, previewSize}
+            );
+        }
+        else {
+            kit.middle(
+                HudArt::Regular,
+                16,
+                {previewX, 510},
+                "Image unavailable",
+                MenuKit::cream(.55f)
+            );
+        }
+
+        if (selectedEntry->animated) {
+            kit.middle(
+                HudArt::Medium,
+                13,
+                {previewX, 770},
+                "ANIMATED SPRAY",
+                MenuKit::green()
+            );
+        }
+    }
+
+    // -----------------------------------------
+    // RIGHT PANEL - FOUR SLOT SPRAY WHEEL
+    // -----------------------------------------
+
+    const float wheelY = 490.f;
+    const float radius = 190.f;
+    const float unit = art.unit();
+
+    ImDrawList* draw = art.list();
+
+    const ImVec2 wheelCenter{
+        wheelX * unit,
+        wheelY * unit
+    };
+
+    // Wheel background
+    draw->AddCircleFilled(
+        wheelCenter,
+        radius * unit,
+        IM_COL32(8, 20, 30, 145),
+        100
+    );
+
+    // Outer ring
+    draw->AddCircle(
+        wheelCenter,
+        radius * unit,
+        MenuKit::cream(.35f).packed(),
+        100,
+        2.f * unit
+    );
+
+    // Inner ring
+    draw->AddCircle(
+        wheelCenter,
+        65.f * unit,
+        MenuKit::cream(.35f).packed(),
+        80,
+        2.f * unit
+    );
+
+    // Centre circle
+    draw->AddCircle(
+        wheelCenter,
+        15.f * unit,
+        MenuKit::green(.85f).packed(),
+        40,
+        2.f * unit
+    );
+
+    // Diagonal separators
+    constexpr float pi = 3.14159265f;
+
+    for (int i = 0; i < 4; ++i) {
+        const float angle =
+            pi / 4.f + float(i) * pi / 2.f;
+
+        const float dx = std::cos(angle);
+        const float dy = std::sin(angle);
+
+        draw->AddLine(
+            {
+                (wheelX + dx * 65.f) * unit,
+                (wheelY + dy * 65.f) * unit
+            },
+            {
+                (wheelX + dx * radius) * unit,
+                (wheelY + dy * radius) * unit
+            },
+            MenuKit::cream(.3f).packed(),
+            2.f * unit
+        );
+    }
+
+    // Top, right, bottom, left
+    const ImVec2 positions[4] = {
+        {wheelX, wheelY - 125.f},
+        {wheelX + 125.f, wheelY},
+        {wheelX, wheelY + 125.f},
+        {wheelX - 125.f, wheelY}
+    };
+
+    for (int i = 0; i < 4; ++i) {
+        ImGui::PushID(i);
+
+        const ImVec2 pos = positions[i];
+
+        const ImVec2 at{
+            pos.x - 48,
+            pos.y - 48
+        };
+
+        bool over = false;
+
+        if (kit.zone(
+            "spray-slot",
+            at,
+            {96, 96},
+            &over,
+            HudArt::MenuHover,
+            HudArt::MenuClick
+        )) {
+            activeSlot = i;
+            equippedSpray = spraySlots[activeSlot];
+            saveLoadout();
+        }
+
+        // Highlight active wheel slot
+        if (activeSlot == i || over) {
+            draw->AddCircleFilled(
+                {pos.x * unit, pos.y * unit},
+                53.f * unit,
+                MenuKit::green(
+                    activeSlot == i ? .23f : .1f
+                ).packed(),
+                60
+            );
+        }
+
+        if (activeSlot == i) {
+            draw->AddCircle(
+                {pos.x * unit, pos.y * unit},
+                53.f * unit,
+                MenuKit::green().packed(),
+                60,
+                2.f * unit
+            );
+        }
+
+        const HudImage* slotImage =
+            sprayImage(spraySlots[i]);
+
+        if (slotImage) {
+            kit.fit(
+                slotImage,
+                {pos.x - 40, pos.y - 40},
+                {80, 80}
+            );
+        }
+        else {
+            kit.middle(
+                HudArt::Medium,
+                22,
+                pos,
+                spraySlots[i].empty() ? "+" : "?",
+                MenuKit::cream(.65f)
+            );
+        }
+
+        ImGui::PopID();
+    }
+
+    // Wheel heading
     kit.middle(
         HudArt::Title,
-        42,
-        {center, 160},
-        "SPRAYS",
+        22,
+        {wheelX, 230},
+        "SPRAY WHEEL",
         MenuKit::cream()
     );
 
-    // Temporary message
+    // Selected slot information
     kit.middle(
-        HudArt::Regular,
-        22,
-        {center, 450},
-        "No sprays loaded yet",
+        HudArt::Medium,
+        14,
+        {wheelX, 720},
+        "SLOT " + std::to_string(activeSlot + 1),
         MenuKit::cream(.75f)
     );
 
-    // Return to Collection
-    if (kit.button("BACK TO COLLECTION",
-        {center - 150, 850}, {300, 55})) {
-        shelf.sprays = false;
+    // -----------------------------------------
+    // EQUIP BUTTON
+    // -----------------------------------------
+
+    const bool isEquipped =
+        spraySlots[activeSlot] == selectedSpray;
+
+    const bool canEquip =
+        sprayImage(selectedSpray) != nullptr;
+
+    if (kit.button(
+        isEquipped ? "EQUIPPED" : "EQUIP",
+        {wheelX - 145, 755},
+        {290, 60},
+        isEquipped
+            ? MenuKit::Look::Plain
+            : MenuKit::Look::Main,
+        canEquip && !isEquipped,
+        HudArt::SkinEquip
+    )) {
+        spraySlots[activeSlot] = selectedSpray;
+        equippedSpray = selectedSpray;
+        saveLoadout();
     }
+
+    // Clear selected slot
+    if (kit.button(
+        "CLEAR SLOT",
+        {wheelX - 145, 830},
+        {290, 48},
+        MenuKit::Look::Plain,
+        !spraySlots[activeSlot].empty()
+    )) {
+        spraySlots[activeSlot].clear();
+        equippedSpray.clear();
+        saveLoadout();
+    }
+}
+
+// Load the local spray catalogue
+void App::loadSprayCatalog() {
+    if (sprayCatalogLoaded) return;
+
+    const auto base = settingsFile.parent_path();
+
+    auto file = base.parent_path().parent_path()
+        / L"local" / L"sprays.csv";
+
+    if (!std::filesystem::exists(file)) {
+        file = base / L"local" / L"sprays.csv";
+    }
+
+    std::ifstream input(file);
+    if (!input.is_open()) return;
+
+    sprayCatalog.clear();
+
+    std::string line;
+
+    // Skip CSV column headings
+    std::getline(input, line);
+
+    while (std::getline(input, line)) {
+        if (line.empty()) continue;
+
+        std::vector<std::string> fields;
+        std::string field;
+        bool quoted = false;
+
+        for (size_t i = 0; i < line.size(); ++i) {
+            const char ch = line[i];
+
+            if (ch == '"') {
+                if (quoted && i + 1 < line.size()
+                    && line[i + 1] == '"') {
+                    field += '"';
+                    ++i;
+                } else {
+                    quoted = !quoted;
+                }
+            } else if (ch == ',' && !quoted) {
+                fields.push_back(field);
+                field.clear();
+            } else {
+                field += ch;
+            }
+        }
+
+        fields.push_back(field);
+
+        if (quoted || fields.size() != 3) continue;
+        if (fields[0].empty() || fields[1].empty()) continue;
+
+        SprayEntry spray;
+        spray.uuid = fields[0];
+        spray.name = fields[1];
+
+        spray.animated =
+            fields[2] == "True" ||
+            fields[2] == "true" ||
+            fields[2] == "1";
+
+        sprayCatalog.push_back(spray);
+    }
+
+    sprayCatalogLoaded = !sprayCatalog.empty();
 }

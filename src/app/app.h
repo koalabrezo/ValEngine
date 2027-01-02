@@ -716,6 +716,23 @@ private:
     SkinPictures pictures;
     int page = MatchPage;
     std::array<int, kPages> subpage{};
+    // Spray catalogue
+    struct SprayEntry {
+        std::string uuid;
+        std::string name;
+        bool animated = false;
+    };
+
+    std::vector<SprayEntry> sprayCatalog;
+    std::string equippedSpray;
+    // Persistent spray wheel
+    std::array<std::string, 4> spraySlots{};
+    int activeSlot = 0;
+    std::string selectedSpray;
+    bool sprayCatalogLoaded = false;
+    char sprayFilter[192]{};
+
+    void loadSprayCatalog();
     struct Shelf {
         std::string weapon, color;  // open in the Collection, and the skin being looked at
         bool agents = false;

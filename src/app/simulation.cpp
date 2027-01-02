@@ -1,5 +1,6 @@
 // Keys, player movement and weapon, once per frame.
 #include "app/app.h"
+#include "engine/assets/picture.h"
 #include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
@@ -29,6 +30,7 @@ void App::lookAtKeys() {
         for (int q = 1; q < 255; q++) look(q);
         return;
     }
+    look('T');
     for (const auto& keys : settings.keys.t)
         for (const int q : keys)
             if (q > 0 && q < 255) look(q);
@@ -74,6 +76,34 @@ void App::readKeys() {
         const bool moves = q <= ActWalk || q == ActShop;
         if (typing || ui.menuOpen || (ui.shopOpen && !moves)) valid[q] = held[q] = false;
         clicked[q] = valid[q] && (turned || fresh);
+    }
+    // Dedicated spray key. Respect any existing user binding.
+    if (pressed['T'] && !wasPressed['T'] && playing() && !test.on && !editor &&
+        !level.isMenu && !ui.shopOpen && !chatOpen && !clicked[ActChat] &&
+        !clicked[ActShop] && ui.captureAction < 0 && !ImGui::GetIO().WantTextInput &&
+        !bots.fallen && !outside() && !rhythm && impacts.isReady() && !settingsFile.empty()) {
+        const auto trySpray = [&]() {
+            for (const auto& binding : settings.keys.t)
+                for (const int key : binding) if (key == 'T') return;
+            const auto& id = spraySlots[size_t(activeSlot)];
+            if (id.size() != 36 || id.find_first_not_of("0123456789abcdefABCDEF-") != std::string::npos) return;
+            const float cp = std::cos(camera.tilt);
+            const Vec3 ray = Vec3{cp * std::cos(camera.yaw), cp * std::sin(camera.yaw), std::sin(camera.tilt)} * 500.f;
+            const RayHit hit = level.world().raycast(camera.eye, camera.eye + ray);
+            if (!hit.found || hit.t <= 0 || hit.t > 1 || hit.part >= 0 ||
+                std::fabs(hit.n.z) > .65f || dot(hit.n, hit.n) < .5f) return;
+            const auto base = settingsFile.parent_path();
+            const auto relative = std::filesystem::path(L"local") / L"sprays" / (id + ".png");
+            auto pic = readPicture(base.parent_path().parent_path() / relative, 512);
+            if (!pic) pic = readPicture(base / relative, 512);
+            if (!pic) return;
+            try {
+                auto images = createTextures(renderer.dev(), {*pic});
+                if (!images.empty() && images.front())
+                    impacts.putSpray(camera.eye + ray * hit.t, hit.n * (dot(ray, hit.n) > 0 ? -1.f : 1.f), images.front().Get());
+            } catch (const std::exception&) { return; }
+        };
+        trySpray();
     }
     wasPressed = pressed;
     if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
