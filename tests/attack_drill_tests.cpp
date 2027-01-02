@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 #include <map>
 static int failures = 0;
 
@@ -356,7 +357,7 @@ int main() {
         one.few = one.many = 100;
         one.seconds = 0;
         const WallRules soft{{.8f}, {{0, 1}, {100, 0}}};
-        int blind[2]{}, through = 0, never = 0;
+        int blind[2]{}, through = 0, never = 0, peeked = 0;
         float longest = 0;
         for (int crosses = 0; crosses < 2; crosses++)
             for (unsigned k = 1; k <= 20; k++) {
@@ -378,8 +379,14 @@ int main() {
                 h.bots.crosses = g.bots.crosses;
                 h.player.pos = {500, 500, 1};
                 h.player.vel = {0, 520, 0};
-                h.run(8);
-                never += h.blind;
+                // one that looks around the corner may see the player there, and then it is no longer only what it heard
+                bool saw = false;
+                for (int i = 0; i < 8 * 128 && !saw; i++) {
+                    h.run(1 / 128.f);
+                    saw = std::any_of(h.bots.list.begin(), h.bots.list.end(), [](const Bot& b) { return b.seesPlayer; });
+                    never += std::exchange(h.blind, 0);
+                }
+                peeked += saw;
             }
         std::printf("     %d shots through the wall, %d of them hit\n", blind[1], through);
         verifies("shoots through the wall at who went behind it", float(blind[1]), 40, 400);
@@ -387,6 +394,7 @@ int main() {
         verifies("   for a moment only", longest, .1f, 2);
         verifies("   not through one that stops the bullet", float(blind[0]), 0, 0);
         verifies("   nor at who it only heard", float(never), 0, 0);
+        verifies("   and most of the times it does not go to look", float(peeked), 0, 12);
     }
 
     // one of them dies: the others know from where, and do something about it

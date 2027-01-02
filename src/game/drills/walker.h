@@ -19,6 +19,7 @@ struct Walker {
     size_t next = 0;  // point of the path it is going to
     bool there = false, stuck = false;  // stuck: could not go on, and stays where it is
     Command move(const DrillSpot& spot, const Bot& b, float dt);
+    void pass(size_t corner) { next = std::max(next, corner + 1), nearest_ = 1e9f, since_ = 0, seen_.reset(); }
     float faces(const DrillSpot& spot, const Watched& watch, const Vec3& pos) const;  // where it looks, from pos
     float nods(const DrillSpot& spot, const Watched& watch, const Vec3& pos) const;  // and how far up or down
 private:
@@ -41,6 +42,9 @@ public:
     bool stuck() const { return walker_.stuck; }
     Command move(const Bot& b, float dt) { return walker_.move(way_, b, dt); }
     float faces(const Vec3& pos) const;  // ahead
+    const std::vector<Vec3>& path() const { return way_.path; }
+    size_t next() const { return walker_.next; }
+    void pass(size_t corner) { walker_.pass(corner); }  // went around it some other way
 private:
     Walker walker_;
     DrillSpot way_;

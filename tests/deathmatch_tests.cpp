@@ -257,6 +257,34 @@ int main() {
         verifies("alone, it keeps looking around: turns in 20 s", turned / 6.2831853f, 2, 30);
     }
 
+    std::printf("\n== they keep moving ==\n");
+    for (const int rank : {0, 4, 8}) {
+        Match g(world, ways, 100, 21, rank);
+        g.game.setRank(rank);
+        g.run(7);
+        std::vector<float> stands(13);
+        float longest = 0, still = 0, free = 0;
+        constexpr float kSeconds = 90;
+        for (float t = 0; t < kSeconds; t += kStep) {
+            g.step();
+            for (size_t i = 0; i < stands.size(); i++) {
+                const Bot& b = g.bots.list[i];
+                const bool stays = b.alive && !b.dozes && !b.fights() && horizontalSpeed(b.j) < 60;
+                stands[i] = stays ? stands[i] + kStep : 0;
+                longest = std::max(longest, stands[i]);
+                still += stays * kStep;
+                free += (b.alive && !b.dozes && !b.fights()) * kStep;
+            }
+        }
+        int peeks = 0;
+        for (const int n : g.game.peeks) peeks += n;
+        std::printf("rank %d: %d kills, %d peeks, %d holds\n", rank, g.kills, peeks, g.game.held);
+        verifies("nobody camps: the longest one stays in a place, in seconds", longest, 0, 4);
+        verifies("   and the share of the time without moving", still / free, 0, .6f - .03f * float(rank));
+        if (rank == 8) verifies("   the good ones peek", float(peeks), 20, 1e6f);
+        verifies("   and hold an angle only now and then, each one in a minute", float(g.game.held) / 13 / (kSeconds / 60), 0, 1.5f);
+    }
+
     std::printf("\n== what they hold ==\n");
     {
         const auto all = [](int rank, std::initializer_list<BotGun> guns) {

@@ -3,6 +3,7 @@
 // while it sprays. Reaction is what it does with its feet about the same news, instead of going on as if nothing had happened.
 #pragma once
 #include "game/drills/awareness.h"
+#include "game/drills/peek.h"
 #include "game/drills/walker.h"
 #include <optional>
 #include <random>
@@ -27,7 +28,8 @@ public:
     std::optional<Awareness::Kind> noticed() { return std::exchange(noticed_, std::nullopt); }  // once, when it takes notice
     // The steps while it fights; one that is crouched, behind something low, stays there.
     Command fight(const Bot& b, const World& world, bool crouched, float dt);
-    void calm() { began_ = false; }  // the fight is over
+    void duck(float seconds) { ducksFor_ = seconds; }  // comes out crouching: once, when the fight begins
+    void calm() { began_ = false; ducksFor_ = 0; }  // the fight is over
 private:
     std::optional<Vec3> opening(const Awareness& mind, const Vec3& eyes, float yaw) const;
     std::optional<Vec3> aim_;
@@ -36,9 +38,11 @@ private:
     int place_ = -1, aimedAt_ = -1;
     Vec3 aimedFrom_;
     float turnsIn_ = 0, slow_ = .3f;  // seconds until it takes notice
+    float luck_ = .5f;  // whether it moves while it aims, against how well it plays
     bool keen_ = true;  // also turns its back to what it watches for steps far away
     Vec3 from_;  // where the fight began
     bool began_ = false, ducks_ = false, blocked_ = false;
+    float ducksFor_ = 0;  // seconds it stays crouched from when the fight begins
     float side_ = 1, since_ = 0, every_ = .3f;  // of the sidesteps: which way, for how long, and until it turns
     unsigned step_ = 0;
 };
@@ -54,11 +58,13 @@ public:
     // Once per step, after Instincts::watch. leaves: may go; home: where it comes back to, or nowhere.
     void step(const Bot& b, const Awareness& mind, Instincts& instincts, bool leaves, const std::optional<Vec3>& home, float dt, std::mt19937& rng);
     Command move(const Bot& b, float dt);
-    float faces(const Vec3& pos) const { return run_.faces(pos); }  // ahead
+    float faces(const Vec3& pos) const { return peek_.on() ? peek_.yaw(pos) : run_.faces(pos); }  // ahead
+    bool hides() const { return does_ == Goes && peek_.hides(); }  // only came to look: it does not stop to fight
 private:
     void hold(float seconds) { does_ = Holds, left_ = seconds; }
     Does does_ = Nothing;
     SpikeRun run_;
-    bool away_ = false, sawIt_ = false;
+    Peek peek_;
+    bool away_ = false, sawIt_ = false, backs_ = false;
     float left_ = 0, lost_ = 0;  // seconds until it goes on, and since it lost sight of the player
 };

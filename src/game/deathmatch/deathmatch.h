@@ -4,6 +4,7 @@
 #include "game/deathmatch/senses.h"
 #include "game/drills/drill.h"
 #include "game/drills/instincts.h"
+#include "game/drills/peek.h"
 #include "game/drills/walker.h"
 #include <algorithm>
 #include <array>
@@ -43,6 +44,8 @@ public:
     bool ended() const { return ended_; }
     void skipCountdown() { wait_ = 0, safe_ = kSafe; }  // after another match, whose end was already a wait
     static float windowAfter(int streak);  // seconds for the next kill
+    std::array<int, Peek::kStyles> peeks{};  // how many corners they came out of in each way
+    int held = 0, heldOff = 0;  // and how many angles they went to hold; of those, off angles
     void setRank(int rank) { rank_ = rank; }  // of the bots: what they buy from then on, and how much they notice
     static int shareOf(BotGun gun, int rank);  // of each thousand that one of that rank buys
 
@@ -112,6 +115,14 @@ private:
         Vec3 huntsAt;
         bool chases = false;  // the one it was fighting went out of sight
         unsigned step = 0;
+        Peek peek;
+        // An angle it goes to hold: what it watches, and how long it stays there
+        struct Hold { Vec3 at, watches; float lasts = 0; bool off = false; };
+        std::optional<Hold> holds;
+        int fails = 0;  // ways it looked for in a row and did not find
+        float roams = 0;  // seconds until it may hold another one: nobody camps here
+        float hurt = 0;  // life when the fight began
+        bool backs = false;  // already decided whether to go back behind the corner in this fight
     };
     Stand choose(int who, const Vec3* fell);
     void countSights();
@@ -121,6 +132,8 @@ private:
     void finish();
     bool plan(Actor& a, const Bot& b);
     void sense(size_t which, Bot& b, float dt);
+    void peek(Actor& a, const Bot& b);
+    bool hold(Actor& a, const Bot& b);
     void makeNoise(int who, const Vec3& feet, float reach);
     BotGun drawGun();
     float between(float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng_); }
