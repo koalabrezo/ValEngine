@@ -35,6 +35,7 @@ public:
     void send(const ModFile& who, const std::string& name, const ModValue& value) override;
     Score score() override;
     void say(const ModFile& who, const std::string& text) override;
+    void setCommand(const ModFile& who, const std::string& name, const std::string& about, bool add) override;
     Player player() override;
     void setHealth(float health) override;
     void hurt(float damage) override;

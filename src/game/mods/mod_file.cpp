@@ -124,10 +124,10 @@ ModFile readMod(const fs::path& folder) {
         static constexpr const char* kKinds[]{"key", "switch", "number", "choice"};
         const size_t space = what.find(' ');
         const auto kind = std::find(std::begin(kKinds), std::end(kKinds), what.substr(0, space));
-        if (what == "name") m.name = value.empty() ? m.id : value.substr(0, 60);
-        else if (what == "author") m.author = value.substr(0, 60);
-        else if (what == "version") m.version = value.substr(0, 20);
-        else if (what == "about") m.about = value.substr(0, 400);
+        if (what == "name") m.name = value.empty() ? m.id : startOf(value, 60);
+        else if (what == "author") m.author = startOf(value, 60);
+        else if (what == "version") m.version = startOf(value, 20);
+        else if (what == "about") m.about = startOf(value, 400);
         else if (what == "api") {
             if (float n = 0; !number(value, n) || n < 1) fails("api has to be a number");
             else if (n > float(ModFile::kApi)) fails("it was made for a newer ValEngine");

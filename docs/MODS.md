@@ -599,6 +599,7 @@ end
 | Function | What it does |
 | --- | --- |
 | `game.say(text)` | writes in the chat |
+| `game.command(name, about, f)` | adds a `/name` command to the in-game chat (shown in `/help`) that calls `f(args)`. Call `game.command(name)` with nothing else to remove it |
 | `game.score()` | `.kills`, `.deaths`, `.shots`, `.hits`, `.headshots`, `.accuracy` (0 to 100), `.seconds` |
 | `game.map()` | the name of the map |
 | `game.time()` | real seconds since the place opened |
@@ -799,6 +800,22 @@ function on_kill() game.send("points", 100) end
 local all = 0
 function on_message(name, value)
     if name == "points" then all = all + value end
+end
+```
+
+A chat command that toggles low gravity (players see it in `/help`):
+
+```
+local low = false
+
+function on_start()
+    game.command("moon", "Toggle low gravity", function(args)
+        if args == "on" then low = true
+        elseif args == "off" then low = false
+        else low = not low end
+        rules.set("gravity", low and 0.35 or nil)
+        game.say("Moon gravity: " .. (low and "ON" or "OFF"))
+    end)
 end
 ```
 
