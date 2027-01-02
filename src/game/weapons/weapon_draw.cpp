@@ -1,5 +1,6 @@
 // Loose magazine, casings and the drawing of the weapon on screen.
 #include "game/weapons/weapon_internal.h"
+#include "engine/render/model_points.h"
 #include <random>
 
 // Named place of a model: a bone, a socket or, unknown, its root.
@@ -269,6 +270,7 @@ void Weapon::drawAir(Renderer& v, const Camera& cam, const Light& light, const V
 }
 
 void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun) {
+    drawn.reset();
     if (!item_ || away_ || (leaving_ && item_->name != requestedName_)) return;
     ID3D11DeviceContext* x = v.ctx();
     ModelFrame q{};
@@ -296,7 +298,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     if (!noEffects && !display_) drawAir(v, cam, light, air, sunVisible, sun);
     // The weapon is drawn over the scene, with the depth cleared, so it does not go through walls.
     const bool inLens = scope();  // at full zoom the game hides the weapon and shows the scope border
-    v.clearDepth();
+    if (!lies_) v.clearDepth();
     Camera cam1 = cam;
     cam1.fovH = display_ ? cam.fovH : kWeaponFov;
     if (!num().zoom.empty())
@@ -421,6 +423,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
         worldB = rigidInverse(inSocket() * socket) * sides_[0].turned * onStage;
     }
     const Matrix worldA = inSocket() * socket * worldB;
+    if (!display_ && !inLens) drawn = {ga[0] * worldA, cam1.fovH};
     release(ga, worldA, dtFx_);
     if (traceOut) {
         // measurement: where the sight appears in the view and where the left hand is relative to the weapon, frame by frame
@@ -671,6 +674,49 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
             ? &l->scopeFrame : nullptr)
             parts.push_back({m, os, unseen_ < 3 ? &p.mat : &owner->mat, unseen_ < 3 ? &p : owner, worldA});
         unseen_++;
+    }
+    if (lies_ && others_.empty()) {
+        // what waits for the hands beside the weapon, as the spare rounds, does not lie with it
+        const Matrix back = rigidInverse(*lies_);
+        const Vec3 half = sides_[0].half * 1.1f;
+        std::erase_if(parts, [&](const Part& p) {
+            if (p.m->names.size() != 1) return false;
+            const Vec3 at = ::transformPoint(::transformPoint((p.m->smallest + p.m->largest) * .5f, p.os[0]), back);
+            return std::abs(at.y) > half.y || std::abs(at.z) > half.z;
+        });
+    }
+    if (gathers_) {
+        std::map<const Package*, int> from;
+        for (const Part& p : parts) {
+            if (p.agent || !p.owner) continue;
+            const Package& q = *p.owner;
+            const auto [place, isNew] = from.try_emplace(&q, int(gathers_->mat.size()));
+            if (isNew) {
+                const int firstTex = int(gathers_->tex.size());
+                for (MaterialCpu m : q.mat) {
+                    if (m.color >= 0) m.color += firstTex;
+                    gathers_->mat.push_back(m);
+                }
+                gathers_->tex.insert(gathers_->tex.end(), q.tex.begin(), q.tex.end());
+            }
+            if (p.os.empty()) continue;
+            const Matrix& first = p.os[0];
+            const float scale = std::max(.01f, std::sqrt(first[0] * first[0] + first[1] * first[1] + first[2] * first[2]));
+            for (SkinPoint k : pointsOf(v.ctx(), *p.m, cell / scale)) {
+                const int mat = q.fx.wears.empty() ? k.material : q.fx.wears[size_t(k.material)];
+                if (mat < 0 || !q.mat[size_t(mat)].mode || (size_t(mat) < q.pin.size() && q.pin[size_t(mat)].exists && q.pin[size_t(mat)].blend > 1)) continue;
+                const Matrix& w = p.os[k.bone[std::max_element(k.weight, k.weight + 4) - k.weight]];
+                if (w[0] * w[0] + w[1] * w[1] + w[2] * w[2] < .01f) continue;  // a hidden piece
+                k.p = ::transformPoint(k.p, w);
+                k.size = cell;
+                k.material = place->second + mat;
+                k.bone[0] = 0;
+                std::fill(k.weight, k.weight + 4, 0.f);
+                k.weight[0] = 1;
+                gathers_->points.push_back(k);
+            }
+        }
+        return;
     }
     const auto swapOf = [](const Part& p) { return p.agent || p.owner->fx.wears.empty() ? nullptr : &p.owner->fx.wears; };
     const auto drawPart = [&](const Part& p, const int* priority) {

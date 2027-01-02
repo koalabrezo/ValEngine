@@ -43,14 +43,46 @@ struct Contacts {
     float groundZ = -1e30f;
 };
 
+// Landing on an edge, as the game's own code does it (IsValidLandingSpot and ComputeFloorDist): what is barely touched at the side
+// of the body does not hold it, and whoever falls onto an edge higher than the feet is taken up to it, standing or crouched.
+constexpr float kBarely = 0.15f;
+constexpr float kStepUp = 45;  // MaxStepHeight: no edge higher than this above the feet
+constexpr float kHolds = 0.7f;  // of the radius: how far from an edge the round base still stands on it; taking the body there is ours
+static float pulledUp(float radius, float height) { return std::min(kStepUp, .9f * (height * .5f - radius)); }
+
+// An edge with the wall going on right above it, as where two pieces of a wall meet: nothing to stand on.
+static bool insideWall(const GroundContact& t, const Vec3& body, const World& world) {
+    const Vec3 in{t.point.x - body.x, t.point.y - body.y, 0};
+    const float away = std::hypot(in.x, in.y);
+    if (away < 1) return false;
+    const Vec3 above = t.point + Vec3{0, 0, 2}, way = in * (1 / away);
+    return world.raycast(above - way * 2, above + way * 2, true).found;
+}
+
 // Pushes the capsule out of the geometry and removes the velocity against each surface.
 static Contacts detach(Player& j, float radius, float stair, const World& world) {
     Contacts c;
     for (int i = 0; i < 8; i++) {
         const GroundContact t = world.deeper(j.pos, radius, j.height);
         if (!t.found || t.background <= kSlack * .5f) break;
+        const bool edge = t.faceZ >= kWalkable && t.n.z > 0 && t.n.z < t.faceZ - 0.05f, seam = edge && insideWall(t, j.pos, world);
+        const float sideways = std::hypot(t.point.x - j.pos.x, t.point.y - j.pos.y);
+        // Whoever falls onto an edge ends up on top of it at once; the camera gets there gradually.
+        if (const float up = t.point.z - j.pos.z; !j.onGround && edge && !seam && j.vel.z <= 0 && t.n.z < kWalkable
+            && sideways < radius - kBarely && up <= pulledUp(radius, j.height)) {
+            const float in = std::max(0.f, 1 - radius * kHolds / sideways);
+            const Vec3 top{j.pos.x + (t.point.x - j.pos.x) * in, j.pos.y + (t.point.y - j.pos.y) * in, t.point.z + kSlack};
+            if (free(top, radius, j.height, world)) {
+                j.smooth = std::clamp(j.smooth - (top.z - j.pos.z), -stair, stair);
+                j.pos = top;
+                j.vel.z = 0;
+                c.ground = true;
+                c.groundZ = std::max(c.groundZ, t.point.z);
+                continue;
+            }
+        }
         // Edge of a low floor: whoever walks climbs it in an arc, without losing speed.
-        if (j.onGround && t.faceZ >= kWalkable && t.n.z > 0.001f && t.n.z < kWalkable && t.point.z - j.groundZ <= stair) {
+        if (j.onGround && !seam && t.faceZ >= kWalkable && t.n.z > 0.001f && t.n.z < kWalkable && t.point.z - j.groundZ <= stair) {
             const float dist = radius - t.background, h2 = dist * dist * (1 - t.n.z * t.n.z);
             j.pos.z += std::sqrt(std::max(0.0f, radius * radius - h2)) - dist * t.n.z;
             c.ground = true;
@@ -58,9 +90,9 @@ static Contacts detach(Player& j, float radius, float stair, const World& world)
             if (j.vel.z < 0) j.vel.z = 0;
             continue;
         }
-        // In the air, the edge of a floor higher than the jump's peak is a wall: the base of the body counts as flat.
-        if (!j.onGround && t.faceZ >= kWalkable && t.n.z > 0 && t.n.z < t.faceZ - 0.05f
-            && t.point.z > std::max(j.peakFeet, j.pos.z) + 1) {
+        // In the air, the edge of a floor higher than what the jump reaches is a wall: the base of the body counts as flat.
+        if (!j.onGround && edge
+            && (t.point.z > j.pos.z + pulledUp(radius, j.height) || seam)) {
             const float h = std::sqrt(std::max(0.0f, 1 - t.n.z * t.n.z));
             if (h > 0.05f) {
                 const Vec3 n{t.n.x / h, t.n.y / h, 0};
@@ -73,7 +105,7 @@ static Contacts detach(Player& j, float radius, float stair, const World& world)
                 continue;
             }
         }
-        if (t.n.z > 0 && t.faceZ >= kWalkable) {
+        if (t.n.z > 0 && t.faceZ >= kWalkable && !seam && (j.onGround || sideways < radius - kBarely)) {
             c.ground = true;
             c.groundZ = std::max(c.groundZ, t.point.z);
         }

@@ -19,6 +19,7 @@ if (args.Length < 1) {
           icons <data folder> [part of the name]         pictures of the skins, for the Collection
           bot <output.bot>                               the bot
           spike <output.spike>                           the spike and its defuser
+          deathmatch <output.dm>                         where people start in it, and the health packs
           abilities <agent> <output.abilities>           what is seen and heard of the abilities of an agent
           map <map code> <output.map>                    a map
           sky <output.map>                               the sky of Ascent and what is seen far away
@@ -84,6 +85,10 @@ if (args[0] == "hud") return Keep(args[1], Hud.Read(p, args[1]));
 if (args[0] == "icons") return Icons.Everything(p, args[1], args.ElementAtOrDefault(2));
 if (args[0] == "spike") {
     new Weapon(p).Spike(args[1]);
+    return Keep(args[1]);
+}
+if (args[0] == "deathmatch") {
+    new Weapon(p).Deathmatch(args[1]);
     return Keep(args[1]);
 }
 if (args[0] == "abilities") {

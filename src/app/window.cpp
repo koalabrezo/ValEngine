@@ -1,4 +1,5 @@
 #include "app/window.h"
+#include <shellapi.h>
 #include "engine/render/renderer.h"
 #include <imgui.h>
 #include <imgui_impl_win32.h>
@@ -80,6 +81,12 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return TRUE;
             }
             break;
+        case WM_DROPFILES: {
+            wchar_t name[32768];
+            if (DragQueryFileW(HDROP(w), 0, name, 32768)) ui.dropped = name;
+            DragFinish(HDROP(w));
+            return 0;
+        }
         case WM_CLOSE:
             ui.quit = true;
             return 0;
@@ -95,8 +102,10 @@ HWND createWindow(HINSTANCE instance, bool full) {
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
-    return full ? CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, 0, 0,
+    const HWND made = full ? CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, 0, 0,
         GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, instance, nullptr)
         : CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_OVERLAPPEDWINDOW, 80, 60, 1296, 759, nullptr, nullptr,
         instance, nullptr);
+    if (made) DragAcceptFiles(made, TRUE);
+    return made;
 }

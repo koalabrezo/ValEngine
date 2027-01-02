@@ -70,6 +70,7 @@ struct TestOptions {
     std::wstring song;  // beatmap of the rhythm mode
     double songFrom = 0;
     bool songVideo = false;
+    int deathmatch = 0, deathmatchRank = -1;  // kills that win it; 0: none. Rank of the bots, from 0
     std::string drill;  // one made in the editor: the name of its file; with editor, opens it there
     std::string clipboard;  // what was copied before; the one of the computer is never touched
     bool setup = false;  // reads what is missing before the map, as outside the tests
@@ -80,6 +81,7 @@ struct Options {
     bool preview = false;  // --preview: interactive settings and the built-in training room, no game files
     std::wstring map;  // --map <file>: a map converted by the extractor, or a built-in one by name; without it, the main menu
     std::filesystem::path drill;  // one made in the editor, to play as soon as the map opens
+    bool deathmatch = false;  // or this
     std::filesystem::path exe;
     std::string version;  // of this delivery: tools/dev.ps1 leaves it in version.txt, next to the application
     TestOptions test;

@@ -1,5 +1,6 @@
 // Keys, player movement and weapon, once per frame.
 #include "app/app.h"
+#include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -54,8 +55,9 @@ void App::readKeys() {
     }
     wasValid = valid;
     if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
+    modKeys();
     if (ui.captureAction >= 0) captureKey();
-    if (!ui.menuOpen && hasWeapons && clicked[ActShop]) ui.shopOpen = !ui.shopOpen && !editor;
+    if (!ui.menuOpen && hasWeapons && clicked[ActShop]) ui.shopOpen = !ui.shopOpen && !editor && mayBuy();
 }
 
 // Choosing a key in the menu: waits for everything to be released and takes the first.
@@ -67,7 +69,9 @@ void App::captureKey() {
     if (!ui.menuOpen) ui.captureAction = -1;
     else if (!ui.captureReleased) ui.captureReleased = !which;
     else if (which) {
-        settings.keys.bind(ui.captureAction, ui.captureSlot, which);
+        if (ui.captureAction < kActionCount) settings.keys.bind(ui.captureAction, ui.captureSlot, which);
+        else if (const ModFile* f = modFile(mods.open))  // of a mod
+            if (const ModOption* o = f->option(mods.keyOf)) setMod(*f, *o, float(which));
         ui.captureAction = -1;
     }
 }
@@ -119,7 +123,7 @@ Command App::testCommand() {
 
 void App::simulate() {
     Command c = hands ? handsCommand() : testCommand();
-    bots.rules = mode->botRules(settings, alive);
+    bots.rules = modded(mode->botRules(settings, alive));
     if (test.on) rhythm ? testRhythm() : testHunt();
     c.yaw = yaw;
     c.pitch = pitch;
@@ -128,6 +132,18 @@ void App::simulate() {
     abilityKeys();
     ropeKey();
     MovementSettings mov = settings.mov;
+    // faster, it also needs the push to get there and the brakes to stop
+    if (const float fast = mods.rules[RuleSpeed]; fast > 1) mov.acceleration *= fast, mov.braking *= fast, mov.minFriction *= fast;
+    mov.acceleration *= mods.rules[RuleAcceleration];
+    for (float* f : {&mov.friction, &mov.minFriction, &mov.braking}) *f *= mods.rules[RuleFriction];
+    mov.airFactor *= mods.rules[RuleAirControl];
+    mov.airLimit *= mods.rules[RuleAirControl];
+    // higher, with the same gravity
+    mov.jumpHeight *= mods.rules[RuleJump];
+    mov.jumpTime *= std::sqrt(mods.rules[RuleJump]);
+    mov.crouchedHeight *= mods.rules[RuleCrouchHeight];
+    mov.crouchFactor *= mods.rules[RuleCrouchSpeed];
+    bots.overlooks = mods.rules[RuleOverlooked] > 0;
     if (abilityInHand()) mov.weaponFactor = abilities->weaponFactor();
     else if (hand == 2) mov.weaponFactor = knife.ready() ? knife.speed() : 1;
     else if (weapon.ready())
@@ -139,6 +155,16 @@ void App::simulate() {
         previousPlayer = player;
         c.jump = std::exchange(jumpRequested, false);
         const auto others = botsActive() ? bots.bodies() : std::vector<OtherBody>{};
+        modNow("on_step", kStep);
+        if (ownMovement()) {
+            stepAbilities(c);
+            if (drill) drill->confine(player);
+            if (player.onGround) mods.floor = player.pos.z;
+            if (botsActive()) bots.step(world, player, settings.mov);
+            else bots.stepFallen(world, player, kStep);
+            continue;
+        }
+        mods.floor = -1e9f;
         holdDefuse(c);
         if (portals.holds()) {
             // Buff_TeleportSickness
@@ -169,6 +195,10 @@ void App::simulate() {
 // The camera does not wait for the next step: it follows the player moved by the time that is still to simulate.
 void App::lookAhead(Command c, const MovementSettings& mov) {
     shown = player;
+    if (ownMovement()) {
+        shown.pos = previousPlayer.pos + (player.pos - previousPlayer.pos) * float(stepTime / kStep);
+        return;
+    }
     if (stepTime <= 0) return;
     c.jump = jumpRequested;
     if (defuse.since >= 0 && defuse.leaves < 0) {
@@ -217,7 +247,8 @@ void App::leaveFallZones() {
     float bottom = level.start.pos.z - 2500;
     for (const FallZone& q : level.map.fallZones) {
         bottom = std::min(bottom, q.minZ);
-        fell |= q.touches(p, player.height);
+        // their boxes are bigger than they are. Who is moved by a mod gets anywhere, and only falls by really going down into one
+        fell |= q.touches(p, player.height) && !(ownMovement() && p.z > mods.floor - 200);
     }
     if (life <= 0 || (!fell && p.z >= bottom)) return;
     endFall();
@@ -234,7 +265,7 @@ void App::dieOfMap(const std::string& by) {
     if (player.rope) letGo(player);
     die(Body, {std::cos(yaw), std::sin(yaw), 0});
     if (narrates()) narrator.say(sound, narration.died());
-    chat.say(ChatLog::Channel::Match, by == "Fall" ? "Killed by the fall" : "Killed by the door", time);
+    chat.say(ChatLog::Channel::Match, by == "Fall" ? tr("Killed by the fall") : tr("Killed by the door"), time);
     gameHud.killed({fighter(-1), fighter(-1), "Fall"}, time);
 }
 
@@ -256,9 +287,10 @@ void App::placeCamera() {
     camera.tilt = std::min(pitch + recoil.vertical * .0174532925f, 1.553f);
     camera.fovH = zoomedFov();
     if (bots.fallen) leaveBody();
+    modCamera();
 }
 
-float App::zoomedFov() const { return 2 * std::atan(std::tan(103 * .00872664626f) / weapon.zoom()) * 57.2957795f; }
+float App::zoomedFov() const { return 2 * std::atan(std::tan(103 * .00872664626f) / weapon.zoom()) * 57.2957795f * mods.rules[RuleFov]; }
 
 namespace {
     // The path of the camera is the one of the game (DeathCameraSettings), in less time than the 1 s it takes and the 2.5 s until black. How far it goes comes from the only death of the game that
@@ -326,19 +358,26 @@ void App::updateWeapons() {
     if (usesAbilities()) handsPace = horizontalSpeed(player) / (most * abilities->weaponFactor());
     playAbilities();
     const bool free = defuse.since < 0 && !abilityInHand();
+    const Aim from = aim();
+    weapon.rates = mods.rules[RuleFireRate];
+    weapon.recoils = mods.rules[RuleRecoil];
+    weapon.spreads = mods.rules[RuleSpread];
+    weapon.reloads = mods.rules[RuleReload];
+    weapon.mutesShots = mods.rules[RuleMuteWeapon] > 0;
     if (hand == 2 && knife.ready() && free) {
         knife.walking = shown.vel;
-        knifeEye = camera.eye;
-        knifeDir = {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)};
-        knife.update(dt, buttons, state(knife.speed()), camera.eye, yaw, pitch, world, sound);
+        knifeEye = from.eye;
+        knifeDir = {std::cos(from.yaw) * std::cos(from.pitch), std::sin(from.yaw) * std::cos(from.pitch), std::sin(from.pitch)};
+        knife.update(dt, buttons, state(knife.speed()), from.eye, from.yaw, from.pitch, world, sound);
     }
-    weapon.infiniteReserve = mode->endlessReserve(settings);
-    if (mode->endlessMagazine(settings) && weapon.ready()) weapon.bullets = weapon.num().magazine;
+    weapon.infiniteReserve = mode->endlessReserve(settings) || mods.rules[RuleInfiniteReserve] > 0;
+    if ((mode->endlessMagazine(settings) || mods.rules[RuleInfiniteAmmo] > 0) && weapon.ready()) weapon.bullets = weapon.num().magazine;
     if (hand != 2 && free)
-        weapon.update(dt, buttons, state(weapon.ready() ? weapon.num().speed : settings.mov.weaponFactor), camera.eye, yaw, pitch,
+        weapon.update(dt, buttons, state(weapon.ready() ? weapon.num().speed : settings.mov.weaponFactor), from.eye, from.yaw, from.pitch,
             world, sound);
     else
         weapon.rest(dt);
+    modShots();
     // the scope that has just opened or closed is of this same image: one frame late, the weapon came back with the view still zoomed
     if (!bots.fallen) camera.fovH = zoomedFov();
     // looking for the sun through a whole map is slow: again only after some steps

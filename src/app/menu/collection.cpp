@@ -32,11 +32,6 @@ namespace {
         return result;
     }
 
-    std::string upper(std::string t) {
-        for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return t;
-    }
-
     std::string colorOf(const Skin* s) { return s ? s->color : ""; }
 
     std::vector<std::string> namesOf(const std::string& category) {
@@ -86,7 +81,7 @@ void App::collectionSlot(const std::string& name, ImVec2 at, ImVec2 size) {
         shelf = {name, skinInUse[name], false, ""};
         filter[0] = 0;
     }
-    collectionCard(at, size, name == kKnife ? tr("MELEE") : upper(tr(name)));
+    collectionCard(at, size, name == kKnife ? tr("MELEE") : upperCase(tr(name)));
     const float grown = kit.warm(1, 1.06f) - .04f * kit.held(), w = (size.x - 64) * grown, h = (size.y - 58) * grown;
     const ImVec2 middle{at.x + size.x / 2, at.y + size.y / 2 - 5};
     const HudImage* picture = pictures.of(name, colorOf(skin));
@@ -104,7 +99,7 @@ void App::collectionGrid() {
     const float room = kit.width() - 2 * kListX, gap = std::min(40.f, room * .02f), last = std::min(240.f, room * .15f);
     const float wide = std::min(300.f, (room - 4 * gap - last) / 4);
     float x = kit.center() - (4 * wide + 4 * gap + last) / 2;
-    const auto title = [&](const char* text, float middle, float y) { kit.middle(HudArt::Title, 25, {middle, y}, upper(tr(text)), MenuKit::cream()); };
+    const auto title = [&](const char* text, float middle, float y) { kit.middle(HudArt::Title, 25, {middle, y}, upperCase(tr(text)), MenuKit::cream()); };
     for (const auto& column : kColumns) {
         for (const Group& g : column) {
             title(g.category, x + wide / 2, g.y - 33);
@@ -121,7 +116,7 @@ void App::collectionGrid() {
     title("Agent", x + last / 2, 116);
     const ImVec2 at{x, 149}, size{last, 300};
     if (kit.zone("agent", at, size, nullptr, HudArt::GunHover, HudArt::GunSelect)) shelf = {"", "", true, agentInUse};
-    collectionCard(at, size, upper(agentName()));
+    collectionCard(at, size, upperCase(agentName()));
     kit.fit(kit.art.find("face:" + agentInUse), {at.x + 20, at.y + 30}, {size.x - 40, size.y - 70});
     title("Skins", x + last / 2, 497);
     collectionReading({x, 530}, last);
@@ -162,8 +157,8 @@ void App::collectionReading(ImVec2 at, float wide) {
     if (kit.confirm("delete skins", tr("DELETE THE SKINS READ"),
         tr("Deletes the skins of all weapons and of the melee from this PC. Each one is read again when you equip it, and everything goes back to the standard look. Maps, bots, kill banners and your settings stay."), tr("DELETE")))
         deleteAllSkins();
-    if (kit.confirm("delete maps", "DELETE THE MAPS READ",
-        "Deletes the maps of the game from this PC. Ascent is read again by itself, and each of the others when you add it in Play. Your drills, skins and settings stay.", "DELETE"))
+    if (kit.confirm("delete maps", tr("DELETE THE MAPS READ"),
+        tr("Deletes the maps of the game from this PC. Ascent is read again by itself, and each of the others when you add it in Play. Your drills, skins and settings stay."), tr("DELETE")))
         deleteAllMaps();
 }
 
@@ -219,12 +214,12 @@ void App::deleteAllSkins() {
 
 void App::deleteAllMaps() {
     if (ChatJob& added = chatJobs["map"]; added.line) {
-        chat.change(added.line, ChatLog::Channel::System, "Stopped reading " + added.name, time, false);
+        chat.change(added.line, ChatLog::Channel::System, tr("Stopped reading ") + added.name, time, false);
         added = {};
     }
     const auto [gone, failed] = mapReads.deleteAll(level.name);
-    weaponNotice = std::to_string(gone) + " maps deleted." + (mapReads.deletesLater() ? " The one you are in goes when you leave it." : "")
-        + (failed ? " " + std::to_string(failed) + " could not be deleted." : "");
+    weaponNotice = std::to_string(gone) + tr(" maps deleted.") + (mapReads.deletesLater() ? tr(" The one you are in goes when you leave it.") : "")
+        + (failed ? " " + std::to_string(failed) + tr(" could not be deleted.") : "");
 }
 
 void App::collectionSkins() {
@@ -290,12 +285,12 @@ void App::collectionSkins() {
     const std::string color = colorOf(skin);
     const float stage = kit.width() - kStageEnd - kStageX;
     showSkin(weaponName, color, {kStageX, 262}, {stage, 536});
-    const auto title = upper(skin ? std::string(skin->title()) : tr("Standard"));
+    const auto title = upperCase(skin ? std::string(skin->title()) : tr("Standard"));
     const float width = art.measure(HudArt::Title, 33, title).x;
     const float points = width > stage ? 33 * stage / width : 33;
     art.text(HudArt::Title, points, {kStageX, 176}, title, MenuKit::cream());
     if (skin && !skin->variantName().empty())
-        art.text(HudArt::Medium, 12, {kStageX + 2, 232}, upper(std::string(skin->variantName())), MenuKit::cream(.6f));
+        art.text(HudArt::Medium, 12, {kStageX + 2, 232}, upperCase(std::string(skin->variantName())), MenuKit::cream(.6f));
 
     if (open->looks.size() > 1) {
         constexpr float kSquare = 60, kApart = 10, kTop = 893;
@@ -359,7 +354,7 @@ void App::collectionAgents() {
         kit.paragraph(HudArt::Regular, 10.5f, {kListX, 201}, kListWide, readingHands ? tr("Reading the agents from your VALORANT.")
             : tr("The agents could not be read. See hands.log in the data folder."), MenuKit::cream(.7f));
     else {
-        art.text(HudArt::Title, 33, {kStageX, 176}, upper(name), MenuKit::cream());
+        art.text(HudArt::Title, 33, {kStageX, 176}, upperCase(name), MenuKit::cream());
         kit.fit(art.find("face:" + shelf.agent), {kStageX, 280}, {stage, 500});
         art.text(HudArt::Regular, 10.5f, {kStageX, 917}, tr("The hands that hold your weapons, and the sound of your steps."), MenuKit::cream(.6f));
         const bool isWorn = shelf.agent == agentInUse, waits = handsLoad.valid();

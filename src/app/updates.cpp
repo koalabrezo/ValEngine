@@ -53,7 +53,7 @@ void App::updateButton(bool isSide) {
     else if (view.stage == Stage::Downloading) label = "CANCEL", text = tr("Downloading ") + megabytes(view.done) + tr(" of ") + megabytes(view.total) + " MB";
     else if (view.stage == Stage::Preparing) label = "CANCEL", text = tr("Preparing version ") + view.version;
     else if (view.stage == Stage::Cancelling) label = "CANCEL", text = tr("Cancelling"), on = false;
-    else if (view.stage == Stage::Failed) label = "TRY AGAIN", text = view.error;
+    else if (view.stage == Stage::Failed) label = "TRY AGAIN", text = tr(view.error);
     if (!program.notOpened.empty() && (!label || view.stage == Stage::Offered))
         text = tr("The new version did not open, and this one came back.") + (label ? " " + text : "");
     if (!label && text.empty()) return;

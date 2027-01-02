@@ -28,7 +28,8 @@ how a new version is found, downloaded and installed.
   the world (`App::hudUse`). Every prompt to press a key is in `game_hud/prompts.cpp`. Whatever an ability throws opens the doors that
   open by themselves through one place, `MapParts::passes`: a new ability only has to be in `Abilities::thrown`.
   A part can have more than one switch, turn (the doors of Lotus), be closed by another part that breaks, and crush who is under it (Summit).
-- **What a part sounds like:** `App::partHeardAt` is where the game attaches it, and `followParts` keeps it there while it lasts.
+- **What a part sounds like:** `App::partHeardAt` is where the game attaches it, and `followParts` keeps it there while it lasts. How far it is heard is the
+  attenuation of the sound or of the nearest node above it in Wwise (`Sounds.Distance`): a curve that is 1 all the way means that none was found.
 - **Ambience of a map:** `Map.Ambience.cs` writes `<Map>.amb` beside the map: the rooms, what sounds in a place, and the rounds of what only sounds in
   some of them. `Ambience` plays it; `startRound` counts the rounds.
 - **Color written in a material:** when the compiled program of an opaque material multiplies its texture by a fixed color, `Paints.WrittenTint`
@@ -50,6 +51,15 @@ how a new version is found, downloaded and installed.
   (marks and panels); going in and out of a drill, without reading the map again, is `App::changeMatch`, in `drills_tab.cpp`.
   `regionsOf` says which regions a map has, and a new map goes there. `drill_code.cpp` writes a drill as the text that friends send each
   other: what is added to `DrillPlan` has to go there too, with a new `kVersion` that still reads the previous ones.
+- **Deathmatch:** `src/game/deathmatch` has the rules (`Deathmatch`, a `Drill` whose bots also fight each other): the goal, the places to come back, the
+  ammo of a kill, the packs and what the announcer tells. Kills in a row only last
+  the seconds of `windowAfter`; then the bar, the banner and the skins start again from the first one. `senses.{h,cpp}` is what each bot sees and hears, by rank. `deathmatch_view` draws and plays the
+  packs from `Deathmatch.dm` (`Weapon.Deathmatch.cs`), which also has the places of every map (`Map.Deathmatch.cs`). `src/app/deathmatch_play.cpp` is the
+  player and the page of the menu, and `game_hud/free_for_all_hud.cpp` the top of the screen and the announcement.
+- **Text of the interface:** only in English, inside `tr()`. The other languages are in `src/game/ui/locales` ([Translating](TRANSLATING.md)).
+- **Landing on an edge:** `detach`, in `movement.cpp`, follows the code of the game: whoever falls onto the edge of a floor that is at most `MaxStepHeight`
+  (45) above the feet is taken up to it, standing or crouched (crouched, about 32). So a plain jump gets higher than its 115. Where two pieces of a wall
+  meet, nothing holds the body.
 - **Abilities:** `src/game/abilities/ability_kit.h` is what the application knows of the abilities of any agent, and `kitOf` gives
   the one of the agent in use (`jett.{h,cpp}`, with the numbers of the game; no video or sound). Before each step of the movement
   `push` puts its forces in the `Command`, and `step` runs after it. It says what happened by the names of its events, and

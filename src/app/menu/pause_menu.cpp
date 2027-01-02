@@ -28,7 +28,7 @@ void App::drawMenu() {
     };
     static constexpr Entry kEntries[]{{"MATCH", MatchPage, &App::matchPage}, {"COLLECTION", CollectionPage, &App::collectionPage},
         {"GENERAL", GeneralPage, &App::generalPage}, {"CONTROLS", ControlsPage, &App::controlsPage}, {"CROSSHAIR", CrosshairPage, &App::crosshairPage},
-        {"VIDEO", VideoPage, &App::videoPage}, {"AUDIO", AudioPage, &App::audioPage}};
+        {"VIDEO", VideoPage, &App::videoPage}, {"AUDIO", AudioPage, &App::audioPage}, {"MODS", ModsPage, &App::modsPage}};
     const bool playing = level.isMenu && page == MatchPage;
     kit.begin("menu", 0);  // the room is behind it; over a match, some of the match is still seen
     showcase.coverWanted = kMenuCover;
@@ -49,7 +49,7 @@ void App::drawMenu() {
     }
     std::string where = tr("BACK");  // in the Collection, it says what is open
     if (page == CollectionPage) where = shelf.agents ? tr("AGENT") : shelf.weapon.empty() ? tr("COLLECTION") : shelf.weapon == kKnife ? tr("MELEE") : tr(shelf.weapon);
-    for (char& c : where) c = char(std::toupper(static_cast<unsigned char>(c)));
+    where = upperCase(where);
     const bool inside = page == CollectionPage && (!shelf.weapon.empty() || shelf.agents);
     if (!playing && kit.back(where.c_str())) {
         if (inside) {
@@ -100,10 +100,10 @@ void App::drawMenu() {
     kit.end();
 }
 
-void App::go(const std::wstring& map, const std::filesystem::path& toPlay) {
+void App::go(const std::wstring& map, const std::filesystem::path& toPlay, bool toDeathmatch) {
     if (editor) editor->save();
     if (map != L"Menu") say(HudArt::MapEntered);  // it goes on while the place opens
-    program.next = Program::Next{map, toPlay};
+    program.next = Program::Next{map, toPlay, toDeathmatch};
     ui.quit = true;
 }
 
@@ -119,8 +119,7 @@ void App::restartMatch() {
 
 // The column on the left: what is being played and the ways out of it.
 void App::matchSide() {
-    std::string title = drill || editor ? drillTitle : levelTitle();
-    for (char& c : title) c = char(std::toupper(static_cast<unsigned char>(c)));
+    const std::string title = upperCase(drill || editor ? drillTitle : levelTitle());
     kit.sideTitle(editor ? tr("EDITING") : tr("PLAYING"), title);
     if (!editor && kit.side(tr("RESTART"))) restartMatch();
     if (!options.preview && kit.side(tr("CHANGE MODE"))) go(L"Menu");
@@ -137,13 +136,14 @@ void App::matchPage() {
     std::vector<const char*> names;
     if (own) names.push_back(own);
     const bool hasOptions = takesDrills() && !editor;
-    if (hasOptions) names.insert(names.end(), {tr("DEFENSE"), tr("OPTIONS")});
+    if (hasOptions) names.insert(names.end(), {tr("DEFENSE"), tr("DEATHMATCH"), tr("OPTIONS")});
     names.push_back(tr("SKIN TEST"));
     int& sub = subpage[MatchPage];
     sub = std::clamp(sub, 0, int(names.size()) - 1);
     kit.subtabs(names, sub);
     if (sub == int(names.size()) - 1) return skinTestRows();
-    if (sub == 2) {
+    if (sub == 2) return deathmatchPage();
+    if (sub == 3) {
         kit.beginList("options", MenuKit::kUnderSubtabs);
         kit.section(tr("DRILLS"));
         drillRows();
