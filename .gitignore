@@ -5,6 +5,8 @@ bin/
 obj/
 play/
 /beatmaps/
+/workshop/
+/my workshop/
 /drills/
 /mods/mods.txt
 *.log

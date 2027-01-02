@@ -10,6 +10,7 @@
 #include "game/rhythm/rhythm_game.h"
 #include "game/weapons/weapon.h"
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <memory>
 #include <string>
@@ -17,10 +18,18 @@
 
 class RhythmStage {
 public:
-    bool init(Renderer& renderer, const WallScreen& wall, const std::filesystem::path& folder, HWND window, std::string& error);
+    // The songs that came from the workshop: they are not of the player, so they are not changed here, and their video may have been deleted to make room.
+    struct Workshop {
+        std::filesystem::path folder;
+        std::function<std::string(const std::filesystem::path& song)> state;  // what is going on with it; empty: nothing
+        std::function<void(const std::filesystem::path& song)> download;
+    };
+    bool init(Renderer& renderer, const WallScreen& wall, const std::filesystem::path& folder, Workshop workshop, HWND window, std::string& error);
 
     void update(float dt, bool playing, float volume, const Settings& settings);
     void restart() { begin(0); }
+    void play(const std::filesystem::path& song) { first_ = {song}; }  // with the next frame
+    const std::filesystem::path& file() const { return file_; }  // of the song that is open
     // What happened since the last call, for the skins: each perfect counts as a kill, and a song as a match.
     struct News {
         bool started = false;
@@ -69,11 +78,13 @@ private:
         std::string title, error;  // error: why it cannot be read
         size_t orbs = 0;
         std::filesystem::path video;
-        bool hasVideo = false;
+        bool hasVideo = false, isShared = false;  // isShared: from the workshop
     };
 
     void listSongs();  // the folder and its subfolders; only files that changed are read again
+    void listSongs(const std::filesystem::path& folder, bool isShared, std::vector<Song>& fresh) const;
     void copySong(const std::filesystem::path& file);
+    std::filesystem::path takeSong(const Song& song);  // a copy of one of the workshop, for the player; empty: it could not
     void deleteSong();
     bool ownsVideo(const Song& song) const;  // the video is in the beatmaps folder and no other beatmap uses it
     bool open(const std::filesystem::path& file);
@@ -90,6 +101,7 @@ private:
     std::vector<SpaceScene::Ball> balls() const;
 
     std::filesystem::path folder_, file_;
+    Workshop workshop_;
     HWND window_ = nullptr;
     std::vector<Song> songs_;
     double listedAt_ = -9;
@@ -134,5 +146,5 @@ private:
         std::filesystem::path song;
         double from = 0;
         bool edit = false, isNew = false;
-    } forTest_;
+    } first_;  // what opens with the next frame
 };

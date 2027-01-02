@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+void addSmaller(TextureCpu& picture);  // of format 87: the sizes that come after the first
+
 class SkinPictures {
 public:
     static constexpr const char* kVersion = "TRI1";

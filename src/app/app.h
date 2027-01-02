@@ -56,6 +56,7 @@
 
 std::string mapTitle(const std::wstring& map);  // the name people know it by, and not the one of its file
 std::string mapName(const std::wstring& map);  // the same, as in a sentence
+std::vector<std::pair<std::string, std::string>> mapTitles();  // every map of the game, its file and that name, by name
 
 class App {
 public:
@@ -283,7 +284,7 @@ private:
     void buy(const std::string& weaponName);
 
     // menu/pause_menu.cpp: the menu over the match, which is also the main menu
-    enum Page { MatchPage, CollectionPage, GeneralPage, ControlsPage, CrosshairPage, VideoPage, AudioPage, ModsPage, kPages };
+    enum Page { MatchPage, CollectionPage, GeneralPage, ControlsPage, CrosshairPage, VideoPage, AudioPage, ModsPage, WorkshopTab, kPages };
     void drawMenu();
     void say(MenuKit::Cue cue);
     void menuSounds();  // once per frame: the volume, and what opens and closes
@@ -424,9 +425,22 @@ private:
     const std::vector<SavedDrill>& drillsOf(const std::string& map);
     void drillList(bool defense);
     void shareDrill(const std::filesystem::path& file);  // its code goes to the clipboard
+    std::pair<std::filesystem::path, bool> keepDrill(const DrillPlan& plan);  // its file, and if it is new: the same drill is not kept twice. Empty: it could not
     const DrillPlan* importDrill();  // the one of the code in the clipboard, already saved; null: there is none, and the notice says why
     void tellOfDrills(const std::string& text) { drillNotice = text, drillNoticeAt = time; }
     bool drillNoticeShows() const { return !drillNotice.empty() && time - drillNoticeAt < 10; }
+    // workshop/workshop_tab.cpp
+    void workshopPage();
+    std::filesystem::path songsFolder() const { return dataFolder.parent_path() / L"beatmaps"; }
+    std::vector<WorkshopPage::Thing> workshopThings() const;
+    std::string packForWorkshop(const WorkshopPage::Thing& thing, workshop::Draft& draft) const;
+    std::shared_ptr<workshop::Library> library();
+    bool isInProject() const;
+    void pollLink();
+    void keepDrills();
+    unsigned drillsSeen = 0;  // the revision of the library whose drills were kept
+    double linkAt = 0;
+    bool startsSong = false;  // the rhythm room opens playing
     void loadoutCard(ImVec2 at);
     bool updateReady();  // a new version is in play/next: downloaded, or left there by tools/dev.ps1 publish
     void startUpdater();

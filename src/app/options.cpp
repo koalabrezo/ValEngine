@@ -89,6 +89,8 @@ namespace {
         t.update = isOn("VAL_UPDATE");
         t.updateFrom = env("VAL_UPDATE_FROM");
         t.refresh = isOn("VAL_REFRESH");
+        std::istringstream pictures(env("VAL_PICTURES"));
+        for (std::string file; std::getline(pictures, file, '|');) t.pictures.push_back(std::u8string(file.begin(), file.end()));
         t.shotAt = number("VAL_SHOT", 2.8);
         t.dieAt = number("VAL_DIE");
         t.noEffects = isOn("VAL_NOFX");

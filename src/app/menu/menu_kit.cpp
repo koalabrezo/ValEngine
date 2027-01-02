@@ -777,6 +777,26 @@ bool MenuKit::text(const char* name, char* text, size_t size, const char* empty,
     return changed;
 }
 
+bool MenuKit::writing(const char* name, char* text, size_t size, float tall) {
+    const Row r = row(name, nullptr, tall);
+    const ImVec2 at{edge() - 580, r.y + 8}, room{580, tall - 16};
+    field(at, room, false);
+    ImGui::PushID(name);
+    ImGui::PushFont(art.font(HudArt::Regular), art.letterHeight(HudArt::Regular, kFieldText) * art.unit() / ImGui::GetStyle().FontScaleDpi);
+    for (const ImGuiCol k : {ImGuiCol_FrameBg, ImGuiCol_Border, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_ChildBg, ImGuiCol_ScrollbarBg}) ImGui::PushStyleColor(k, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, pixels({10, 8}));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
+    ImGui::SetCursorScreenPos(pixels(at));
+    const bool changed = ImGui::InputTextMultiline("##text", text, size, pixels(room), ImGuiInputTextFlags_WordWrap);
+    settled_ = ImGui::IsItemDeactivatedAfterEdit();
+    if (ImGui::IsItemActive()) border(at, room, cream(.7f));
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(6);
+    ImGui::PopFont();
+    ImGui::PopID();
+    return changed;
+}
+
 bool MenuKit::color(const char* name, unsigned& rgba) {
     const Row r = row(name, nullptr);
     ImGui::PushID(name);
@@ -881,6 +901,25 @@ int MenuKit::actions(const std::string& name, const std::string& detail, const s
     for (size_t k = 0; k < buttons.size(); k++)
         if (button(buttons[k], {from + float(k) * (kButton + kGap), y + 8}, {kButton, 40}, Look::Plain, !(off >> k & 1))) pressed = int(k);
     return pressed;
+}
+
+bool MenuKit::pick(const std::string& name, const std::string& detail, bool& on) {
+    constexpr float kMark = 22;
+    const float y = areaTop() + y_, tall = 48;
+    y_ += tall + 4;
+    if (!shows(y, tall)) return false;
+    plate({left_, y}, {wide_, tall}, name.c_str());
+    const bool clicked = dim_ == 1 && zone("pick", {left_, y}, {wide_, tall});
+    const ImVec2 mark{left_ + kLabel, y + (tall - kMark) / 2};
+    border(mark, {kMark, kMark}, on ? green(dim_) : cream(.5f * dim_));
+    if (on) art.rect({mark.x + 5, mark.y + 5}, {kMark - 10, kMark - 10}, green(dim_));
+    const float used = art.measure(HudArt::Regular, kRowText, detail).x, from = mark.x + kMark + 16;
+    const std::string shown = shortened(HudArt::Regular, kRowText, name, left_ + wide_ - kRight - used - 20 - from);
+    const float line = y + tall / 2 - art.measure(HudArt::Regular, kRowText, shown).y / 2;
+    art.text(HudArt::Regular, kRowText, {from, line}, shown, cream(dim_));
+    art.text(HudArt::Regular, kRowText, {left_ + wide_ - kRight - used, line}, detail, cream(.5f * dim_));
+    if (clicked) on = !on;
+    return clicked;
 }
 
 bool MenuKit::confirm(const char* id, const char* title, const std::string& text, const char* yes, const char* check, bool* checked) {

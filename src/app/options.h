@@ -60,6 +60,7 @@ struct TestOptions {
     bool toggle = false, wheelTakes = false;
     bool refresh = false;  // reads again what is of an older version
     std::string updateFrom;  // where the new versions are, instead of GitHub: http://127.0.0.1:<port>
+    std::vector<std::filesystem::path> pictures;  // the ones "chosen" to be shared there
     bool update = false;  // presses the update button at 2 s
     double polling = 0;  // above 0: seconds of each run of PollingRun
     bool pollsAsBefore = false;  // with the cursor free and every key read, to compare

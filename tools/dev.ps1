@@ -5,9 +5,11 @@
 #   dev.ps1 test                       automatic tests
 #   dev.ps1 data                       creates or updates build\data, the copy of the played data to work on
 #   dev.ps1 run <map> <folder> [fps] [menu 0|1]    test mode, unseen; the VAL_* variables apply
+#   dev.ps1 workshop                   the game, with a workshop of this computer to try: the folder of PUBLISH of build, or the one of -Folder.
+#                                      With the folder of the website (docs\WORKSHOP.md), also the website, with what is in its "demo"
 #   dev.ps1 publish                    delivers the build and the changed data; the game takes them the next time it opens.
 #                                      Every delivery gets a new version, in the file VERSION
-param([Parameter(Mandatory)][ValidateSet('setup', 'package', 'build', 'test', 'data', 'run', 'publish')][string]$Command,
+param([Parameter(Mandatory)][ValidateSet('setup', 'package', 'build', 'test', 'data', 'run', 'workshop', 'publish')][string]$Command,
     [string]$Map = 'Skins', [string]$Folder, [int]$Fps = 120, [int]$Menu = 0, [int]$Timeout = 300)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -232,6 +234,35 @@ function Publish-Build {
     "Version $version ready: the game takes it the next time it opens."
 }
 
+# A server that only this computer sees, while the game is open. Nothing of this goes in a release.
+function Start-Workshop([string]$served) {
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if (!$python) { throw 'This needs Python: https://www.python.org' }
+    $site = if ($served) { $served } elseif (Test-Path "$root\..\valengine-workshop\tools\build_catalog.py") { "$root\..\valengine-workshop" } else { "$build\my workshop" }
+    if (!(Test-Path $site)) { throw 'There is nothing to serve yet: put something in the folder in WORKSHOP > PUBLISH, or say one with -Folder.' }
+    $site = (Resolve-Path $site).Path; $port = 55480; $page = "http://127.0.0.1:$port/"
+    if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { throw "Something is already using the port $port." }
+    $server = Start-Process $python.Source "-I -X utf8 `"$root\tests\fake_workshop.py`" $port `"$site`"" -WindowStyle Hidden -PassThru
+    try {
+        Start-Sleep -Milliseconds 700
+        if ($server.HasExited) { throw 'The server did not start.' }
+        [void](New-Item -ItemType Directory -Force "$build\local")
+        if (Test-Path "$site\tools\build_catalog.py") {
+            $list = "$build\local\demo-sources.txt"
+            [IO.File]::WriteAllLines($list, [string[]]@(Get-ChildItem "$site\demo" -Directory -ErrorAction SilentlyContinue | ForEach-Object { "${page}demo/$($_.Name)/workshop.json" }))
+            $page += 'out/'
+            $votes = if (Test-Path "$site\demo\votes.json") { '--votes', "$site\demo\votes.json" } else { @() }
+            & $python.Source -I -X utf8 "$site\tools\build_catalog.py" --local --sources $list --address $page --cache "$build\local\demo-cache" @votes | Out-Host; Assert-Done 'The website'
+            if (!$env:VAL_NOBROWSER) { Start-Process $page }
+        }
+        # as if the button of a website had been pressed: the game opens in the workshop and asks to add it
+        [IO.File]::WriteAllText("$build\local\workshop.link", "valengine://workshop?source=$([Uri]::EscapeDataString("${page}workshop.json"))`n")
+        if (Test-Path "$build\launcher\Release\ValEngine.exe") { Copy-Item "$build\launcher\Release\ValEngine.exe" $build -Force }
+        "${page} until the game closes"
+        (Start-Process $exe "--map `"$copy\Menu.map`"" -WorkingDirectory $build -PassThru).WaitForExit()
+    } finally { if (!$server.HasExited) { $server.Kill() } }
+}
+
 if (!('Val.Links' -as [type])) {
     Add-Type -TypeDefinition @'
 using System; using System.IO; using System.Runtime.InteropServices;
@@ -280,6 +311,10 @@ switch ($Command) {
         exit $LASTEXITCODE
     }
     'data' { Update-Copy }
+    'workshop' {
+        if (!(Test-Path $copy)) { Update-Copy }
+        Start-Workshop $Folder
+    }
     'publish' { Publish-Build }
     'run' {
         if (!$Folder) { throw 'Say the folder for the results.' }

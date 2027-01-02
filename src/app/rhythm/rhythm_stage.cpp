@@ -25,8 +25,9 @@ namespace {
     float musicGain(float slider) { return kMusicGain * slider * slider; }
 }
 
-bool RhythmStage::init(Renderer& renderer, const WallScreen& wall, const std::filesystem::path& folder, HWND window,
+bool RhythmStage::init(Renderer& renderer, const WallScreen& wall, const std::filesystem::path& folder, Workshop workshop, HWND window,
     std::string& error) {
+    workshop_ = std::move(workshop);
     wall_ = wall;
     folder_ = folder;
     window_ = window;
@@ -39,8 +40,15 @@ bool RhythmStage::init(Renderer& renderer, const WallScreen& wall, const std::fi
 void RhythmStage::listSongs() {
     listedAt_ = ImGui::GetTime();
     std::vector<Song> fresh;
+    listSongs(folder_, false, fresh);
+    listSongs(workshop_.folder, true, fresh);
+    std::sort(fresh.begin(), fresh.end(), [](const Song& a, const Song& b) { return std::tie(a.title, a.file) < std::tie(b.title, b.file); });
+    songs_ = std::move(fresh);
+}
+
+void RhythmStage::listSongs(const std::filesystem::path& folder, bool isShared, std::vector<Song>& fresh) const {
     std::error_code e;
-    for (std::filesystem::recursive_directory_iterator f(folder_, std::filesystem::directory_options::skip_permission_denied, e), end;
+    for (std::filesystem::recursive_directory_iterator f(folder, std::filesystem::directory_options::skip_permission_denied, e), end;
         !e && f != end; f.increment(e)) {
         if (f->path().extension() != kExtension) continue;
         std::error_code gone;
@@ -49,12 +57,13 @@ void RhythmStage::listSongs() {
         const auto old = std::find_if(songs_.begin(), songs_.end(), [&](const Song& s) { return s.file == f->path() && s.changed == changed; });
         // one without its video is only read again when the video shows up, in its place or beside the beatmap
         const auto videoCame = [&] { return std::filesystem::exists(old->video, gone) || std::filesystem::exists(f->path().parent_path() / old->video.filename(), gone); };
-        if (old != songs_.end() && (old->hasVideo || (old->error.empty() && !videoCame()))) {
+        if (old != songs_.end() && ((old->hasVideo && (!isShared || std::filesystem::exists(old->video, gone))) || (!old->hasVideo && old->error.empty() && !videoCame()))) {
             fresh.push_back(*old);
             continue;
         }
         Song s;
         s.file = f->path();
+        s.isShared = isShared;
         s.changed = changed;
         s.title = textOf(s.file.stem());
         if (Beatmap m; loadBeatmap(s.file, m, s.error)) {
@@ -65,8 +74,6 @@ void RhythmStage::listSongs() {
         }
         fresh.push_back(std::move(s));
     }
-    std::sort(fresh.begin(), fresh.end(), [](const Song& a, const Song& b) { return std::tie(a.title, a.file) < std::tie(b.title, b.file); });
-    songs_ = std::move(fresh);
 }
 
 bool RhythmStage::open(const std::filesystem::path& file) {
@@ -127,8 +134,8 @@ void RhythmStage::followMusic(float dt) {
 }
 
 void RhythmStage::update(float dt, bool playing, float volume, const Settings& settings) {
-    if (!forTest_.song.empty()) {
-        const auto t = std::exchange(forTest_, {});
+    if (!first_.song.empty()) {
+        const auto t = std::exchange(first_, {});
         if (open(t.song)) {
             phase_ = Phase::Loading;
             begin(t.from);
@@ -260,6 +267,28 @@ void RhythmStage::copySong(const std::filesystem::path& file) {
     listSongs();
 }
 
+// The video is the same file on the disk, when it can be, and stays when the workshop deletes its own.
+std::filesystem::path RhythmStage::takeSong(const Song& song) {
+    Beatmap m;
+    if (!loadBeatmap(song.file, m, notice_)) return {};
+    std::error_code e;
+    const auto name = song.file.parent_path().filename().wstring();
+    auto home = folder_ / name;
+    for (int n = 2; std::filesystem::exists(home, e); n++) home = folder_ / (name + L" " + std::to_wstring(n));
+    std::filesystem::create_directories(home, e);
+    const auto video = home / m.video.filename();
+    std::filesystem::create_hard_link(m.video, video, e);
+    if (e) std::filesystem::copy_file(m.video, video, e);
+    m.video = video;
+    const auto file = home / (home.filename().wstring() + kExtension);
+    if (e || !saveBeatmap(file, m)) {
+        notice_ = tr("The copy could not be saved");
+        return {};
+    }
+    listSongs();
+    return file;
+}
+
 bool RhythmStage::ownsVideo(const Song& song) const {
     if (!song.hasVideo) return false;
     const auto inside = song.video.lexically_normal().lexically_relative(folder_.lexically_normal());
@@ -328,14 +357,27 @@ bool RhythmStage::drawSongs(MenuKit& kit, Settings& settings) {
     kit.sideSearch(filter_, sizeof filter_);
     if (!notice_.empty()) kit.sideText(notice_);
     std::filesystem::path toPlay, toEdit, toCopy;
+    Song toTake;
+    bool edits = false;
     const ImGuiTextFilter filter(filter_);
     kit.beginList("songs", MenuKit::kUnderSubtabs);
     kit.section(tr("SONGS"));
     if (songs_.empty()) kit.note(tr("No songs yet. Choose an MP4 video and place the orbs over it, or put .beatmap files in the folder."));
     for (const Song& s : songs_) {
-        const std::string where = textOf(s.file.lexically_relative(folder_));
+        const std::string where = s.isShared ? "workshop " + textOf(s.file.parent_path().filename()) : textOf(s.file.lexically_relative(folder_));
         if (!filter.PassFilter((s.title + " " + where).c_str())) continue;
         ImGui::PushID(where.c_str());
+        if (s.isShared) {
+            const std::string state = workshop_.state(s.file);
+            const std::string detail = tr("workshop, ") + (!state.empty() ? state : s.hasVideo ? std::to_string(s.orbs) + tr(" orbs") : tr("its video is not here"));
+            const unsigned off = (!state.empty() && !s.hasVideo ? 1 : 0) | (s.hasVideo ? 0 : 2);
+            switch (kit.actions(s.title, detail, {s.hasVideo ? tr("PLAY") : tr("DOWNLOAD"), tr("EDIT A COPY")}, off)) {
+                case 0: s.hasVideo ? void(toPlay = s.file) : workshop_.download(s.file); break;
+                case 1: toTake = s, edits = true;
+            }
+            ImGui::PopID();
+            continue;
+        }
         const std::string detail = !s.error.empty() ? tr("cannot be read") : !s.hasVideo ? tr("video not found") : std::to_string(s.orbs) + tr(" orbs");
         const unsigned off = !s.error.empty() ? 7 : !s.hasVideo ? 1 : 0;
         switch (kit.actions(s.title, detail, {tr("PLAY"), tr("EDIT"), tr("COPY"), tr("DELETE")}, off)) {
@@ -357,6 +399,7 @@ bool RhythmStage::drawSongs(MenuKit& kit, Settings& settings) {
     if (kit.confirm("delete song", tr("DELETE SONG"), tr("Delete \"") + toDelete_.title + tr("\"? It goes to the Recycle Bin.") + (owns ? "" : tr(" The video file is kept.")), tr("DELETE"),
         owns ? tr("Delete its video in the beatmaps folder too") : nullptr, &deletesVideo_)) deleteSong();
     if (!toCopy.empty()) copySong(toCopy);
+    if (edits) toEdit = takeSong(toTake);
     if (!toEdit.empty()) edit(toEdit);
     if (toPlay.empty() || !open(toPlay)) return false;
     phase_ = Phase::Loading;
@@ -490,7 +533,7 @@ void RhythmStage::drawHud(float dpi) {
 }
 
 void RhythmStage::openForTest(const std::filesystem::path& song, double from, bool edit, bool isNew) {
-    forTest_ = {song, from, edit, isNew};
+    first_ = {song, from, edit, isNew};
 }
 
 const Orb* RhythmStage::nextOrb() const {
