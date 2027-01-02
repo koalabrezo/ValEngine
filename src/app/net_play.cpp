@@ -145,19 +145,21 @@ void App::pollNet() {
     }
 
     net::PlayerStatePkt local{};
-    local.px = player.pos.x; local.py = player.pos.y; local.pz = player.pos.z;
-    local.vx = player.vel.x; local.vy = player.vel.y; local.vz = player.vel.z;
+    // shown and not player: that one is from the last step, up to 8 ms ago, which the others would see as a tremble
+    const Player& body = alive ? shown : player;
+    local.px = body.pos.x; local.py = body.pos.y; local.pz = body.pos.z;
+    local.vx = body.vel.x; local.vy = body.vel.y; local.vz = body.vel.z;
     local.yaw = yaw;
     local.pitch = pitch;
-    local.height = player.height;
-    local.flags = (player.onGround ? net::kFlagGround : 0)
-        | (player.height < settings.mov.height - 5.f ? net::kFlagCrouched : 0)
+    local.height = body.height;
+    local.flags = (body.onGround ? net::kFlagGround : 0)
+        | (body.height < settings.mov.height - 5.f ? net::kFlagCrouched : 0)
         | (alive ? net::kFlagAlive : 0)
-        | (weapon.ready() && weapon.aiming() > 0.5f ? net::kFlagZoomed : 0);
+        | (weapon.ready() && weapon.aiming() > 0.5f ? net::kFlagZoomed : 0)
+        | (hand == 2 ? net::kFlagKnife : 0);
     local.life = uint8_t(std::clamp(int(std::lround(life)), 0, 255));
     local.gun = uint8_t(gunInHand());
-    local.name = program.net.localName();
-    local.agent = agentInUse;
+    program.net.setAgent(agentInUse);
 
     program.net.poll(now(), local);
     if (program.net.mode() == net::Mode::Offline) {
@@ -199,6 +201,7 @@ void App::pollNet() {
                 for (size_t i = 0; i < netRemoteIds.size() && i < bots.list.size(); i++) {
                     if (netRemoteIds[i] == s.shooterId) {
                         bots.list[i].tFlash = 0;
+                        bots.list[i].nShot++;
                         break;
                     }
                 }
@@ -226,50 +229,58 @@ void App::pollNet() {
 
     if (!program.net.active() || level.isMenu || !botRenderer.isReady()) return;
 
-    // Sync remote players into bots.list so BotRenderer draws them with full agent models, weapons & hitboxes.
-    const auto remotes = program.net.remotePlayers();
+    followRemotes();
+}
+
+// The other players stand in bots.list, so they are drawn, heard and hit as the bots are.
+void App::followRemotes() {
+    const double at = now();
+    const auto remotes = program.net.remotePlayers(at);
+    auto& wanted = botRenderer.agents.wanted;
+    wanted.clear();
+    for (const auto& rp : remotes) wanted.push_back(rp.agent);
+
     std::vector<Bot> nextBots;
     std::vector<uint8_t> nextIds;
     nextBots.reserve(remotes.size());
     nextIds.reserve(remotes.size());
-
     for (const auto& rp : remotes) {
         if (!rp.hasState) continue;
         Bot b;
-        // Preserve previous Bot animation/flash state if already present
-        for (size_t i = 0; i < netRemoteIds.size() && i < bots.list.size(); i++) {
-            if (netRemoteIds[i] == rp.id) {
-                b = bots.list[i];
-                break;
+        for (size_t i = 0; i < netRemoteIds.size() && i < bots.list.size(); i++)
+            if (netRemoteIds[i] == rp.id) b = bots.list[i];
+        const net::PlayerStatePkt& s = rp.state;
+        Bots::Mirrored m;
+        m.pos = {s.px, s.py, s.pz};
+        m.vel = {s.vx, s.vy, s.vz};
+        m.height = s.height > 10.f ? s.height : settings.mov.height;
+        m.yaw = s.yaw;
+        m.pitch = s.pitch;
+        m.onGround = (s.flags & net::kFlagGround) != 0;
+        m.alive = (s.flags & net::kFlagAlive) != 0;
+        b.life = float(s.life);
+        if (const auto g = netGuesses.find(rp.id); g != netGuesses.end()) {
+            if (at > g->second.until || !m.alive) netGuesses.erase(g);
+            else {
+                b.life = std::min(b.life, g->second.life);
+                if (b.life <= 0) m.alive = false;
             }
         }
-        b.ant = b.exists ? b.j : Player{};
-        b.j.pos = {rp.state.px, rp.state.py, rp.state.pz};
-        b.j.vel = {rp.state.vx, rp.state.vy, rp.state.vz};
-        b.j.height = rp.state.height > 10.f ? rp.state.height : settings.mov.height;
-        b.j.onGround = (rp.state.flags & net::kFlagGround) != 0;
-        if (!b.exists) b.ant = b.j;
-        b.yaw = rp.state.yaw;
-        b.nods = rp.state.pitch;
-        b.crouched = (rp.state.flags & net::kFlagCrouched) != 0;
-        b.zoomed = (rp.state.flags & net::kFlagZoomed) != 0;
-        b.alive = (rp.state.flags & net::kFlagAlive) != 0;
-        b.life = float(rp.state.life);
-        b.gun = BotGun(std::min<int>(rp.state.gun, kBotGuns - 1));
-        b.exists = true;
+        b.crouched = (s.flags & net::kFlagCrouched) != 0;
+        b.zoomed = (s.flags & net::kFlagZoomed) != 0;
+        b.meleeOnly = (s.flags & net::kFlagKnife) != 0;
+        b.gun = BotGun(std::min<int>(s.gun, kBotGuns - 1));
         b.tFlash = std::min(9.f, b.tFlash + dt);
-        b.tDeath = b.alive ? 0.f : (b.tDeath + dt);
-        if (b.agent < 0 && !bots.agents.empty()) {
-            // Assign a valid loaded agent slot based on peer ID
-            for (size_t a = 0; a < bots.agents.size(); a++) {
-                const size_t idx = (size_t(rp.id) + a) % bots.agents.size();
-                if (bots.agents[idx] >= 0) {
-                    b.agent = int(idx);
-                    b.body = bots.agents[idx];
-                    break;
-                }
-            }
+        // its own agent; until that one is loaded, or without it in this computer, any other
+        int place = botRenderer.agents.placeOf(rp.agent);
+        if (place < 0 && b.agent >= 0 && botRenderer.agents.at(b.agent)) place = b.agent;
+        for (size_t a = 0; place < 0 && a < bots.agents.size(); a++)
+            if (const size_t i = (rp.id + a) % bots.agents.size(); bots.agents[i] >= 0) place = int(i);
+        if (place >= 0 && size_t(place) < bots.agents.size() && bots.agents[size_t(place)] >= 0) {
+            b.agent = place;
+            b.body = bots.agents[size_t(place)];
         }
+        bots.mirror(b, m, level.world(), settings.mov, dt);
         nextBots.push_back(b);
         nextIds.push_back(rp.id);
     }
@@ -292,6 +303,10 @@ void App::netPlayerShot(const std::vector<Bullet>& bullets, const std::vector<Hi
         net::ShotEventPkt s{};
         s.gun = uint8_t(gunInHand());
         if (h.who >= 0 && size_t(h.who) < netRemoteIds.size()) s.targetId = netRemoteIds[size_t(h.who)];
+        if (s.targetId) {
+            // twice the way there and back, for the news that were already on their way
+            netGuesses[s.targetId] = {bots.list[size_t(h.who)].life, now() + .25 + program.net.pingMs() * .002};
+        }
         s.region = uint8_t(h.region);
         s.damage = h.damage;
         if (i < bullets.size()) {

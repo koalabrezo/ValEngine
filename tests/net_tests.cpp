@@ -1,6 +1,7 @@
 #include "net/chat_command.h"
 #include "net/protocol.h"
 #include "net/room_code.h"
+#undef NDEBUG  // these checks also have to run in Release
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -92,12 +93,12 @@ static void testProtocol() {
         in.vx = 300.f; in.vy = 0.f; in.vz = -10.f;
         in.yaw = 1.5f; in.pitch = -0.2f; in.height = 180.f;
         in.flags = net::kFlagGround | net::kFlagAlive;
-        in.life = 150; in.gun = 13; in.name = "Friend"; in.agent = "Wushu";
+        in.life = 150; in.gun = 13; in.stamp = 777;
         const auto bytes = net::writePlayerState(in);
         net::PlayerStatePkt out;
         assert(net::readPlayerState(bytes.data(), bytes.size(), out));
         assert(out.playerId == 2 && out.seq == 42 && std::fabs(out.px - 100.5f) < 1e-4f);
-        assert(out.life == 150 && out.gun == 13 && out.name == "Friend");
+        assert(out.life == 150 && out.gun == 13 && out.stamp == 777);
     }
     {
         const net::ShotEventPkt in{2, 1, 13, 0, 1, 160.f, 1, 2, 3, 0, 1, 0};

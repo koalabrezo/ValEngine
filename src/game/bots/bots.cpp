@@ -603,6 +603,44 @@ void Bots::stepFallen(const World& m, const Player& player, float dt) {
     if (!fallen->lean && player.onGround) lie(*fallen, m);
 }
 
+void Bots::mirror(Bot& b, const Mirrored& now, const World& m, const MovementSettings& mov, float dt) {
+    const bool appears = !b.exists || (now.alive && !b.alive);
+    Player last = b.j;
+    b.j.pos = now.pos;
+    b.j.vel = now.vel;
+    b.j.height = now.height;
+    b.j.onGround = now.onGround;
+    b.j.peakFeet = now.onGround && last.onGround ? now.pos.z : std::max(last.peakFeet, now.pos.z);
+    b.yaw = b.gaze = now.yaw;
+    if (appears) {
+        b.motion = {};
+        b.motion.look = b.motion.feet = now.yaw;
+        b.j.peakFeet = now.pos.z;
+        b.lean.reset();
+        b.tDeath = 0;
+        b.feet = {};
+        last = b.j;
+    }
+    b.exists = true;
+    if (now.alive) {
+        b.alive = true;
+        b.motion.pitch = now.pitch;
+        b.feet.pace = pace;
+        b.feet.landing = landing;
+        if (const Foot foot = b.feet.step(last, b.j, mov, dt); foot != Foot::None) steps.push_back({b.j.pos, foot, b.agent});
+        animate(b, dt);
+    } else {
+        // who was hit by us already fell in hurt, to its side
+        if (b.alive || appears)
+            b.motion.deathClip = sideClip("Death", Body, {-std::cos(now.yaw), -std::sin(now.yaw), 0}, b.motion.feet);
+        b.alive = false;
+        b.motion.death = b.tDeath += dt;
+        if (!b.lean && now.onGround) lie(b, m);
+    }
+    b.ant = b.j;
+    b.before = b.motion;
+}
+
 void Bots::step(const World& m, const Player& player, const MovementSettings& mov, float dt) {
     const Vec3 eye = player.pos + Vec3{0, 0, player.eye};
     step_++;

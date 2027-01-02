@@ -257,6 +257,7 @@ private:
     void hostPrivateRoom(uint16_t port = net::kDefaultPort);
     void joinPrivateRoom(const std::string& target);
     void leavePrivateRoom();
+    void followRemotes();
     void netPlayerShot(const std::vector<Bullet>& bullets, const std::vector<Hit>& hits);
     void drawNetNames();
     void privateRoomRows();
@@ -555,6 +556,9 @@ private:
     std::string roomError;
     char roomNameBuf[32]{};
     std::vector<uint8_t> netRemoteIds;
+    // What our bullets did to another player, shown at once: until this moment its own news are older than that.
+    struct NetGuess { float life = 0; double until = 0; };
+    std::map<uint8_t, NetGuess> netGuesses;
     struct ChatJob {
         int line = 0;  // of the chat; 0: nothing being read
         double since = 0;

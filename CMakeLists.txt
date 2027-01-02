@@ -59,6 +59,8 @@ add_library(val_rules STATIC
   src/game/weapons/recoil.cpp
   src/game/weapons/weapon_stats.cpp
   src/net/chat_command.cpp
+  src/net/motion_buffer.cpp
+  src/net/reliable.cpp
   src/net/protocol.cpp
   src/net/room_code.cpp)
 target_include_directories(val_rules PUBLIC src PRIVATE "${CMAKE_BINARY_DIR}/generated")
@@ -197,6 +199,9 @@ foreach(name language abilities chat movement recoil bots crosshair rhythm light
   add_test(NAME ${name} COMMAND ${name}_tests)
   target_link_options(${name}_tests PRIVATE /STACK:8388608)  # they keep whole matches in main
 endforeach()
+add_executable(net_link_tests tests/net_link_tests.cpp)
+target_link_libraries(net_link_tests PRIVATE val_net)
+add_test(NAME net_link COMMAND net_link_tests)
 add_executable(hud_text_tests tests/hud_text_tests.cpp src/app/hud_style.cpp)
 target_compile_definitions(hud_text_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(hud_text_tests PRIVATE val_rules imgui)

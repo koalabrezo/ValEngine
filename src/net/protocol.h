@@ -8,11 +8,12 @@
 namespace net {
 
 inline constexpr uint16_t kPacketMagic = 0x5645u;  // "VE"
-inline constexpr uint8_t kProtocolVersion = 1;
+inline constexpr uint8_t kProtocolVersion = 2;
 inline constexpr uint8_t kMaxPlayers = 10;
 inline constexpr size_t kMaxNameLen = 20;
 inline constexpr size_t kMaxMapLen = 32;
 inline constexpr size_t kMaxChatLen = 200;
+inline constexpr double kStampUnit = 1e-4;  // seconds, of every time that travels
 
 enum class PacketType : uint8_t {
     JoinRequest = 1,
@@ -24,6 +25,9 @@ enum class PacketType : uint8_t {
     ShotEvent   = 7,
     ChatMsg     = 8,
     MapChange   = 9,
+    PlayerInfo  = 10,  // who a player is: only when it changes
+    Reliable    = 11,  // carries another packet that must arrive
+    Ack         = 12,
 };
 
 struct JoinRequestPkt {
@@ -43,18 +47,23 @@ struct LeavePkt {
 };
 
 struct PingPkt {
-    uint32_t stampMs = 0;
+    uint32_t stamp = 0;  // of the clock of who asked
 };
 
 struct PlayerStatePkt {
     uint8_t playerId = 0;
     uint32_t seq = 0;
+    uint32_t stamp = 0;  // when it was true, by the clock of who sends it
     float px = 0, py = 0, pz = 0;
     float vx = 0, vy = 0, vz = 0;
     float yaw = 0, pitch = 0, height = 180;
-    uint8_t flags = 0;  // bit0=onGround, bit1=crouched, bit2=alive, bit3=shooting, bit4=zoomed
+    uint8_t flags = 0;  // bit0=onGround, bit1=crouched, bit2=alive, bit3=shooting, bit4=zoomed, bit5=knife
     uint8_t life = 100;
     uint8_t gun = 13;   // BotGun::Vandal
+};
+
+struct PlayerInfoPkt {
+    uint8_t playerId = 0;
     std::string name;
     std::string agent;
 };
@@ -64,6 +73,7 @@ inline constexpr uint8_t kFlagCrouched = 1u << 1;
 inline constexpr uint8_t kFlagAlive    = 1u << 2;
 inline constexpr uint8_t kFlagShooting = 1u << 3;
 inline constexpr uint8_t kFlagZoomed   = 1u << 4;
+inline constexpr uint8_t kFlagKnife    = 1u << 5;
 
 struct ShotEventPkt {
     uint8_t shooterId = 0;
@@ -84,6 +94,15 @@ struct ChatMsgPkt {
 
 struct MapChangePkt {
     std::string map;
+};
+
+struct ReliablePkt {
+    uint32_t seq = 0;
+    std::vector<uint8_t> inner;  // a whole packet
+};
+
+struct AckPkt {
+    uint32_t next = 0, later = 0;  // as in ReliableChannel::Ack
 };
 
 struct PacketHeader {
@@ -113,6 +132,18 @@ bool readShotEvent(const uint8_t* data, size_t len, ShotEventPkt& out);
 
 std::vector<uint8_t> writeChatMsg(const ChatMsgPkt& p);
 bool readChatMsg(const uint8_t* data, size_t len, ChatMsgPkt& out);
+
+std::vector<uint8_t> writePlayerInfo(const PlayerInfoPkt& p);
+bool readPlayerInfo(const uint8_t* data, size_t len, PlayerInfoPkt& out);
+
+std::vector<uint8_t> writeReliable(const ReliablePkt& p);
+bool readReliable(const uint8_t* data, size_t len, ReliablePkt& out);
+
+std::vector<uint8_t> writeAck(const AckPkt& p);
+bool readAck(const uint8_t* data, size_t len, AckPkt& out);
+
+// A whole packet of a room, but of another version of the game: which one. 0: it is not that.
+uint8_t otherVersion(const uint8_t* data, size_t len);
 
 std::vector<uint8_t> writeMapChange(const MapChangePkt& p);
 bool readMapChange(const uint8_t* data, size_t len, MapChangePkt& out);

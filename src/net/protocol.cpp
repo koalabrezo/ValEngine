@@ -90,7 +90,7 @@ bool parseHeader(const uint8_t* data, size_t len, PacketHeader& out) {
     uint8_t ver = 0, type = 0;
     if (!r.u16(magic) || !r.u8(ver) || !r.u8(type)) return false;
     if (magic != kPacketMagic || ver != kProtocolVersion) return false;
-    if (type < uint8_t(PacketType::JoinRequest) || type > uint8_t(PacketType::MapChange)) return false;
+    if (type < uint8_t(PacketType::JoinRequest) || type > uint8_t(PacketType::Ack)) return false;
     out = {PacketType(type), r.pos};
     return true;
 }
@@ -141,7 +141,7 @@ bool readLeave(const uint8_t* data, size_t len, LeavePkt& out) {
 
 std::vector<uint8_t> writePing(PacketType kind, const PingPkt& p) {
     Writer w(kind);
-    w.u32(p.stampMs);
+    w.u32(p.stamp);
     return w.buf;
 }
 
@@ -149,34 +149,31 @@ bool readPing(const uint8_t* data, size_t len, PingPkt& out) {
     PacketHeader h;
     if (!parseHeader(data, len, h) || (h.type != PacketType::Ping && h.type != PacketType::Pong)) return false;
     Reader r{data, len, h.payloadOffset};
-    return r.u32(out.stampMs);
+    return r.u32(out.stamp);
 }
 
 std::vector<uint8_t> writePlayerState(const PlayerStatePkt& p) {
     Writer w(PacketType::PlayerState);
     w.u8(p.playerId);
     w.u32(p.seq);
+    w.u32(p.stamp);
     w.f32(p.px); w.f32(p.py); w.f32(p.pz);
     w.f32(p.vx); w.f32(p.vy); w.f32(p.vz);
     w.f32(p.yaw); w.f32(p.pitch); w.f32(p.height);
     w.u8(p.flags);
     w.u8(p.life);
     w.u8(p.gun);
-    w.str(p.name, kMaxNameLen);
-    w.str(p.agent, kMaxNameLen);
     return w.buf;
 }
 
 bool readPlayerState(const uint8_t* data, size_t len, PlayerStatePkt& out) {
     Reader r;
     return initReader(data, len, PacketType::PlayerState, r)
-        && r.u8(out.playerId) && r.u32(out.seq)
+        && r.u8(out.playerId) && r.u32(out.seq) && r.u32(out.stamp)
         && r.f32(out.px) && r.f32(out.py) && r.f32(out.pz)
         && r.f32(out.vx) && r.f32(out.vy) && r.f32(out.vz)
         && r.f32(out.yaw) && r.f32(out.pitch) && r.f32(out.height)
-        && r.u8(out.flags) && r.u8(out.life) && r.u8(out.gun)
-        && r.str(out.name, kMaxNameLen)
-        && r.str(out.agent, kMaxNameLen);
+        && r.u8(out.flags) && r.u8(out.life) && r.u8(out.gun);
 }
 
 std::vector<uint8_t> writeShotEvent(const ShotEventPkt& p) {
@@ -215,6 +212,58 @@ bool readChatMsg(const uint8_t* data, size_t len, ChatMsgPkt& out) {
         && r.u8(out.senderId)
         && r.str(out.sender, kMaxNameLen)
         && r.str(out.text, kMaxChatLen);
+}
+
+std::vector<uint8_t> writePlayerInfo(const PlayerInfoPkt& p) {
+    Writer w(PacketType::PlayerInfo);
+    w.u8(p.playerId);
+    w.str(p.name, kMaxNameLen);
+    w.str(p.agent, kMaxNameLen);
+    return w.buf;
+}
+
+bool readPlayerInfo(const uint8_t* data, size_t len, PlayerInfoPkt& out) {
+    Reader r;
+    return initReader(data, len, PacketType::PlayerInfo, r)
+        && r.u8(out.playerId)
+        && r.str(out.name, kMaxNameLen)
+        && r.str(out.agent, kMaxNameLen);
+}
+
+std::vector<uint8_t> writeReliable(const ReliablePkt& p) {
+    Writer w(PacketType::Reliable);
+    w.u32(p.seq);
+    w.buf.insert(w.buf.end(), p.inner.begin(), p.inner.end());
+    return w.buf;
+}
+
+bool readReliable(const uint8_t* data, size_t len, ReliablePkt& out) {
+    Reader r;
+    if (!initReader(data, len, PacketType::Reliable, r) || !r.u32(out.seq)) return false;
+    PacketHeader h;
+    if (!parseHeader(data + r.pos, len - r.pos, h) || h.type == PacketType::Reliable || h.type == PacketType::Ack) return false;
+    out.inner.assign(data + r.pos, data + len);
+    return true;
+}
+
+std::vector<uint8_t> writeAck(const AckPkt& p) {
+    Writer w(PacketType::Ack);
+    w.u32(p.next);
+    w.u32(p.later);
+    return w.buf;
+}
+
+bool readAck(const uint8_t* data, size_t len, AckPkt& out) {
+    Reader r;
+    return initReader(data, len, PacketType::Ack, r) && r.u32(out.next) && r.u32(out.later);
+}
+
+uint8_t otherVersion(const uint8_t* data, size_t len) {
+    Reader r{data, len, 0};
+    uint16_t magic = 0;
+    uint8_t version = 0;
+    if (!data || !r.u16(magic) || !r.u8(version) || magic != kPacketMagic || version == kProtocolVersion) return 0;
+    return version;
 }
 
 std::vector<uint8_t> writeMapChange(const MapChangePkt& p) {

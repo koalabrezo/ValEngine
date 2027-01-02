@@ -37,6 +37,8 @@ public:
     void wear(const std::string& file);  // once per frame; reads it in the background
     std::vector<int> bodies() const;  // for Bots::agents
     std::string only;  // tests: just this agent
+    std::vector<std::string> wanted;  // the files of the other people in a room: loaded before any other, and they keep their place
+    int placeOf(const std::string& file) const;  // -1: not loaded
     static constexpr int kMost = 12;  // on the map at the same time; more bots than this repeat them
 private:
     bool start(size_t place);

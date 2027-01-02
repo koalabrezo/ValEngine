@@ -1,7 +1,9 @@
 // Non-blocking UDP listen-server and client session for ValEngine private rooms.
 // Owned by Program so connections survive map transitions.
 #pragma once
+#include "net/motion_buffer.h"
 #include "net/protocol.h"
+#include "net/reliable.h"
 #include "net/room_code.h"
 #include "net/upnp.h"
 #include <cstdint>
@@ -19,7 +21,7 @@ struct RemotePlayer {
     uint8_t id = 0;
     std::string name;
     std::string agent;
-    PlayerStatePkt state;
+    PlayerStatePkt state;  // the last one that arrived, or in remotePlayers the one to show now
     double lastHeard = 0;
     int pingMs = 0;
     bool hasState = false;
@@ -47,6 +49,7 @@ public:
     void leave(const std::string& reason = "left");
 
     void setName(const std::string& name);
+    void setAgent(const std::string& agent);
     void setMap(const std::string& map);
     void sendChat(const std::string& text);
     void sendShot(const ShotEventPkt& shot);
@@ -65,7 +68,9 @@ public:
     std::string lanCode() const;
     std::string networkNote() const { return netInfo_.note; }
 
-    std::vector<RemotePlayer> remotePlayers() const;
+    std::vector<RemotePlayer> remotePlayers(double now);  // where each one is seen at that time
+    std::vector<RemotePlayer> remotePlayers() const;  // who is there
+    int pingMs() const;  // to the host, or the worst of the guests
     size_t playerCount() const { return active() ? peers_.size() + 1 : 0; }
     std::vector<RoomEvent> takeEvents();
 
@@ -82,12 +87,24 @@ private:
     struct Peer {
         RemotePlayer info;
         PeerAddr addr;
+        MotionBuffer motion;
+        ReliableChannel link;  // only between the host and each guest
+        double roundTrip = .1;
+        bool owesAck = false;
     };
 
     bool ensureWsa();
     void closeSocket();
     void sendTo(const PeerAddr& addr, const std::vector<uint8_t>& bytes);
     void broadcast(const std::vector<uint8_t>& bytes, uint8_t exceptId = 0);
+    void tell(const std::vector<uint8_t>& bytes, uint8_t exceptId = 0);  // the same, but it always arrives
+    void introduce();  // says who we are, after a change
+    void flush(double now);  // what has to be sent again, and what has to be confirmed
+    uint32_t stampOf(double now) const;
+    void heardPong(Peer& peer, uint32_t stamp, double now);
+    bool openLink(Peer& peer, const uint8_t* data, size_t len, std::vector<std::vector<uint8_t>>& inside);  // true: it was of the link
+    void readAsHost(uint8_t senderId, const uint8_t* data, size_t len, double now);
+    void readAsGuest(const uint8_t* data, size_t len, double now);
     uint8_t findPeerByAddr(const PeerAddr& addr) const;
     uint8_t allocateId() const;
     void handleHostPacket(const PeerAddr& from, const uint8_t* data, size_t len, double now);
@@ -101,6 +118,7 @@ private:
     uint8_t localId_ = 0;
     uint16_t port_ = kDefaultPort;
     uint32_t seq_ = 0;
+    double epoch_ = -1;  // what the stamps count from
     std::string localName_ = "Player";
     std::string localAgent_ = "Wushu";
     std::string currentMap_ = "Ascent";

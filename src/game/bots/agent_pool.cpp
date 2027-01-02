@@ -34,6 +34,11 @@ void AgentPool::wear(const std::string& file) {
     playerLoad_ = std::async(std::launch::async, [d = d_, path = folder_ / (file + ".agent"), file] { return readAgent(d, path, file); });
 }
 
+int AgentPool::placeOf(const std::string& file) const {
+    for (size_t i = 0; i < places_.size(); i++) if (places_[i] && places_[i]->file == file) return int(i);
+    return -1;
+}
+
 bool AgentPool::start(size_t place) {
     std::vector<const Agent*> choices;
     for (const Agent& a : known_)
@@ -41,6 +46,9 @@ bool AgentPool::start(size_t place) {
             && std::find(bad_.begin(), bad_.end(), a.file) == bad_.end())
             choices.push_back(&a);
     if (choices.empty()) return false;
+    std::vector<const Agent*> first;
+    for (const Agent* a : choices) if (std::find(wanted.begin(), wanted.end(), a->file) != wanted.end()) first.push_back(a);
+    if (!first.empty()) choices = first;
     loadingFile_ = choices[rng_() % choices.size()]->file;
     loading_ = place;
     load_ = std::async(std::launch::async, [d = d_, file = folder_ / (loadingFile_ + ".agent"), name = loadingFile_] {
@@ -69,8 +77,13 @@ void AgentPool::step(const std::vector<int>& used, int living, bool wait) {
             } catch (const std::exception&) { bad_.push_back(loadingFile_); }
         }
         size_t place = places_.size();
+        auto isWanted = [&](const std::string& file) { return std::find(wanted.begin(), wanted.end(), file) != wanted.end(); };
+        const bool someMissing = std::any_of(wanted.begin(), wanted.end(), [&](const std::string& w) {
+            return placeOf(w) < 0 && std::find(bad_.begin(), bad_.end(), w) == bad_.end()
+                && std::any_of(known_.begin(), known_.end(), [&](const Agent& a) { return a.file == w; });
+        });
         for (size_t i = 0; i < places_.size(); i++)
-            if (!places_[i] || (place == places_.size() && worn_[i] && !onMap(i))) {
+            if (!places_[i] || (place == places_.size() && (worn_[i] || someMissing) && !onMap(i) && !isWanted(places_[i]->file))) {
                 place = i;
                 if (!places_[i]) break;
             }
