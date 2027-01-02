@@ -517,6 +517,30 @@ int main(int, char**) {
         s = run("function on_start() game.command('boom', 'Fails', function() error('kaboom') end) end");
         s->runCommand("boom", "");
         check(!s->runs() && s->error.find("kaboom") != std::string::npos, "error inside a command stops only the mod");
+        // listMods must obey strict weak ordering when mod names differ only in case.
+        {
+            const fs::path orderDir = all / "case-order";
+            const auto mk = [&](const char* id, const char* displayName) {
+                fs::create_directories(orderDir / id);
+                std::ofstream(orderDir / id / "mod.txt") << "name = " << displayName << "\n";
+                std::ofstream(orderDir / id / "main.lua") << "\n";
+            };
+            mk("z-mod", "Alpha");
+            mk("a-mod", "alpha");
+            mk("m-mod", "Alpha");
+            const auto listed = listMods(orderDir);
+            check(listed.size() == 3 && listed[0].id == "a-mod" && listed[1].id == "m-mod" && listed[2].id == "z-mod",
+                "listMods sorts consistently when names differ only in case");
+        }
+        // Unterminated string in util.decode must fail instead of silently succeeding.
+        check(!run("util.decode('\"unterminated')")->runs(), "util.decode rejects unterminated string");
+        // A mod near its memory limit must not crash the process when runCommand pushes a large argument.
+        s = run("local hold = {} function on_start() game.command('oom', 'Uses memory', function(a) hold[#hold + 1] = a end) "
+                "pcall(function() local s = string.rep('a', 65536) while true do hold[#hold + 1] = s .. tostring(#hold) end end) end");
+        const bool readyBeforeOom = s->runs();
+        if (readyBeforeOom) s->runCommand("oom", std::string(1 << 20, 'x'));
+        check(readyBeforeOom && !s->runs() && s->error.find("memory") != std::string::npos,
+            "runCommand handles out-of-memory inside protected call without crashing");
         host.said.clear();
         host.commands.clear();
     }
