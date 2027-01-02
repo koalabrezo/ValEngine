@@ -59,6 +59,9 @@ namespace {
     }
 }
 
+float Neon::laneDissolve(float since) { return curvePiece(since / kDissolves, 0, 1, -1.4978868f, 1, 0, -.37484476f); }
+float Neon::laneTell(float since) { return curvePiece(since / kLaneTells, 0, .1f, -.7730636f, 1, -.4f, -.34037054f); }
+
 void Neon::refill() {
     hands_ = back_ = Weapon;
     t_ = 0;
@@ -78,6 +81,7 @@ void Neon::refill() {
     shots.clear();
     blasts.clear();
     screens.clear();
+    walls.clear();
     events.clear();
     say("reset");
     show();
@@ -279,7 +283,7 @@ void Neon::throwLane(const AbilityInput& in, const World& world) {
     const float reach = ahead.found ? ahead.t * kLaneMost : kDartReach;
     darts_.push_back({++lastId_, in.eye, way, in.eye - Vec3{0, 0, kDartBelow}, in.eye - Vec3{0, 0, kDartBelow}, ahead.n, 0, reach, ahead.found});
     say("lane.fly", lastId_, darts_.back().pos, false, way);
-    Wall w{++lastId_, 0, {}, {}};
+    Wall w{++lastId_, 0, {}, {}, way};
     for (float d = 0;; d = std::min(length, d + kLaneEvery)) {
         w.along.push_back(d);
         for (int s = 0; s < 2; s++) {
@@ -400,8 +404,9 @@ void Neon::flyDarts(float dt) {
     std::erase_if(darts_, [](const Dart& d) { return d.id == 0; });
 }
 
-void Neon::walls(float dt) {
+void Neon::lanes(float dt) {
     screens.clear();
+    walls.clear();
     const float end = kLaneUp + kLaneLasts;
     for (Wall& w : walls_) {
         const float before = w.age;
@@ -424,6 +429,18 @@ void Neon::walls(float dt) {
         const float raised = kRaiseFrom + (kRaiseTo - kRaiseFrom) * std::clamp((w.age - kLaneUp) / kRaises, 0.f, 1.f);
         const float lowered = w.age < end + kLowerAfter ? -1 : kLowerTo * std::clamp((w.age - end - kLowerAfter) / kLowers, 0.f, 1.f);
         if (w.age < kLaneUp) continue;
+        // seen from when they are up (SetHiddenInGame(false), SpawnTime and IsOpening at once) until the actor goes: their material
+        // opens them along the line by itself; the warning starts EndTelegraphDuration before the end; at the end every section takes
+        // the masked material and DeactivateTimeline dissolves it
+        if (w.age < end + kDissolves + kGone)
+            for (int s = 0; s < 2; s++) {
+                AbilityWall a{w.id, s, "lane", w.sides[size_t(s)], w.way, w.age - kLaneUp};
+                a.tells = w.age >= end - kLaneTells;
+                a.tell = laneTell(w.age - (end - kLaneTells));
+                a.ending = w.age >= end;
+                a.dissolve = a.ending ? laneDissolve(w.age - end) : 1;
+                walls.push_back(std::move(a));
+            }
         for (const auto& side : w.sides)
             for (size_t i = 0; i + 1 < side.size(); i++)
                 if (w.along[i] <= raised && w.along[i] >= lowered) screens.push_back({side[i], side[i + 1], kLaneHigh});
@@ -491,7 +508,7 @@ void Neon::step(const AbilityInput& in, const Player& p, const World& world, flo
     burn(dt);
     flyBolts(world, dt);
     spheres(p, dt);
-    walls(dt);
+    lanes(dt);
     flyDarts(dt);
 
     const bool fireClick = in.fire && !lastFire_, burstClick = in.burst && !lastBurst_;

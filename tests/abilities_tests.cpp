@@ -792,6 +792,51 @@ static void wallMesh() {
     verifies("a line shorter than both ends is all border", float(buildWall({{0, 0, 0}, {100, 0, 0}}, shape).inner.size()), 0, 0);
 }
 
+// What the rules tell the walls of Fast Lane to show, and when: up at 0.4 s, the warning 1 s before the end, then the dissolve.
+static void fastLaneWalls() {
+    verifies("DissolveEnd starts whole", Neon::laneDissolve(0), 1, 1);
+    verifies("half a second in (CurveFloat_0 at 1 / 2)", Neon::laneDissolve(.5f), .64f, .66f);
+    verifies("and is gone in DissolveTime 2 s", Neon::laneDissolve(2), 0, 0);
+    verifies("the warning starts at 0.1", Neon::laneTell(0), .1f, .1f);
+    verifies("and ends at -0.4 in 1 s", Neon::laneTell(1), -.4f, -.4f);
+    NeonMatch m{{kFloor}};
+    m.press(AbilityC);
+    m.run(.38f);
+    verifies("no wall is seen before 0.4 s", float(m.kit.walls.size()), 0, 0);
+    m.run(.05f);
+    verifies("then both, one at each side", float(m.kit.walls.size()), 2, 2);
+    if (m.kit.walls.size() != 2) return;
+    const AbilityWall& a = m.kit.walls[0];
+    verifies("named as in the file", float(a.look == "lane"), 1, 1);
+    verifies("over the whole line: a point every 125 up to 4500", float(a.feet.size()), 37, 37);
+    verifies("on the floor", a.feet.empty() ? -1 : a.feet.back().z, -.01f, .01f);
+    verifies("at the side of the line (uu)", a.feet.empty() ? -1 : std::fabs(a.feet[0].y), 174.9f, 175.1f);
+    verifies("the two sides apart", float(m.kit.walls[0].part != m.kit.walls[1].part && m.kit.walls[0].id == m.kit.walls[1].id), 1, 1);
+    verifies("facing along the line", a.way.x, .99f, 1.01f);
+    verifies("opening since it was up (s)", a.since, .01f, .04f);
+    verifies("whole, not warning", float(a.tells) + float(a.ending) + (1 - a.dissolve), 0, 0);
+    m.run(3);
+    verifies("the warning 3 s after it is up", float(!m.kit.walls.empty() && m.kit.walls[0].tells), 1, 1);
+    verifies("its value, as EndTelegraphTimeline has it", m.kit.walls.empty() ? 9 : m.kit.walls[0].tell - Neon::laneTell(m.kit.walls[0].since - 3), -1e-4f, 1e-4f);
+    verifies("and not yet going", float(!m.kit.walls.empty() && m.kit.walls[0].ending), 0, 0);
+    m.run(1);
+    verifies("going away at 4.4 s", float(!m.kit.walls.empty() && m.kit.walls[0].ending), 1, 1);
+    verifies("dissolving as DeactivateTimeline has it", m.kit.walls.empty() ? 9 : m.kit.walls[0].dissolve - Neon::laneDissolve(m.kit.walls[0].since - 4), -1e-4f, 1e-4f);
+    m.run(2.4f);
+    verifies("still there until the actor goes, 2.5 s after the end", float(m.kit.walls.size()), 2, 2);
+    m.run(.1f);
+    verifies("then gone", float(m.kit.walls.size()), 0, 0);
+    NeonMatch r{{kFloor}};
+    r.press(AbilityC);
+    r.run(1);
+    r.kit.refill();
+    verifies("a new round takes them away", float(r.kit.walls.size()), 0, 0);
+    Match j{{kFloor}};
+    j.press(AbilityC);
+    j.run(1);
+    verifies("Jett has none", float(j.kit.walls.size()), 0, 0);
+}
+
 static void relayBolt() {
     // in the open it flies too far to hit a second time: a wall ahead
     NeonMatch m{{kFloor, {{1500, -3000, 0}, {1600, 3000, 3000}}}};
@@ -1028,6 +1073,7 @@ int main() {
     fastLane();
     fastLaneSeen();
     wallMesh();
+    fastLaneWalls();
     relayBolt();
     overdrive();
     neonPairs();

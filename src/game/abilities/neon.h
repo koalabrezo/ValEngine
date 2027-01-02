@@ -31,6 +31,11 @@ public:
     // The points of a side of Fast Lane whose floor marks join: SetupAnchorLocation flips EveryOther on each point and, on every
     // other one, marks the floor from the last such point to it.
     static std::vector<std::pair<int, int>> laneDecals(int points);
+    // What the walls of Fast Lane give their material, by the seconds since their timeline began: DissolveEnd of DeactivateTimeline
+    // (CurveFloat_0 at 1 / DissolveTime) and Opacity Layer 4 UVScale Offset V of EndTelegraphTimeline (CurveFloat_2 at
+    // 1 / EndTelegraphDuration).
+    static float laneDissolve(float since);
+    static float laneTell(float since);
 
 private:
     enum Hands { Weapon, Sprint, Lane, Bolt, Slide, Beam };
@@ -41,6 +46,7 @@ private:
         float age;
         std::array<std::vector<Vec3>, 2> sides;  // feet of each side
         std::vector<float> along;
+        Vec3 way;  // of the line
         size_t decals = 0;  // pairs of points already marked on the floor
     };
     // What is seen flying ahead of the walls (Projectile_Neon_C_Tunnel_Cosmetic): along the line, to where it ends.
@@ -62,7 +68,7 @@ private:
     void flyBolts(const World& world, float dt);
     void placeSphere(const Vec3& hit, const Vec3& normal, const World& world);
     void spheres(const Player& player, float dt);
-    void walls(float dt);
+    void lanes(float dt);
     void flyDarts(float dt);
     void beam(const AbilityInput& in, float dt);
     void burn(float dt);
