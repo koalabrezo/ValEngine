@@ -34,6 +34,7 @@ public:
 
     void init(MapCpu& map);
     void reset();
+    void openForAll();  // and what breaks is gone: as the servers play it (openParts). Nobody uses them then
     // The player, and everyone alive, who the doors that open by themselves wait for.
     void step(float dt, const Vec3& feet, float radius, float height, const std::vector<Body>& alive = {});
     void passes(const Vec3& thrown);  // what any ability throws, once per step: the doors open for it too, and close on it

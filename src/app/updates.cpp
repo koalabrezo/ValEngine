@@ -7,7 +7,7 @@
 #include <shellapi.h>
 #include <utility>
 
-using Stage = update::Updater::Stage;
+using Step = update::Updater::Stage;
 
 // Only asks whether there is a new version. Once, when the game opens.
 void App::startUpdater() {
@@ -24,12 +24,12 @@ void App::pollUpdater() {
         return;
     }
     const auto view = program.updater->view();
-    if (view.stage == Stage::Offered && !updateReady() && std::exchange(chatTold["version"], view.version) != view.version)
+    if (view.stage == Step::Offered && !updateReady() && std::exchange(chatTold["version"], view.version) != view.version)
         chat.say(ChatLog::Channel::System, tr("Version ") + view.version + tr(" is available: Esc, then Update"), time);
     if (std::string& failed = program.notOpened; !failed.empty() && std::exchange(chatTold["not opened"], failed) != failed)
         chat.say(ChatLog::Channel::Warning, tr("The new version did not open, and this one came back"), time);
     // the press of the button goes as far as opening the new version, but never in the middle of a fight
-    if (view.stage == Stage::Ready && ui.menuOpen && !std::exchange(program.restarted, true)) openUpdate(level.name);
+    if (view.stage == Step::Ready && ui.menuOpen && !std::exchange(program.restarted, true)) openUpdate(level.name);
 }
 
 bool App::updateReady() {
@@ -49,12 +49,12 @@ void App::updateButton(bool isSide) {
     const auto megabytes = [](uint64_t b) { return std::to_string((b + (1 << 19)) >> 20); };
     bool on = true;
     if (updateReady()) label = "UPDATE AND RESTART";
-    else if (view.stage == Stage::Offered) label = "UPDATE", text = tr("Version ") + view.version + tr(" is available");
-    else if (view.stage == Stage::Downloading) label = "CANCEL", text = tr("Downloading ") + megabytes(view.done) + tr(" of ") + megabytes(view.total) + " MB";
-    else if (view.stage == Stage::Preparing) label = "CANCEL", text = tr("Preparing version ") + view.version;
-    else if (view.stage == Stage::Cancelling) label = "CANCEL", text = tr("Cancelling"), on = false;
-    else if (view.stage == Stage::Failed) label = "TRY AGAIN", text = tr(view.error);
-    if (!program.notOpened.empty() && (!label || view.stage == Stage::Offered))
+    else if (view.stage == Step::Offered) label = "UPDATE", text = tr("Version ") + view.version + tr(" is available");
+    else if (view.stage == Step::Downloading) label = "CANCEL", text = tr("Downloading ") + megabytes(view.done) + tr(" of ") + megabytes(view.total) + " MB";
+    else if (view.stage == Step::Preparing) label = "CANCEL", text = tr("Preparing version ") + view.version;
+    else if (view.stage == Step::Cancelling) label = "CANCEL", text = tr("Cancelling"), on = false;
+    else if (view.stage == Step::Failed) label = "TRY AGAIN", text = tr(view.error);
+    if (!program.notOpened.empty() && (!label || view.stage == Step::Offered))
         text = tr("The new version did not open, and this one came back.") + (label ? " " + text : "");
     if (!label && text.empty()) return;
 
@@ -65,7 +65,7 @@ void App::updateButton(bool isSide) {
         if (label) pressed = kit.side(tr(label), look, on);
         if (!text.empty()) kit.sideText(text);
     } else {
-        if (!text.empty()) kit.middle(HudArt::Regular, 10, {kit.center(), 970}, text, view.stage == Stage::Failed ? MenuKit::red() : MenuKit::cream(.75f));
+        if (!text.empty()) kit.middle(HudArt::Regular, 10, {kit.center(), 970}, text, view.stage == Step::Failed ? MenuKit::red() : MenuKit::cream(.75f));
         if (label) pressed = kit.bottom(tr(label), 0, look, on);
         if (cancels && view.total) {
             const float part = float(double(view.done) / double(view.total));

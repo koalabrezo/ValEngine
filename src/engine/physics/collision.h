@@ -92,6 +92,21 @@ public:
     // corners clockwise seen from outside, as in the models of the game
     // part: which one of those that movePart moves; -1: it never does
     void add(const Vec3& a, const Vec3& b, const Vec3& c, int who = 0, int surface = 0, int part = -1);
+    // One triangle, as it is now: to keep a world in a file and to have it again.
+    struct Solid { Vec3 a, b, c; uint8_t who = 0, surface = 0; bool clear = false; };
+    void put(const Solid& t) {
+        const size_t n = tri_.size();
+        add(t.a, t.b, t.c, t.who, t.surface);
+        if (tri_.size() > n) tri_.back().clear = t.clear;
+    }
+    template <class Visit> void each(Visit visit) const {  // not the ones of parts that are gone
+        for (const Tri& t : tri_) {
+            const Part& p = parts_[t.part];
+            if (p.gone) continue;
+            if (!t.part) visit(Solid{t.a, t.b, t.c, t.who, t.surface, t.clear});
+            else visit(Solid{p.outside(t.a), p.outside(t.b), p.outside(t.c), t.who, t.surface, t.clear});
+        }
+    }
     void expect(size_t more) { tri_.reserve(tri_.size() + more); }  // before adding many
     // What a line down finds first, of the surfaces that have a type (MapCpu::steps). untyped: it only found ones that have none.
     static constexpr int kUntyped = 255;

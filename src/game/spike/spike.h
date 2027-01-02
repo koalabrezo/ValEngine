@@ -39,6 +39,10 @@ public:
     void hold(int who);  // on every step of whoever is defusing it; only the first one counts
     void step(float dt);
 
+    bool quick = false;  // the first touch defuses it
+
+    void follow(State state, float left, float progress, int holder, float dt);  // one that is played somewhere else, in the place of step
+
     State state() const { return state_; }
     float left() const { return left_; }  // seconds until it explodes
     float elapsed() const { return kFuse - left_; }  // since it was planted, had it been planted in this round

@@ -21,6 +21,9 @@ namespace {
             case ChatLog::Channel::Match: return {.3255f, .5647f, .702f};
             case ChatLog::Channel::Warning: return {1, .3438f, .9331f};
             case ChatLog::Channel::Error: return {.8714f, .107f, .0953f};
+            case ChatLog::Channel::All: return {.85f, .85f, .85f};
+            case ChatLog::Channel::Team: return {.37f, .9f, .75f};
+            case ChatLog::Channel::Server: return {.62f, .7f, .95f};
             default: return {1, .7529f, .2353f};
         }
     }

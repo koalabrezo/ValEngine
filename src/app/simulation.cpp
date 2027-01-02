@@ -137,7 +137,7 @@ void App::captureKey() {
 
 Command App::handsCommand() {
     Command c;
-    const float g = ui.shopOpen ? 0.f : degreesPerCount(settings.sens, 1 + ((weapon.hasScope() ? settings.scopeSens : settings.adsSens) - 1)
+    const float g = ui.shopOpen || ui.menuOpen ? 0.f : degreesPerCount(settings.sens, 1 + ((weapon.hasScope() ? settings.scopeSens : settings.adsSens) - 1)
         * weapon.aiming(), weapon.zoom()) * .0174532925f;
     yaw = std::remainder(yaw + mouseX * g, 6.28318531f);
     pitch = std::clamp(pitch - mouseY * g, -1.553f, 1.553f);
@@ -158,7 +158,7 @@ Command App::handsCommand() {
         const int turn = int(clicked[ActNextWeapon]) - int(clicked[ActPreviousWeapon]), wanted = turn
             ? slotAfter(hand, turn, settings.cycleWraps > 0, {!loadout[0].empty(), !loadout[1].empty(), true}) : -1;
         for (int q = 0; q < 2; q++)
-            if ((clicked[size_t(ActPrimary + q)] || wanted == q) && hand != q) {
+            if ((clicked[size_t(ActPrimary + q)] || wanted == q) && hand != q && mayHold(size_t(q))) {
                 equip(q);
                 break;
             }
@@ -167,7 +167,7 @@ Command App::handsCommand() {
             // with an ability in the hands, the last weapon is the one that was there before it
             const int last = usesAbilities() && abilityTook ? abilityHand : lastHand;
             if (last == 2) hand = 2;
-            else if (last != hand && !loadout[size_t(last)].empty()) equip(last);
+            else if (last != hand && !loadout[size_t(last)].empty() && mayHold(size_t(last))) equip(last);
         }
     }
     return c;
@@ -216,6 +216,12 @@ void App::simulate() {
     else if (hand == 2) mov.weaponFactor = knife.ready() ? knife.speed() : 1;
     else if (weapon.ready())
         mov.weaponFactor = weapon.speed();
+    if (online()) {
+        stepOnline(c, mov);
+        lookAhead(c, mov);
+        shown.pos = shown.pos + online()->slip;
+        return;
+    }
     const double before = now();
     const World& world = level.world();
     int steps = 0;
@@ -355,6 +361,7 @@ void App::placeCamera() {
     camera.tilt = std::min(pitch + recoil.vertical * .0174532925f, 1.553f);
     camera.fovH = zoomedFov();
     if (bots.fallen) leaveBody();
+    watchOthers();
     modCamera();
 }
 
@@ -412,7 +419,7 @@ void App::updateWeapons() {
         if (stood && bots.fallen) placeCamera();  // in this same image the eyes are already out of the head
     }
     if (!fire) triggerReleased = true;
-    const WeaponButtons buttons = test.on && test.keys.empty() ? testButtons(fire) : handsButtons(fire);
+    const WeaponButtons buttons = spectates() ? watchedButtons() : test.on && test.keys.empty() ? testButtons(fire) : handsButtons(fire);
     const auto state = [&](float weaponSpeed) {
         const float speed = player.rope ? std::sqrt(dot(player.vel, player.vel)) : horizontalSpeed(player);
         return ShotState{.speed = speed / (settings.mov.maxSpeed * weaponSpeed), .onGround = player.onGround,
@@ -449,7 +456,7 @@ void App::updateWeapons() {
         weapon.rest(dt);
     modShots();
     // the scope that has just opened or closed is of this same image: one frame late, the weapon came back with the view still zoomed
-    if (!bots.fallen) camera.fovH = zoomedFov();
+    if (!bots.fallen && (!spectates() || inEyes())) camera.fovH = zoomedFov();
     // looking for the sun through a whole map is slow: again only after some steps
     if (const Vec3 moved = camera.eye - sunFrom; level.hasSun() && dot(moved, moved) > 25 * 25) {
         sunTarget = world.raycast(camera.eye, camera.eye + level.map.sun * 30000).found ? 0.f : 1.f;

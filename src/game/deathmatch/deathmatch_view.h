@@ -11,6 +11,7 @@ public:
     static constexpr const char* kVersion = "TRD2";
     bool init(Renderer& v, const std::filesystem::path& file, std::string& error);
     bool isReady() const { return data_ != nullptr; }
+    static std::map<std::string, std::vector<FreeStart>> readStarts(const std::filesystem::path& file, std::string& error);  // of every map, with no video
     std::vector<FreeStart> starts(const std::string& map) const;  // empty: the game has no deathmatch there
     // Once per frame. took: the player walked over one of them. sound: null without any
     void update(const Deathmatch& game, const std::vector<Bot>& bots, bool took, Sound* sound, const SpikeView::Ear& ear);

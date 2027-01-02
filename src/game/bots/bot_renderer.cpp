@@ -397,7 +397,7 @@ void BotRenderer::draw(Renderer& v, const Scene* scene, const Bots& bots, float 
     for (size_t which = 0; which < all; which++) {
         if (!which && !bots.fallen && (!bots.standing || bots.unseen)) continue;
         const Bot& b = which ? bots.list[which - 1] : bots.fallen ? *bots.fallen : *bots.standing;
-        if (!b.exists) continue;
+        if (!b.exists || (which && int(which) - 1 == hidden)) continue;
         const Vec3 d = b.j.pos - cam.eye;
         if (d.x * cg + d.y * sg < -250)
             continue;  // behind the camera
@@ -448,7 +448,8 @@ void BotRenderer::draw(Renderer& v, const Scene* scene, const Bots& bots, float 
             pi_.bind(x);
             pi_.models(x);
         }
-        if (which && b.alive && highlight.on && highlight.strength > 0) {
+        const bool mate = which && which <= 32 && mates >> (which - 1) & 1;
+        if (which && !mate && b.alive && highlight.on && highlight.strength > 0) {
             // game colors, in linear light and 2.5 times stronger
             static const Vec3 colors[] = {{2.5f, .0631f, 0}, {.9907f, .0053f, 1.9374f}, {2.5f, 2.5f, 0}};
             const Vec3 color = colors[std::clamp(highlight.color, 0, 2)];

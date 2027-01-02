@@ -124,6 +124,17 @@ You play as Jett in every mode but the rhythm one: smoke (C, hold to bend it), U
 Blade Storm (X, left button for one knife, right button for all of them), and holding the jump key glides. The keys are in the Controls
 page. Smokes also hide you from the bots.
 
+### Servers
+
+"Servers", in Play, has the servers you add by their address, with the map, the mode, who is there and the ping of each one. Nothing is in the
+list until you add it. The modes are the deathmatch, the same with only headshots, only snipers or only pistols, and a retake of five against
+five. Bots fill the places with nobody, and some people may watch. Enter writes in the chat, and `/help` shows its commands, which
+also vote for a map, a mode or to take somebody out.
+
+The maps come from your own VALORANT: a server sends no file, and who has another version of the map cannot join.
+
+Anyone can have a server, in Linux or Windows: see [Servers](docs/SERVERS.md).
+
 ### Want to change something? Make a mod
 
 You do not need a fork or a pull request to have the game your way. A mod is a folder with a small text file of code, which the game runs as
@@ -153,6 +164,7 @@ Then open `ValEngine.exe`, which the build leaves in the folder of the project. 
 - `src/engine`: video, sound, collision and files
 - `src/game`: player, weapons, bots, maps and modes
 - `src/app`: window, menus and the main loop
+- `src/net`, `server`: the matches over the network, and the dedicated server
 - `tools/extractor`: reads the game files into `data/`
 - `tests`: automatic tests
 

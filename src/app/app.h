@@ -19,6 +19,7 @@
 #include "engine/render/renderer.h"
 #include "engine/render/scene.h"
 #include "engine/render/sign.h"
+#include "net/online_match.h"
 #include "game/audio/narrator.h"
 #include "game/audio/ambience.h"
 #include "game/audio/surface_sounds.h"
@@ -88,7 +89,7 @@ private:
     void close();
     void keepSettings();
     void message(const std::string& text, const char* title, UINT icon) const;
-    bool playing() const { return !ui.menuOpen && (ui.focused || test.on); }
+    bool playing() const { return online() || (!ui.menuOpen && (ui.focused || test.on)); }  // the others do not wait for a menu
     const Camera& viewCamera() const { return test.hasCamera ? test.camera : camera; }
     double elapsed() const { return time - startTime; }  // seconds since the match opened
 
@@ -189,11 +190,39 @@ private:
     // deathmatch_play.cpp
     Deathmatch* deathmatch() const { return dynamic_cast<Deathmatch*>(drill.get()); }  // null in anything else
     void playDeathmatch();
+
+    // online_play.cpp: a match of a server
+    OnlineMatch* online() const;
+    bool teams() const { return online() && online()->retake(); }  // a retake of a server
+    bool watches() const { return online() && online()->isIn() && (spectates() || (teams() && life <= 0 && !bots.fallen)); }  // dead: sees the others until the next round
+    void watchOthers();
+    void lookAround(const Vec3& at, float arm);  // the camera turns around it with the mouse
+    // spectating.cpp
+    bool spectates() const { return online() && online()->link.watches(); }  // does not play at all
+    bool inEyes() const;
+    std::vector<int> watchOrder() const;
+    void watchPlace(int place);
+    void watchKeys();
+    void direct();
+    void spectate();
+    WeaponButtons watchedButtons();
+    void watchedKilled(int by, int who);
+    void hudWatching();
+    void hudTeams();
+    const Bot* watched() const;
+    static const char* whyOut(wire::No why);
+    void playOnline(const OnlineTarget& where);
+    void leaveServer(const std::string& why);
+    void pollOnline();
+    void onlineNews();
+    void stepOnline(Command c, const MovementSettings& mov);
+    void homeServers();
     void standUp();  // where the deathmatch says
     void returnToMatch();
     void stepDeathmatch();  // once per frame, while playing
     void rewardKills(int kills);
     bool mayBuy();
+    bool mayHold(size_t slot) const { return !online() || loadout[slot] == wantedWeapon; }  // a server gives one gun for each life
     void narrateDeathmatch();
     void hudDeathmatch();
     void boardDeathmatch();
@@ -479,7 +508,23 @@ private:
     Sign sign;
     Glass glass;
     std::unique_ptr<RhythmStage> rhythm;  // only in the rhythm room
+    UdpSocket onlineSocket;  // before drill: it says goodbye through it
+    OnlineTarget target;
     std::unique_ptr<Drill> drill;  // only in a drill of a map
+    int watching = 0;  // place of the one that is seen
+    bool seenOnce = false, reloadSeen = false, pressedLast = false;
+    int shotsSeen = 0, nextWatched = -1;  // shots of the one that is seen still to be shown; who is seen after a death
+    float watchedFor = 0, directsIn = 0;  // seconds
+    double holdsBodyUntil = 0;
+    Vec3 freeAt, freeSpeed;
+    std::array<bool, 10> digitHeld{};
+    bool lived = false;  // in this server
+    float heardLines = 20;  // lines of chat the server may still say
+    OnlineMatch* onlineMatch = nullptr;  // that one, when it is of a server
+    std::optional<std::pair<wire::Event, double>> lastHurt;  // and when
+    float gunOff = 0, bulletsOff = 0;  // seconds of saying something else than the server
+    bool fireAsked = false, reloadAsked = false;  // since the last step
+    char playerName[24]{}, serverAddress[136]{}, serverPassword[40]{};
     std::string drillTitle, drillNotice, settingsNotice;
     double drillNoticeAt = 0, drillSharedAt = -9, settingsNoticeAt = -99;
     DrillPlan importedDrill;

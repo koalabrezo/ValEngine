@@ -7,7 +7,7 @@
 
 class ChatLog {
 public:
-    enum class Channel { System, Match, Warning, Error };
+    enum class Channel { System, Match, Warning, Error, All, Team, Server };  // Server: what the one of somebody else says, which is not the program
     static constexpr size_t kMost = 300;  // as the chat of the game
     static constexpr double kStays = 4, kFades = .5;  // seconds on the screen with the chat closed: FadeOut of ChatMessageV2
 
@@ -32,5 +32,6 @@ private:
     void write(const Line& line) const;
     std::deque<Line> lines_;
     std::filesystem::path file_;
+    mutable size_t written_ = 0;  // bytes
     int next_ = 1;
 };

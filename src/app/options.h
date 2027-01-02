@@ -79,6 +79,8 @@ struct TestOptions {
     double songFrom = 0;
     bool songVideo = false;
     int deathmatch = 0, deathmatchRank = -1;  // kills that win it; 0: none. Rank of the bots, from 0
+    int watch = 0;  // VAL_WATCH: does not play in it; 1: first person, 2: third person, 3: free
+    std::string online;  // VAL_ONLINE: the address of a server to play in
     std::string drill;  // one made in the editor: the name of its file; with editor, opens it there
     std::string clipboard;  // what was copied before; the one of the computer is never touched
     bool setup = false;  // reads what is missing before the map, as outside the tests
@@ -91,6 +93,7 @@ struct Options {
     std::filesystem::path drill;  // one made in the editor, to play as soon as the map opens
     bool deathmatch = false;  // or this
     std::filesystem::path exe;
+    std::filesystem::path serverData;  // --server-data: writes there what a server needs, and that is all
     std::string version;  // of this delivery: tools/dev.ps1 leaves it in version.txt, next to the application
     TestOptions test;
 };

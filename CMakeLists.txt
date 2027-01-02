@@ -52,6 +52,16 @@ add_library(val_rules STATIC
   src/game/drills/drill_plan.cpp
   src/game/drills/instincts.cpp
   src/game/drills/peek.cpp
+  src/game/online/room.cpp
+  src/net/commands.cpp
+  src/net/guest.cpp
+  src/net/host.cpp
+  src/net/online_match.cpp
+  src/net/server_list.cpp
+  src/net/sha256.cpp
+  src/net/socket.cpp
+  src/net/stage.cpp
+  src/net/wire.cpp
   src/game/drills/spike_routes.cpp
   src/game/drills/walker.cpp
   src/game/maps/map_parts.cpp
@@ -63,6 +73,8 @@ add_library(val_rules STATIC
   src/game/mods/mod_mesh.cpp
   src/game/mods/mod_script.cpp
   src/game/modes/narration.cpp
+  src/game/modes/retake.cpp
+  src/game/modes/retake_match.cpp
   src/game/player/footsteps.cpp
   src/game/player/movement.cpp
   src/game/rhythm/auto_map.cpp
@@ -85,7 +97,7 @@ add_library(val_rules STATIC
   src/game/weapons/recoil.cpp
   src/game/weapons/weapon_stats.cpp)
 target_include_directories(val_rules PUBLIC src PRIVATE "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(val_rules PUBLIC user32 PRIVATE lua)
+target_link_libraries(val_rules PUBLIC user32 bcrypt ws2_32 PRIVATE lua)
 
 # Video, sound and files. Knows nothing about weapons, bots or modes.
 add_library(val_engine STATIC
@@ -159,6 +171,8 @@ add_executable(ValEngine WIN32
   src/app/combat.cpp
   src/app/crosshair_view.cpp
   src/app/deathmatch_play.cpp
+  src/app/online_play.cpp
+  src/app/spectating.cpp
   src/app/drawing.cpp
   src/app/drills/drill_editor.cpp
   src/app/drills/drill_editor_view.cpp
@@ -200,6 +214,7 @@ add_executable(ValEngine WIN32
   src/app/options.cpp
   src/app/polling_run.cpp
   src/app/refresher.cpp
+  src/app/server_data.cpp
   src/app/rhythm/hit_sounds.cpp
   src/app/rhythm/rhythm_editor.cpp
   src/app/rhythm/rhythm_stage.cpp
@@ -224,7 +239,7 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities mods chat chat_commands movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
+foreach(name net room language abilities mods chat chat_commands movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}" MODS_FOLDER="${CMAKE_SOURCE_DIR}/mods")

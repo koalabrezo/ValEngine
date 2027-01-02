@@ -25,7 +25,7 @@ void App::narrate() {
         waitsToStart = false;
         return;
     }
-    if (deathmatch()) return narrateDeathmatch();
+    if (deathmatch() && !teams()) return narrateDeathmatch();
     if (drill && drill->wait() > 0) {
         waitsToStart = true;
         return;
@@ -59,7 +59,7 @@ void App::narrateKill(const Hit& hit, bool knifed, int later) {
     const int left = drill ? drill->remaining() : -1;
     // with their spike on the ground the round is won by defusing it, dead or alive
     const Spike* s = spikeHere();
-    const int streak = deathmatch() ? deathmatch()->number() - later : 0;
+    const int streak = deathmatch() && !teams() ? deathmatch()->number() - later : 0;
     narrator.say(sound, narration.kill({victim, hit.region == Head, knifed, (knifed ? knife : weapon).speaks(), life, left < 0 ? -1 : left + later, streak, !s || s->ours()}));
     if (streak == 6 || streak == 10) narrator.say(sound, {VoiceLine{true, {streak == 6 ? "spree" : "quick-kills"}, 3}});
 }

@@ -19,6 +19,7 @@ class Recoil {
 public:
     void use(const WeaponStats* n) { n_ = n; }  // must stay alive while the recoil is in use
     void reset(unsigned seed);
+    void scatter(unsigned seed) { spread_.seed(seed); }  // after reset: what the spread is drawn from, apart from the way the recoil sways
     void step(float dt, const ShotState& e);
     // Deviation of each bullet of the shot relative to the aim; then adds the shot to the burst. alt: alternate fire.
     // lag: how long ago, within the frame, the shot was fired. shotError: its firing, movement and total error, in degrees.
@@ -78,5 +79,5 @@ private:
     int active_ = 0;
     float sinceGround_ = 99, sinceRun_ = 99;
     bool inAir_ = false;
-    std::mt19937 rng_{1};
+    std::mt19937 rng_{1}, spread_{1};
 };

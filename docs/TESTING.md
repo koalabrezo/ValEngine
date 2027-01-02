@@ -66,6 +66,8 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_SHOP`, `VAL_FULLSCREEN`, `VAL_CROSSHAIR`, `VAL_TOGGLE`, `VAL_VOLUME`, `VAL_BLOOD`, `VAL_VOICES`, `VAL_TRACERS`, `VAL_BLOOM`, `VAL_NOFX` | interface, sound and image |
 | `VAL_SHOOTING_ERROR` | Shooting Error of Video > Stats: `1` text, in the line of the stats, `2` graph, `3` both |
 | `VAL_SONG`, `VAL_SONG_FROM`, `VAL_EDITOR`, `VAL_NEW_SONG` | rhythm mode: beatmap to open, with its full path; second where it starts; `1` with the menu open shows the editor, and `VAL_NEW_SONG=1` makes it place the first orbs, which are saved in the file. `VAL_ACTION=hunt` plays the song |
+| `VAL_ONLINE` | `address:port` of a server of `server/`: joins it on the map of the command line, which has to be the one it plays |
+| `VAL_WATCH` | With `VAL_ONLINE`, watches without playing: 1 in first person, 2 from behind, 3 with a free camera |
 | `VAL_DEATHMATCH` | plays the deathmatch of the map, with this number of kills as the goal and, after it, the rank of the bots (`40 8`, from 0 to 8) |
 | `VAL_DRILL` | name of a file of `build/drills`, without extension: plays it on the map; with `VAL_EDITOR=1`, opens it in the editor, from `VAL_EYE`. Needs `VAL_BOTS` to show anybody |
 | `VAL_CLIPBOARD` | what the clipboard has when the test starts: a drill code, a crosshair code. The one of the computer is not touched |

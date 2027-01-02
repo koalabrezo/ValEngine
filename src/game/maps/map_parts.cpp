@@ -26,6 +26,17 @@ void MapParts::reset() {
     }
 }
 
+void MapParts::openForAll() {
+    reset();
+    for (size_t k = 0; k < states_.size(); k++) {
+        const PartCpu& p = map_->parts[k];
+        states_[k].open = 1;
+        states_[k].opening = true;
+        states_[k].gone = p.turns != 0 || (!moves(p) && p.life > 0);
+        map_->collision.movePart(int(k), p.opens, states_[k].gone);
+    }
+}
+
 void MapParts::place(size_t k) { map_->collision.movePart(int(k), moved(int(k)), states_[k].gone, angle(int(k))); }
 
 float MapParts::done(int part) const {

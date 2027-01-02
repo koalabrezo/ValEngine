@@ -24,7 +24,7 @@ void Spike::step(float dt) {
     holder_ = asked_;
     asked_ = kNobody;
     if (holder_ != before) progress_ = half() ? kHalf : 0;
-    if (holder_ != kNobody) progress_ += dt;
+    if (holder_ != kNobody) progress_ = quick ? kDefuse : progress_ + dt;
     left_ = std::max(0.f, left_ - dt);
     if (progress_ >= kDefuse) {
         progress_ = kDefuse;
@@ -40,6 +40,18 @@ void Spike::step(float dt) {
     if (nextBeep_ <= 0 && left_ > kLongBeep) {
         beeps_++;
         nextBeep_ += kEvery[pace()];
+    }
+}
+
+void Spike::follow(State state, float left, float progress, int holder, float dt) {
+    if (state_ != state) state_ = state, since_ = 0;
+    else if (state_ != Planted) since_ += dt;
+    left_ = std::clamp(left, 0.f, kFuse);
+    progress_ = std::clamp(progress, 0.f, kDefuse);
+    holder_ = holder;
+    if (state_ == Planted && (nextBeep_ -= dt) <= 0 && left_ > kLongBeep) {
+        beeps_++;
+        nextBeep_ = kEvery[pace()];
     }
 }
 

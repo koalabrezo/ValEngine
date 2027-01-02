@@ -67,7 +67,8 @@ void Deathmatch::reset(unsigned seed) {
     sinceNoise_ = 99;
     noises_ = {};
     killer_ = Bot::kNobody;
-    ended_ = down_ = fired_ = took_ = planned_ = false;
+    ended_ = fired_ = took_ = planned_ = false;
+    down_ = absent_;
     sights_.assign(starts_.size(), 0);
     counted_ = 0;
     // the initial ones, shuffled; the others only where there are not enough
@@ -141,6 +142,7 @@ Deathmatch::Stand Deathmatch::choose(int who, const Vec3* fell) {
 std::vector<int> Deathmatch::standings() const {
     std::vector<int> r(kFighters);
     std::iota(r.begin(), r.end(), 0);
+    std::erase_if(r, [&](int who) { return !plays(who); });
     std::stable_sort(r.begin(), r.end(), [&](int a, int b) {
         const Fighter &x = fighter(a), &y = fighter(b);
         return x.kills != y.kills ? x.kills > y.kills : x.since < y.since;  // who got there first
@@ -289,6 +291,9 @@ void Deathmatch::tick(float dt) {
 
 BotGun Deathmatch::drawGun() {
     int luck = int(rng_() % 1000);
+    if (guns_ == Guns::Snipers) return luck < 680 ? BotGun::Operator : luck < 860 ? BotGun::Marshal : BotGun::Outlaw;
+    if (guns_ == Guns::Pistols) return luck < 380 ? BotGun::Ghost : luck < 680 ? BotGun::Sheriff : luck < 800 ? BotGun::Classic : luck < 900 ? BotGun::Frenzy : luck < 960 ? BotGun::Bandit : BotGun::Shorty;
+    if (guns_ == Guns::Precise) return luck < 550 ? BotGun::Vandal : luck < 750 ? BotGun::Phantom : luck < 900 ? BotGun::Sheriff : BotGun::Guardian;
     for (const Bought& b : kBought)
         if ((luck -= shareOf(b.gun, rank_)) < 0) return b.gun;
     return BotGun::Vandal;
@@ -324,6 +329,16 @@ std::optional<Vec3> Deathmatch::appear(size_t which, const std::vector<Bot>&, co
     return s.feet;
 }
 
+bool Deathmatch::goTo(Actor& a, const Bot& b, const Vec3& to, float most) {
+    const Vec3 d = to - b.j.pos;
+    SpikeRun run;
+    if (!run.begin(*ways_, *world_, ways_->begin(b.j.pos, to, most), std::atan2(d.y, d.x))) return false;
+    a.run = std::move(run);
+    a.fails = 0;
+    a.peek.forget();
+    return true;
+}
+
 // Where it goes next: after who got away, to a pack when it is hurt, to the shots, or to anywhere.
 bool Deathmatch::plan(Actor& a, const Bot& b) {
     constexpr float kFollows = 2500, kPacks = 1400, kHunts = 4000, kFar = 7000, kLeast = 1200;  // cm
@@ -331,15 +346,7 @@ bool Deathmatch::plan(Actor& a, const Bot& b) {
     if (planned_ || ways_->empty()) return false;
     planned_ = true;  // one way is found in each step
     a.holds.reset();
-    const auto goes = [&](const Vec3& to, float most) {
-        const Vec3 d = to - b.j.pos;
-        SpikeRun run;
-        if (!run.begin(*ways_, *world_, ways_->begin(b.j.pos, to, most), std::atan2(d.y, d.x))) return false;
-        a.run = std::move(run);
-        a.fails = 0;
-        a.peek.forget();
-        return true;
-    };
+    const auto goes = [&](const Vec3& to, float most) { return goTo(a, b, to, most); };
     if (std::exchange(a.chases, false) && goes(b.guess, kFollows)) return true;
     if (b.life < kHurt)
         for (const Pack& p : packs_)
@@ -379,7 +386,7 @@ void Deathmatch::sense(size_t which, Bot& b, float dt) {
     constexpr int kWaits = 30;  // of each 100
     Actor& a = actors_[which];
     const SenseSkill skill = senseSkill(rank_);
-    a.senses.listen(a.feet, int(which) + 1, noises_, skill, dt, rng_);
+    a.senses.listen(a.feet, int(which) + 1, heardBy(which), skill, dt, rng_);
     const float far = a.senses.knows() ? away(a.senses.at(), a.feet) : 1e9f;
     if (a.senses.takeNews()) {
         a.hunts = a.sneaks = false;

@@ -44,6 +44,7 @@ void Recoil::reset(unsigned seed) {
     *this = {};
     n_ = n;
     rng_.seed(seed);
+    spread_.seed(seed ^ 0x5bd1e995u);
     for (auto& m : m_) m.side = m.sideOf = rng_() & 1 ? 1.f : -1.f;
 }
 
@@ -216,7 +217,7 @@ std::vector<Deviation> Recoil::fire(const ShotState& e, bool alt, float lag, std
     }
     std::vector<Deviation> bullets(size_t((alt ? n_->alt : n_->shot).pellets), base);
     for (Deviation& d : bullets) {
-        const float r = cone * std::pow(u(rng_), s.power[i]), a = u(rng_) * 6.2831853f;
+        const float r = cone * std::pow(u(spread_), s.power[i]), a = u(spread_) * 6.2831853f;
         d.vertical += r * std::sin(a);
         d.lateral += r * std::cos(a);
     }

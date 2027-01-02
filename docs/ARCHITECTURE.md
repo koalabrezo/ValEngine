@@ -63,6 +63,11 @@ how a new version is found, downloaded and installed.
   the seconds of `windowAfter`; then the bar, the banner and the skins start again from the first one. `senses.{h,cpp}` is what each bot sees and hears, by rank. `deathmatch_view` draws and plays the
   packs from `Deathmatch.dm` (`Weapon.Deathmatch.cs`), which also has the places of every map (`Map.Deathmatch.cs`). `src/app/deathmatch_play.cpp` is the
   player and the page of the menu, and `game_hud/free_for_all_hud.cpp` the top of the screen and the announcement.
+- **Servers:** `server/main.cpp` is a program of its own with only the rules, for Linux or Windows. It decides everything: a client (`Guest`) sends its keys and
+  where it aims, and the server (`Host`) moves it, shoots and says what happened. `src/game/online/room.{h,cpp}` is a match with people and bots, over the
+  `Deathmatch` or the `RetakeMatch`. `src/net/wire.{h,cpp}` has the messages: what changes in them needs a new `kProtocol`, and every one is read as if it came
+  from somebody who wants to break it. `online_match.{h,cpp}` is what the client knows of it, and `src/app/online_play.cpp` and `spectating.cpp` are
+  the application. The maps of the server (`.stage`, `src/net/stage.{h,cpp}`) are written by `ValEngine.exe --server-data <folder>`. A source file the server needs has to be in `server/CMakeLists.txt` too.
 - **Text of the interface:** only in English, inside `tr()`. The other languages are in `src/game/ui/locales` ([Translating](TRANSLATING.md)).
 - **Landing on an edge:** `detach`, in `movement.cpp`, follows the code of the game: whoever falls onto the edge of a floor that is at most `MaxStepHeight`
   (45) above the feet is taken up to it, standing or crouched (crouched, about 32). So a plain jump gets higher than its 115. Where two pieces of a wall

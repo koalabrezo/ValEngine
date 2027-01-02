@@ -50,7 +50,7 @@ std::string App::chatNumbers(double seconds) const {
 // Before the numbers go back to zero, and when the game closes.
 void App::chatMatch() {
     chatFrom = {};
-    if (rhythm || (scoreboard.shots == 0 && scoreboard.kills == 0)) return;
+    if (rhythm || online() || (scoreboard.shots == 0 && scoreboard.kills == 0)) return;
     chat.say(Channel::Match, tr("Match over: ") + chatNumbers(matchTime) + (deaths ? line(", %d %s", deaths, deaths == 1 ? tr("death") : tr("deaths")) : ""), time);
 }
 
@@ -257,6 +257,17 @@ void App::stepChatInput() {
 void App::submitChat(const std::string& raw) {
     chatCommands.pushHistory(raw);
     const ParsedCommand parsed = ChatCommands::parse(raw);
+    if (OnlineMatch* m = online(); m && m->isIn()) {
+        // the others read it; the commands of the server are the ones this game does not have, and /restart, which is a vote there
+        const bool toTeam = parsed.valid && parsed.name == "team", own = parsed.valid && parsed.name != "restart" && !toTeam && !chatCommands.matching(parsed).empty();
+        if (parsed.valid && parsed.name == "help") m->link.say(raw);  // and the ones of this game, below
+        if (!own) {
+            if (const std::string& said = toTeam ? parsed.args : raw; !said.empty()) m->link.say(said, toTeam && teams());
+            chatOpen = false;
+            ui.chatTyping = false;
+            return;
+        }
+    }
     if (!parsed.isCommand) {
         chat.say(Channel::System, std::string(tr("Me")) + ": " + raw, time);
         chatOpen = false;

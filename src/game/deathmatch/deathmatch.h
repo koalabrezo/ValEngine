@@ -36,6 +36,7 @@ public:
         float since = 0;  // the time of the match when it made the last one
     };
     const Fighter& fighter(int who) const { return fighters_[size_t(who)]; }
+    bool plays(int who) const { return !out_[size_t(who)]; }
     std::vector<int> standings() const;  // the best first
     int placeOf(int who) const;  // from 1; those with the same kills share it
     bool tied(int who) const;
@@ -46,6 +47,12 @@ public:
     static float windowAfter(int streak);  // seconds for the next kill
     std::array<int, Peek::kStyles> peeks{};  // how many corners they came out of in each way
     int held = 0, heldOff = 0;  // and how many angles they went to hold; of those, off angles
+    float wait() const { return wait_; }  // seconds until it starts
+    void setAbsent() { absent_ = down_ = true; }  // on a server: nobody is the first fighter, and everybody has a place among the bots
+    void forget(int who) { fighters_[size_t(who)] = {}; }  // another one took that place
+    enum class Guns { Any, Precise, Snipers, Pistols };  // what the bots buy; Precise: the ones that kill with one in the head
+    void setGuns(Guns g) { guns_ = g; }
+    void arm(size_t which, BotGun gun) { actors_[which].gun = gun; }
     void setRank(int rank) { rank_ = rank; }  // of the bots: what they buy from then on, and how much they notice
     static int shareOf(BotGun gun, int rank);  // of each thousand that one of that rank buys
 
@@ -98,7 +105,7 @@ public:
     bool arrived(size_t, const Bot&) override { return false; }
     void died(size_t which) override { slain(which, Bot::kPlayer); }
     void slain(size_t which, int by) override;
-private:
+protected:
     struct Actor {
         bool alive = false, placed = false, refills = false;
         Vec3 feet, fell;  // where it is, and where it died
@@ -131,12 +138,15 @@ private:
     void drop(const Vec3& feet);
     bool take(const Vec3& feet);
     void finish();
-    bool plan(Actor& a, const Bot& b);
+    bool goTo(Actor& a, const Bot& b, const Vec3& to, float most);  // false: there is no way there
+    virtual bool plan(Actor& a, const Bot& b);
+    virtual std::array<Noise, kFighters> heardBy(size_t) const { return noises_; }
     void sense(size_t which, Bot& b, float dt);
     void peek(Actor& a, const Bot& b);
     bool hold(Actor& a, const Bot& b);
     void makeNoise(int who, const Vec3& feet, float reach);
     BotGun drawGun();
+    Guns guns_ = Guns::Any;
     float between(float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng_); }
 
     std::vector<FreeStart> starts_;
@@ -148,6 +158,7 @@ private:
     std::vector<int> sights_;  // of each start: how many of the living see it
     size_t counted_ = 0;
     std::array<Fighter, kFighters> fighters_{};
+    std::array<bool, kFighters> out_{};  // nobody has that place
     std::array<Actor, kBots> actors_{};
     std::vector<Pack> packs_;
     int packsMade_ = 0;
@@ -159,5 +170,5 @@ private:
     int rank_ = 3;
     float time_ = 0, sinceEnd_ = 0, sinceDown_ = 0, safe_ = 0, sinceNoise_ = 99;
     int killer_ = Bot::kNobody;
-    bool ended_ = false, down_ = false, fired_ = false, took_ = false, planned_ = false;
+    bool ended_ = false, down_ = false, fired_ = false, took_ = false, planned_ = false, absent_ = false;
 };

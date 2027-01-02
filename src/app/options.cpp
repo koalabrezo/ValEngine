@@ -107,6 +107,8 @@ namespace {
         t.songVideo = isOn("VAL_SONG_VIDEO");
         t.editor = isOn("VAL_EDITOR");
         t.drill = env("VAL_DRILL");
+        t.online = env("VAL_ONLINE");
+        t.watch = int(number("VAL_WATCH"));
         sscanf_s(env("VAL_DEATHMATCH").c_str(), "%d %d", &t.deathmatch, &t.deathmatchRank);
         t.clipboard = env("VAL_CLIPBOARD");
         t.hrtf = env("VAL_HRTF");
@@ -143,6 +145,7 @@ Options readOptions() {
         o.map = argv[2];
         if (argc >= 5 && std::wstring(argv[3]) == L"--drill") o.drill = argv[4];
     }
+    if (argc == 3 && std::wstring(argv[1]) == L"--server-data") o.serverData = std::filesystem::absolute(argv[2]);
     o.preview = (argc == 2 && std::wstring(argv[1]) == L"--preview") || (t.on && o.map == L"--preview");
     if (o.preview) o.map.clear();  // use the same built-in room as a test without a map
     LocalFree(argv);

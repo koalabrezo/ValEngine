@@ -1,0 +1,28 @@
+# docker compose up -d --build    in this folder, with the maps in ./data (ValEngine.exe --server-data data)
+# A retake also needs drills with a retake on them (.drill files), in ./drills
+services:
+  valengine:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    ports: ["27015:27015/udp"]
+    volumes: ["./data:/data:ro", "./drills:/drills:ro"]
+    environment:
+      SERVER_NAME: My server
+      MODE: deathmatch  # headshots: only the head hurts; snipers or pistols: no other weapon; retake: five against five, with the spike planted
+      MODES: ""  # the ones people may vote for in the chat, separated by commas; empty: all of them
+      PASSWORD: ""
+      MAX_PLAYERS: 10
+      SPECTATORS: 2  # who may watch without playing, besides the players; 0: nobody
+      SPECTATOR_DELAY: 0  # seconds: what they see is this old, so that they can tell nobody where the others are
+      BOTS: "1"
+      BOTS_RANK: 7
+      KILLS_TO_WIN: 40
+      MAPS: ""
+      LANGUAGE: en  # of what the server says in the chat: en or pt
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    cpus: 1.5

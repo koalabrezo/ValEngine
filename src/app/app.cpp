@@ -105,6 +105,7 @@ int App::run(HINSTANCE instance) {
     kit.say = [this](MenuKit::Cue cue) { say(cue); };
     pictures.init(renderer.dev(), dataFolder / L"icons");
     if (rhythm || level.isMenu) ui.menuOpen = true;  // to pick a song, or where to go
+    if (level.isMenu && program.onServers) subpage[MatchPage] = 2;
     backToStart();
     if (!level.isMenu) startBots();
     if (test.on) testSettings();
@@ -131,6 +132,13 @@ int App::run(HINSTANCE instance) {
         if (test.deathmatch > 0) settings.deathmatchGoal = float(test.deathmatch), settings.botsEnabled = 1;
         if (test.deathmatchRank >= 0) settings.botsRank = float(std::min(test.deathmatchRank, int(kRanks.size()) - 1));
         playDeathmatch();
+        startClock();
+    }
+    if (!test.online.empty())
+        if (const auto at = findAddress(test.online, ServerList::kPort)) program.online = OnlineTarget{*at, "Test", "Tester", "", test.watch > 0, std::clamp(test.watch - 1, 0, 2), test.watch < 3};
+    if (program.online && level.hasMap) {
+        placeCamera();
+        playOnline(*program.online);
         startClock();
     }
     measures.openingMs = (now() - asked) * 1000;
@@ -369,9 +377,11 @@ bool App::frame() {
     pollSpike();
     pollAbilities();
     pollWeapons();
+    pollOnline();
     // in a drill, the end of the round is what brings the player back
     if (Deathmatch* d = playing() ? deathmatch() : nullptr) {
-        if (d->over()) restartDrill(), d->skipCountdown();
+        if (online()) {}
+        else if (d->over()) restartDrill(), d->skipCountdown();
         else if (d->mayReturn()) returnToMatch();
     } else if (playing() && (drill ? drill->over() : life <= 0 && test.dieAt <= 0 && time - diedAt > mode->respawnDelay())) respawn();
     alive = life > 0;
@@ -394,7 +404,7 @@ bool App::frame() {
     }
     if (drill) {
         if (isPlaying) {
-            if (clicked[ActRestart]) restartDrill();
+            if (clicked[ActRestart] && !online()) restartDrill();
             roundSounds();
             countdown.update(sound, drill->wait());
         } else countdown.reset();
