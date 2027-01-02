@@ -16,9 +16,9 @@ namespace {
     int siteOrder(const std::string& site) { return site.empty() ? 2 : site.size() == 1 ? 0 : 1; }
 
     // Only its first lines: the list is read again every second.
-    bool readTraining(const std::filesystem::path& file, const std::string& map, SavedDrill& d) {
+    bool readTraining(const std::filesystem::path& file, SavedDrill& d) {
         std::ifstream in(file);
-        std::string line, place;
+        std::string line;
         if (!std::getline(in, line) || !line.starts_with("fights 1")) return false;
         d = {file, "", 0, false, "", "", true};
         while (std::getline(in, line)) {
@@ -28,12 +28,12 @@ namespace {
             s >> what >> std::ws;
             if (what == "fight") break;
             if (what == "title") std::getline(s, d.name);
-            else if (what == "map") std::getline(s, place);
+            else if (what == "map") std::getline(s, d.map);
             else if (what == "side") s >> what, d.defense = what == "defense";
             else if (what == "count") s >> d.spots;
         }
         d.title = d.name;
-        return place == map;
+        return true;
     }
 }
 
@@ -188,13 +188,13 @@ std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const s
     std::vector<SavedDrill> r;
     std::error_code e;
     for (const auto& f : std::filesystem::directory_iterator(folder, e)) {
-        DrillPlan p;
-        if (SavedDrill d; f.path().extension() == L".drill" && readTraining(f.path(), map, d)) {
-            r.push_back(d);
-            continue;
+        if (f.path().extension() != L".drill") continue;
+        SavedDrill d;
+        if (DrillPlan p; !readTraining(f.path(), d)) {
+            if (!loadPlan(p, f.path())) continue;
+            d = {f.path(), p.fullTitle(), p.spots.size(), p.defense, p.site, p.title, false, p.map};
         }
-        if (f.path().extension() != L".drill" || !loadPlan(p, f.path()) || p.map != map) continue;
-        r.push_back({f.path(), p.fullTitle(), p.spots.size(), p.defense, p.site, p.title});
+        if (map.empty() || d.map == map) r.push_back(d);
     }
     std::sort(r.begin(), r.end(), [](const SavedDrill& a, const SavedDrill& b) {
         if (a.site != b.site) return comesBefore(a.site, b.site);
