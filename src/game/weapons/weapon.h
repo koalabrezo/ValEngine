@@ -217,6 +217,7 @@ public:
     }
 
     double readMs() const { return readMs_; }  // last swap: time until ready (measurement)
+    Camera animatedView(Camera base) const;
     bool ready() const { return item_ != nullptr; }
     bool reloading() const { return action_.starts_with(names::kReload); }
     bool equipping() const { return action_ == names::kEquip || action_ == names::kFastEquip; }

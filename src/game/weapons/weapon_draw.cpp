@@ -224,8 +224,8 @@ void Weapon::launchFlights(const Particles::WhereIs& where, const Camera& cam, f
     const auto flights = std::exchange(flights_, {});
     Matrix m;
     if (!where("MuzzlePoint", m)) return;
-    const float cy = std::cos(cam.yaw), sy = std::sin(cam.yaw), cp = std::cos(cam.tilt), sp = std::sin(cam.tilt);
-    const Vec3 x{cy * cp, sy * cp, sp}, y{-sy, cy, 0}, z{-cy * sp, -sy * sp, cp}, d = Vec3{m[12], m[13], m[14]} - cam.eye;
+    const auto [x, y, z] = cam.axes();
+    const Vec3 d = Vec3{m[12], m[13], m[14]} - cam.eye;
     const float k = std::tan(cam.fovH * kRad / 2) / std::tan(fov * kRad / 2);
     const Vec3 from = cam.eye + x * dot(d, x) + y * (dot(d, y) * k) + z * (dot(d, z) * k);
     for (const Flight& f : flights) {
@@ -346,7 +346,6 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     }
     const bool shook = view_ > 0 && tShot_ < 2;
     const auto gm = shook ? globals(model(1), pose(1, true)) : ga;
-    const float cy = std::cos(cam.yaw), sy = std::sin(cam.yaw), cp = std::cos(cam.tilt), sp = std::sin(cam.tilt);
     // On equip and reload the game shrinks the right hand (down to 0.8). The weapon does not shrink along: the left hand, which
     // stays at normal size, only fits it at size 1.
     const int oWeapon = carrier();
@@ -361,7 +360,8 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     const Matrix socket = socketOf(gb);
     // the aim center comes from the pose without the shot: the kick shows on the weapon, not on the camera
     const Matrix socketM = shook ? socketOf(globals(model(0), pose(0, true))) : socket;
-    const Matrix eye{cy * cp, sy * cp, sp, 0, -sy, cy, 0, 0, -cy * sp, -sy * sp, cp, 0, cam.eye.x, cam.eye.y, cam.eye.z, 1},
+    const auto [forward, right, up] = cam.axes();
+    const Matrix eye{forward.x, forward.y, forward.z, 0, right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, cam.eye.x, cam.eye.y, cam.eye.z, 1},
         ofCam{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -kArmsEye, 1}, inHand = leftHanded ? mirrored(eye) : eye;
     // While aiming, the piece's aim point (ScopeTarget) stays at the center of the view. The game blends the weapon at the hip with
     // the weapon already centered, on the curve of the weapon (view_). The pose does that way by itself, except for what the raised

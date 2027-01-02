@@ -22,7 +22,11 @@ void App::standBody(float since) {
 
 void App::renderWorld(bool advance) {
     const Light light;
-    const Camera& view = viewCamera();
+    Camera view = viewCamera();
+    // Keep the input and simulation camera independent of the animation.
+    if (!test.hasCamera && !editor && !bots.fallen && !level.isMenu && !outside() && defuse.since < 0
+        && !abilityInHand() && !(mods.rules[RuleNoWeapon] > 0))
+        view = (hand == 2 ? knife : weapon).animatedView(view);
     weapon.drawn.reset();
     knife.drawn.reset();
     ModPoints& points = mods.bridge.pointsOf;

@@ -227,8 +227,7 @@ void Renderer::renew(bool isNewWindow) {
 }
 
 void cameraMatrix(const Camera& cam, float aspect, float m[16]) {
-    const float cy = std::cos(cam.yaw), sy = std::sin(cam.yaw), cp = std::cos(cam.tilt), sp = std::sin(cam.tilt);
-    const Vec3 f{cy * cp, sy * cp, sp}, r{-sy, cy, 0}, u{-cy * sp, -sy * sp, cp};
+    const auto [f, r, u] = cam.axes();
     // The horizontal FOV applies to 16:9; wider screens see more.
     const float ty = std::tan(cam.fovH * 0.00872664626f) * 9 / 16, tx = ty * aspect, nearby = 5;
     const Vec3 o = cam.eye;
