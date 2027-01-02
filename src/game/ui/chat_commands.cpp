@@ -103,6 +103,8 @@ std::vector<ChatCommand> ChatCommands::list(const std::string& filter) const {
         if (qName.empty() || c.name == qName || lower(c.ownerId) == qName || lower(c.ownerName).find(qName) != std::string::npos
             || c.name.starts_with(qName)) {
             out.push_back(c);
+            // The language can change after registration. Only built-in descriptions are translation keys.
+            if (c.ownerId.empty()) out.back().about = tr(c.about);
         }
     }
     std::sort(out.begin(), out.end(), [](const ChatCommand& a, const ChatCommand& b) {
