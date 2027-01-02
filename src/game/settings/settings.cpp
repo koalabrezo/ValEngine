@@ -24,6 +24,7 @@ template <class F> static void fields(Settings& a, F f) {
     f("true_stretch", a.trueStretch, 0.f, 1.f);
     f("render_scale", a.renderScale, 50.f, 200.f);
     f("vsync", a.vsync, 0.f, 1.f);
+    f("low_latency", a.lowLatency, 0.f, 2.f);
     f("toggle_aim", a.toggleAim, 0.f, 1.f);
     f("toggle_scope", a.toggleScope, 0.f, 1.f);
     f("loop_kills", a.loopKills, 0.f, 1.f);

@@ -286,6 +286,7 @@ private:
     void importValorantSettings();
     void controlsPage();
     void videoPage();
+    void lowLatencyRow();
     void resolutionRow();
     void audioPage();
     void keyRow(Action action);

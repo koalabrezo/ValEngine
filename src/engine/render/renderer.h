@@ -1,6 +1,9 @@
 #pragma once
+#include "engine/core/frame_schedule.h"
 #include "engine/physics/collision.h"
+#include "engine/render/low_latency.h"
 #include <algorithm>
+#include <array>
 #include <d3d11.h>
 #include <dxgi1_5.h>
 #include <string>
@@ -30,6 +33,11 @@ void cameraMatrix(const Camera& cam, float aspect, float m[16]);
 
 class Renderer {
 public:
+    Renderer() = default;
+    ~Renderer() { if (ready_) CloseHandle(ready_); }
+    Renderer(const Renderer&) = delete;
+    Renderer& operator=(const Renderer&) = delete;
+
     float sky[4] = {.45f, .6f, .78f, 1};  // background color, in linear light
     bool init(HWND window);
     void resize(UINT w, UINT h);  // of the window
@@ -70,7 +78,12 @@ public:
     ID3D11ShaderResourceView* readDepth(bool read);  // on: the depth becomes read-only and can be queried in the shader
     // The shape of what is seen of the world, which is not always the one of its pixels.
     float aspect() const { return stretchesWorld_ ? screenWidth() / std::max(screenHeight(), 1.f) : windowWidth() / std::max(windowHeight(), 1.f); }
+    // Until the window takes the last image. Before reading the mouse, so that the wait is not between it and the image; present does it
+    // for who did not ask. Without support for it in Windows, it is present that waits, as it always did.
+    void waitFrame(bool vsync);
     bool present(bool vsync = false);
+    LowLatency latency;
+    std::string videoInfo() const;  // card and way of presenting, for the tests
     bool saveBmp(const std::wstring& file);
     ID3D11Device* dev() const { return dev_.Get(); }
     ID3D11DeviceContext* ctx() const { return ctx_.Get(); }
@@ -96,6 +109,18 @@ private:
     P<ID3D11Device> dev_;
     P<ID3D11DeviceContext> ctx_;
     P<IDXGISwapChain1> sc_;
+    bool createWindowImage(IDXGIFactory2* factory, HWND window);
+    HANDLE ready_ = nullptr;  // the sign of waitFrame; null: without it
+    FrameSignal signal_;
+    bool waited_ = false;  // for the image of this frame
+    bool signsLeft_ = false;  // signs nobody waited for, without VSync
+    static constexpr UINT kWindowImages = 8;
+    std::array<P<ID3D11Query>, 2> drawn_;  // when the graphics card finished the last images
+    std::array<bool, 2> asked_{};
+    size_t frame_ = 0;
+    unsigned missed_ = 0;  // waits in vain
+    UINT swapFlags_ = 0;  // ResizeBuffers needs the same ones
+    DXGI_ADAPTER_DESC card_{};
     P<ID3D11RenderTargetView> rtv_, rtvJ_, rtvScreen_, rtvNoHalo_;
     P<ID3D11ShaderResourceView> srvI_, srvScreen_, srvNoHalo_, srvCopy_, srvCopyZ_, srvMark_;
     P<ID3D11Texture2D> image_, copy_, copyZ_;

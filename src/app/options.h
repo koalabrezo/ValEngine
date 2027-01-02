@@ -30,7 +30,7 @@ struct TestOptions {
     std::string language;  // VAL_LANGUAGE, English when unset
     bool fullscreen = false;
     std::array<float, 2> resolution{};  // 0 x 0: the one of the window
-    float renderScale = 100, trueStretch = 0;
+    float renderScale = 100, trueStretch = 0, lowLatency = 0;
     bool hasPosition = false;
     Vec3 position;
     float yaw = 0;  // radians

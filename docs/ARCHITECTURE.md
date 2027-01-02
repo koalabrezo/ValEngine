@@ -123,6 +123,9 @@ how a new version is found, downloaded and installed.
 - **New map:** a line in `gameMaps` (`src/app/map_reads.cpp`) and its picture in `Maps` (`Hud.cs`) are enough for the main menu to offer it. Only
   Ascent is read by `Setup`; the others when the player adds them, one at a time, by `MapReads`, which `Program` keeps from one place to another.
   A `.map` put in the data folder by hand shows up too.
+- **Waits of a frame:** all at the start of `App::frame`, before the mouse is read: `Renderer::waitFrame` (the window took the last image; one for
+  each `present`), then the FPS limit, `Limiter` or, while it works, NVIDIA Reflex (`low_latency.cpp`). The arithmetic is in `frame_schedule.h`. Nothing in the middle
+  of a frame may wait for the graphics card: what is read back from it is asked for with `D3D11_MAP_FLAG_DO_NOT_WAIT`, as in `Impacts::respond`.
 - **Setting:** a field in `Settings`, a line in `fields()` and a row in its page, in `menu/settings_tabs.cpp`.
 
 ## Data

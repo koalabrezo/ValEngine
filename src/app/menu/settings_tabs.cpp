@@ -154,6 +154,18 @@ void App::resolutionRow() {
     settings.resolutionHeight = float(all[size_t(current)].h);
 }
 
+// Off in a PC without it, whatever the settings say: they stay as they are, for when it is there.
+void App::lowLatencyRow() {
+    const LowLatency& latency = renderer.latency;
+    int mode = latency.available() ? int(settings.lowLatency) : 0;
+    const char* hint = !latency.available() ? tr("Needs an NVIDIA graphics card, with a driver that has it.")
+        : mode && !latency.working() ? tr("Asked for, but the NVIDIA driver does not say that it is on.")
+        : tr("Keeps images from waiting in line for the graphics card. Boost also keeps its clocks up, and uses more power.");
+    kit.enabled(latency.available());
+    if (kit.dropdown(tr("NVIDIA Reflex Low Latency"), mode, {tr("Off"), tr("On"), tr("On + Boost")}, hint)) settings.lowLatency = float(mode);
+    kit.enabled(true);
+}
+
 void App::videoPage() {
     const auto fps = [&](const char* name, float& v) {
         int n = int(v);
@@ -175,6 +187,7 @@ void App::videoPage() {
     if (kit.slider(tr("Render Scale"), scale, 50, 200, tr("Of the world only. Below 100: more FPS and less detail. Above it: smoother edges and fewer FPS."), nullptr, "%"))
         settings.renderScale = float(scale);
     kit.onOff(tr("VSync"), settings.vsync, tr("Locks presentation to your monitor refresh rate to eliminate tearing and smooth frame pacing."));
+    lowLatencyRow();
     kit.section(tr("LIMIT FPS"));
     fps(tr("Max FPS in Game"), settings.gameFps);
     fps(tr("Max FPS in Menus"), settings.menuFps);

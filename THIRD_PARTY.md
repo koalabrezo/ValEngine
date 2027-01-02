@@ -8,6 +8,7 @@ ValEngine is under the [GNU GPL 3.0](LICENSE). It uses the software below, each 
 | [CUE4Parse](https://github.com/FabianFG/CUE4Parse), with the changes of `third_party/cue4parse.patch` | Apache 2.0 | reading the packages |
 | [Animation Compression Library](https://github.com/nfrechette/acl) and [RTM](https://github.com/nfrechette/rtm) | MIT | animations |
 | [Dear ImGui](https://github.com/ocornut/imgui) | MIT | input and triangles of the interface |
+| [NVAPI](https://github.com/NVIDIA/nvapi), only the layout of the structures and the numbers of the functions of Reflex, in `low_latency.cpp` | MIT | asking the NVIDIA driver of the PC for low latency; no file of NVIDIA is included |
 | [ww2ogg](https://github.com/hcs64/ww2ogg), only its codebooks | BSD 3-Clause | sounds |
 | [NVorbis](https://github.com/NVorbis/NVorbis) | MIT | sounds |
 | [.NET](https://github.com/dotnet/runtime), inside the releases | MIT | running the extractor |

@@ -1,5 +1,6 @@
 // Time in seconds and the frame rate limiter.
 #pragma once
+#include "engine/core/frame_schedule.h"
 #include <windows.h>
 
 inline double now() {
@@ -21,25 +22,17 @@ public:
 
     void waitFor(float fps) {
         const double n = now();
-        if (fps < 1) {
-            next_ = n;
-            return;
-        }
-        next_ += 1.0 / fps;
-        if (next_ < n - 0.1 || next_ > n + 1.0) {
-            next_ = n;
-            return;
-        }
-        const double sleep = next_ - n - 0.0007;
+        const double start = schedule_.next(n, fps);
+        const double sleep = start - n - 0.0007;
         if (t_ && sleep > 0) {
             LARGE_INTEGER d;
             d.QuadPart = -LONGLONG(sleep * 1e7);
             if (SetWaitableTimer(t_, &d, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(t_, 1000);
         }
-        while (now() < next_) YieldProcessor();
+        while (now() < start) YieldProcessor();
     }
 
 private:
     HANDLE t_;
-    double next_ = 0;
+    FrameSchedule schedule_;
 };

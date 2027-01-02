@@ -76,13 +76,14 @@ int main() {
     x.sens = .314f;
     x.adsSens = 1.2f;
     x.toggleCrouch = 1;
+    x.lowLatency = 2;
     x.keys = q;
     x.crosshairs.push_back(c);
     x.crosshairs[1].name = "Pro 1";
     x.currentCrosshair = 1;
     const char* file = "crosshair_tests.ini";
     verifies("saves and reads the settings", saveSettings(x, file) && loadSettings(y, file) && nearby(y.sens, .314f)
-        && nearby(y.adsSens, 1.2f) && y.toggleCrouch == 1 && y.keys.t == q.t && y.crosshairs.size() == 2
+        && nearby(y.adsSens, 1.2f) && y.toggleCrouch == 1 && y.lowLatency == 2 && y.keys.t == q.t && y.crosshairs.size() == 2
         && y.crosshair().name == "Pro 1" && writeCode(y.crosshair()) == before);
     std::remove(file);
     std::printf("%d failure(s)\n", failures);

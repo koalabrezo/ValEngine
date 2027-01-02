@@ -158,7 +158,7 @@ bool Impacts::init(Renderer& v, const std::wstring& file, std::string& error) tr
         m2(kMeasures * 4, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
     c(d->CreateBuffer(&m0, nullptr, &cbMede_));
     c(d->CreateBuffer(&m1, nullptr, &output_));
-    c(d->CreateBuffer(&m2, nullptr, &recovery_));
+    for (auto& b : recovery_) c(d->CreateBuffer(&m2, nullptr, b.ReleaseAndGetAddressOf()));
     c(d->CreateUnorderedAccessView(output_.Get(), nullptr, &uav_));
     const CD3D11_BUFFER_DESC b(224, D3D11_BIND_CONSTANT_BUFFER);
     c(d->CreateBuffer(&b, nullptr, &cb_));
@@ -250,7 +250,10 @@ void Impacts::takeMeasure(Renderer& v, const Camera& cam) {
         points[n][1] = int((1 - y) * .5f * v.height());
         n++;
     }
+    Measure asked;
     if (n) {
+        asked.answer = int(nextAnswer_);
+        nextAnswer_ = (nextAnswer_ + 1) % recovery_.size();
         ID3D11DeviceContext* x = v.ctx();
         ID3D11ShaderResourceView *z = v.readDepth(true), *nothing = nullptr;
         ID3D11UnorderedAccessView* without = nullptr;
@@ -262,33 +265,41 @@ void Impacts::takeMeasure(Renderer& v, const Camera& cam) {
         x->Dispatch(1, 1, 1);
         x->CSSetUnorderedAccessViews(0, 1, &without, nullptr);
         x->CSSetShaderResources(0, 1, &nothing);
-        x->CopyResource(recovery_.Get(), output_.Get());
+        x->CopyResource(recovery_[size_t(asked.answer)].Get(), output_.Get());
         v.readDepth(false);
     }
-    measuring_ = std::move(fresh_);
+    asked.hits = std::move(fresh_);
     fresh_.clear();
+    measuring_.push_back(std::move(asked));
 }
 
 void Impacts::respond(Renderer& v) {
-    if (measuring_.empty()) return;
-    float z[kMeasures]{};
-    if (std::any_of(measuring_.begin(), measuring_.end(), [](const Pending& b) { return b.px >= 0; }))
-        if (D3D11_MAPPED_SUBRESOURCE m{}; SUCCEEDED(v.ctx()->Map(recovery_.Get(), 0, D3D11_MAP_READ, 0, &m))) {
-            std::memcpy(z, m.pData, sizeof z);
-            v.ctx()->Unmap(recovery_.Get(), 0);
-        }
-    for (Pending& b : measuring_) {
-        if (b.px >= 0 && z[b.px] > 1e-6f) {
-            const float d = 5 / z[b.px] / b.forward;
-            if (std::fabs(d - b.dist) < 60) {
-                deviation = d - b.dist;
-                b.dist = d;
-                b.p = b.eye + b.dir * d;
+    for (Measure& m : measuring_) m.age++;
+    for (; !measuring_.empty(); measuring_.pop_front()) {
+        Measure& oldest = measuring_.front();
+        float z[kMeasures]{};
+        if (oldest.answer >= 0) {
+            ID3D11Buffer* answer = recovery_[size_t(oldest.answer)].Get();
+            D3D11_MAPPED_SUBRESOURCE m{};
+            const HRESULT hr = v.ctx()->Map(answer, 0, D3D11_MAP_READ, waits ? 0u : UINT(D3D11_MAP_FLAG_DO_NOT_WAIT), &m);
+            if (hr == DXGI_ERROR_WAS_STILL_DRAWING && oldest.age < kLongest) return;  // the others are newer
+            if (SUCCEEDED(hr)) {
+                std::memcpy(z, m.pData, sizeof z);
+                v.ctx()->Unmap(answer, 0);
             }
         }
-        addMark(b);
+        for (Pending& b : oldest.hits) {
+            if (b.px >= 0 && z[b.px] > 1e-6f) {
+                const float d = 5 / z[b.px] / b.forward;
+                if (std::fabs(d - b.dist) < 60) {
+                    deviation = d - b.dist;
+                    b.dist = d;
+                    b.p = b.eye + b.dir * d;
+                }
+            }
+            addMark(b);
+        }
     }
-    measuring_.clear();
 }
 
 void Impacts::addMark(const Pending& b) {
