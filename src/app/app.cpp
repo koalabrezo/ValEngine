@@ -129,7 +129,7 @@ int App::run(HINSTANCE instance) {
         startClock();
     }
     measures.openingMs = (now() - asked) * 1000;
-    bool chineseInput = inChinese();
+    bool chineseInput = inChinese() || inJapanese();
     while (!ui.quit) {
         const Language language = settings.language;
         if (!frame()) break;
@@ -139,7 +139,8 @@ int App::run(HINSTANCE instance) {
             ImGui::GetIO().Fonts->Clear();  // the picture too: over the old letters, the new ones get specks
             hud::loadFonts();
             if (gameHud.art.ready()) gameHud.art.loadFonts();
-            chineseInput = inChinese();
+            chineseInput = inChinese() || inJapanese();
+            forgetSkinText();
         }
         // In English only the search field needs Chinese glyphs, and only after Han input.
         if (!chineseInput && filter[0] && gameHud.art.ready()

@@ -157,7 +157,8 @@ bool progress(const std::vector<std::string>& log, Progress& a) {
 }
 
 namespace {
-    fs::path textFile(const fs::path& source) { return source.parent_path() / L"zh-CN" / source.filename(); }
+    bool hasLocalNames() { return inChinese() || inJapanese(); }
+    fs::path textFile(const fs::path& source) { return source.parent_path() / skinTextCulture() / source.filename(); }
 
     // Keep multibyte UTF-8 intact. Pinyin and the source names only need ASCII case folding.
     std::string compact(std::string_view text) {
@@ -178,6 +179,8 @@ namespace {
         }
     }
 }
+
+const char* skinTextCulture() { return inJapanese() ? "ja-JP" : "zh-CN"; }
 
 bool needsSkinText(const fs::path& file) {
     std::error_code e;
@@ -218,9 +221,9 @@ std::vector<Skin> loadSkins(const fs::path& file) {
             skin.name = english;
             skin.terms += '\n' + compact(english);
         }
-        skin.chinese = std::move(name);
+        skin.local = std::move(name);
         skin.variant = std::move(variant);
-        skin.terms += '\n' + compact(skin.chinese) + '\n' + compact(skin.variant);
+        skin.terms += '\n' + compact(skin.local) + '\n' + compact(skin.variant);
         addTerms(skin, pinyin);
         addTerms(skin, tint);
     }
@@ -232,20 +235,20 @@ std::string_view Skin::family() const {
 }
 
 std::string_view Skin::title() const {
-    return inChinese() && !chinese.empty() ? std::string_view(chinese) : family();
+    return hasLocalNames() && !local.empty() ? std::string_view(local) : family();
 }
 
 std::string_view Skin::variantName() const {
-    if (inChinese() && !chinese.empty() && !variant.empty()) return variant;
+    if (hasLocalNames() && !local.empty() && !variant.empty()) return variant;
     const auto pos = name.find(" (Variant");
     if (pos == name.npos || !name.ends_with(')')) return {};
     return std::string_view(name).substr(pos + 2, name.size() - pos - 3);
 }
 
 std::string Skin::displayName() const {
-    if (!inChinese() || chinese.empty()) return name;
+    if (!hasLocalNames() || local.empty()) return name;
     const auto v = variantName();
-    return v.empty() ? chinese : chinese + "（" + std::string(v) + "）";
+    return v.empty() ? local : local + "（" + std::string(v) + "）";
 }
 
 SkinQuery::SkinQuery(std::string_view input) {

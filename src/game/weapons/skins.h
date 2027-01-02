@@ -7,7 +7,7 @@
 
 struct Skin {
     std::string name, color, level;  // original label and paths from the base list
-    std::string chinese, variant, terms;
+    std::string local, variant, terms;  // in the language of skinTextCulture
 
     std::string_view family() const;
     std::string_view title() const;
@@ -46,6 +46,7 @@ private:
 
 std::string screenLogLine(const std::string& logLine);  // empty when it is not meant to be shown
 std::vector<Skin> loadSkins(const std::filesystem::path& file);
+const char* skinTextCulture();  // of the optional names, and their folder: Chinese, which any language can search, or Japanese
 bool needsSkinText(const std::filesystem::path& file);
 
 // Progress of the extraction of all skins, taken from the log. False if there are no numbers yet.

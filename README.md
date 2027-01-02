@@ -72,7 +72,8 @@ and the built-in room. This mode uses a separate settings file and has no weapon
 
 In **Collection**, open a weapon or Melee and type part of a skin or variant name. With Simplified Chinese text
 installed in VALORANT, either UI language accepts Chinese characters, English, pinyin and initials. Combine terms
-with spaces to find a specific colour. Search only changes the preview. Equip or double-click to change the loadout.
+with spaces to find a specific colour. With the interface and the text of VALORANT in Japanese, the names show in
+Japanese and can be searched in it, in English or in romaji. Search only changes the preview. Equip or double-click to change the loadout.
 
 Extra labels are read locally in the background. The original name stays available when a translation is missing.
 Pinyin is optional and uses the transliterator supplied by Windows ICU in the reader.

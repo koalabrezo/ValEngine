@@ -46,6 +46,20 @@ int main() {
         }
         check(blue.title() == "Moon Light" && blue.variantName() == "Variant 1 Blue", "English display after switching");
     }
+    // Japanese has its own folder, and does not show the Chinese labels.
+    setLanguage(Language::Japanese);
+    check(needsSkinText(base) && loadSkins(base)[1].title() == "Moon Light", "Japanese is not read yet");
+    fs::create_directories(folder / "ja-JP");
+    const auto japanese = folder / "ja-JP" / base.filename();
+    std::ofstream(japanese) << "blue\tムーンライト ヴァンダル\tヴァリアント 1 ブルー\tmunraitovuandaru mv\tvuarianto1buru v1b\t\n";
+    fs::last_write_time(japanese, fs::last_write_time(base));
+    const auto local = loadSkins(base);
+    check(!needsSkinText(base) && local[1].title() == "ムーンライト ヴァンダル" && local[1].variantName() == "ヴァリアント 1 ブルー", "Japanese display");
+    for (const char* query : {"ムーンライト", "ブルー", "moon light", "munraito"}) check(SkinQuery(query).matches(&local[1]), query);
+    check(local[2].displayName() == "Another" && !SkinQuery("ムーンライト").matches(&local[0]), "Japanese fallback");
+    fs::remove(japanese);
+    fs::remove(folder / "ja-JP");
+    setLanguage(Language::English);
     fs::last_write_time(base, fs::last_write_time(text) + std::chrono::seconds(5));
     const auto stale = loadSkins(base);
     check(needsSkinText(base) && stale.size() == 3 && !SkinQuery("月光").matches(&stale.front()), "ignore outdated translations");

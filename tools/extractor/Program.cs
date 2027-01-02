@@ -8,7 +8,7 @@ if (args.Length < 1) {
           weapons <data folder> <weapon>...              weapons and their skin lists
           skin <output.weapon> <chroma> <level>          one skin
           skins <output.skins> <weapon>                  skin list of a weapon
-          skin-text <data folder> <first weapon>         optional local Chinese labels and pinyin
+          skin-text <data folder> <first weapon> [ja-JP] optional local labels, in Chinese or Japanese
           table <output.txt>                             stats of the weapons
           hands <data folder> [part of the name]         first person arms of the agents
           agents <data folder> [part of the name]        whole body of the agents, for the bots
@@ -99,7 +99,7 @@ if (args[0] == "impacts") {
     new Weapon(p).Impacts(args[1]);
     return Keep(args[1]);
 }
-if (args[0] == "skin-text") return Weapon.SkinText(p, args[1], args[2]);
+if (args[0] == "skin-text") return Weapon.SkinText(p, args[1], args[2], args.ElementAtOrDefault(3) ?? "zh-CN");
 if (args[0] == "skins") new Weapon(p, args.ElementAtOrDefault(2) ?? "Vandal").Catalog(args[1]);
 if (args[0] == "skin") {
     Weapon.ConvertSkin(p, args[1], args[2], args[3]);

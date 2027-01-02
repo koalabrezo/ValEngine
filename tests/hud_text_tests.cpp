@@ -61,6 +61,19 @@ int main() {
             ImGui::EndFrame();
         }
     }
+    if (hud::canDisplay(Language::Japanese)) {
+        setLanguage(Language::Japanese);
+        io.Fonts->ClearFonts();
+        ImFont* current = io.Fonts->AddFontDefault();
+        hud::mergeJapanese(16);
+        ImGui::NewFrame();
+        // A line takes what fits, and never begins with the full stop that closes it.
+        const auto wide = [&](const char* text) { return current->CalcTextSizeA(size, 1e6f, 0, text).x; };
+        const auto lines = [&](const char* text, float wrap) { return int(hud::paragraph(ImGui::GetBackgroundDrawList(), current, size, {0, 0}, wrap, text, IM_COL32_WHITE) / size + 0.5f); };
+        if (lines("設定を保存", wide("設定を保存") + 1) != 1 || lines("設定を保存", wide("設定を") + 1) != 2) ++failures;
+        if (lines("設定を保存。", wide("設定を保存") + 1) != 2 || lines("設定\n保存", 500) != 2) ++failures;
+        ImGui::EndFrame();
+    }
     ImGui::DestroyContext();
     return failures ? 1 : 0;
 }

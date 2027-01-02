@@ -8,10 +8,13 @@ using CUE4Parse.UE4.Objects.Core.i18N;
 sealed partial class Weapon {
     // A separate reader keeps the base catalog, its paths and its order independent of the UI language.
     // The localized files live only in the player's data folder. A missing text pack is not a setup error.
-    public static int SkinText(DefaultFileProvider game, string data, string first) {
-        if (!game.TryChangeCulture("zh-CN") || game.Internationalization.Count == 0) return 0;
-        var folder = Directory.CreateDirectory(Path.Combine(data, "zh-CN")).FullName;
-        using var pinyin = new Pinyin();
+    public static int SkinText(DefaultFileProvider game, string data, string first, string culture) {
+        if (!game.TryChangeCulture(culture) || game.Internationalization.Count == 0) return 0;
+        var folder = Directory.CreateDirectory(Path.Combine(data, culture)).FullName;
+        var japanese = culture == "ja-JP";
+        var letters = japanese ? @"[\u3040-\u30ff\u3400-\u9fff]" : @"[\u3400-\u9fff]";
+        var (level, tint) = japanese ? (@"(?:Lv\.|レベル)", "ヴァリアント") : ("等级", "炫彩");
+        using var pinyin = new Pinyin(japanese ? "Hiragana-Latin; Katakana-Latin; Latin-ASCII; Lower" : "Han-Latin; Latin-ASCII; Lower");
         foreach (var weapon in All.Select(w => w.Name).Append("Knife").OrderByDescending(w => w == first)) {
             var source = Path.Combine(data, weapon + ".skins");
             if (!File.Exists(source)) continue;
@@ -29,7 +32,7 @@ sealed partial class Weapon {
                         if (!game.Files.ContainsKey("ShooterGame/Content" + file["/Game".Length..] + ".uasset")) continue;
                         var text = game.LoadPackage(file).GetExports().Select(e => e.GetOrDefault<FText?>("DisplayName"))
                             .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t?.Text));
-                        if (text == null || !Regex.IsMatch(text.Text, @"[\u3400-\u9fff]")) continue;
+                        if (text == null || !Regex.IsMatch(text.Text, letters)) continue;
                         var original = text.TextHistory switch {
                             FTextHistory.Base entry => entry.SourceString,
                             FTextHistory.StringTableEntry entry => entry.SourceString,
@@ -40,9 +43,9 @@ sealed partial class Weapon {
                         break;
                     }
                 }
-                if (!Regex.IsMatch(name, @"[\u3400-\u9fff]")) continue;
-                name = Regex.Replace(name, @"\s*等级\s*\d+\s*(?=[（(]炫彩|$)", "").Trim();
-                var variant = Regex.Match(name, @"\s*[（(](炫彩[^）)]+)[）)]$");
+                if (!Regex.IsMatch(name, letters)) continue;
+                name = Regex.Replace(name, $@"\s*{level}\s*\d+\s*(?=[（(]{tint}|$)", "").Trim();
+                var variant = Regex.Match(name, $@"\s*[（(]({tint}[^）)]+)[）)]$");
                 var title = name[..(variant.Success ? variant.Index : name.Length)].Trim();
                 if (title.Length == 0) continue;
                 var colour = variant.Groups[1].Value;
@@ -71,8 +74,7 @@ sealed partial class Weapon {
         static extern void utrans_close(IntPtr trans);
 
         readonly IntPtr handle;
-        public Pinyin() {
-            const string id = "Han-Latin; Latin-ASCII; Lower";
+        public Pinyin(string id) {
             int status = 0;
             try {
                 handle = utrans_openU(id, id.Length, 0, IntPtr.Zero, 0, IntPtr.Zero, ref status);

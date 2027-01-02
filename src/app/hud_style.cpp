@@ -40,6 +40,41 @@ namespace {
         return regular;
     }
 
+    // Japanese has no spaces to break a line at: it breaks between any two characters, except before what closes and after what opens.
+    std::string wrapJapanese(ImFont* font, float size, float wrap, const std::string& text) {
+        constexpr std::string_view kNeverFirst = "、。，．・：；？！）」』】〕”’ー〜～…ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々%),.:;?!]}", kNeverLast = "（「『【〔“‘([{";
+        const auto in = [](std::string_view set, std::string_view c) { return set.find(c) != set.npos; };
+        const auto isWord = [](std::string_view c) { return c.size() == 1 && c[0] > ' '; };
+        std::string out;
+        float line = 0;
+        for (size_t i = 0; i < text.size();) {
+            // what cannot be broken: a word in the Latin alphabet, or a character with its punctuation
+            size_t end = i;
+            std::string_view last;
+            while (end < text.size()) {
+                size_t next = end + 1;
+                while (next < text.size() && (text[next] & 0xC0) == 0x80) next++;
+                const std::string_view c(text.data() + end, next - end);
+                if (end > i && (c == "\n" || c == " " || last == " " || !(in(kNeverFirst, c) || in(kNeverLast, last) || (isWord(c) && isWord(last))))) break;
+                last = c;
+                end = next;
+                if (c == "\n") break;
+            }
+            const std::string_view piece(text.data() + i, end - i);
+            i = end;
+            const float width = piece == "\n" ? 0 : font->CalcTextSizeA(size, 1e6f, 0, piece.data(), piece.data() + piece.size()).x;
+            if (piece == "\n") line = 0;
+            else if (line > 0 && line + width > wrap) {
+                out += '\n';
+                line = 0;
+                if (piece == " ") continue;
+            }
+            out += piece;
+            line += width;
+        }
+        return out;
+    }
+
     ImFont* fontOf(hud::Font f) { return f == hud::Font::Number && numbers ? numbers : ImGui::GetFont(); }
     ImVec2 measure(ImFont* font, float size, const char* text) { return font->CalcTextSizeA(size, 1e5f, 0, text); }
 
@@ -97,7 +132,9 @@ void hud::mergeSymbols(float size) {
         if (std::filesystem::exists(file)) ImGui::GetIO().Fonts->AddFontFromFileTTF(file, size, &merge);
 }
 
-float hud::paragraph(ImDrawList* list, ImFont* font, float size, ImVec2 at, float wrap, const std::string& text, ImU32 color) {
+float hud::paragraph(ImDrawList* list, ImFont* font, float size, ImVec2 at, float wrap, const std::string& original, ImU32 color) {
+    const std::string text = inJapanese() && wrap > 0 ? wrapJapanese(font, size, wrap, original) : original;
+    if (inJapanese()) wrap = 0;  // the lines are ready
     list->AddText(font, size, at, color, text.c_str(), nullptr, wrap);
     return font->CalcTextSizeA(size, 1e5f, wrap, text.c_str()).y;
 }

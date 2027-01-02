@@ -99,6 +99,7 @@ private:
     void use(const std::string& name, const std::string& color, bool take = true);
     void pollReaders();
     void pollSkinText();
+    void forgetSkinText();  // after changing the language: the names are read in one at a time
     void pollRefresher();  // what an update changed in the files read from the game
     bool refreshes() const { return !test.on || test.refresh; }
     std::string skinName(const Skin& skin) const { return "skins/" + textOf(skinFile(dataFolder, skin).filename()); }
