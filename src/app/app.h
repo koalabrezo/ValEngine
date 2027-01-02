@@ -339,6 +339,7 @@ private:
     float dpi = 1;
     Level level;
     std::shared_future<std::shared_ptr<const Ways>> ways;
+    std::shared_ptr<std::atomic_bool> waysCancel;
     std::unique_ptr<GameMode> mode;
     Scene scene;
     MapParts parts;

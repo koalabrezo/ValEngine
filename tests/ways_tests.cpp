@@ -38,6 +38,15 @@ int main() {
     verifies("behind the wall it goes around it", w.detour(m, a + up, b + up), 1100, 1450);
     verifies("   and from beside its end, only a little", w.detour(m, {-300, 1000, 166}, {300, 900, 166}), 1, 150);
     verifies("from a closed room it is as far as it gets", w.detour(m, a + up, {1500, -1500, 166}), 6000, 6000);
+    Ways local;
+    local.find(m, {{-500, 0, 1}}, 600);
+    verifies("local graph has fewer points", float(local.size() < w.size() && !local.empty()), 1, 1);
+    verifies("local graph contains its seed", float(local.nearest(a) >= 0), 1, 1);
+    verifies("local graph excludes distant floor", float(local.nearest({-1800, 0, 1}) < 0), 1, 1);
+    std::atomic_bool cancel{true};
+    Ways cancelled;
+    cancelled.find(m, {a}, 0, &cancel);
+    verifies("cancelled graph does not block game exit", float(cancelled.empty()), 1, 1);
     std::printf("%d failed\n", failures);
     return failures;
 }

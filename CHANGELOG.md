@@ -8,3 +8,4 @@
 - Validated all 179 files with the native parser and shareable code round-trip; checked candidate spawn clearance and floor, path segments, and peek routes against installed map geometry.
 - Enabled Unicode-entry test executables under MinGW so the Windows test suite builds.
 - Verified four input slots in the running Controls menu, including Ctrl+F, Ctrl+Shift+G, wheel down and individually clearing/reassigning a slot.
+- Fixed the drill launch waiting for full-map navigation on large maps. The app now builds a bounded, time-limited local graph if the complete graph is not ready, prioritizes spawn marks, and cancels the background graph when closing or changing maps. Haven A attack and defense were verified in the Windows runtime.

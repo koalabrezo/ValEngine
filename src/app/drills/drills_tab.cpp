@@ -44,8 +44,25 @@ void App::playDrill(const std::filesystem::path& file) {
     if (!loadPlan(plan, file)) return;
     drillFile = file;
     editor.reset();
-    if (plan.defense) drill = std::make_unique<DefenseDrill>(plan, level.world(), ways.valid() ? ways.get() : nullptr);
-    else drill = std::make_unique<AttackDrill>(plan, level.world(), ways.valid() ? ways.get() : nullptr);
+    // Do not block the menu on navigation for the entire map. A local graph
+    // includes every marked position and route, even on isolated platforms.
+    std::shared_ptr<const Ways> navigation;
+    if (ways.valid() && ways.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        navigation = ways.get();
+    else {
+        std::vector<Vec3> starts{plan.start};
+        if (plan.spike) starts.push_back(plan.spike->pos);
+        for (const DrillSpot& spot : plan.spots) starts.push_back(spot.pos);
+        for (const DrillSpot& spot : plan.spots) {
+            if (spot.opens) starts.push_back(*spot.opens);
+            starts.insert(starts.end(), spot.path.begin(), spot.path.end());
+        }
+        auto nearby = std::make_shared<Ways>();
+        nearby->find(level.world(), starts, 750);
+        navigation = std::move(nearby);
+    }
+    if (plan.defense) drill = std::make_unique<DefenseDrill>(plan, level.world(), navigation);
+    else drill = std::make_unique<AttackDrill>(plan, level.world(), navigation);
     drill->setUnlimitedTime(settings.unlimitedDrillTime > 0);
     changeMatch(&plan);
     chatDrill();

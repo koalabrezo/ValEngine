@@ -3,6 +3,7 @@
 #include <cmath>
 #include <optional>
 #include <queue>
+#include <chrono>
 
 namespace {
     constexpr float kFloor = 70, kClimbs = 60, kDrops = 450, kChest = 100, kHead = 150;  // cm; kFloor: closer than this in height, it is the same
@@ -50,10 +51,26 @@ int Ways::nearest(const Vec3& feet) const {
     return best;
 }
 
-void Ways::find(const World& world, const std::vector<Vec3>& starts) {
+void Ways::find(const World& world, const std::vector<Vec3>& starts, float padding, const std::atomic_bool* cancel) {
     constexpr size_t kMost = 60000;
     points_.clear();
     cells_.clear();
+    if (starts.empty()) return;
+    Vec3 low = starts.front(), high = low;
+    for (const Vec3& s : starts) {
+        low.x = std::min(low.x, s.x); low.y = std::min(low.y, s.y);
+        high.x = std::max(high.x, s.x); high.y = std::max(high.y, s.y);
+    }
+    const auto inBounds = [&](int x, int y) {
+        return padding <= 0 || (x * kEach >= low.x - padding && x * kEach <= high.x + padding
+            && y * kEach >= low.y - padding && y * kEach <= high.y + padding);
+    };
+    // The bounded drill graph is the immediate fallback while the complete
+    // map graph is built in the background. Always leave the startup responsive.
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = padding > 0 ? Clock::now() + std::chrono::seconds(10) : Clock::time_point::max();
+    const auto stopped = [&] { return (cancel && cancel->load(std::memory_order_relaxed))
+        || (padding > 0 && Clock::now() >= deadline); };
     std::vector<std::pair<int, int>> cellOf;
     const auto add = [&](int x, int y, const Vec3& at) {
         points_.push_back({at, {}, {}});
@@ -68,6 +85,7 @@ void Ways::find(const World& world, const std::vector<Vec3>& starts) {
         return p + Vec3{0, 0, high + (low - high) * c.t};
     };
     for (const Vec3& s : starts) {
+        if (stopped()) return;
         // next to a wall the closest point may have no room
         const int x = int(std::lround(s.x / kEach)), y = int(std::lround(s.y / kEach));
         bool done = false;
@@ -79,12 +97,12 @@ void Ways::find(const World& world, const std::vector<Vec3>& starts) {
                         if (!done && stands(world, *at)) add(x + dx, y + dy, *at), done = true;
                     }
     }
-    for (size_t i = 0; i < points_.size(); i++)
+    for (size_t i = 0; i < points_.size() && !stopped(); i++)
         for (int dx = -2; dx <= 2; dx++)
             for (int dy = -2; dy <= 2; dy++) {
                 const int most = std::max(std::abs(dx), std::abs(dy)), x = cellOf[i].first + dx, y = cellOf[i].second + dy;
                 // two steps away only to come down: next to something high there is no room to stand
-                if (!most || (most == 2 && dx && dy)) continue;
+                if (!most || (most == 2 && dx && dy) || !inBounds(x, y)) continue;
                 const Vec3 p = points_[i].at;
                 const auto at = ground(x, y, p.z + kClimbs, p.z - kDrops);
                 if (!at || (most == 2 && at->z > p.z - kClimbs)) continue;

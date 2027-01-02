@@ -3,13 +3,14 @@
 #pragma once
 #include "engine/physics/collision.h"
 #include <cstdint>
+#include <atomic>
 #include <unordered_map>
 #include <vector>
 
 class Ways {
 public:
     static constexpr float kEach = 75;  // cm between two points
-    void find(const World& world, const std::vector<Vec3>& starts);
+    void find(const World& world, const std::vector<Vec3>& starts, float padding = 0, const std::atomic_bool* cancel = nullptr);
     bool empty() const { return points_.empty(); }
     size_t size() const { return points_.size(); }
     const Vec3& at(int i) const { return points_[size_t(i)].at; }

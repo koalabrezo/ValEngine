@@ -203,9 +203,11 @@ bool App::startRhythm() {
 
 // Walking the whole map takes a moment: it goes on behind, over a copy, since the pieces of the map move meanwhile.
 void App::findWays() {
-    ways = std::async(std::launch::async, [world = level.world(), start = level.start.pos]() -> std::shared_ptr<const Ways> {
+    if (waysCancel) waysCancel->store(true, std::memory_order_relaxed);
+    waysCancel = std::make_shared<std::atomic_bool>(false);
+    ways = std::async(std::launch::async, [world = level.world(), start = level.start.pos, cancel = waysCancel]() -> std::shared_ptr<const Ways> {
         auto r = std::make_shared<Ways>();
-        r->find(world, {start});
+        r->find(world, {start}, 0, cancel.get());
         return r;
     }).share();
 }
@@ -377,6 +379,7 @@ bool App::frame() {
 }
 
 void App::close() {
+    if (waysCancel) waysCancel->store(true, std::memory_order_relaxed);
     if (ui.ready) chatMatch();
     sound.muteAll();
     if (!ui.unattended) ClipCursor(nullptr);
