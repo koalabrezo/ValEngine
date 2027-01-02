@@ -23,6 +23,7 @@ public:
         std::vector<std::pair<std::string, std::string>> maps;  // the file and the name of each
         std::function<std::vector<Mine>()> drills;
         std::function<std::string(const workshop::Library::Entry&)> plays;  // why it cannot be played; empty: it can
+        std::function<bool(const workshop::Library::Entry&)> edited;  // the player changed the drill that was kept
         std::function<void(const workshop::Library::Entry&)> play;
         std::function<void(const std::string& address)> browser;
         std::function<void(const std::string& text)> copies;  // to the clipboard

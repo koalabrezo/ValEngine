@@ -17,6 +17,7 @@ public:
     static HudColor dark(float alpha = 1);
     static HudColor green(float alpha = 1);
     static HudColor red(float alpha = 1);
+    static HudColor amber(float alpha = 1);
     static void style(float dpi);  // of the caret and of the selected letters, the only things ImGui draws by itself
 
     using Cue = HudArt::Sounds;
@@ -46,7 +47,7 @@ public:
     // The column on the left: big buttons, one under the other.
     bool side(const char* text, Look look = Look::Plain, bool enabled = true);
     void sideTitle(const char* over, const std::string& big);
-    void sideText(const std::string& text);
+    void sideText(const std::string& text, const HudColor& color = cream(.65f));
     void sideSearch(char* text, size_t size);
     void sideGap(float units) { side_ += units; }
 
@@ -75,7 +76,7 @@ public:
     bool stepper(const char* name, float& v, float least, float most, float step, int decimals, const char* hint = nullptr, const char* unit = "");
     int buttons(const std::vector<const char*>& names, const std::vector<const char*>& hints = {}, unsigned off = 0);  // a row of them; as in actions
     int keys(const char* name, const std::string& first, const std::string& second, int listening);  // the slot clicked, -1: none; +2: to clear it
-    int actions(const std::string& name, const std::string& detail, const std::vector<const char*>& buttons, unsigned off = 0);  // the button pressed; off: bits of the ones that cannot be
+    int actions(const std::string& name, const std::string& detail, const std::vector<const char*>& buttons, unsigned off = 0, const std::string& mark = "", const HudColor& color = green());  // the button pressed; off: bits of the ones that cannot be; mark: beside the name
     bool settled() const { return settled_; }  // the last control has just been let go with another value
     void enabled(bool on);  // for the rows that follow
     void inside(bool on) { inside_ = on; }  // the rows that follow depend on the one above

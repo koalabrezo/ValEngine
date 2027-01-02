@@ -1,6 +1,7 @@
 // What the player chose of the list. A drill only comes, or changes, when it is asked for, and the internet is only used after refresh(), in a thread of its own,
 // which closing the game does not wait for.
 #pragma once
+#include "game/drills/drill_plan.h"
 #include "workshop/source.h"
 #include <filesystem>
 #include <memory>
@@ -44,5 +45,8 @@ private:
     struct Shared;
     std::shared_ptr<Shared> s_;
 };
+
+// The drill that the player has is the version that was kept, with nothing changed. By what is in it: saving it again as it was changes nothing.
+bool isAsKept(const Library::Entry& entry, const DrillPlan& plan);
 
 }

@@ -309,7 +309,8 @@ private:
     void addMap(const std::wstring& map, ImVec2 at, ImVec2 size);
     bool updates(const std::wstring& map) const;
     enum class CardPress { None, Play, Share };
-    CardPress drillCard(ImVec2 at, ImVec2 size, const SavedDrill& drill);
+    struct Origin;
+    CardPress drillCard(ImVec2 at, ImVec2 size, const SavedDrill& drill, const Origin* origin);
 
     // menu/settings_tabs.cpp and menu/crosshair_tab.cpp
     void generalPage();
@@ -428,6 +429,14 @@ private:
     void drillsPage();
     void planRows();
     const std::vector<SavedDrill>& drillsOf(const std::string& map);
+    struct Origin {  // of a drill that came from the workshop
+        bool isExact = false;  // nothing was changed in it
+        std::string author;
+        std::string label() const;
+        HudColor color() const;
+    };
+    const Origin* originOf(const std::string& map, const std::filesystem::path& file);  // null: it is not from there
+    workshop::Library& library();
     void drillList(bool defense);
     void shareDrill(const std::filesystem::path& file);  // its code goes to the clipboard
     std::pair<std::filesystem::path, bool> keepDrill(const DrillPlan& plan);  // its file, and if it is new: the same drill is not kept twice. Empty: it could not
@@ -494,7 +503,9 @@ private:
     std::filesystem::path drillFile, drillToDelete;  // drillFile: the one open, made in the editor
     struct DrillList {
         std::vector<SavedDrill> drills;
+        std::map<std::string, Origin> origins;  // by the name of the file
         double read = 0;
+        unsigned revision = 0;  // of the library
     };
     std::map<std::string, DrillList> drillLists;  // of each map, read again every second
     std::vector<MapCard> mapCards;

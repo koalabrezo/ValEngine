@@ -25,7 +25,7 @@ Nobody sends a picture: the game makes both from the code of the drill.
 
 - **SUBSCRIBE** puts a drill with yours. **PLAY** opens it, in the map read from your own game.
 - When its author publishes another version, the game says so and waits for **UPDATE**. **UPDATES BY ITSELF**, in SUBSCRIBED, is off until you choose it.
-- If you change a drill that you subscribed to, its next version goes beside it.
+- In the maps and in the Esc menu, a drill that you subscribed to says **WORKSHOP** and its author. If you change it, it says **WORKSHOP, EDITED**, and its next version goes beside it.
 - **VOTE** opens its page of GitHub, where a thumb up or down is the vote. BROWSE shows first what is trending this week. The game only reads the numbers.
 
 ## How the list is made

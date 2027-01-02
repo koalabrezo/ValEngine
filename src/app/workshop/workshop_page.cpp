@@ -156,9 +156,10 @@ void WorkshopPage::card(MenuKit& kit, const Local& local, const Item& i, ImVec2 
         kit.middle(HudArt::Medium, 9, {at.x + wide / 2, at.y + 13}, text, MenuKit::dark());
     }
     if (const Entry* e = entryOf(i.id)) {
-        const std::string state = e->hasNew ? tr("NEW VERSION") : tr("SUBSCRIBED");
+        const bool edited = !e->hasNew && local.edited(*e);
+        const std::string state = e->hasNew ? tr("NEW VERSION") : edited ? tr("EDITED") : tr("SUBSCRIBED");
         const float wide = art.measure(HudArt::Medium, 9, state).x + 20;
-        art.rect({at.x, at.y + high - 26}, {wide, 26}, MenuKit::green());
+        art.rect({at.x, at.y + high - 26}, {wide, 26}, edited ? MenuKit::amber() : MenuKit::green());
         kit.middle(HudArt::Medium, 9, {at.x + wide / 2, at.y + high - 13}, state, MenuKit::dark());
     }
     art.text(HudArt::Medium, 12, {at.x + 14, at.y + high + 10}, kit.shortened(HudArt::Medium, 12, i.title, size.x - 28), MenuKit::cream());
@@ -231,7 +232,7 @@ void WorkshopPage::detail(MenuKit& kit, const Local& local) {
     art.text(HudArt::Medium, 11, {infoX, y + 36}, where, MenuKit::green());
     art.text(HudArt::Regular, 11, {infoX + whereWide, y + 36}, kit.shortened(HudArt::Regular, 11, by, infoWide - whereWide), MenuKit::cream(.7f));
     const std::string cannot = found ? local.plays(*found) : "";
-    std::string told = found && found->hasNew ? tr("Its author published another version.") : cannot;
+    std::string told = found && found->hasNew ? tr("Its author published another version.") : cannot.empty() && found && local.edited(*found) ? tr("You changed it: it is not the version you subscribed to anymore.") : cannot;
     if (const int votes = i.votes + i.against; told.empty() && !i.page.empty())
         told = !votes ? tr("NOBODY VOTED YET") : std::to_string((100 * i.votes + votes / 2) / votes) + tr("% LIKE IT, ") + std::to_string(votes) + (votes == 1 ? tr(" VOTE") : tr(" VOTES"))
             + (i.week ? ", " + std::to_string(i.week) + tr(" THIS WEEK") : "");

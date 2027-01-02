@@ -36,6 +36,7 @@ HudColor MenuKit::cream(float a) { return hex(0xECE8E1, a); }
 HudColor MenuKit::dark(float a) { return hex(0x0F1923, a); }
 HudColor MenuKit::green(float a) { return hex(0x1FE8AD, a); }
 HudColor MenuKit::red(float a) { return hex(0xFF4655, a); }
+HudColor MenuKit::amber(float a) { return hex(0xF2C14E, a); }
 
 void MenuKit::style(float dpi) {
     ImGuiStyle& s = ImGui::GetStyle();
@@ -316,7 +317,7 @@ void MenuKit::sideTitle(const char* over, const std::string& big) {
     side_ += kTall + 12;
 }
 
-void MenuKit::sideText(const std::string& text) { side_ += paragraph(HudArt::Regular, 11, {kSideX, side_ + 4}, kSideWide, text, cream(.65f)) + 18; }
+void MenuKit::sideText(const std::string& text, const HudColor& color) { side_ += paragraph(HudArt::Regular, 11, {kSideX, side_ + 4}, kSideWide, text, color) + 18; }
 
 void MenuKit::sideSearch(char* text, size_t size) {
     typing(text, size, tr("Search"), {kSideX, side_}, {kSideWide, 50}, 12, true);
@@ -865,17 +866,19 @@ int MenuKit::keys(const char* name, const std::string& first, const std::string&
     return clicked;
 }
 
-int MenuKit::actions(const std::string& name, const std::string& detail, const std::vector<const char*>& buttons, unsigned off) {
-    constexpr float kButton = 116, kGap = 6;
+int MenuKit::actions(const std::string& name, const std::string& detail, const std::vector<const char*>& buttons, unsigned off, const std::string& mark, const HudColor& color) {
+    constexpr float kButton = 116, kGap = 6, kMark = 10;
     const float y = areaTop() + y_, tall = 56;
     y_ += tall + 4;
     if (!shows(y, tall)) return -1;
     plate({left_, y}, {wide_, tall}, (name + detail).c_str());
     const float from = left_ + wide_ - kRight - float(buttons.size()) * (kButton + kGap) + kGap, room = from - left_ - kLabel - 12;
     const float used = detail.empty() ? 0 : art.measure(HudArt::Regular, kRowText, detail).x + 14;
-    const std::string shown = shortened(HudArt::Regular, kRowText, name, room - used);
+    const float marked = mark.empty() ? 0 : art.measure(HudArt::Medium, kMark, mark).x + 16;
+    const std::string shown = shortened(HudArt::Regular, kRowText, name, room - used - marked);
     const ImVec2 t = art.measure(HudArt::Regular, kRowText, shown);
     art.text(HudArt::Regular, kRowText, {left_ + kLabel, y + tall / 2 - t.y / 2}, shown, cream());
+    if (marked) art.text(HudArt::Medium, kMark, {left_ + kLabel + t.x + 16, y + tall / 2 - art.measure(HudArt::Medium, kMark, mark).y / 2}, mark, color);
     if (used) art.text(HudArt::Regular, kRowText, {from - used, y + tall / 2 - t.y / 2}, detail, cream(.5f));
     int pressed = -1;
     for (size_t k = 0; k < buttons.size(); k++)

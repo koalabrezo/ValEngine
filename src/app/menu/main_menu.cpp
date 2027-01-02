@@ -97,7 +97,7 @@ bool App::placeCard(const std::wstring& map, ImVec2 at, ImVec2 size, const std::
 }
 
 // One drill, in a line. Its right end, which says how big it is, copies its code: that shows when the mouse comes.
-App::CardPress App::drillCard(ImVec2 at, ImVec2 size, const SavedDrill& d) {
+App::CardPress App::drillCard(ImVec2 at, ImVec2 size, const SavedDrill& d, const Origin* origin) {
     HudArt& art = kit.art;
     const bool on = d.spots > 0, copied = d.file == drillShared && time - drillSharedAt < 2;
     const std::string about = std::to_string(d.spots) + (d.defense ? trPlural(" path", d.spots) : trPlural(" place", d.spots));
@@ -125,7 +125,12 @@ App::CardPress App::drillCard(ImVec2 at, ImVec2 size, const SavedDrill& d) {
     const float points = tight ? 10.f : 12.f;
     const std::string name = kit.shortened(HudArt::Medium, points, d.name, open ? left - 28 : tight ? size.x - 26 : size.x - a.x - 46);
     if (name != d.name && w > .3f) kit.bubble(d.name);
-    art.text(HudArt::Medium, points, {at.x + 18, middle - art.measure(HudArt::Medium, points, name).y / 2}, name, MenuKit::cream((.85f + .15f * w) * alpha));
+    const float line = origin ? middle - 9 : middle;  // where it came from goes under the name
+    art.text(HudArt::Medium, points, {at.x + 18, line - art.measure(HudArt::Medium, points, name).y / 2}, name, MenuKit::cream((.85f + .15f * w) * alpha));
+    if (origin) {
+        const std::string from = kit.shortened(HudArt::Medium, 8.5f, origin->label(), (open ? left : tight ? size.x : size.x - a.x - 18) - 28);
+        art.text(HudArt::Medium, 8.5f, {at.x + 18, middle + 11 - art.measure(HudArt::Medium, 8.5f, from).y / 2}, from, origin->color());
+    }
     return press;
 }
 
@@ -250,7 +255,7 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
             down += kRow + kApart;
             if (!kit.shows(top, kRow)) continue;
             ImGui::PushID(int(k));
-            const CardPress press = drillCard({left, top}, {across, kRow}, d);
+            const CardPress press = drillCard({left, top}, {across, kRow}, d, originOf(textOf(map), d.file));
             if (press == CardPress::Play) go(map, d.file);
             else if (press == CardPress::Share) shareDrill(d.file);
             ImGui::PopID();

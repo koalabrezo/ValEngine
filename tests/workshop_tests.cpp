@@ -153,12 +153,35 @@ static void everything(const std::string& site, const fs::path& served, const fs
     verifies("a file of another version is put aside", fresh.view().entries.empty() && fs::exists(state.wstring() + L".old"));
 }
 
+// Whether a drill is still the version that came.
+static void kept() {
+    Library::Entry e;
+    e.has = drillCode("Main", 3);
+    DrillPlan plan;
+    std::string why;
+    readDrillCode(e.has, plan, why);
+    verifies("a drill as it came is as it was kept", isAsKept(e, plan));
+    const fs::path file = fs::temp_directory_path() / "valengine_kept.drill";
+    DrillPlan saved;
+    verifies("and still is after it is saved and read", savePlan(plan, file) && loadPlan(saved, file) && isAsKept(e, saved));
+    std::error_code ignored;
+    fs::remove(file, ignored);
+    DrillPlan moved = plan, named = plan;
+    moved.spots[1].pos.x += 10;
+    named.title = "Mine";
+    verifies("with a bot in another place it is not", !isAsKept(e, moved));
+    verifies("with another name it is not", !isAsKept(e, named));
+    e.has.clear();
+    verifies("nor is one that was never kept", !isAsKept(e, plan));
+}
+
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     texts();
     lists();
     votes();
     shares();
+    kept();
     if (argc > 3) everything(argv[1], argv[2], argv[3]);
     std::printf(failures ? "%d failed\n" : "all passed\n", failures);
     return failures != 0;
