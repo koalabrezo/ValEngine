@@ -138,7 +138,7 @@ Command App::handsCommand() {
                 break;
             }
         if (clicked[ActMelee] || wanted == 2) hand = 2;
-        else if (clicked[ActLastWeapon]) {
+        else if (clicked[ActLastWeapon] && !returnsToUltimate()) {
             // with an ability in the hands, the last weapon is the one that was there before it
             const int last = usesAbilities() && abilityTook ? abilityHand : lastHand;
             if (last == 2) hand = 2;

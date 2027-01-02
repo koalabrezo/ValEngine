@@ -506,6 +506,7 @@ void App::pollWeapons() {
     if (k == 1 && hand != 2) knife.store(sound);
     if (k == 2) weaponNotice = tr("Could not use it: ") + knifeError;
     changeHand();
+    noteHands();
     std::string e;
     const int r = weapon.receive(sound, e);
     if (r == 1) {

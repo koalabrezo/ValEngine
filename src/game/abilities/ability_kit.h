@@ -84,6 +84,21 @@ public:
     std::vector<AbilityShot> shots;    // the same
 };
 
+// What was in the hands before what is there now: a weapon by its place (0 primary, 1 secondary, 2 knife) or an ultimate that stays out.
+struct HeldBefore {
+    static constexpr int kUltimate = 3;
+    int now = 0, before = 1;
+    void holds(int what) {
+        if (what == now) return;
+        before = now;
+        now = what;
+    }
+    // The ultimate was put away before its end, and nothing else came after it. It never takes out a new one.
+    bool wasUltimate(const AbilityKit& kit) const {
+        return before == kUltimate && kit.ultimate.active && !kit.takesHands() && !kit.blocksWeapons();
+    }
+};
+
 std::unique_ptr<AbilityKit> kitOf(const std::string& agent);  // by the name of its file; null: none yet
 
 // A piece of a curve of the game: two points with their slopes.

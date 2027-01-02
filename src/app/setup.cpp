@@ -1,9 +1,11 @@
 #include "app/setup.h"
+#include "game/settings/env_file.h"
 #include "game/ui/language.h"
 #include "app/app.h"
 #include "app/hud_style.h"
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <imgui_impl_dx11.h>
 
@@ -52,7 +54,9 @@ void Setup::step(double time) {
     // Every reader opens the game in the same way. Until one of them gets there the others wait: if it does not, they would all say the same.
     const auto fail = [&](Job& j) {
         j.state = Failed;
-        if (!opened_) blocked_ = j.now;
+        if (opened_) return;
+        blocked_ = j.now;
+        misnamedEnv_ = misnamedEnvFile(data_.parent_path());
     };
     int reading = 0;
     for (Job& j : jobs) {
@@ -119,8 +123,9 @@ float Setup::progress() const {
     return all ? float(done) / float(all) : 1;
 }
 
-// Nothing can be read: why, in full, and what to do when it is the key or the mappings. y: where the title is.
-static void drawBlocked(const std::string& why, float x, float y, float width, float u) {
+// Nothing can be read: why, in full, and what to do when it is the key or the mappings. misnamedEnv: the .env file with another name.
+// y: where the title is.
+static void drawBlocked(const std::string& why, const std::string& misnamedEnv, float x, float y, float width, float u) {
     using hud::Font;
     constexpr const char* kSettings = "Check the .env file: ";  // Program.cs, in the extractor
     const bool isSettings = why.starts_with(kSettings);
@@ -133,11 +138,17 @@ static void drawBlocked(const std::string& why, float x, float y, float width, f
     };
     y += 46 * u;
     line(tr("The game is read from your installed VALORANT, and it could not be read:"), 24, hud::kPale);
-    if (isSettings && text.starts_with("No .env file:")) text = tr("Missing .env file.");
+    const bool noEnv = isSettings && text.starts_with("No .env file:"), renames = noEnv && !misnamedEnv.empty();
+    if (renames) {
+        char found[256];
+        std::snprintf(found, sizeof found, tr("The file %s has to be called only .env"), misnamedEnv.c_str());
+        text = found;
+    } else if (noEnv) text = tr("Missing .env file.");
     line(hud::shortened(text, 28 * u, width * 3.5f), 28, hud::kRed);
     y += 24 * u;
     if (isSettings) {
-        for (const char* step : {tr("1.  Next to ValEngine.exe, copy .env.example to a file called .env"),
+        for (const char* step : {renames ? tr("1.  In the View menu of File Explorer, turn on File name extensions. Then rename the file to .env")
+                     : tr("1.  Next to ValEngine.exe, copy .env.example to a file called .env"),
                  tr("2.  In it, after VAL_AES_KEY=, write the key of the VALORANT you have installed"),
                  tr("3.  Put the type mappings of the same version in the folder local, as valorant.usmap")}) {
             line(step, 26, hud::kWhite);
@@ -159,7 +170,7 @@ static void drawSetup(const Setup& s, double seconds) {
         hud::drawLeft(Font::Text, {right - ImGui::GetFont()->CalcTextSizeA(size, 1e6f, 0, text.c_str()).x, y}, size, color, text.c_str());
     };
     float y = 200 * u;
-    if (s.blocked()) return drawBlocked(*s.blocked(), x, y, right - x, u);
+    if (s.blocked()) return drawBlocked(*s.blocked(), s.misnamedEnv(), x, y, right - x, u);
     hud::drawLeft(Font::Number, {x, y}, 54 * u, hud::kWhite, s.failed() ? tr("SOMETHING IS MISSING") : tr("GETTING THE GAME READY"));
     y += 46 * u;
     for (const char* line : {

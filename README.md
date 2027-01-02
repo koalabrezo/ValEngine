@@ -31,7 +31,8 @@ You need 64-bit Windows 10 or 11 and VALORANT installed.
 
 1. Download the `.zip` of the [latest release](https://github.com/koalabrezo/ValEngine/releases/latest) and extract it to a folder of its own.
 2. Copy `.env.example` to `.env` and fill in the key of the installed game version. Put its type mappings in `local/valorant.usmap`. This project does not
-   provide either, and some game updates change them.
+   provide either, and some game updates change them. If the game says that the `.env` is missing and you see it there, turn on File name extensions
+   in the View menu of the folder: Windows hides the end of some names, and it may still be `.env.example` or `.env.txt`.
 3. Open `ValEngine.exe`.
 
 The first time, the game reads the maps, the weapons and the sounds from your VALORANT before it opens, which takes a few

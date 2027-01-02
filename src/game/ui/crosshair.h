@@ -44,7 +44,8 @@ struct Crosshair {
 };
 
 extern const unsigned kCrosshairColors[8];
-bool parseCode(const std::string& code, Crosshair& c, std::string& error);  // only changes c if the whole code is valid; the name stays
+// loose: leaves out what it does not understand, as sections of newer versions of the game, instead of refusing the code
+bool parseCode(const std::string& code, Crosshair& c, std::string& error, bool loose = false);  // only changes c if the whole code is valid; the name stays
 std::string writeCode(const Crosshair& c);  // only what differs from the default, as the game exports
 
 struct Trace {
