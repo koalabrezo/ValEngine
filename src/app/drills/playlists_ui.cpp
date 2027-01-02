@@ -90,7 +90,7 @@ void App::playPlaylistStep(size_t index) {
 void App::stepPlaylistTimer() {
     const PlaylistStep* st = program.playlist.current();
     if (!st || st->seconds <= 0 || playlistStepTold) return;
-    if (!playing() || !alive || (drill && drill->wait() > 0)) return;
+    if (!playing() || editor || !alive || (drill && (drill->wait() > 0 || drill->holds() || drill->news().left > 0))) return;
     playlistAliveTime += dt;
     if (playlistAliveTime < double(st->seconds)) return;
     playlistStepTold = true;
