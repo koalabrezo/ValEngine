@@ -23,6 +23,7 @@ struct Settings {
     float trueStretch = 0;  // the world is stretched too, and not only the interface
     float renderScale = 100;  // of the world, in %
     float vsync = 0;  // 1: lock presentation to monitor refresh rate (eliminates tearing)
+    float lowLatency = 0;  // NVIDIA Reflex, see LowLatency::Mode: 0 off, 1 on, 2 on with the clocks of the card up
     float showHud = 1;  // off: only the crosshair and the kill banner stay
     float showChat = 1;  // off: no message comes up; its key still opens the chat, also without the HUD
     float showInfo = 1, volume = 0.5f;

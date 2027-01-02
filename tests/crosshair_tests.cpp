@@ -101,6 +101,7 @@ int main() {
     x.sens = .314f;
     x.adsSens = 1.2f;
     x.toggleCrouch = 1;
+    x.lowLatency = 2;
     q.bind(ActPreviousWeapon, 0, kWheelUp);
     x.keys = q;
     x.crosshairs.push_back(c);
@@ -108,7 +109,7 @@ int main() {
     x.currentCrosshair = 1;
     const char* file = "crosshair_tests.ini";
     verifies("saves and reads the settings", saveSettings(x, file) && loadSettings(y, file) && nearby(y.sens, .314f)
-        && nearby(y.adsSens, 1.2f) && y.toggleCrouch == 1 && y.keys.t == q.t && y.crosshairs.size() == 2
+        && nearby(y.adsSens, 1.2f) && y.toggleCrouch == 1 && y.lowLatency == 2 && y.keys.t == q.t && y.crosshairs.size() == 2
         && y.crosshair().name == "Pro 1" && writeCode(y.crosshair()) == before);
     const std::string text = settingsText(y);
     verifies("what goes in the file is the same after reading it", text == settingsText(x));

@@ -29,6 +29,7 @@ namespace {
         sscanf_s(env("VAL_RESOLUTION").c_str(), "%f %f", &t.resolution[0], &t.resolution[1]);
         t.renderScale = float(number("VAL_RENDER_SCALE", 100));
         t.trueStretch = isOn("VAL_TRUE_STRETCH") ? 1.f : 0.f;
+        t.lowLatency = float(std::clamp(int(number("VAL_LOW_LATENCY")), 0, 2));
         t.shop = isOn("VAL_SHOP");
         t.time = number("VAL_TIME", 3);
         t.limit = 180 + 2 * t.time;

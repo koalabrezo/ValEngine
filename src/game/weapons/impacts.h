@@ -4,6 +4,8 @@
 #include "game/weapons/effects.h"
 #include "game/weapons/penetration.h"
 #include "engine/render/model.h"
+#include <array>
+#include <deque>
 #include <memory>
 #include <random>
 
@@ -42,12 +44,14 @@ public:
     void ofPart(const std::string& effect, const Matrix& where, bool stays = false);  // of the map; stays: until endOfPart
     void endOfPart(const std::string& effect);
     bool hasOfPart(const std::string& effect) const;  // also true while there is nothing to show
+    bool waits = false;  // for the answer of the card on the next frame, whatever it costs: only for tests that repeat exactly
     float deviation = 0;
     int lastSurface = -1, lastTable = -1;
 private:
 
     // The collision model does not always match the drawn one. On the frame of the shot the camera is on the bullet's line, so
-    // the depth of that pixel tells where the drawn wall is; the answer arrives on the next frame.
+    // the depth of that pixel tells where the drawn wall is; the answer arrives on the next frame,
+    // or a few later if the card is behind: nothing waits for it.
     struct Pending {
         Vec3 p, n, dir, eye;
         int surface;
@@ -59,7 +63,15 @@ private:
         float forward = 1;
     };
 
-    std::vector<Pending> fresh_, measuring_;
+    // The hits of one frame.
+    struct Measure {
+        std::vector<Pending> hits;
+        int answer = -1;  // which of recovery_; -1: none of them needs it
+        int age = 0;  // frames
+    };
+
+    std::vector<Pending> fresh_;
+    std::deque<Measure> measuring_;  // from the oldest
     void takeMeasure(Renderer& v, const Camera& cam);
     void respond(Renderer& v);
     void addMark(const Pending& b);
@@ -68,7 +80,11 @@ private:
 
     static constexpr UINT kMeasures = 32;
     P<ID3D11ComputeShader> cs_;
-    P<ID3D11Buffer> cbMede_, output_, recovery_;
+    // After this many frames the marks go where the collision says. Each frame asks at most once, so there is always a free answer.
+    static constexpr int kLongest = 8;
+    P<ID3D11Buffer> cbMede_, output_;
+    std::array<P<ID3D11Buffer>, kLongest> recovery_;
+    size_t nextAnswer_ = 0;
     P<ID3D11UnorderedAccessView> uav_;
     using Curve = std::vector<std::pair<float, float>>;
     static float at(const Curve& c, float x);

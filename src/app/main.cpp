@@ -1,5 +1,11 @@
 #include "app/app.h"
 
+// On a computer with two graphics cards, the drivers of NVIDIA and AMD look for these names to open the game on the fast one.
+extern "C" {
+    __declspec(dllexport) DWORD NvOptimusEnablement = 1;
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     Options options = readOptions();
     Program program;

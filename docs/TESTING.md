@@ -63,6 +63,8 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_TAB`, `VAL_SUBTAB`, `VAL_COLLECTION` | page of the menu, from 0; tab inside it; weapon, `Knife` or `Agent` to open in the Collection (page 1), or `Vandal/<file of a skin>` |
 | `VAL_SKIN_SEARCH` | Search the selected weapon’s locally read skin names. Use a substring from its `.skins` file with `VAL_TAB=1` and `VAL_COLLECTION` set to that weapon. |
 | `VAL_RESOLUTION`, `VAL_TRUE_STRETCH`, `VAL_RENDER_SCALE` | `1440 1080`; `1` stretches the world too; in %. With a resolution, `VAL_CLICKS` is in its pixels |
+| `VAL_LOW_LATENCY` | NVIDIA Reflex: `0` off, `1` on, `2` on with boost. `video.txt` says if the driver accepted it (`working`) and if it keeps the FPS limit (`limits`) |
+| `VAL_WAITABLE`, `VAL_NVAPI` | also outside the tests, to compare: `0` presents without the waitable window image, as before it; `0` never touches the NVIDIA driver library, as in a PC without it |
 | `VAL_SHOP`, `VAL_FULLSCREEN`, `VAL_CROSSHAIR`, `VAL_TOGGLE`, `VAL_VOLUME`, `VAL_BLOOD`, `VAL_VOICES`, `VAL_TRACERS`, `VAL_BLOOM`, `VAL_NOFX` | interface, sound and image |
 | `VAL_SHOOTING_ERROR` | Shooting Error of Video > Stats: `1` text, in the line of the stats, `2` graph, `3` both |
 | `VAL_SONG`, `VAL_SONG_FROM`, `VAL_EDITOR`, `VAL_NEW_SONG` | rhythm mode: beatmap to open, with its full path; second where it starts; `1` with the menu open shows the editor, and `VAL_NEW_SONG=1` makes it place the first orbs, which are saved in the file. `VAL_ACTION=hunt` plays the song |
@@ -88,7 +90,17 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_FX_LOG`, `VAL_FX_HIDE` | study: writes to that file which particles are drawn; does not draw the particles whose name (`action|effect|emitter#number|`) contains that text, or draws only those with a `!` before it |
 | `VAL_TRACE` | pose of every frame in `trace.txt` |
 
-`chat.txt`, in the folder of the results, has what the chat said.
+`chat.txt`, in the folder of the results, has what the chat said, and `video.txt` the graphics card and how the images get to the window.
+
+With `VAL_DT` the place of each bullet mark is waited for, so that the image repeats; without it, as in the game, a mark may come a few
+frames later. So a test of stutter must run without `VAL_DT`.
+
+## Latency
+
+The game does not measure it, and neither do the tests: `limits 1` or a higher FPS prove nothing about it. Measure on a real card, with the
+window shown, in full screen and in front, with [PresentMon](https://github.com/GameTechDev/PresentMon): the same place and limit, once with
+`VAL_WAITABLE=0` and once without it, and with Reflex off, on and with boost. Look at the time between images, the click-to-photon or
+display latency and the present mode, both with the card at its limit and with the FPS limit well below it.
 
 ## Mouse of 8000 Hz
 

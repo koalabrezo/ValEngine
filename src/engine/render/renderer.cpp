@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <d3dcompiler.h>
 #include <fstream>
@@ -37,6 +38,7 @@ bool Renderer::init(HWND window) {
         || failed(ad->GetParent(IID_PPV_ARGS(&fab)), "DXGI factory"))
         return false;
     dx->SetMaximumFrameLatency(1);
+    ad->GetDesc(&card_);
     P<IDXGIFactory5> f5;
     BOOL ok = FALSE;
     if (SUCCEEDED(fab.As(&f5)) && SUCCEEDED(f5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &ok, sizeof ok)))
@@ -45,19 +47,8 @@ bool Renderer::init(HWND window) {
     GetClientRect(window, &r);
     windowW_ = r.right;
     windowH_ = r.bottom;
-    DXGI_SWAP_CHAIN_DESC1 d{};
-    d.Width = windowW_;
-    d.Height = windowH_;
-    d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    d.SampleDesc.Count = 1;
-    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    // Without VSync, Windows drops the images it had no time to show instead of stopping the game, but only if there are enough of them: with
-    // 2, a window as big as the screen never went over the refresh rate in some PCs.
-    d.BufferCount = 8;
-    d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    d.Flags = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
-    if (failed(fab->CreateSwapChainForHwnd(dev_.Get(), window, &d, nullptr, nullptr, &sc_), "Create the window image"))
-        return false;
+    if (!createWindowImage(fab.Get(), window)) return false;
+    latency.init(dev_.Get(), card_.VendorId);
     fab->MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER);
     P<ID3DBlob> v, p, e;
     auto compiles = [&](const char* fn, const char* target, P<ID3DBlob>& output) {
@@ -99,6 +90,36 @@ bool Renderer::init(HWND window) {
     dd.DepthEnable = FALSE;
     if (failed(dev_->CreateDepthStencilState(&dd, &dsF_), "Final pass")) return false;
     return createTargets();
+}
+
+bool Renderer::createWindowImage(IDXGIFactory2* factory, HWND window) {
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    d.Width = windowW_;
+    d.Height = windowH_;
+    d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    // Without VSync, Windows drops the images it had no time to show instead of stopping the game, but only if there are enough of them: with
+    // 2, a window as big as the screen never went over the refresh rate in some PCs.
+    d.BufferCount = kWindowImages;
+    d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    char asked[8]{};
+    size_t n = 0;
+    if (getenv_s(&n, asked, "VAL_WAITABLE") || asked[0] != '0') {
+        d.Flags = swapFlags_ = UINT(tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0) | UINT(DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT);
+        P<IDXGISwapChain2> sc2;
+        if (SUCCEEDED(factory->CreateSwapChainForHwnd(dev_.Get(), window, &d, nullptr, nullptr, &sc_)) && SUCCEEDED(sc_.As(&sc2))
+            && SUCCEEDED(sc2->SetMaximumFrameLatency(1)))
+            ready_ = sc2->GetFrameLatencyWaitableObject();
+        if (ready_) return true;
+        // a window only takes one of these at a time, and Direct3D only lets go of the first when told to
+        sc2.Reset();
+        sc_.Reset();
+        ctx_->ClearState();
+        ctx_->Flush();
+    }
+    d.Flags = swapFlags_ = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+    return !failed(factory->CreateSwapChainForHwnd(dev_.Get(), window, &d, nullptr, nullptr, &sc_), "Create the window image");
 }
 
 bool Renderer::createTargets() {
@@ -221,7 +242,7 @@ void Renderer::renew(bool isNewWindow) {
     dsv_.Reset();
     dsvReads_.Reset();
     srvZ_.Reset();
-    if (!isNewWindow || !failed(sc_->ResizeBuffers(0, windowW_, windowH_, DXGI_FORMAT_UNKNOWN, tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0),
+    if (!isNewWindow || !failed(sc_->ResizeBuffers(0, windowW_, windowH_, DXGI_FORMAT_UNKNOWN, swapFlags_),
         "Resize"))
         createTargets();
 }
@@ -456,9 +477,51 @@ void Renderer::toWindow() {
     ctx_->PSSetShaderResources(0, 1, &nothing);
 }
 
+void Renderer::waitFrame(bool vsync) {
+    if (waited_) return;
+    waited_ = true;
+    if (!vsync) {
+        // The monitor is not waited for, only the graphics card: one image being drawn while the next one is prepared, and no line of them.
+        signsLeft_ = ready_ != nullptr;
+        ID3D11Query* drawn = drawn_[frame_ % drawn_.size()].Get();
+        const ULONGLONG begin = GetTickCount64();
+        while (drawn && asked_[frame_ % drawn_.size()] && ctx_->GetData(drawn, nullptr, 0, 0) == S_FALSE && GetTickCount64() - begin < 100) YieldProcessor();
+        return;
+    }
+    if (!ready_) return;
+    // those of the images shown without VSync
+    for (; signsLeft_ && WaitForSingleObjectEx(ready_, 0, FALSE) == WAIT_OBJECT_0;) {}
+    signsLeft_ = false;
+    if (!signal_.take([this](unsigned ms) { return WaitForSingleObjectEx(ready_, ms, FALSE) == WAIT_OBJECT_0; })) missed_++;
+}
+
 bool Renderer::present(bool vsync) {
+    waitFrame(vsync);  // one for each image, or the signs pile up and the next waits are worth nothing
+    waited_ = false;
     toWindow();
-    return !failed(sc_->Present(vsync ? 1 : 0, (!vsync && tearing_) ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
+    latency.mark(LowLatency::Mark::RenderEnd);
+    latency.mark(LowLatency::Mark::PresentStart);
+    const HRESULT shown = sc_->Present(vsync ? 1 : 0, (!vsync && tearing_) ? DXGI_PRESENT_ALLOW_TEARING : 0);
+    latency.mark(LowLatency::Mark::PresentEnd);
+    const size_t which = frame_++ % drawn_.size();
+    if (!drawn_[which]) {
+        const D3D11_QUERY_DESC q{D3D11_QUERY_EVENT, 0};
+        dev_->CreateQuery(&q, &drawn_[which]);
+    }
+    asked_[which] = drawn_[which] != nullptr;
+    if (asked_[which]) ctx_->End(drawn_[which].Get());
+    return !failed(shown, "Present");
+}
+
+std::string Renderer::videoInfo() const {
+    char name[sizeof card_.Description / sizeof *card_.Description * 3 + 1]{};
+    WideCharToMultiByte(CP_UTF8, 0, card_.Description, -1, name, int(sizeof name - 1), nullptr, nullptr);
+    char b[640];
+    std::snprintf(b, sizeof b, "card \"%s\" vendor %04X device %04X memory_mb %llu\ntearing %d waitable %d missed_waits %u\n"
+        "reflex_available %d working %d limits %d last_error %d\n", name, card_.VendorId, card_.DeviceId,
+        static_cast<unsigned long long>(card_.DedicatedVideoMemory >> 20), tearing_, ready_ != nullptr, missed_, latency.available(),
+        latency.working(), latency.limits(), latency.lastError());
+    return b;
 }
 
 bool Renderer::saveBmp(const std::wstring& file) {

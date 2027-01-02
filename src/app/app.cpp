@@ -77,6 +77,8 @@ int App::run(HINSTANCE instance) {
         settings.resolutionHeight = test.resolution[1];
         settings.renderScale = test.renderScale;
         settings.trueStretch = test.trueStretch;
+        settings.lowLatency = test.lowLatency;
+        impacts.waits = test.fixedStep > 0;  // the same image every time
     }
     if (test.on) settingsFile = test.folder / "settings.ini";  // never the one of whoever is using the computer
     settingsKept = settingsText(settings);
@@ -349,8 +351,15 @@ void App::beginInterface() {
 }
 
 bool App::frame() {
-    limiter.waitFor(ui.menuOpen ? settings.menuFps : settings.gameFps);
+    // Every wait of the frame is here, before the mouse is read. Reflex keeps the limit by itself while it is on: two limits would get in each other's way.
+    const float limit = ui.menuOpen ? settings.menuFps : settings.gameFps;
+    LowLatency& latency = renderer.latency;
+    latency.want(LowLatency::Mode(int(settings.lowLatency)), limit);
+    renderer.waitFrame(settings.vsync > 0);
+    if (!latency.limits()) limiter.waitFor(limit);
+    latency.beginFrame();
     frameStart = now();
+    latency.mark(LowLatency::Mark::InputSample);
     ui.mouse.pump(!test.pollsUnbuffered);
     measures.pumpMs = (now() - frameStart) * 1000;
     if (test.on) {
@@ -440,6 +449,8 @@ bool App::frame() {
     leaveLoading();
     if (rhythm) rhythm->buildCanvas();
     ImGui::Render();
+    latency.mark(LowLatency::Mark::SimulationEnd);
+    latency.mark(LowLatency::Mark::RenderStart);
     const double drawStart = now();
     gpuTimer.begin(renderer.dev(), renderer.ctx());
     renderWorld(isPlaying);
