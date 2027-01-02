@@ -12,6 +12,11 @@ The WORKSHOP page of the menu has the drills that people share. There is one lis
 To share a new version, publish it again with the same name: it takes the place of the one before, with its votes. To take it out, close its page.
 A drill whose code does not fit in a link has it copied, to be pasted in that page.
 
+## Its picture
+
+Nobody sends a picture: the game draws it from the code of the drill. It is the part of the minimap where the drill happens, with an arrow where the player starts, a red point at each
+place where a bot may be, lines for where they go, and the spike. The minimaps are read from your own game.
+
 ## Playing
 
 - **SUBSCRIBE** puts a drill with yours. **PLAY** opens it, in the map read from your own game.
@@ -48,7 +53,7 @@ up after a minute. The only pages it opens are the ones of that repository.
 ## The code and its tests
 
 - `src/workshop`: `source` reads the list and makes the link of PUBLISH, and `library` has what was chosen, which is in `local/workshop.json`.
-- `src/app/workshop`: the page, and what it needs of the application.
+- `src/app/workshop`: the page, `drill_picture`, and what it needs of the application.
 - `workshop_tests` has the rules, and with a server also what the library does with a list:
 
   ```powershell

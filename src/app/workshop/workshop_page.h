@@ -2,6 +2,7 @@
 // every frame, in Local, since the page goes on when the player leaves one place for another. The internet is in src/workshop.
 #pragma once
 #include "app/menu/menu_kit.h"
+#include "game/drills/drill_plan.h"
 #include "workshop/library.h"
 #include <functional>
 #include <map>
@@ -38,6 +39,7 @@ private:
     void cards(MenuKit& kit, const Local& local, const std::vector<const workshop::Item*>& items, const std::string& none, size_t best = 0);  // best: the first ones are of this week
     void card(MenuKit& kit, const Local& local, const workshop::Item& item, ImVec2 at, ImVec2 size, int place);  // place: among the ones of this week, or 0
     void detail(MenuKit& kit, const Local& local);
+    void picture(MenuKit& kit, const workshop::Item& item, ImVec2 at, ImVec2 size, float light, float zoom);
     void refreshes(MenuKit& kit);  // the button, and what went wrong
     const workshop::Library::Entry* entryOf(const std::string& id) const;
     const workshop::Item* itemOf(const std::string& id) const;
@@ -49,6 +51,7 @@ private:
 
     char words_[64]{};
     int map_ = 0, side_ = 0, order_ = 0;
+    std::map<std::string, DrillPlan> plans_;  // of the codes whose picture was shown
     std::string open_;  // the id of the one that is open
 
     std::vector<Mine> mine_;

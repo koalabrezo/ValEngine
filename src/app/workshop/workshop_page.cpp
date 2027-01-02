@@ -1,4 +1,6 @@
 #include "app/workshop/workshop_page.h"
+#include "app/workshop/drill_picture.h"
+#include "game/drills/drill_code.h"
 #include "game/ui/language.h"
 #include <algorithm>
 
@@ -42,6 +44,7 @@ void WorkshopPage::draw(MenuKit& kit, const Local& local, int& sub) {
     if (const unsigned now = library_->revision(); now != seen_) {
         seen_ = now;
         view_ = library_->view();
+        plans_.clear();
     }
     if (!open_.empty() && !itemOf(open_)) open_.clear();
     if (!open_.empty()) return detail(kit, local);
@@ -112,6 +115,14 @@ void WorkshopPage::cards(MenuKit& kit, const Local& local, const std::vector<con
     kit.endArea(under + (tall + kGap) * float((int(items.size() - large) + columns - 1) / columns));
 }
 
+// Of the drill itself. While the minimaps were not read from the game, the one of its map.
+void WorkshopPage::picture(MenuKit& kit, const Item& i, ImVec2 at, ImVec2 size, float light, float zoom) {
+    const auto [plan, isNew] = plans_.try_emplace(i.code);
+    std::string why;
+    if (isNew) readDrillCode(i.code, plan->second, why);
+    if (!drawDrillPicture(kit.art, plan->second, at, size, light)) kit.art.cover(kit.art.find("mode:" + i.map), at, size, {light, light, light}, zoom);
+}
+
 void WorkshopPage::card(MenuKit& kit, const Local& local, const Item& i, ImVec2 at, ImVec2 size, int place) {
     HudArt& art = kit.art;
     ImGui::PushID(i.id.c_str());
@@ -119,7 +130,7 @@ void WorkshopPage::card(MenuKit& kit, const Local& local, const Item& i, ImVec2 
     ImGui::PopID();
     const float w = kit.warm(), light = .8f + .2f * w, high = size.x * 9 / 16;
     art.rect(at, size, MenuKit::dark(.9f));
-    art.cover(art.find("mode:" + i.map), at, {size.x, high}, {light, light, light}, 1 + .04f * w);
+    picture(kit, i, at, {size.x, high}, light, 1 + .04f * w);
     if (place) {
         const std::string text = "#" + std::to_string(place) + tr(" THIS WEEK");
         const float wide = art.measure(HudArt::Medium, 9, text).x + 20;
@@ -154,7 +165,7 @@ void WorkshopPage::detail(MenuKit& kit, const Local& local) {
     const float all = kit.width() - 2 * kSide, wide = all * .64f, infoX = kSide + wide + 36, infoWide = all - wide - 36;
     const ImVec2 at{kSide, kTopY}, size{wide, kBottom - kTopY};
     art.rect(at, size, MenuKit::dark(.85f));
-    art.cover(art.find("mode:" + i.map), at, size);
+    picture(kit, i, at, size, 1, 1);
     kit.border(at, size, MenuKit::cream(.25f));
 
     float y = kTopY;
