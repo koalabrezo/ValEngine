@@ -28,6 +28,23 @@ function Find-Tool([string]$name) {
     "$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\$name.exe"
 }
 
+# Everything here is for Visual Studio, and the CMake of MinGW and of others builds with Ninja unless told otherwise.
+function Use-VisualStudio {
+    # what an earlier try with another generator left would be used again
+    foreach ($cache in "$build\CMakeCache.txt", "$root\third_party\CUE4Parse\CUE4Parse-Natives\builddir\CMakeCache.txt") {
+        if ((Test-Path $cache) -and !(Select-String $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=Visual Studio' -Quiet)) { Remove-Item $cache }
+    }
+    $known = @(& (Find-Tool cmake) --help)
+    if ($env:CMAKE_GENERATOR -like 'Visual Studio*' -or (!$env:CMAKE_GENERATOR -and $known -match '^\* Visual Studio')) { return }
+    $version = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+        -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion
+    if (!$version) { throw 'Visual Studio with C++ was not found.' }
+    $major = ($version -split '\.')[0]
+    $name = $known | ForEach-Object { if ($_ -match "^[* ] (Visual Studio $major \d+)") { $Matches[1] } } | Select-Object -First 1
+    if (!$name) { throw "This CMake is older than the installed Visual Studio ($version): update it." }
+    $env:CMAKE_GENERATOR = $name  # only for what this script starts
+}
+
 # Apply the patches separately so a checkout with the original patch can be upgraded in place.
 function Initialize-Parser {
     $parser = "$root\third_party\CUE4Parse"
@@ -48,6 +65,7 @@ function Initialize-Parser {
     git -C $root config core.hooksPath tools/hooks
     # its native part is built with cmake
     $env:PATH = (Split-Path (Find-Tool cmake)) + ';' + $env:PATH
+    Use-VisualStudio
 }
 
 # Nearly all the files are in a few projects, and MSBuild compiles the ones of a project one by one. With this it compiles several, and
@@ -271,7 +289,15 @@ switch ($Command) {
     'package' { New-Package }
     'build' {
         $cmake = Find-Tool cmake
-        if (!(Test-Path "$build\CMakeCache.txt")) { & $cmake -S $root -B $build -A x64 }
+        Use-VisualStudio
+        if (!(Test-Path "$build\CMakeCache.txt")) {
+            & $cmake -S $root -B $build -A x64
+            if ($LASTEXITCODE) {
+                # half of it is there, and the next time would go on from it
+                Remove-Item "$build\CMakeCache.txt" -ErrorAction SilentlyContinue
+                throw 'cmake failed'
+            }
+        }
         # two processors stay for whoever is using the computer; on GitHub there is nobody
         $cores = if ($env:CI) { [Environment]::ProcessorCount } else { [Math]::Max(1, [Environment]::ProcessorCount - 2) }
         & $cmake --build $build --config Release --parallel $cores -- /v:m /nologo /nr:false $several "/p:MultiProcMaxCount=$cores"
