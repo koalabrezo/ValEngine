@@ -47,8 +47,9 @@ bool hud::canDisplay(Language language) {
 std::vector<std::string> hud::languageNames() {
     std::vector<std::string> names;
     for (int i = 0; i < int(Language::Count); i++) names.push_back(localeInfo(Language(i)).name);
-    // The others can offer Chinese without loading a Chinese font.
+    // The others can offer these without loading their fonts.
     if (!inChinese()) names[size_t(Language::Chinese)] = "Simplified Chinese";
+    if (!inVietnamese()) names[size_t(Language::Vietnamese)] = "Vietnamese";
     return names;
 }
 
@@ -63,6 +64,14 @@ void hud::mergeChinese(float size, bool bold, ImFont* input) {
     merge.ExtraSizeScale = 1.14f;
     merge.OversampleH = merge.OversampleV = 2;
     ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data.data(), int(data.size()), size, &merge);
+}
+
+const std::vector<char>* hud::vietnameseFont(bool bold) {
+    if (!inVietnamese()) return nullptr;
+    // Bahnschrift is a DIN, as the letters of the game.
+    static const auto regular = readFont({"bahnschrift.ttf", "segoeui.ttf"}), heavy = readFont({"segoeuib.ttf", "arialbd.ttf"});
+    const auto& data = bold ? heavy : regular;
+    return data.empty() ? nullptr : &data;
 }
 
 void hud::mergeSymbols(float size) {
@@ -83,7 +92,11 @@ void hud::loadFonts() {
     mergeChinese(16);
     mergeSymbols(16);
     numbers = nullptr;
-    if (const char* heavy = "C:\\Windows\\Fonts\\impact.ttf"; std::filesystem::exists(heavy)) {
+    if (const auto* vietnamese = vietnameseFont(true)) {
+        ImFontConfig own;
+        own.FontDataOwnedByAtlas = false;
+        numbers = atlas->AddFontFromMemoryTTF(const_cast<char*>(vietnamese->data()), int(vietnamese->size()), 32, &own);
+    } else if (const char* heavy = "C:\\Windows\\Fonts\\impact.ttf"; std::filesystem::exists(heavy)) {
         numbers = ImGui::GetIO().Fonts->AddFontFromFileTTF(heavy, 32);
         mergeChinese(32, true);
     }

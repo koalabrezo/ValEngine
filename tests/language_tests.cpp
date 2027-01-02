@@ -41,9 +41,10 @@ int main() {
         check(languageFor(tag) == Language::English, tag);
     check(languageFor("zh-CN") == Language::Chinese && languageFor("ZH_cn") == Language::Chinese, "opt in to Chinese");
     check(languageFor("pt") == Language::Portuguese && languageFor("pt-PT") == Language::Portuguese && languageFor("es-MX") == Language::Spanish
-        && languageFor("fr_CA") == Language::French, "a language of any country");
+        && languageFor("fr_CA") == Language::French && languageFor("vi-VN") == Language::Vietnamese, "a language of any country");
     check(trPlural(" path", 1) == " path" && trPlural(" path", 3) == " paths" && trPlural("BOT", 0) == "BOTS", "English plurals");
     check(upperCase("Configurações, ñ, œuvre, 中文, ÷") == "CONFIGURAÇÕES, Ñ, ŒUVRE, 中文, ÷", "capitals with accents");
+    check(upperCase("ă â đ ê ĩ ô ơ ũ ư ý ạ ế ỗ ợ ừ ỹ, ĐỘ") == "Ă Â Đ Ê Ĩ Ô Ơ Ũ Ư Ý Ạ Ế Ỗ Ợ Ừ Ỹ, ĐỘ", "Vietnamese capitals");
     setLanguage(Language::Chinese);
     check(tr("GENERAL") == "常规"sv, "Chinese override");
     check(tr("Warden") == "悍狼"sv && tr("Bandit") == "追猎"sv, "Simplified Chinese weapon names");
@@ -53,6 +54,8 @@ int main() {
     check(trPlural("BOT", 3) == tr("BOT"), "no plural in Chinese");
     setLanguage(Language::Portuguese);
     check(trPlural(" path", 1) == " caminho" && trPlural(" path", 3) == " caminhos", "translated plurals");
+    setLanguage(Language::Vietnamese);
+    check(trPlural(" path", 3) == tr(" path") && trPlural("SECOND", 3) == tr("SECOND"), "no plural in Vietnamese");
 
     // A missing text is not a failure: it shows in English, and tools/translations.ps1 lists it. What is there has to be right.
     size_t labels = 0;

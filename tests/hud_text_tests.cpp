@@ -1,5 +1,7 @@
 #include "app/hud_style.h"
 #include <cstdio>
+#include <imgui_internal.h>
+#include <string>
 
 // Exercise the real ImGui wrapping path without a window, renderer or game data.
 int main() {
@@ -47,6 +49,31 @@ int main() {
             ImGui::EndFrame();
         }
     }
+    // Every letter of the Vietnamese texts, also in capitals, is in the fonts that take the place of the ones of the game.
+    setLanguage(Language::Vietnamese);
+    for (bool bold : {false, true}) {
+        const auto* data = hud::vietnameseFont(bold);
+        if (!data) return 1;
+        io.Fonts->ClearFonts();
+        ImFontConfig own;
+        own.FontDataOwnedByAtlas = false;
+        ImFont* current = io.Fonts->AddFontFromMemoryTTF(const_cast<char*>(data->data()), int(data->size()), 16, &own);
+        ImGui::NewFrame();
+        for (const auto& [key, label] : localeInfo(Language::Vietnamese).labels) {
+            const std::string text = label + upperCase(label);
+            for (const char* p = text.c_str(); *p;) {
+                unsigned letter = 0;
+                p += ImTextCharFromUtf8(&letter, p, nullptr);
+                if (letter > 127 && !current->IsGlyphInFont(ImWchar(letter))) {
+                    std::printf("No U+%04X in the %s font: %s\n", letter, bold ? "bold" : "regular", label);
+                    ++failures;
+                }
+            }
+        }
+        ImGui::EndFrame();
+    }
+    setLanguage(Language::English);
+    if (hud::vietnameseFont()) ++failures;
     ImGui::DestroyContext();
     return failures ? 1 : 0;
 }

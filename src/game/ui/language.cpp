@@ -15,6 +15,9 @@ namespace {
     constexpr Translation kFrench[]{
 #include "game/ui/locales/fr.inc"
     };
+    constexpr Translation kVietnamese[]{
+#include "game/ui/locales/vi.inc"
+    };
 
     constexpr Locale locales[]{
         {"en-US", "English", {}},
@@ -22,6 +25,7 @@ namespace {
         {"pt-BR", "Português (Brasil)", kPortuguese},
         {"es", "Español", kSpanish},
         {"fr", "Français", kFrench},
+        {"vi", "Tiếng Việt", kVietnamese},
     };
     static_assert(std::size(locales) == size_t(Language::Count));
 
@@ -46,6 +50,7 @@ Language languageFor(std::string_view tag) {
     if (language == "pt") return Language::Portuguese;
     if (language == "es") return Language::Spanish;
     if (language == "fr") return Language::French;
+    if (language == "vi") return Language::Vietnamese;
     return Language::English;
 }
 
@@ -61,6 +66,7 @@ void setLanguage(Language choice) {
 
 bool inEnglish() { return active == Language::English; }
 bool inChinese() { return active == Language::Chinese; }
+bool inVietnamese() { return active == Language::Vietnamese; }
 
 std::string trPlural(const char* singular, size_t n) {
     if (n == 1 || inChinese()) return tr(singular);
@@ -77,6 +83,10 @@ std::string upperCase(std::string text) {
         if (c >= 'a' && c <= 'z') text[i] = char(c - 32);
         else if (before == 0xC3 && c >= 0xA0 && c <= 0xBE && c != 0xB7) text[i] = char(c - 32);  // from à to þ, without the division sign
         else if (before == 0xC5 && c == 0x93) text[i] = '\x92';  // œ
+        else if ((before == 0xC4 && (c == 0x83 || c == 0x91 || c == 0xA9)) || (before == 0xC5 && c == 0xA9)  // ă, đ, ĩ and ũ
+            || (before == 0xC6 && (c == 0xA1 || c == 0xB0))) text[i] = char(c - 1);  // ơ and ư
+        else if (i > 1 && static_cast<unsigned char>(text[i - 2]) == 0xE1 && c % 2
+            && ((before == 0xBA && c >= 0xA1) || (before == 0xBB && c <= 0xB9))) text[i] = char(c - 1);  // from ạ to ỹ
     }
     return text;
 }

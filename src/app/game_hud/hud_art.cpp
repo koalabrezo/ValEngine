@@ -185,7 +185,6 @@ std::shared_ptr<const HudPack> HudArt::read(ID3D11Device* d, const std::filesyst
 
 void HudArt::use(std::shared_ptr<const HudPack> pack) {
     pack_ = std::move(pack);
-    heights_ = pack_->heights;
     sounds = pack_->sounds;
     loadFonts();
     fire_ = {find("fire_flames"), find("fire_noise"), find("fire_smoke"), find("fire_shape")};
@@ -194,8 +193,11 @@ void HudArt::use(std::shared_ptr<const HudPack> pack) {
 void HudArt::loadFonts() {
     ImFontConfig own;
     own.FontDataOwnedByAtlas = false;  // the pack keeps it
+    heights_ = pack_->heights;
     for (size_t k = 0; k < kFaces; k++) {
-        const std::vector<char>& data = pack_->fonts[k];
+        const std::vector<char>* vietnamese = hud::vietnameseFont(k == Bold || k == Title);
+        const std::vector<char>& data = vietnamese ? *vietnamese : pack_->fonts[k];
+        if (vietnamese) heights_[k] = lineHeight(data) * (k == Title ? .75f : 1);  // the titles of the game are much narrower
         fonts_[k] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char*>(data.data()), int(data.size()), 32, &own);
         hud::mergeChinese(32, k == Medium || k == Bold || k == Title);
         if (k == Regular) hud::mergeSymbols(32);  // song names

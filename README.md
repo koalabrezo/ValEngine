@@ -62,7 +62,7 @@ gh attestation verify <file.zip> --repo koalabrezo/ValEngine
 
 ## In the game
 
-ValEngine starts in English. To use Brazilian Portuguese, Spanish, French or Simplified Chinese, choose
+ValEngine starts in English. To use Brazilian Portuguese, Spanish, French, Vietnamese or Simplified Chinese, choose
 **General → Language**. The change is immediate and is saved on exit. What is not translated yet shows in English:
 [anyone can complete a language or add one](docs/TRANSLATING.md).
 See [Testing](docs/TESTING.md#interface-languages) for font support and language checks.
