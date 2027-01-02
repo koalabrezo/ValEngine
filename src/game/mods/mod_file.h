@@ -43,6 +43,7 @@ struct ModChoices {
     std::map<std::string, One> mods;  // by id
     std::string author;  // of the last one created here
     std::vector<std::string> given;  // the ones that come with the game and were already put in the folder
+    bool locked = false;  // the file was there and could not be read: it is not written over
     bool read(const std::filesystem::path& file);
     bool write(const std::filesystem::path& file) const;
     float value(const ModFile& m, const ModOption& o) const;

@@ -219,29 +219,22 @@ bool ModBridge::onScreen(const Vec3& p, float& x, float& y) {
     return true;
 }
 
-namespace {
-    const std::map<std::string, Action> kNames{{"forward", ActForward}, {"back", ActBack}, {"left", ActLeft}, {"right", ActRight}, {"jump", ActJump}, {"crouch", ActCrouch},
-        {"walk", ActWalk}, {"fire", ActFire}, {"aim", ActAim}, {"reload", ActReload}, {"use", ActUse}, {"inspect", ActInspect}, {"primary", ActPrimary},
-        {"secondary", ActSecondary}, {"melee", ActMelee}, {"last_weapon", ActLastWeapon}, {"next_weapon", ActNextWeapon}, {"previous_weapon", ActPreviousWeapon}, {"ability1", ActAbilityC}, {"ability2", ActAbilityQ},
-        {"signature", ActAbilityE}, {"ultimate", ActUltimate}};
-}
-
 void ModBridge::press(const std::string& action) {
-    if (const auto a = kNames.find(action); a != kNames.end()) app.mods.presses[a->second] = true;
+    if (const auto a = modActions().find(action); a != modActions().end()) app.mods.presses[a->second] = true;
 }
 
 void ModBridge::stop(const std::string& action) {
-    if (const auto a = kNames.find(action); a != kNames.end()) app.mods.stops[a->second] = true;
+    if (const auto a = modActions().find(action); a != modActions().end()) app.mods.stops[a->second] = true;
 }
 
 bool ModBridge::down(const std::string& action) {
-    const auto a = kNames.find(action);
-    return a != kNames.end() && app.mods.valid[a->second];
+    const auto a = modActions().find(action);
+    return a != modActions().end() && app.mods.valid[a->second];
 }
 
 std::string ModBridge::keyOf(const std::string& action) {
-    const auto a = kNames.find(action);
-    if (a == kNames.end()) return {};
+    const auto a = modActions().find(action);
+    if (a == modActions().end()) return {};
     const auto& keys = app.settings.keys.t[a->second];
     return keyName(keys[0] ? keys[0] : keys[1]);
 }
@@ -254,7 +247,8 @@ void ModBridge::mouse(float& x, float& y, int& wheel) {
 
 // Read once, and kept until the mod goes; null when it cannot be played.
 SoundEvent* ModBridge::soundOf(const ModFile& who, const std::filesystem::path& file) {
-    const std::string key = "mod:" + who.id + ':' + file.string();
+    const std::u8string path = file.u8string();  // string() fails with letters that are not in the code page of Windows
+    const std::string key = "mod:" + who.id + ':' + std::string(path.begin(), path.end());
     if (const auto known = sounds_.find(key); known != sounds_.end()) return known->second.get();
     SoundVoice v;
     v.variations.resize(1);
@@ -331,7 +325,7 @@ std::vector<std::string> ModBridge::weapons() {
 }
 
 bool ModBridge::giveWeapon(const std::string& name) {
-    if (!findWeapon(name) || !app.alive || !app.hasWeapons || app.request.reading || !App::isCurrent(app.weaponFile(name))) return false;
+    if (!findWeapon(name) || !app.alive || !app.hasWeapons || !App::isCurrent(app.weaponFile(name))) return false;
     app.modLater([&a = app, name] {
         const std::string color = a.skinInUse[name];
         const Skin* skin = a.findSkin(name, color);

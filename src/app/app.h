@@ -203,6 +203,8 @@ private:
     // abilities.cpp
     bool usesAbilities() const;
     bool abilityInHand() const;  // the weapon is away
+    bool returnsToUltimate() const;  // what Equip Last Used Weapon does now
+    void noteHands();
     void pollAbilities();
     void refillAbilities();
     void abilityKeys();
@@ -539,6 +541,7 @@ private:
     int hand = 0;  // 0 primary, 1 secondary, 2 knife
     int previousHand = 0, lastHand = 1;
     int abilityHand = 0;  // what was in the hand when the ability took its place
+    HeldBefore heldBefore;
     bool hasWeapons = false;
     char filter[192]{};
     std::string previousFilter;
@@ -700,9 +703,9 @@ private:
     bool triggerReleased = true, jumpRequested = false;
 
     // Keys: the current state, with the wheel valid for one frame.
-    std::array<bool, kKeyCount> pressed{};
+    std::array<bool, kKeyCount> pressed{}, captureHeld{}, wasPressed{};
     // held: without the wheel, which the game presses and releases at once. It jumps, but it does not hold the jump.
-    std::array<bool, kActionCount> valid{}, held{}, clicked{}, wasValid{};
+    std::array<bool, kActionCount> valid{}, held{}, clicked{};
     long mouseX = 0, mouseY = 0;  // counts of this frame
     bool hands = true;  // false: a test without keys or mouse walks by itself
     bool windowWasOpen = false;

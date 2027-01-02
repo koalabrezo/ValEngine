@@ -54,10 +54,14 @@ float Walker::faces(const DrillSpot& s, const Watched& watch, const Vec3& pos) c
     return std::atan2(s.path[next].y - from.y, s.path[next].x - from.x);
 }
 
-Command Walker::move(const DrillSpot& s, const Bot& b, float dt) {
+Command Walker::move(const DrillSpot& s, const Bot& b, float dt, Rest* rest) {
     Command c;
     c.yaw = b.yaw;
-    if (next >= s.path.size()) there = true;
+    const auto has = [&](size_t i) {
+        while (i >= s.path.size() && rest && !rest->whole()) rest->find();
+        return i < s.path.size();
+    };
+    if (!there && !has(next)) there = true;
     if (there) {
         c.crouch = s.crouched;
         return c;
@@ -66,12 +70,12 @@ Command Walker::move(const DrillSpot& s, const Bot& b, float dt) {
     constexpr float kTaken = 300;
     if (const std::optional<Vec3> before = std::exchange(seen_, b.j.pos); before && dot(b.j.pos - *before, b.j.pos - *before) > kTaken * kTaken) {
         float least = 1e9f;
-        for (size_t i = next, from = next; i < s.path.size() && i < from + 3; i++)
+        for (size_t i = next, from = next; i < from + 3 && has(i); i++)
             if (const float d = flat(s.path[i], b.j.pos) + std::fabs(s.path[i].z - b.j.pos.z); d < least) least = d, next = i;
         nearest_ = 1e9f;
         since_ = 0;
     }
-    const bool last = next + 1 == s.path.size(), jumps = last && s.way == OpenWay::Jump;
+    const bool last = next + 1 == s.path.size() && !(rest && !rest->whole()), jumps = last && s.way == OpenWay::Jump;
     const Vec3& to = s.path[next];
     const float left = flat(to, b.j.pos), speed = horizontalSpeed(b.j), up = to.z - b.j.pos.z;
     constexpr float kHigher = 150, kLower = 500;  // cm: on another floor, where only a rope takes it
@@ -82,7 +86,7 @@ Command Walker::move(const DrillSpot& s, const Bot& b, float dt) {
         next++;
         nearest_ = 1e9f;
         since_ = 0;
-        return move(s, b, dt);
+        return move(s, b, dt, rest);
     } else if (last && !jumps && left <= braking(speed) + 6 && level) there = true;
     if (there) return c;
 
@@ -135,6 +139,7 @@ std::optional<size_t> blockedAt(const DrillSpot& spot, const World& world, const
 bool SpikeRun::begin(const SpikeRoutes& routes, const Vec3& from) {
     walker_ = {};
     way_ = {};
+    rest_ = {};
     way_.pos = from;
     way_.path = routes.from(from);
     if (way_.path.empty()) return false;
@@ -148,10 +153,27 @@ bool SpikeRun::begin(std::vector<Vec3> path, float yaw) {
     if (path.empty()) return false;
     walker_ = {};
     way_ = {};
+    rest_ = {};
     way_.pos = path.front();
     way_.path = std::move(path);
     way_.yaw = yaw;
     return true;
+}
+
+bool SpikeRun::begin(const Ways& ways, const World& world, Ways::Walk walk, float yaw) {
+    if (walk.points.empty() || !begin(std::vector<Vec3>{ways.at(walk.points[0])}, yaw)) return false;
+    rest_ = {&ways, &world, std::move(walk)};
+    return true;
+}
+
+Command SpikeRun::move(const Bot& b, float dt) {
+    struct Here : Walker::Rest {
+        SpikeRun& run;
+        explicit Here(SpikeRun& r) : run(r) {}
+        bool whole() const override { return run.rest_.whole(); }
+        void find() override { while (!run.rest_.look(run.way_.path)); }
+    } here(*this);
+    return walker_.move(way_, b, dt, &here);
 }
 
 float SpikeRun::faces(const Vec3& pos) const {

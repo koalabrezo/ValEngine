@@ -1,11 +1,18 @@
 // The mods: what mod.txt says, what the player chose, and that the code of a mod does what it should and cannot do anything else.
+#include "engine/core/safe_file.h"
 #include "game/mods/mod_mesh.h"
 #include "game/mods/mod_script.h"
 #include "game/settings/keys.h"
+#include "own_temp.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <stdexcept>
+
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 
 namespace fs = std::filesystem;
 static int failures = 0;
@@ -120,7 +127,10 @@ struct Fake : ModHost {
     bool down(const std::string& a) override { return a == "fire" && fires; }
     void mouse(float& x, float& y, int& w) override { x = mx, y = my, w = turns; }
     bool sound(const ModFile&, const fs::path& f, float) override { return played.push_back(f.filename().string()), true; }
-    bool cue(const std::string& n) override { return n == "hover" || n == "open" || n == "equip"; }
+    bool cue(const std::string& n) override {
+        if (n == "throws") throw std::runtime_error("broken inside");
+        return n == "hover" || n == "open" || n == "equip";
+    }
     float width() override { return 1920; }
     float textWidth(const std::string& t, const ModPaint& p) override { return float(t.size()) * p.size; }
     void text(const std::string& t, float, float, const ModPaint&) override { drawn.push_back(t); }
@@ -138,7 +148,7 @@ static void write(const fs::path& f, const std::string& t) {
 
 int main(int, char**) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    const fs::path all = fs::temp_directory_path() / "valengine_mods_tests";
+    const fs::path all = ownTemp("valengine_mods_tests");
     std::error_code e;
     fs::remove_all(all, e);
     const std::string head = "name = One\nversion = 1.2\n";
@@ -159,7 +169,7 @@ int main(int, char**) {
 
     // paths
     write(all / "secret.txt", "x");
-    for (const char* bad : {"../secret.txt", "a/../../secret.txt", "C:/Windows/win.ini", "/secret.txt", "..\\secret.txt", "", "a//b", ".", "x/..", "main.lua:stream", "//server/x"})
+    for (const char* bad : {"../secret.txt", "a/../../secret.txt", "C:/Windows/win.ini", "/secret.txt", "..\\secret.txt", "", "a//b", ".", "x/..", "main.lua:stream", "//server/x", "caf\xE9.png", "\xFF"})
         check(modPath(all / "one", bad).empty(), std::string("out of its folder: ") + bad);
     check(!modPath(all / "one", "art/icon 1.png").empty(), "a file of its folder");
 
@@ -172,6 +182,18 @@ int main(int, char**) {
     c.mods["one"].saved = {{"t", std::string("a\tb\\\nc")}, {"n", 1234567.25}, {"is", true}, {"", std::string()}};
     c.mods["two"];
     check(c.write(all / "mods.txt"), "the choices are written");
+    {
+        const HANDLE busy = CreateFileW((all / "mods.txt").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        ModChoices late;
+        check(!late.read(all / "mods.txt") && late.locked, "a file another program has is not taken for a missing one");
+        CloseHandle(busy);
+        const HANDLE leaving = CreateFileW((all / "mods.txt").c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        check(isLocked(all / "mods.txt"), "   nor one that is being renamed");
+        CloseHandle(leaving);
+        check(!late.write(all / "mods.txt"), "   nor written over");
+        check(!isLocked(all / "mods.txt") && !isLocked(all / "no such file.txt") && !isLocked(all / "no such folder/a.txt"), "   and a missing one is not locked");
+        check(!late.read(all / "no such file.txt") && !late.locked, "   nor are its choices");
+    }
     ModChoices back;
     check(back.read(all / "mods.txt") && back.author == "Me" && back.given == c.given && back.mods["one"].on && !back.mods["two"].on && back.mods["one"].saved == c.mods["one"].saved, "and read again");
     m = make("", "number n = How much | 2 | 1 | 3\nkey go = Go | T\n");
@@ -352,22 +374,48 @@ int main(int, char**) {
     for (const char* bad : {"", "v 1 2\n", "f 1 2 3\n", "v 0 0 0\nf 1 1\n", "v 0 0 0\nf 1 1 9\n", "mtllib ../secret.txt\n", "v nan 0 0\n", "v 0 0 0\nf -9 1 1\n", "v 0 0 0\nf 99999999999999999999 1 1\n"})
         check(!model(bad, mesh, why) && !why.empty(), std::string("a broken .obj: ") + why);
 
+    // a mod that refuses the globals it did not make, as many do to find typing mistakes
+    s = run("setmetatable(_G, {__index = function(_, n) error('no global ' .. n) end}) function on_update() print('up') end");
+    ModScript::Question nobody{{{"damage", 1.}}};
+    s->event("on_kill");
+    check(s->runs() && s->ask("on_damage", nobody), "strict globals: what it does not have is not asked for " + s->error);
+    s->update(.1f);
+    check(s->runs() && s->log.size() == 1 && s->log[0] == "up", "   and what it has still runs " + s->error);
+    s = run("setmetatable(_G, {__index = function() while true do end end})");
+    s->event("on_kill");
+    check(!s->runs(), "   and a name that is looked for without end stops the mod");
+    for (const char* kept : {"local all = {} setmetatable(_G, {__index = all, __newindex = function(_, k, v) all[k] = v end}) function on_update() print('kept') end",
+             "local lib = {on_update = function() print('kept') end} setmetatable(_G, {__index = function(_, n) return lib[n] end})"}) {
+        s = run(kept);
+        s->update(.1f);
+        check(s->runs() && s->log.size() == 1 && s->log[0] == "kept", "   and the events of one that keeps its globals apart still come " + s->error);
+    }
+
     // what it cannot do
     s = run("local r = {} for _, n in ipairs({'io', 'os', 'package', 'require', 'debug', 'dofile', 'loadfile', 'load', 'loadstring', 'collectgarbage', 'warn'}) do if _G[n] ~= nil then r[#r + 1] = n end end print(#r, string.dump)");
     check(!s->log.empty() && s->log[0] == "0  nil", "no files, no programs, no compiled code");
     check(!run("include('../secret.txt')")->runs() && !run("sound.play('../../a.wav')")->runs() && !run("\x1bLua")->runs(), "nothing out of its folder");
     for (const char* slow : {"while true do end", "while true do pcall(function() while true do end end) end", "local c = coroutine.wrap(function() while true do end end) while true do pcall(c) end",
-             "function f() return xpcall(f, f) end while true do f() end", "setmetatable({}, {__gc = function() while true do end end})"}) {
+             "function f() return xpcall(f, f) end while true do f() end", "setmetatable({}, {__gc = function() while true do end end})",
+             "string.rep('', math.maxinteger)", "table.move({}, 1, math.maxinteger - 1, 2)", "table.move({}, 1, math.maxinteger - 1, 1, {})", "table.insert(setmetatable({}, {__len = function() return math.maxinteger - 1 end}), 1, 0)",
+             "table.remove(setmetatable({}, {__len = function() return math.maxinteger - 1 end}), 1)", "string.find(string.rep('a', 3000), string.rep('a-', 12) .. 'b')",
+             "string.gsub(string.rep('(', 300000), '%b()', '')", "string.find(string.rep('a', 5000), '%f[' .. string.rep('b', 20000000) .. ']')", "string.gsub(string.rep('a', 5000), '', string.rep('%0', 12000000))",
+             "string.find(string.rep('a', 10000000), string.rep('a', 5000000) .. 'b', 1, true)",
+             "local function rec(d) if d == 0 then return end for i = 1, 50 do coroutine.wrap(rec)(d - 1) end end rec(30)",
+             "local prev for k = 1, 40 do local d, c = {nil, nil, nil, nil, nil, nil, nil, ''}, setmetatable({}, {__index = tostring, __tostring = prev or string.char}) "
+             "if not prev then for i = 1, 8 do d[i] = '' end end prev = setmetatable(d, {__call = tostring, __tostring = table.concat, __index = prev and c or nil}) end tostring(prev)",
+             "local s = string.rep('a', 20000000) local t = {} for k = 1, 1000 do t[k] = s end table.sort(t)", "table.sort(setmetatable({}, {__len = function() return 2 ^ 31 - 2 | 0 end, __index = math.abs, __newindex = math.abs}), rawequal)"}) {
         auto one = std::make_unique<ModScript>(make(slow), host, c);
         one->limit = .05;
         const auto from = std::chrono::steady_clock::now();
         one->start();
         const bool stopped = !one->runs();
-        const bool isGc = std::string(slow).find("__gc") != std::string::npos;
         one.reset();
         const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
-        check((stopped || isGc) && took < 1.5, std::string("stops alone: ") + slow);
+        check(stopped && took < 1.5, std::string("stops alone: ") + slow);
     }
+    s = run("local m = {__index = {a = 1}} local t = setmetatable({}, m) print(t.a, getmetatable(t) == m, pcall(setmetatable, 1, {}))");
+    check(s->runs() && s->log[0].starts_with("1  true  false  bad argument #1 to 'setmetatable'"), "the other metatables are as in Lua " + s->error);
     check(!run("local t = {} while true do t[#t + 1] = string.rep('x', 1000000) .. #t end")->runs(), "the memory has an end");
     check(!run("string.rep('x', 1 << 40)")->runs() && !run("local t = {} t[1] = nil + 1")->runs(), "errors");
     s = run("function on_update() error('bad') end function on_start() input.grab(true) player.set_gravity(.1) end");
@@ -375,6 +423,12 @@ int main(int, char**) {
     s->update(.1f);
     check(!s->runs() && !s->grabs && s->rules[RuleGravity] == 1 && s->error == "main.lua:1: bad", "what breaks gives everything back: " + s->error);
     check(!run("player.teleport(0/0, 0, 0)")->runs() && !run("player.push(1e300, 0, 0)")->runs(), "no broken numbers in the game");
+    // text that is not UTF-8, as of a main.lua saved with another encoding
+    s = run("print(pcall(util.read, 'caf\xE9.txt'))");
+    check(s->runs() && s->log.size() == 1 && s->log[0].starts_with("false  "), "a name that is not UTF-8 is an error of Lua " + s->error);
+    s = run("pcall(sound.menu, 'throws')");
+    check(!s->runs() && s->error == "broken inside", "what breaks in the game stops the mod, and not the game: " + s->error);
+
     s = run("function on_pause() print('p') end input.grab(true)", "key k = K | T\n");
     s->press("k", true);
     s->release();
@@ -386,6 +440,14 @@ int main(int, char**) {
     check(!wrong.check() && !wrong.error.empty(), "and what is wrong shows");
     s = run("x = ");
     check(s->error.starts_with("main.lua:1:"), "what is badly written: " + s->error);
+
+    // every name docs/MODS.md gives for the keys of the game
+    for (const char* name : {"forward", "back", "left", "right", "jump", "crouch", "walk", "fire", "aim", "reload", "use", "inspect", "primary", "secondary", "melee", "last_weapon", "next_weapon", "previous_weapon", "ability1", "ability2", "signature", "ultimate"})
+        for (const char* what : {"down", "press", "stop"}) {
+            s = run("input." + std::string(what) + "('" + name + "')");
+            check(s->runs(), "input." + std::string(what) + " knows " + name + " " + s->error);
+        }
+    check(!run("input.down('nothing')")->runs(), "and refuses what is not one");
 
     // what is about to happen: changed, multiplied or refused
     {
@@ -419,6 +481,9 @@ int main(int, char**) {
                 "assert(bots.spawn(5, 0, 0, {yaw = 90, health = 20}) == 9 and bots.spawn(-5, 0, 0) == nil) assert(bots.order(3, {go = {x = 1, y = 2, z = 3}, fire = false})) "
                 "assert(bots.bone('player', 'Head')[10] == -1 and bots.bone(7, 'Head') == nil) assert(weapon.stats('Vandal').automatic == true)");
         check(s->runs() && host.solids.size() == 1 && host.solids[1].size.z == 5 && host.solids[1].size.x == 50 && host.solids[1].place[14] == 30 && host.solids[1].stops == ModHost::Block::People, "a block, and a change in it " + s->error);
+        check(!run("world.block({place = place.at(0, 0, 0, 0, 0, 0, 1e6), width = 20000, depth = 20000, height = 20000})")->runs(), "no block larger than the map can hold");
+        check(run("world.block({place = place.at(0, 0, 0, 0, 0, 0, 2), width = 20000, depth = 20000, height = 20000}) world.block({x = 1e6, width = 20000})")->runs(), "   and a large one is fine");
+        host.solids.clear();
         check(host.shots.size() == 1 && host.shots[0].dir.y == 1 && host.shots[0].through && host.changed.at("automatic") == 0 && host.told && host.told->go && host.told->fire == ModHost::Order::Never, "a bullet, numbers and an order");
         check(!run("world.block({wide = 5})")->runs() && !run("weapon.set('Vandal', {taste = 1})")->runs() && !run("bots.order(3, {go = 5})")->runs(), "a name nobody knows is said");
         host.said.clear();

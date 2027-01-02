@@ -59,7 +59,7 @@ void App::startMods() {
     m.choices.read(modsFolder() / "mods.txt");
     // the example is put there once, turned off: who deletes it does not get it back
     constexpr const char* kExample = "example";
-    if (std::find(m.choices.given.begin(), m.choices.given.end(), kExample) == m.choices.given.end()
+    if (!m.choices.locked && std::find(m.choices.given.begin(), m.choices.given.end(), kExample) == m.choices.given.end()
         && (fs::exists(modsFolder() / kExample / "mod.txt", e) || writeMod(modsFolder() / kExample, modTemplates().front(), "", ""))) {
         m.choices.given.push_back(kExample);
         m.changed = true;

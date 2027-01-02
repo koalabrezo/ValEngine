@@ -6,6 +6,7 @@
 #include "engine/render/skeleton.h"
 #include "engine/render/skin_points.h"
 #include "game/mods/mod_file.h"
+#include "game/settings/keys.h"
 #include <array>
 #include <deque>
 #include <functional>
@@ -38,6 +39,9 @@ extern const std::array<ModRule, kModRules> kModRuleInfos;
 using ModRules = std::array<float, kModRules>;
 ModRules standardRules();
 void joinRules(ModRules& all, const ModRules& one);
+
+// The names of the keys of the game in input.down, press and stop (docs/MODS.md).
+const std::map<std::string, Action>& modActions();
 
 // How a 3D model of a mod is drawn.
 struct ModLook {

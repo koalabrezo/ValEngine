@@ -169,8 +169,10 @@ sealed partial class Weapon {
     static readonly (string Name, string Field, string LookupKey)[] looseSet = [(Names.Idle, "CharacterAnims1P", "IdleBase"),
         (Names.Breathe, "CharacterAnims1P", "IdleAdditive"), (Names.Run, "CharacterAnims1P", "Run"),
         (Names.Walk, "CharacterAnims1P", "Walk"), (Names.Jump, "CharacterAnims1P", "Jump"),
-        (Names.Land, "CharacterAnims1P", "JumpLand"), (Names.Aim, "CharacterAnimsAltmode1P", "IdleBase"),
-        (Names.AimRunning, "CharacterAnimsAltmode1P", "Run")];
+        (Names.Land, "CharacterAnims1P", "JumpLand"), (Names.Crouch, "CharacterAnims1P", "Crouch"),
+        (Names.StandUp, "CharacterAnims1P", "StandUp"), (Names.Aim, "CharacterAnimsAltmode1P", "IdleBase"),
+        (Names.AimRunning, "CharacterAnimsAltmode1P", "Run"), (Names.AimJump, "CharacterAnimsAltmode1P", "Jump"),
+        (Names.AimLand, "CharacterAnimsAltmode1P", "JumpLand")];
     IEnumerable<string> Uses(string package) => game.TryLoadPackage(package, out var p)
         && p is IoPackage io ? io.ImportedPackages.Value.Where(q => q != null).Select(q => q!.Name) : [];
     static string Brief(string c) => c[(c.LastIndexOf('/') + 1)..];

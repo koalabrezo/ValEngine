@@ -2,6 +2,7 @@
 #include "game/modes/ranks.h"
 #include "game/ui/language.h"
 #include "app/hud_style.h"
+#include "engine/core/safe_file.h"
 #include "engine/render/shader.h"
 #include <algorithm>
 #include <random>
@@ -64,6 +65,10 @@ int App::run(HINSTANCE instance) {
         std::filesystem::create_directories(dataFolder, e);
     }
     settingsFile = (options.preview ? dataFolder : options.exe.parent_path()) / "settings.ini";
+    if (!test.on && isLocked(settingsFile)) {
+        message(tr("settings.ini could not be read. The game opens with the standard settings, and keeps yours as they were."), "ValEngine", MB_ICONWARNING);
+        settingsFile.clear();  // nothing is saved over them
+    }
     if (!test.on) loadSettings(settings, settingsFile);
     else {
         settings.language = languageFor(test.language);  // reproducible screenshots and logs
@@ -457,7 +462,7 @@ bool App::frame() {
 
 // What is chosen in the menus is kept at once, and not only on the way out: whatever ends the game later does not take it back.
 void App::keepSettings() {
-    if (time < settingsAt) return;
+    if (settingsFile.empty() || time < settingsAt) return;  // empty: what was there could not be read, and is kept
     const bool wasOpen = std::exchange(settingsOpen, ui.menuOpen);
     if (!ui.menuOpen && !wasOpen) return;
     settingsAt = time + 1;
@@ -471,7 +476,7 @@ void App::close() {
     closeMods();
     cursor.release(window);
     if (test.pollsAsBefore) ClipCursor(nullptr);
-    const bool saved = test.on || saveSettings(settings, settingsFile);
+    const bool saved = test.on || settingsFile.empty() || saveSettings(settings, settingsFile);
     if (!saved) message(tr("Could not save the settings."), "ValEngine", MB_ICONWARNING);
     ui.ready = false;
     rhythm.reset();  // its canvas uses the interface

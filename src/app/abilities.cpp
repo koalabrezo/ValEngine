@@ -22,6 +22,14 @@ bool App::usesAbilities() const { return abilities && !rhythm && !editor && !lev
 
 bool App::abilityInHand() const { return usesAbilities() && abilities->takesHands(); }
 
+bool App::returnsToUltimate() const { return clicked[ActLastWeapon] && usesAbilities() && heldBefore.wasUltimate(*abilities); }
+
+// Once per frame, after the hand changed. The abilities that only pass by the hands do not count.
+void App::noteHands() {
+    if (!abilityInHand()) heldBefore.holds(hand);
+    else if (abilities->ultimate.active && abilities->slots[AbilityX].held) heldBefore.holds(HeldBefore::kUltimate);
+}
+
 // Read from the game once, in the background.
 void App::pollAbilities() {
     if (abilitiesOf != agentInUse) {
@@ -57,6 +65,7 @@ void App::abilityKeys() {
         abilityClicks.down[k] = held[ActAbilityC + k];
         abilityClicks.clicked[k] |= clicked[ActAbilityC + k];
     }
+    abilityClicks.clicked[AbilityX] |= returnsToUltimate();
     abilityClicks.leaves |= clicked[ActPrimary] || clicked[ActSecondary] || clicked[ActMelee] || clicked[ActLastWeapon]
         || clicked[ActNextWeapon] || clicked[ActPreviousWeapon];
     // the click that chose something in a menu does not throw a knife

@@ -1040,7 +1040,7 @@ std::vector<Vec3> Bots::blast(const Vec3& center, float radius) {
         if (!b.alive || norm(d) > radius) continue;
         Hit h;
         h.damage = b.life;
-        hurt(b, h, d);
+        hurt(b, h, d, Bot::kPlayer, false);  // the mods are only asked about what the player shoots or throws (docs/MODS.md)
         b.dissolves = !b.alive;
         if (b.alive) continue;
         n.push_back(b.j.pos + Vec3{0, 0, b.j.height / 2});

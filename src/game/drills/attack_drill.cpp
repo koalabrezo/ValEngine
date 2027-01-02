@@ -100,7 +100,9 @@ void AttackDrill::begin() {
     std::shuffle(all.begin(), all.end(), rng_);
     all = plan_.places(all);
     const auto [least, most] = plan_.bots(all.size());
-    spread(all, size_t(std::uniform_int_distribution<int>(least, most)(rng_)));
+    // marks near each other may make one place more in this order than in the one of the file, and Bots only has as many as that one says
+    const int room = place(plan_).bots.living;
+    spread(all, size_t(std::uniform_int_distribution<int>(std::min(least, room), std::min(most, room))(rng_)));
     std::shuffle(drawn_.begin(), drawn_.end(), rng_);
     for (size_t i : drawn_) {
         Actor a;

@@ -808,6 +808,7 @@ A mod is code from someone else, so each one runs closed in its own space:
 
 - It only reads the files of its own folder. It does not write files, run programs or use the internet.
 - Each call has 0.25 seconds and each mod 64 MB. One that goes over them, or has an error, stops alone, and the game goes on.
+- `setmetatable` does not take a table with `__gc`: that code would run without the limit of time.
 - When it stops, the speed, the gravity and the mouse go back to normal.
 - It only changes ValEngine. It has nothing to do with VALORANT and does not touch it.
 
