@@ -17,6 +17,15 @@ file(READ data_versions.txt DATA_VERSIONS)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS data_versions.txt)
 configure_file(src/engine/core/data_versions_text.h.in generated/data_versions_text.h @ONLY)
 
+# The language of the mods, without what opens files and programs (io, os, package, debug). As C++, its errors release what is in the way.
+file(GLOB LUA third_party/lua/*.c)
+set_source_files_properties(${LUA} PROPERTIES LANGUAGE CXX)
+add_library(lua STATIC ${LUA})
+target_include_directories(lua PUBLIC third_party/lua)
+if(MSVC)
+  target_compile_options(lua PRIVATE /W0 "/FI${CMAKE_SOURCE_DIR}/src/game/mods/lua_errors.h")
+endif()
+
 # Rules without video or sound: everything here is tested without opening a window.
 add_library(val_rules STATIC
   src/engine/core/data_versions.cpp
@@ -24,12 +33,15 @@ add_library(val_rules STATIC
   src/engine/physics/collision.cpp
   src/engine/render/air_light.cpp
   src/engine/render/occlusion.cpp
+  src/engine/render/skin_points.cpp
   src/game/abilities/ability_kit.cpp
   src/game/abilities/jett.cpp
   src/game/bots/bot_pose.cpp
   src/game/bots/bots.cpp
   src/game/drills/attack_drill.cpp
   src/game/drills/awareness.cpp
+  src/game/deathmatch/deathmatch.cpp
+  src/game/deathmatch/senses.cpp
   src/game/drills/defense_drill.cpp
   src/game/drills/drill_code.cpp
   src/game/drills/drill_plan.cpp
@@ -41,6 +53,9 @@ add_library(val_rules STATIC
   src/game/maps/portals.cpp
   src/engine/physics/rope.cpp
   src/game/maps/ways.cpp
+  src/game/mods/mod_file.cpp
+  src/game/mods/mod_mesh.cpp
+  src/game/mods/mod_script.cpp
   src/game/modes/narration.cpp
   src/game/player/footsteps.cpp
   src/game/player/movement.cpp
@@ -50,6 +65,8 @@ add_library(val_rules STATIC
   src/game/rhythm/spectrum.cpp
   src/game/settings/keys.cpp
   src/game/spike/spike.cpp
+  src/game/mods/map_props.cpp
+  src/game/mods/mod_lists.cpp
   src/game/settings/settings.cpp
   src/game/settings/valorant_config.cpp
   src/game/ui/chat_log.cpp
@@ -59,16 +76,18 @@ add_library(val_rules STATIC
   src/game/weapons/recoil.cpp
   src/game/weapons/weapon_stats.cpp)
 target_include_directories(val_rules PUBLIC src PRIVATE "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(val_rules PUBLIC user32)
+target_link_libraries(val_rules PUBLIC user32 PRIVATE lua)
 
 # Video, sound and files. Knows nothing about weapons, bots or modes.
 add_library(val_engine STATIC
   src/engine/assets/map_file.cpp
+  src/engine/assets/picture.cpp
   src/engine/audio/sound.cpp
   src/engine/core/bytes.cpp
   src/engine/core/chunks.cpp
   src/engine/render/gpu_timer.cpp
   src/engine/render/model.cpp
+  src/engine/render/model_points.cpp
   src/engine/render/paint.cpp
   src/engine/render/renderer.cpp
   src/engine/render/scene.cpp
@@ -80,7 +99,7 @@ add_library(val_engine STATIC
   src/engine/video/video_player.cpp)
 target_include_directories(val_engine PRIVATE ${IMGUI})
 target_compile_definitions(val_engine PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(val_engine PUBLIC val_rules gdi32 d3d11 dxgi d3dcompiler xaudio2 ole32 oleaut32 cabinet mfplat mfuuid mfreadwrite)
+target_link_libraries(val_engine PUBLIC val_rules gdi32 d3d11 dxgi d3dcompiler xaudio2 ole32 oleaut32 cabinet mfplat mfuuid mfreadwrite windowscodecs)
 
 # Weapons, bots, levels and modes on top of the engine.
 add_library(val_game STATIC
@@ -90,8 +109,11 @@ add_library(val_game STATIC
   src/game/abilities/ability_view.cpp
   src/game/bots/agent_pool.cpp
   src/game/bots/bot_renderer.cpp
+  src/game/deathmatch/deathmatch_view.cpp
   src/game/spike/spike_view.cpp
   src/game/maps/level.cpp
+  src/game/mods/mesh_view.cpp
+  src/game/mods/piece_view.cpp
   src/game/modes/game_mode.cpp
   src/game/ui/countdown.cpp
   src/game/ui/kill_banner.cpp
@@ -125,13 +147,19 @@ add_executable(ValEngine WIN32
   src/app/chat.cpp
   src/app/combat.cpp
   src/app/crosshair_view.cpp
+  src/app/deathmatch_play.cpp
   src/app/drawing.cpp
   src/app/drills/drill_editor.cpp
   src/app/drills/drill_editor_view.cpp
   src/app/drills/drills_tab.cpp
   src/app/file_picker.cpp
+  src/app/bot_orders.cpp
+  src/app/mod_bridge.cpp
+  src/app/mod_points.cpp
+  src/app/mods.cpp
   src/app/game_hud/abilities_hud.cpp
   src/app/game_hud/chat_hud.cpp
+  src/app/game_hud/free_for_all_hud.cpp
   src/app/game_hud/game_hud.cpp
   src/app/game_hud/hud_art.cpp
   src/app/game_hud/key_icon.cpp
@@ -146,6 +174,7 @@ add_executable(ValEngine WIN32
   src/app/menu/crosshair_tab.cpp
   src/app/menu/main_menu.cpp
   src/app/menu/menu_kit.cpp
+  src/app/menu/mods_page.cpp
   src/app/menu/pause_menu.cpp
   src/app/menu/settings_tabs.cpp
   src/app/menu/showcase.cpp
@@ -169,7 +198,10 @@ add_executable(ValEngine WIN32
   src/app/test_run.cpp
   src/app/updates.cpp
   src/app/window.cpp
-  src/app/app.rc)
+  src/app/app.rc
+  src/app/mods.rc)
+file(GLOB MOD_TEXTS CONFIGURE_DEPENDS mods/*/*.txt mods/*/*.lua docs/MODS*.md)
+set_source_files_properties(src/app/mods.rc PROPERTIES OBJECT_DEPENDS "${MOD_TEXTS}")
 target_link_libraries(ValEngine PRIVATE val_game val_update val_install imgui winmm)
 
 # What the player opens, next to the folder of the game.
@@ -180,10 +212,10 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene valorant_config)
+foreach(name language abilities mods chat movement recoil bots crosshair rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene valorant_config)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
-  target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}")
+  target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}" MODS_FOLDER="${CMAKE_SOURCE_DIR}/mods")
   add_test(NAME ${name} COMMAND ${name}_tests)
   target_link_options(${name}_tests PRIVATE /STACK:8388608)  # they keep whole matches in main
 endforeach()

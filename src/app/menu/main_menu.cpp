@@ -10,11 +10,6 @@ namespace {
         std::string title, about;
     };
 
-    std::string upper(std::string s) {
-        for (char& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return s;
-    }
-
     // One card for each. A new mode is a line here and its image in Hud.cs ("mode:" and the name of its map).
     const std::vector<Place>& modes() {
         static const std::vector<Place> all = [] {
@@ -51,7 +46,7 @@ std::string App::levelTitle() const {
 std::string mapTitle(const std::wstring& map) {
     for (const auto& [file, title] : gameMaps())
         if (map == file) return title;
-    return upper(textOf(map));
+    return upperCase(textOf(map));
 }
 
 std::string mapName(const std::wstring& map) {
@@ -80,7 +75,7 @@ bool App::placeCard(const std::wstring& map, ImVec2 at, ImVec2 size, const std::
     if (!isHere) {
         const MapReads::State s = mapReads.of(map);
         const bool reads = s == MapReads::State::Reading;
-        art.text(HudArt::Medium, 9, {at.x + 18, at.y + 14}, reads ? updates(map) ? "UPDATING" : "ADDING" : s == MapReads::State::Waiting ? "IN LINE" : s == MapReads::State::Failed ? "NOT ADDED: FAILED" : "NOT ADDED",
+        art.text(HudArt::Medium, 9, {at.x + 18, at.y + 14}, reads ? updates(map) ? tr("UPDATING") : tr("ADDING") : s == MapReads::State::Waiting ? tr("IN LINE") : s == MapReads::State::Failed ? tr("NOT ADDED: FAILED") : tr("NOT ADDED"),
             reads ? MenuKit::green() : s == MapReads::State::Failed ? MenuKit::red() : MenuKit::cream(.7f));
         if (reads) art.rect({at.x, at.y + size.y - 4}, {size.x * kit.glide("adding card", mapReads.part(), 3), 4}, MenuKit::green());
     }
@@ -98,7 +93,7 @@ bool App::placeCard(const std::wstring& map, ImVec2 at, ImVec2 size, const std::
 App::CardPress App::drillCard(ImVec2 at, ImVec2 size, const SavedDrill& d) {
     HudArt& art = kit.art;
     const bool on = d.spots > 0, copied = d.file == drillShared && time - drillSharedAt < 2;
-    const std::string about = std::to_string(d.spots) + (d.defense ? tr(" path") : tr(" place")) + (!inEnglish() || d.spots == 1 ? "" : "s");
+    const std::string about = std::to_string(d.spots) + (d.defense ? trPlural(" path", d.spots) : trPlural(" place", d.spots));
     const ImVec2 a = art.measure(HudArt::Regular, 10, about);
     const float end = std::max({a.x, art.measure(HudArt::Medium, 10, tr("SHARE")).x, art.measure(HudArt::Medium, 10, tr("COPIED")).x}) + 28;
     const float left = size.x - end, middle = at.y + size.y / 2, alpha = on ? 1.f : .4f;
@@ -184,18 +179,36 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
     ImGui::PushID(title.c_str());
     float y = kTopY + kTall + 18, x = kStageX;
     constexpr float kTab = 220, kTabTall = 52;
-    for (const bool defense : {false, true}) {
+    using Side = Program::Side;
+    for (const Side side : {Side::Attack, Side::Defense, Side::Deathmatch}) {
+        const bool defense = side == Side::Defense, alone = side == Side::Deathmatch;
         const ImVec2 p{x, y}, s{kTab, kTabTall};
-        const bool open = program.defense == defense;
-        if (kit.zone(defense ? "defense" : "attack", p, s, nullptr, HudArt::SubtabHover, HudArt::MenuClick)) program.defense = defense;
+        const bool open = program.side == side;
+        if (kit.zone(alone ? "deathmatch" : defense ? "defense" : "attack", p, s, nullptr, HudArt::SubtabHover, HudArt::MenuClick)) program.side = side;
         const float lit = open ? 1.f : .5f + .3f * kit.warm();
         art.rect(p, s, MenuKit::cream(open ? .16f : .05f + .05f * kit.warm()));
         art.rect({p.x, p.y + s.y - 3}, {s.x, 3}, open ? MenuKit::green() : MenuKit::cream(.2f));
+        x += kTab + 6;
+        if (alone) {
+            kit.middle(HudArt::Title, 22, {p.x + s.x / 2, p.y + s.y / 2}, tr("DEATHMATCH"), MenuKit::cream(lit));
+            continue;
+        }
         art.image(defense ? "defenders" : "attackers", {p.x + 14, p.y + 11}, {28, 28}, MenuKit::cream(lit));
         art.text(HudArt::Title, 22, {p.x + 54, p.y + 6}, defense ? tr("DEFENSE") : tr("ATTACK"), MenuKit::cream(lit));
         const std::string many = std::to_string(sides[defense].size());
         art.text(HudArt::Medium, 12, {p.x + s.x - 14 - art.measure(HudArt::Medium, 12, many).x, p.y + 14}, many, MenuKit::cream(.7f * lit));
-        x += kTab + 6;
+    }
+    if (program.side == Side::Deathmatch) {
+        y += kTabTall + 20;
+        const float across = std::min(wide, 760.f);
+        float down = y + kit.paragraph(HudArt::Regular, 11.5f, {kStageX, y}, across, tr("You against 13 bots, each one for itself. A kill gives 30 bullets back to the gun in your hand, and whoever dies leaves a pack: walk over it for all your life and ammo."), MenuKit::cream(.8f)) + 18;
+        kit.beginPanel("deathmatch", {kStageX, down}, {across, 100});
+        deathmatchRows();
+        kit.endList();
+        down += 100 + 18;
+        if (kit.button(tr("PLAY DEATHMATCH"), {kStageX, down}, {320, 56}, MenuKit::Look::Green)) go(map, {}, true);
+        ImGui::PopID();
+        return;
     }
     constexpr float kImport = 240;
     const float importX = kStageX + wide - kImport;
@@ -207,7 +220,7 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
     }
     y += kTabTall + 20;
 
-    std::vector<const SavedDrill*>& lines = sides[program.defense];
+    std::vector<const SavedDrill*>& lines = sides[program.side == Side::Defense];
     std::stable_sort(lines.begin(), lines.end(), [](const SavedDrill* a, const SavedDrill* b) { return comesBefore(a->site, b->site); });
     std::vector<std::string> sites;
     for (const SavedDrill* d : lines)
@@ -215,7 +228,7 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
     constexpr float kRow = 46, kApart = 6, kHead = 40;
     const int columns = std::max(int(sites.size()), 3);
     const float across = (wide - kGap * float(columns - 1)) / float(columns);
-    kit.beginArea(program.defense ? "defense drills" : "attack drills", {kStageX, y}, {wide, kBottom - y});
+    kit.beginArea(program.side == Side::Defense ? "defense drills" : "attack drills", {kStageX, y}, {wide, kBottom - y});
     float tallest = 0;
     for (size_t c = 0; c < sites.size(); c++) {
         const float left = kStageX + (across + kGap) * float(c);
@@ -244,7 +257,7 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
         for (const auto& [file, name, isHere] : mapCards) {
             if (textOf(file) != fresh->map) continue;
             program.map = file;
-            program.defense = fresh->defense;
+            program.side = fresh->defense ? Side::Defense : Side::Attack;
         }
     }
 }
@@ -257,21 +270,21 @@ void App::addMap(const std::wstring& map, ImVec2 at, ImVec2 size) {
     const MapReads::State s = mapReads.of(map);
     const float y = at.y + size.y + 26;
     if (s == MapReads::State::Reading) {
-        kit.button(updates(map) ? "UPDATING..." : "ADDING...", button, {kButton, 46}, MenuKit::Look::Plain, false);
+        kit.button((std::string(updates(map) ? tr("UPDATING") : tr("ADDING")) + "...").c_str(), button, {kButton, 46}, MenuKit::Look::Plain, false);
         art.rect({at.x, at.y + size.y - 4}, {size.x * kit.glide("adding", mapReads.part(), 3), 4}, MenuKit::green());
         art.text(HudArt::Regular, 11.5f, {at.x, y}, mapReads.doing() + "...", MenuKit::cream(.85f));
-        art.text(HudArt::Regular, 11, {at.x, y + 30}, updates(map) ? "This version changed the maps. It opens as soon as it is read again." : "You can play meanwhile. If you close the game, it starts over.", MenuKit::cream(.6f));
+        art.text(HudArt::Regular, 11, {at.x, y + 30}, updates(map) ? tr("This version changed the maps. It opens as soon as it is read again.") : tr("You can play meanwhile. If you close the game, it starts over."), MenuKit::cream(.6f));
         return;
     }
     if (s == MapReads::State::Waiting) {
-        kit.button("IN LINE", button, {kButton, 46}, MenuKit::Look::Plain, false);
-        kit.paragraph(HudArt::Regular, 11.5f, {at.x, y}, size.x, "It starts when the one before it ends.", MenuKit::cream(.75f));
+        kit.button(tr("IN LINE"), button, {kButton, 46}, MenuKit::Look::Plain, false);
+        kit.paragraph(HudArt::Regular, 11.5f, {at.x, y}, size.x, tr("It starts when the one before it ends."), MenuKit::cream(.75f));
         return;
     }
     const bool failed = s == MapReads::State::Failed;
-    if (kit.button(failed ? "TRY AGAIN" : "ADD MAP", button, {kButton, 46}, MenuKit::Look::Main)) mapReads.want(map);
-    if (failed) kit.paragraph(HudArt::Regular, 11.5f, {at.x, y}, size.x, "It could not be read: " + mapReads.failure(map), MenuKit::red());
-    else kit.paragraph(HudArt::Regular, 11.5f, {at.x, y}, size.x, "This map is not here yet. Adding it reads it from your VALORANT, and takes up to 550 MB of your disk.", MenuKit::cream(.75f));
+    if (kit.button(failed ? tr("TRY AGAIN") : tr("ADD MAP"), button, {kButton, 46}, MenuKit::Look::Main)) mapReads.want(map);
+    if (failed) kit.paragraph(HudArt::Regular, 11.5f, {at.x, y}, size.x, tr("It could not be read: ") + tr(mapReads.failure(map)), MenuKit::red());
+    else kit.paragraph(HudArt::Regular, 11.5f, {at.x, y}, size.x, tr("This map is not here yet. Adding it reads it from your VALORANT, and takes up to 550 MB of your disk."), MenuKit::cream(.75f));
 }
 
 void App::playPage() {

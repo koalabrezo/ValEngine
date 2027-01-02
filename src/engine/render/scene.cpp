@@ -1,4 +1,5 @@
 #include "engine/render/scene.h"
+#include "engine/render/model_points.h"
 #include "engine/render/paint.h"
 #include "engine/render/scene_program.h"
 #include "engine/render/scene_shader.h"
@@ -374,8 +375,10 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
         for (const Group& g : *l) n += g.pieces.size();
         largest = std::max(largest, n);
     }
-    dyn(UINT(largest * 4), D3D11_BIND_VERTEX_BUFFER, inst_);
-    if (gpu.empty()) gpu.push_back({});
+    dyn(UINT(largest * 4 + kCopies * 4), D3D11_BIND_VERTEX_BUFFER, inst_);
+    for (const auto& p : m.pieces) meshOf_.push_back(p.mesh);
+    while (loaded_.size() < m.pieces.size() && loaded_.size() < gpu.size()) loaded_.push_back(gpu[loaded_.size()]);
+    gpu.push_back({});  // the copy
     {
         const CD3D11_BUFFER_DESC q(UINT(gpu.size() * sizeof(PieceGpu)), D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0,
             D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, sizeof(PieceGpu));
@@ -503,6 +506,7 @@ void Scene::drawGroups(Renderer& v, const std::vector<Group>& gs, Pass pass) {
     D3D11_MAPPED_SUBRESOURCE mp;
     if (FAILED(x->Map(inst_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
     uint32_t* f = static_cast<uint32_t*>(mp.pData);
+    size_t copied = 0;
     UINT total = 0;
     for (const Group& g : gs) {
         if (deep && mat_[g.material].mode != 1) continue;
@@ -512,6 +516,11 @@ void Scene::drawGroups(Renderer& v, const std::vector<Group>& gs, Pass pass) {
                 *f++ = i;
                 total++;
             }
+        if (copied < kCopies && copy.piece >= 0 && !shadow && std::binary_search(g.pieces.begin(), g.pieces.end(), uint32_t(copy.piece))) {
+            *f++ = uint32_t(loaded_.size());
+            total++;
+            copied++;
+        }
         if (total > ini) slices.push_back({&g, ini, total - ini});
     }
     x->Unmap(inst_.Get(), 0);
@@ -677,6 +686,16 @@ void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
         }
         x->PSSetConstantBuffers(2, 1, view_.GetAddressOf());
     }
+    if (copy.piece >= int(loaded_.size())) copy.piece = -1;
+    if (copy.piece >= 0) {
+        PieceGpu g = loaded_[size_t(copy.piece)];
+        g.m[3] += copy.by.x;
+        g.m[7] += copy.by.y;
+        g.m[11] += copy.by.z;
+        const UINT at = UINT(loaded_.size() * sizeof g);
+        const D3D11_BOX place{at, 0, 0, at + UINT(sizeof g), 1, 1};
+        x->UpdateSubresource(place_.Get(), 0, &place, &g, 0, 0);
+    }
     findVisible(q.vp, cam, v.width());
     x->RSSetState(rs_.Get());
     x->PSSetShaderResources(3, 1, srvS_.GetAddressOf());
@@ -712,4 +731,28 @@ void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
     x->PSSetShaderResources(12, 1, &z);
     v.readDepth(false);
     x->OMSetBlendState(nullptr, nullptr, ~0u);
+}
+
+std::vector<SkinPoint> Scene::corners(ID3D11DeviceContext* x, int piece) const {
+    std::vector<SkinPoint> r;
+    if (piece < 0 || size_t(piece) >= meshOf_.size()) return r;
+    const Mesh& m = meshes_[size_t(meshOf_[size_t(piece)])];
+    const std::vector<char> v = readBack(x, m.v.Get()), i = readBack(x, m.i.Get());
+    for (const SectionCpu& s : m.s)
+        for (int k = s.start; k < s.start + s.total / 3 * 3; k++) {
+            uint32_t at;
+            Vertex from;
+            if (size_t(k) * 4 + 4 > i.size()) return {};
+            std::memcpy(&at, i.data() + size_t(k) * 4, 4);
+            if ((size_t(at) + 1) * sizeof from > v.size()) return {};
+            std::memcpy(&from, v.data() + size_t(at) * sizeof from, sizeof from);
+            SkinPoint& p = r.emplace_back();
+            p.p = from.p;
+            p.n = from.n;
+            p.u = from.u;
+            p.v = from.v;
+            p.material = s.material;
+            p.weight[0] = 1;
+        }
+    return r;
 }

@@ -26,7 +26,7 @@ namespace {
     std::string label(int key) {
         switch (key) {
         case VK_ESCAPE: return "ESC";
-        case VK_SPACE: return inEnglish() ? "SPACE" : tr("Space Bar");
+        case VK_SPACE: return inEnglish() ? "SPACE" : upperCase(tr("Space Bar"));
         case VK_LSHIFT:
         case VK_RSHIFT: return "SHIFT";
         case VK_LCONTROL:
@@ -36,9 +36,7 @@ namespace {
         case VK_XBUTTON1: return "M4";
         case VK_XBUTTON2: return "M5";
         }
-        std::string t = tr(keyName(key));
-        for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return t;
+        return upperCase(tr(keyName(key)));
     }
 }
 

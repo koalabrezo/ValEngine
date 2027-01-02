@@ -4,6 +4,7 @@
 #include "engine/render/air_light.h"
 #include "engine/render/occlusion.h"
 #include "engine/render/renderer.h"
+#include "engine/render/skin_points.h"
 #include <map>
 
 class Scene {
@@ -29,6 +30,14 @@ public:
         Vec3 by, up;
     };
     Bend bend;
+    // One more of a piece, that far from it, with the light the piece has where it is.
+    struct Copy {
+        int piece = -1;
+        Vec3 by;
+    };
+    Copy copy;
+    std::vector<SkinPoint> corners(ID3D11DeviceContext* x, int piece) const;  // three for each triangle, in the place of its model
+    const std::vector<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>>& textures() const { return tex_; }
 private:
     template <class T> using P = Microsoft::WRL::ComPtr<T>;
 
@@ -100,6 +109,9 @@ private:
     P<ID3D11Buffer> view_;
     P<ID3D11SamplerState> repeats_[32];  // as PaintCpu says
     std::vector<char> visible_;
+    std::vector<PieceGpu> loaded_;  // and one more place after them, of the copy
+    std::vector<int> meshOf_;
+    static constexpr size_t kCopies = 64;  // the sections of a copy
     P<ID3D11SamplerState> sa_, sc_, sl_;
     P<ID3D11BlendState> blend_, added_;
     P<ID3D11DepthStencilState> writes_, reads_, shadowDs_;

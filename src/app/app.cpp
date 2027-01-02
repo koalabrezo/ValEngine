@@ -1,4 +1,5 @@
 #include "app/app.h"
+#include "game/modes/ranks.h"
 #include "game/ui/language.h"
 #include "app/hud_style.h"
 #include "engine/render/shader.h"
@@ -106,6 +107,7 @@ int App::run(HINSTANCE instance) {
     hands = !test.on || !test.keys.empty() || test.mouse || test.mouseDown;
     startClock();
     startChat();
+    startMods();
     if (test.on && !test.drill.empty()) {
         const auto file = drillsFolder() / (test.drill + ".drill");
         placeCamera();
@@ -115,6 +117,13 @@ int App::run(HINSTANCE instance) {
     if (!options.drill.empty() && level.hasMap) {
         placeCamera();
         playDrill(options.drill);
+        startClock();
+    }
+    if ((options.deathmatch || test.deathmatch > 0) && level.hasMap) {
+        placeCamera();
+        if (test.deathmatch > 0) settings.deathmatchGoal = float(test.deathmatch), settings.botsEnabled = 1;
+        if (test.deathmatchRank >= 0) settings.botsRank = float(std::min(test.deathmatchRank, int(kRanks.size()) - 1));
+        playDeathmatch();
         startClock();
     }
     measures.openingMs = (now() - asked) * 1000;
@@ -265,6 +274,10 @@ void App::findWays() {
 
 // What the scene already has does not stay in memory twice.
 void App::dropDrawnMap() {
+    auto& points = mods.bridge.pointsOf;
+    points.objects.take(level.map);
+    points.objects.read = [this](int piece) { return scene.corners(renderer.ctx(), piece); };
+    points.newMap();
     level.map.textures.clear();
     level.map.meshes.clear();
     level.map.pieces.clear();
@@ -353,7 +366,10 @@ bool App::frame() {
     pollAbilities();
     pollWeapons();
     // in a drill, the end of the round is what brings the player back
-    if (playing() && (drill ? drill->over() : life <= 0 && time - diedAt > mode->respawnDelay())) respawn();
+    if (Deathmatch* d = playing() ? deathmatch() : nullptr) {
+        if (d->over()) restartDrill(), d->skipCountdown();
+        else if (d->mayReturn()) returnToMatch();
+    } else if (playing() && (drill ? drill->over() : life <= 0 && time - diedAt > mode->respawnDelay())) respawn();
     alive = life > 0;
     // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
     const bool isPlaying = playing();
@@ -385,6 +401,7 @@ bool App::frame() {
     placeCamera();
     if (isPlaying && !editor) updateWeapons();
     else triggerReleased = false;  // the click on "Resume" does not become a shot
+    if (isPlaying) stepDeathmatch();
     seeSpike(isPlaying && drill && drill->wait() <= 0);
     if (rhythm) rhythmKills();
     if (drill) drillKills();
@@ -434,6 +451,7 @@ bool App::frame() {
 void App::close() {
     if (ui.ready) chatMatch();
     sound.muteAll();
+    closeMods();
     if (!ui.unattended) ClipCursor(nullptr);
     const bool saved = test.on || saveSettings(settings, settingsFile);
     if (!saved) message(tr("Could not save the settings."), "ValEngine", MB_ICONWARNING);
