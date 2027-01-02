@@ -140,7 +140,7 @@ Command App::handsCommand() {
     const float g = ui.shopOpen ? 0.f : degreesPerCount(settings.sens, 1 + ((weapon.hasScope() ? settings.scopeSens : settings.adsSens) - 1)
         * weapon.aiming(), weapon.zoom()) * .0174532925f;
     yaw = std::remainder(yaw + mouseX * g, 6.28318531f);
-    pitch = std::clamp(pitch - mouseY * g, -1.553f, 1.553f);
+    pitch = std::clamp(pitch + (settings.invertMouse > 0 ? mouseY : -mouseY) * g, -1.553f, 1.553f);
     c.forward = float(valid[ActForward]) - float(valid[ActBack]);
     c.side = float(valid[ActRight]) - float(valid[ActLeft]);
     if (!alive) c.forward = c.side = 0;
