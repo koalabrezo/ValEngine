@@ -53,7 +53,7 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_SHOT` | instant of the shot of `cutshot` |
 | `VAL_KEYS`, `VAL_MOUSE`, `VAL_MOVE` | fake keys (`code from until ...`; 256 and 257, the wheel up and down, jump); mouse counts at 2 s (`across down`); turn and walk |
 | `VAL_SETUP` | `1`: reads what is missing before opening the map, as outside the tests; an image every 5 s (`setup0`...). With a `--map` in an empty folder it is the first installation |
-| `VAL_BOTS`, `VAL_BOTS_MODE` | how many (on Ascent without a drill they appear around the player, only in tests); letters: `0`-`4` mode, `a` they shoot, `b` kill banner off, `c` hitboxes, `g` crouched, `h` HUD off, `m` chat off, `p` near, `s` no outline, `x` mode 1 |
+| `VAL_BOTS`, `VAL_BOTS_MODE` | how many (on Ascent without a drill they appear around the player, only in tests); letters: `0`-`4` mode, `a` they shoot, `b` kill banner off, `c` hitboxes, `g` crouched, `h` HUD off, `m` chat off, `p` near, `s` no outline, `u` purple outline, `y` yellow, `x` mode 1 |
 | `VAL_BOTS_GUN` | weapons of the bots, in order: `Ghost Odin` |
 | `VAL_BOTS_RELOAD` | the bots stay at this second of the reload |
 | `VAL_AGENT` | every bot is this agent |

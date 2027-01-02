@@ -100,32 +100,6 @@ float4 psC(VC i) : SV_Target {
     return float4((float3(1, .55, .18) * b * b * 1.4 + float3(1, .9, .7) * n) * i.f, 1);
 }
 
-// Enemy highlight. The curve is a reference measurement.
-// a hair in front, so it does not fight with the body
-V vsR(float3 p : P, float3 n : N, float2 uv : T, uint4 o : O, float4 k : K) {
-    V r = vs(p, n, uv, o, k);
-    r.p.z *= 1.0004;
-    return r;
-}
-
-float falloff(float u) {
-    // 1 at the edge; falls between points 15 and 26 of a 32 entry table
-    static const float t[14] = {1, .980, .875, .765, .659, .553, .447, .341, .235, .125, .020, 0, 0, 0};
-    float x = clamp(saturate(u) * 32 - .5 - 15, 0, 12);
-    int i = int(x);
-    return lerp(t[i], t[i + 1], x - i);
-}
-
-float4 psR(V i) : SV_Target {
-    float3 n = normalize(i.n), d = eye.xyz - i.w;
-    float dist = length(d) / 100, distant = mark[1].y * smoothstep(5, 30, dist);
-    float edge = min(1, abs(dot(n, d / (dist * 100))) * 1.25 / mark[1].x),
-        a = falloff(.3 + .8 * edge - .15 * distant - .05 * max(n.z, 0)) * (1 + .6 * distant);
-    a *= lerp(.25, 1, smoothstep(-.95, -.35, n.z)) * lerp(.5, 1, smoothstep(.14, .56, (i.w.z - mark[1].z) / 180));
-    a = saturate(a) * mark[0].w;
-    return float4(mark[0].rgb * a, a);
-}
-
 float4 psM(VM i) : SV_Target {
     float r = length(i.q);
     return float4(.02, .018, .016, saturate((1 - r) * 3) * .9);

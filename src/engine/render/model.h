@@ -38,19 +38,11 @@ struct Painter {
     // paints: the game's; without them, ours. priority: only the transparent parts that have it
     void draw(ID3D11DeviceContext* x, const Model& m, const BoneMatrices& bones, const std::vector<MaterialCpu>& mat,
         const std::vector<P<ID3D11ShaderResourceView>>& tex, const std::vector<Paint>& pin, const Matrix& root, bool translucent,
-        const std::vector<int>* swap = nullptr, const int* priority = nullptr);
+        const std::vector<int>* swap = nullptr, const int* priority = nullptr, const Highlight* highlight = nullptr);
     // The priorities of the transparent parts of the model; true when one of them bends what is behind it.
     static void priorities(const Model& m, const std::vector<MaterialCpu>& mat, const std::vector<Paint>& pin,
         const std::vector<int>* swap, std::map<int, bool>& out);
-    // Enemy highlight: glow on the edge of the body itself, added over what was already drawn. Uses mark[0] (color, strength) and
-    // mark[1] (width, long range boost, feet height).
-    void highlight(ID3D11DeviceContext* x, const Model& m, const BoneMatrices& bones,
-        const std::vector<MaterialCpu>& mat) const;
     Paints originals;
-    P<ID3D11VertexShader> vsR;
-    P<ID3D11PixelShader> psR;
-    P<ID3D11BlendState> blR;
-    P<ID3D11DepthStencilState> dsR;
     P<ID3D11VertexShader> vs;
     P<ID3D11PixelShader> ps;
     P<ID3D11InputLayout> il;

@@ -14,7 +14,7 @@ struct AgentBody : Hands {
     mutable std::vector<int> from;  // bone of the shared body that each bone copies, filled when first drawn
 };
 
-inline constexpr const char* kAgentVersion = "TRA4";
+inline constexpr const char* kAgentVersion = "TRA5";
 
 class AgentPool {
 public:

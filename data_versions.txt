@@ -1,14 +1,14 @@
 # What is read from the game, and the number of each file. After an update, a file made with a lower number is read again while one plays.
 # The number of a file is the sum of the lines it fits ("*" is any name), and a file without a line is never read again.
 # A change in the extractor has to say here what it affects: tools/affected.ps1 raises the numbers and keeps the first line.
-extractor ea08d96dde2aac0b
+extractor 7028a82b246b27ad
 *.map 13
 Jam.amb 2
 Foxtrot.amb 2
 *.weapon 2
 skins/*.weapon 4
 hands/*.hands 1
-agents/*.agent 1
+agents/*.agent 2
 icons/*.icons 1
 voices/*.voices 1
 surfaces/list.txt 2
@@ -16,6 +16,6 @@ banners/list.txt 1
 WeaponStats.txt 2
 Game.hud 2
 Impacts.fx 3
-Bot.bot 1
+Bot.bot 2
 Spike.spike 1
 *.abilities 1

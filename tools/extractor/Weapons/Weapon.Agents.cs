@@ -9,8 +9,8 @@ using CUE4Parse.UE4.Objects.UObject;
 // Whole body of the agents, as the others see them. In the game every agent moves one of two hidden bodies (Weapon.Bot.cs), which
 // also have the hitboxes and hold the weapon, and the agent's own model copies it bone by bone, by name. So each agent is only a
 // model with its materials: the animations are the same for all.
-// "TRA4"; textures; materials; paints; model; which of the two bodies it copies; which texture is its portrait, or -1; effects it
-// always has on (the face of KAY/O).
+// "TRA5"; textures; materials; paints; model; which of the two bodies it copies; which texture is its portrait, or -1; effects it
+// always has on (the face of KAY/O); highlight.
 sealed partial class Weapon {
     // Every agent, or those with this part in the name, and the list the application shows.
     public static int AgentBodies(DefaultFileProvider game, string data, string? filter, bool whole = false) {
@@ -43,7 +43,7 @@ sealed partial class Weapon {
         return f.ReadAtLeast(mark, mark.Length, false) == mark.Length && mark.AsSpan().SequenceEqual(AgentMark);
     }
 
-    static ReadOnlySpan<byte> AgentMark => "TRA4"u8;
+    static ReadOnlySpan<byte> AgentMark => "TRA5"u8;
 
     void WriteAgent(Agent a, string output) {
         var m = Open(a.Body);
@@ -67,6 +67,7 @@ sealed partial class Weapon {
         part.Write(w, Text, OfParticle, WriteMesh);
         w.Write(0);
         w.Write(0);
+        WriteHighlight(w);
         var tmp = output + ".partial";
         using (var f = new BinaryWriter(File.Create(tmp))) {
             f.Write(AgentMark);
@@ -77,6 +78,30 @@ sealed partial class Weapon {
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{a.Name}: {k}: {n}");
         Log.Step("Agent ready", $"{a.Name}: {new FileInfo(output).Length / 1048576.0:0.0} MB, {Used(m).Length} of {m.Bones.Length} bones, body {core}");
+    }
+
+    // The highlight of an enemy. For each material: how many numbers it has, or 0 when the game gives it none (eyes, glass), and, for red,
+    // purple and yellow, its numbers without the highlight and with it.
+    void WriteHighlight(BinaryWriter w) {
+        // red is the color the materials already have (Globals names another, FF0000, as DefaultEnemyColor); the others are the colors for color blindness
+        var of = Stats.Inheritance(Stats.Standard(game, "/Game/Globals/Globals"));
+        FLinearColor Named(string name) => (Stats.Value(of, "Accessibility." + name) as FScriptStruct)?.StructType is FColor c
+            ? new(Effects.Straight(c.R), Effects.Straight(c.G), Effects.Straight(c.B), 1) : throw new InvalidDataException($"without {name}");
+        FLinearColor?[] colors = [null, Named("TritanopiaEnemyColor"), Named("DeuteranopiaEnemyColor")];
+        var total = 0;
+        w.Write(paints.Count);
+        foreach (var p in paints) {
+            if (p?.Rebuild == null || p.OnEnemy(null, 0).AsSpan().SequenceEqual(p.OnEnemy(null, 1))) {
+                w.Write(0);
+                continue;
+            }
+            total++;
+            w.Write(p.Stats.Length);
+            foreach (var color in colors)
+                foreach (var amount in new[] { 0, 1 })
+                    foreach (var x in p.OnEnemy(color, amount)) w.Write(x);
+        }
+        if (total == 0) Log.Step("Notice", "no material has the highlight of the enemies");
     }
 
     // A face that is an effect and not a part of the model: the animation of the face at rest turns it on. The game always puts it on

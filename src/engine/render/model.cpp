@@ -204,21 +204,10 @@ void Painter::init(ID3D11Device* d) {
     zd.DepthFunc = D3D11_COMPARISON_GREATER_EQUAL;
     Paints::addMark(zd);
     c(d->CreateDepthStencilState(&zd, &ds));
-    zd.StencilEnable = FALSE;
     CD3D11_RASTERIZER_DESC rd(D3D11_DEFAULT);
     rd.CullMode = D3D11_CULL_NONE;
     c(d->CreateRasterizerState(&rd, &rs));
     originals.init(d);
-    const auto rv = compileModel("vsR", "vs_5_0"), rp = compileModel("psR", "ps_5_0");
-    c(d->CreateVertexShader(rv->GetBufferPointer(), rv->GetBufferSize(), nullptr, &vsR));
-    c(d->CreatePixelShader(rp->GetBufferPointer(), rp->GetBufferSize(), nullptr, &psR));
-    CD3D11_BLEND_DESC bd(D3D11_DEFAULT);
-    bd.RenderTarget[0].BlendEnable = TRUE;
-    bd.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
-    bd.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-    c(d->CreateBlendState(&bd, &blR));
-    zd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-    c(d->CreateDepthStencilState(&zd, &dsR));
 }
 
 void Painter::climb(ID3D11DeviceContext* x, ID3D11Buffer* b, const void* p, size_t n) const {
@@ -246,24 +235,6 @@ void Painter::models(ID3D11DeviceContext* x) const {
     x->PSSetShader(ps.Get(), nullptr, 0);
 }
 
-void Painter::highlight(ID3D11DeviceContext* x, const Model& m, const BoneMatrices& os,
-    const std::vector<MaterialCpu>& mat) const {
-    climb(x, co.Get(), os.data(), sizeof os);
-    bind(x);
-    models(x);
-    x->OMSetBlendState(blR.Get(), nullptr, ~0u);
-    x->OMSetDepthStencilState(dsR.Get(), 0);
-    x->VSSetShader(vsR.Get(), nullptr, 0);
-    x->PSSetShader(psR.Get(), nullptr, 0);
-    const UINT st[] = {52, 64}, of[] = {0, 0};
-    ID3D11Buffer* b[] = {m.vb.Get(), m.vb2.Get()};
-    x->IASetVertexBuffers(0, 2, b, st, of);
-    x->IASetIndexBuffer(m.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
-    for (const auto& s : m.sections)
-        if (const int md = mat[size_t(s.material)].mode; md && md != 3) x->DrawIndexed(UINT(s.total), UINT(s.start), 0);
-    models(x);
-}
-
 void Painter::priorities(const Model& m, const std::vector<MaterialCpu>& mat, const std::vector<Paint>& pin,
     const std::vector<int>* swap, std::map<int, bool>& out) {
     for (const auto& s : m.sections) {
@@ -275,7 +246,7 @@ void Painter::priorities(const Model& m, const std::vector<MaterialCpu>& mat, co
 
 void Painter::draw(ID3D11DeviceContext* x, const Model& m, const BoneMatrices& os, const std::vector<MaterialCpu>& mat,
     const std::vector<P<ID3D11ShaderResourceView>>& tex, const std::vector<Paint>& pin, const Matrix& root, bool translucent,
-    const std::vector<int>* swap, const int* priority) {
+    const std::vector<int>* swap, const int* priority, const Highlight* highlight) {
     auto which = [&](const SectionCpu& s) { return swap ? (*swap)[size_t(s.material)] : s.material; };
     auto original = [&](int k) { return size_t(k) < pin.size() && pin[size_t(k)].exists; };
     auto turn = [&](const SectionCpu& s) {
@@ -317,7 +288,7 @@ void Painter::draw(ID3D11DeviceContext* x, const Model& m, const BoneMatrices& o
                 originals.piece(x, os, m.names.size(), root, m.smallest, m.largest);
                 itsOwn = true;
             }
-            originals.bind(x, pin[size_t(which(s))]);
+            originals.bind(x, pin[size_t(which(s))], false, highlight);
             used = true;
             ours = false;
             x->DrawIndexed(UINT(s.total), UINT(s.start), 0);

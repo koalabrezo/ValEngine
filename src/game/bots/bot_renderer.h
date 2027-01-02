@@ -8,15 +8,13 @@
 struct BotHighlight {
     bool on = true;
     int color = 0;
-    float width = .75f, strength = 1;
-    bool distant = true;
 };
 
 BotClip readClip(FileReader& l, size_t bones, int bodies);  // of a file of the extractor
 
 class BotRenderer {
 public:
-    static constexpr const char* kVersion = "TRB8";
+    static constexpr const char* kVersion = "TRB9";
     // The device that defuses the spike, which comes from its own file; without it they keep the weapon in their hands.
     struct Held {
         const Model* model = nullptr;

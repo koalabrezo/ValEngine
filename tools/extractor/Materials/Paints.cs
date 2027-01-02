@@ -22,6 +22,13 @@ sealed record Paint(int Blend, int Priority, bool Object, bool TwoSided, float C
     public Func<Dictionary<string, float>, Dictionary<string, FLinearColor>, float[]>? Rebuild;
     public Func<string, float?>? Number;
     public Func<string, FLinearColor?>? Color;  // the same numbers with some parameters replaced
+    public float Fresnel;  // how strong the highlight of a person is in this material, also when OfPerson leaves it out
+
+    // The numbers of the material on an enemy: the highlight is part of the program of the game, and these are the parameters the game
+    // gives it. color: null keeps the one of the material. amount 0 has all of it but the strength.
+    public float[] OnEnemy(FLinearColor? color, float amount) => Rebuild!(
+        new(StringComparer.OrdinalIgnoreCase) { ["Fresnel Intensity"] = Fresnel * amount, ["Team Color Parameter"] = 1 },
+        color is {} c ? new(StringComparer.OrdinalIgnoreCase) { ["Fresnel Enemy Tint"] = c } : []);
 }
 
 // Reads from the installed game how each weapon material is drawn. None of this goes to the project: it stays only in the local
@@ -31,7 +38,7 @@ sealed class Paints {
     public enum Block { Loose, Camera, Piece, Sun, IndirectLight, Material, Vertices, Other, Sheet, Mesh, Global, Ribbon = 20, Baked, BakedImages }
 
     // A person's materials bring the bluish outline of allies turned on. The game does not show it on one's own arms, and the bots are
-    // enemies, with the outline the application draws.
+    // enemies, with the numbers of Paint.OnEnemy.
     public bool OfPerson { get; init; }
 
     readonly DefaultFileProvider game;
@@ -509,6 +516,7 @@ sealed class Paints {
         float? cut = null;
         int? priority = null;
         bool? isObject = null;
+        float? fresnel = null;
         UMaterialInterface? owner = null;
         FPackageIndex[]? refs = null;
         UMaterial? root = null;
@@ -526,7 +534,10 @@ sealed class Paints {
                 isObject ??= IsObject(m) == true;
             }
             if (x is not UMaterialInstanceConstant mi) continue;
-            foreach (var s in mi.ScalarParameterValues) esc.TryAdd(InLayer(s.Name, s.ParameterInfo), s.ParameterValue);
+            foreach (var s in mi.ScalarParameterValues) {
+                esc.TryAdd(InLayer(s.Name, s.ParameterInfo), s.ParameterValue);
+                if (s.Name.Equals("Fresnel Intensity", StringComparison.OrdinalIgnoreCase)) fresnel ??= s.ParameterValue;
+            }
             foreach (var v in mi.VectorParameterValues)
                 if (v.ParameterValue is {} c) vet.TryAdd(InLayer(v.Name, v.ParameterInfo), c);
             foreach (var t in mi.TextureParameterValues)
@@ -649,8 +660,11 @@ sealed class Paints {
                 $"   names {u.Name}: {string.Join(";", e.UniformNumericParameters.Select(q => q.ParameterInfo.Name.Text + ":" + q.ParameterType + "=" + q.Value))}\n   numbers {u.Name}: {string.Join(" ", num.Chunk(4).Select((c, i) => $"[{i}]({string.Join(",", c.Select(x => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)))})"))} textures {string.Join(" ", ts.Select(t => t.Item1))} swaps {string.Join(" ", vet.Select(x => x.Key + "=" + x.Value))}");
         var mode = blend switch { EBlendMode.BLEND_Masked => 1, EBlendMode.BLEND_Translucent => 2, EBlendMode.BLEND_Additive => 3,
             EBlendMode.BLEND_Modulate => 4, EBlendMode.BLEND_AlphaComposite => 5, _ => 0 };
+        fresnel ??= e.UniformNumericParameters.Where(q => q.ParameterType == EMaterialParameterType.Scalar
+            && q.ParameterInfo.Name.Text.Equals("Fresnel Intensity", StringComparison.OrdinalIgnoreCase))
+            .Select(q => (float?)Convert.ToSingle(q.Value)).FirstOrDefault();
         return new Paint(mode, priority ?? 0, isObject == true, two == true, cut ?? .3333f, vs, ps, num, globals, ts) { Rebuild = Counts,
-            Number = n => esc.TryGetValue(n, out var f) ? f
+            Fresnel = fresnel ?? 0, Number = n => esc.TryGetValue(n, out var f) ? f
             : e.UniformNumericParameters.Where(q => q.ParameterType == EMaterialParameterType.Scalar
             && q.ParameterInfo.Name.Text.Equals(n, StringComparison.OrdinalIgnoreCase))
             .Select(q => (float?)Convert.ToSingle(q.Value)).FirstOrDefault(), Color = n => vet.TryGetValue(n, out var f) ? f

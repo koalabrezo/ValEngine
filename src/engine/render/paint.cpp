@@ -87,6 +87,20 @@ void readPaints(FileReader& l, std::vector<PaintCpu>& ps, size_t materials, size
     }
 }
 
+void readHighlight(FileReader& l, std::vector<Paint>& ps) {
+    if (l.count(4) != ps.size()) throw std::runtime_error("wrong number of materials");
+    for (Paint& p : ps) {
+        const size_t n = l.count(24);
+        if (n > Paints::kMostNumbers || (n && p.exists && n != p.tam)) throw std::runtime_error("bad highlight");
+        if (!n) continue;
+        for (auto& color : p.enemy)
+            for (auto& numbers : color) {
+                numbers.resize(n);
+                l.copy(numbers.data(), n * 4);
+            }
+    }
+}
+
 std::vector<Paint> Paints::create(ID3D11Device* d, const std::vector<PaintCpu>& ps,
     const std::vector<P<ID3D11ShaderResourceView>>& tex) {
     // Vertex in three parts: ours (52 bytes), the extra (64 bytes) and one of zeros for what the weapon lacks.
@@ -217,6 +231,8 @@ void Paints::init(ID3D11Device* d) {
     }
     const CD3D11_BUFFER_DESC sunny(256, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
     c(d->CreateBuffer(&sunny, nullptr, &openSun_));
+    const CD3D11_BUFFER_DESC ne(kMostNumbers * 4, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
+    c(d->CreateBuffer(&ne, nullptr, &enemy_));
     const CD3D11_BUFFER_DESC z(256, D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE),
         zc(256, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_IMMUTABLE);
     const float nothing[64]{};
@@ -447,8 +463,16 @@ void Paints::mesh(ID3D11DeviceContext* x, int columns, int lines) {
 
 void Paints::sheet(ID3D11DeviceContext* x, const void* c, size_t n) { climb(x, cb_[kSheet].Get(), c, n); }
 
-void Paints::bind(ID3D11DeviceContext* x, const Paint& p, bool twoSided) const {
+void Paints::bind(ID3D11DeviceContext* x, const Paint& p, bool twoSided, const Highlight* highlight) const {
     const UINT st = 0, of = 0;
+    ID3D11Buffer* numbers = (p.alive ? p.living : p.stats).Get();
+    if (highlight && !p.enemy[0][0].empty()) {
+        const auto& [without, with] = p.enemy[std::clamp(highlight->color, 0, 2)];
+        float q[kMostNumbers];
+        for (size_t i = 0; i < with.size(); i++) q[i] = without[i] + (with[i] - without[i]) * highlight->amount;
+        climb(x, enemy_.Get(), q, with.size() * 4);
+        numbers = enemy_.Get();
+    }
     x->IASetVertexBuffers(2, 1, zero_.GetAddressOf(), &st, &of);
     x->IASetInputLayout(p.il.Get());
     x->VSSetShader(p.vs.Get(), nullptr, 0);
@@ -461,7 +485,7 @@ void Paints::bind(ID3D11DeviceContext* x, const Paint& p, bool twoSided) const {
         const bool shaded = std::find(a.block.begin(), a.block.end(), kIndirectLight) != a.block.end();
         ID3D11Buffer* b[14];
         for (size_t i = 0; i < 14; i++)
-            b[i] = a.block[i] < 0 ? nullptr : a.block[i] == kMaterial ? (p.alive ? p.living : p.stats).Get()
+            b[i] = a.block[i] < 0 ? nullptr : a.block[i] == kMaterial ? numbers
                 : a.block[i] >= kGlobal ? (p.aliveG[a.block[i] - kGlobal] ? p.livingG : p.globals)[a.block[i] - kGlobal].Get()
                 : a.block[i] == kLoose && !k ? blank_.Get() : a.block[i] == kSun && !shaded ? openSun_.Get() : a.block[i] < kMaterial || a.block[i] >= kSheet
                 ? cb_[a.block[i]].Get() : blank_.Get();

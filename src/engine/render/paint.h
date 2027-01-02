@@ -32,6 +32,13 @@ struct PaintCpu {
 };
 
 void readPaints(FileReader& l, std::vector<PaintCpu>& ps, size_t materials, size_t textures);
+
+// Highlight of an enemy. The programs of the game draw it, with the numbers the game gives the materials of an enemy.
+struct Highlight {
+    int color = 0;  // red, purple, yellow
+    float amount = 1;  // how much of its strength; 0 turns it off
+};
+
 // Gradients of a few points, stretched by the materials over a whole effect: the video card blends neighboring points in few
 // steps, and the effect came out in bands. Redraws them bigger, already blended.
 void smoothGradients(std::vector<TextureCpu>& ts, const std::vector<PaintCpu>& ps);
@@ -55,6 +62,8 @@ struct Paint {
     bool bends() const { return side[1].scene >= 0; }
     // living: numbers of the material while an action changes them; keeps: those an action left (color rolled on inspection)
     std::vector<float> normal, keeps;
+    // on an enemy: the numbers in each color, without the highlight and with it; empty in what the game leaves without it
+    std::vector<float> enemy[3][2];
 
     // vertex, pixel. sample: 0 to 3 = clamped edges
     struct Side {
@@ -88,6 +97,7 @@ struct PaintFrame {
 // The block of the camera that the programs of the game read.
 void paintCamera(const PaintFrame& q, float v[256][4]);
 float paintTime();  // the seconds they see in it
+void readHighlight(FileReader& l, std::vector<Paint>& ps);
 
 class Paints {
 public:
@@ -97,7 +107,9 @@ public:
     void frame(ID3D11DeviceContext* x, const PaintFrame& q);
     void piece(ID3D11DeviceContext* x, const BoneMatrices& bones, size_t n, const Matrix& root, const Vec3& smallest,
         const Vec3& largest);
-    void bind(ID3D11DeviceContext* x, const Paint& p, bool twoSided = false) const;  // after this, DrawIndexed
+    // after this, DrawIndexed
+    void bind(ID3D11DeviceContext* x, const Paint& p, bool twoSided = false, const Highlight* highlight = nullptr) const;
+    static constexpr size_t kMostNumbers = 1024;  // of a material with highlight
     // after bind: where the boneless mesh takes uv, tangents and color from
     void rigid(ID3D11DeviceContext* x, const Paint& p, ID3D11ShaderResourceView* const* search) const;
     // Mask recorded along with the depth. The game's fake light and pulse materials only paint where the number (shifted one bit)
@@ -126,7 +138,7 @@ public:
     void sheet(ID3D11DeviceContext* x, const void* c, size_t n);  // where the flat particles face and how the image is split
 private:
     template <class T> using P = Microsoft::WRL::ComPtr<T>;
-    P<ID3D11Buffer> cb_[kBlocks], openSun_, bones_, zero_, blank_, search_;
+    P<ID3D11Buffer> cb_[kBlocks], openSun_, bones_, zero_, blank_, search_, enemy_;
     P<ID3D11ShaderResourceView> srvBones_;
     ID3D11ShaderResourceView *reflection_ = nullptr, *background_ = nullptr, *z_ = nullptr, *mask_ = nullptr;
     P<ID3D11SamplerState> sa_[32];
