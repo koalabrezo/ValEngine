@@ -191,7 +191,7 @@ sealed partial class Script {
     void Walk(float dt) {
         dtStep = dt;
         clock += dt;
-        foreach (var e in waits.Where(e => e.When <= clock + 1e-4f).ToArray()) {
+        if (waits.Count > 0) foreach (var e in waits.Where(e => e.When <= clock + 1e-4f).ToArray()) {
             waits.Remove(e);
             e.Does();
         }
@@ -253,7 +253,7 @@ sealed partial class Script {
     }
 
     object? WasMissing(int q, int l, string n) {
-        if (Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") == "4")
+        if (traceCalls)
             Console.WriteLine($"   MISSED {q}:{l} {n} {Number != null}");
         return Nd;
     }

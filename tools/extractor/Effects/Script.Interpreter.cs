@@ -11,25 +11,37 @@ sealed partial class Script {
         public required Thing Eu;
         public required Function F;
         public Dictionary<string, object?> L = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Stack<int> Flow = new();
         public object? Recovery;
     }
 
     static readonly object Nd = "?nd?";  // value that comes from something we do not simulate
     int background;
+    // A script runs synchronously. Nested calls get separate slots. Delayed
+    // calls capture their receiver and arguments, never a frame.
+    readonly Frame?[] frames = new Frame?[60];
+
+    static (FProperty[], FProperty?) Signature(UStruct s) {
+        var ps = (s.ChildProperties ?? []).OfType<FProperty>().Where(p => p.PropertyFlags.HasFlag(EPropertyFlags.Parm)).ToArray();
+        var ret = ps.FirstOrDefault(p => p.PropertyFlags.HasFlag(EPropertyFlags.ReturnParm));
+        return (ps.Where(p => p != ret).ToArray(), ret);
+    }
 
     object? Call(Thing player, string name, object?[] args, string? from = null, Action<int, object?>? returns = null) {
         if (player.C == null || Find(player.C, name, from) is not {} f) return Nd;
-        if (++background > 60) {
+        if (++background > frames.Length) {
             background--;
             return Nd;
         }
         if (background == 1) spent = 0;
         try {
-            var q = new Frame { Eu = player, F = f };
-            var ps = (f.S.ChildProperties ?? []).OfType<FProperty>().Where(p => p.PropertyFlags.HasFlag(EPropertyFlags.Parm))
-                .ToArray();
-            var ret = ps.FirstOrDefault(p => p.PropertyFlags.HasFlag(EPropertyFlags.ReturnParm));
-            var ent = ps.Where(p => p != ret).ToArray();
+            var q = frames[background - 1] ??= new Frame { Eu = player, F = f };
+            q.Eu = player;
+            q.F = f;
+            q.L.Clear();
+            q.Flow.Clear();
+            q.Recovery = null;
+            var (ent, ret) = f.Signature ??= Signature(f.S);
             for (var i = 0; i < ent.Length && i < args.Length; i++) q.L[ent[i].Name.Text] = args[i];
             if (name.StartsWith("ExecuteUbergraph") && args.Length > 0) q.L["EntryPoint"] = args[0];
             Run(q);
@@ -43,7 +55,7 @@ sealed partial class Script {
 
     void Run(Frame q) {
         var b = q.F.S.ScriptBytecode;
-        var stack = new Stack<int>();
+        var stack = q.Flow;
         var i = 0;
         bool Goes(uint to) {
             if (q.F.Where.TryGetValue((int)to, out var k)) {
@@ -168,7 +180,7 @@ sealed partial class Script {
                     var o = V(c.Target, q);
                     if (o is not Thing x) return null;
                     var to = c.ClassPtr?.Name ?? "";
-                    if (Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") == "4")
+                    if (traceCalls)
                         Console.WriteLine($"   turns {q.F.S.Name}: {x.Type}:{x.Name} em {to}");
                     if (x.Type is "Other" or "Context" && (to is "Gun_C" or "Gun" || to.Contains("Equippable")))
                         return weapon;

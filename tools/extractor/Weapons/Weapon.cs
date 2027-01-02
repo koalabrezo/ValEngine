@@ -225,19 +225,19 @@ sealed partial class Weapon {
     // For the pictures of the Collection: the interface data of the common look, and the color and the level of each skin.
     public (string? Standard, List<(string Color, string Level)> Skins) Looks() {
         var place = primary == Knife ? "/Equippables/Melee/" : "/Guns/" + folder;
-        var standard = game.Files.Keys.FirstOrDefault(k => k.Contains(place.TrimEnd('/') + "/Standard/", StringComparison.OrdinalIgnoreCase)
+        var path = place.TrimEnd('/') + "/Standard/";
+        var standard = AssetNames.Equipment(game).FirstOrDefault(k => k.Contains(path, StringComparison.OrdinalIgnoreCase)
             && (k.Contains("/Chromas/", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(k).Contains("_Standard_Standard_"))
             && k.EndsWith("_UIData.uasset", StringComparison.OrdinalIgnoreCase));
-        return (standard == null ? null : "/Game" + standard["ShooterGame/Content".Length..^".uasset".Length], [.. Skins().Select(s => (s.Color, s.Level))]);
+        return (standard == null ? null : "/Game" + standard["ShooterGame/Content".Length..^".uasset".Length], [.. Skins(labels: false).Select(s => (s.Color, s.Level))]);
     }
 
     // Every skin and alternate color of the weapon, with its highest level.
-    List<(string Name, string Color, string Level)> Skins() {
+    List<(string Name, string Color, string Level)> Skins(bool labels = true) {
         string Game(string k) => "/Game" + k["ShooterGame/Content".Length..^".uasset".Length];
         var place = primary == Knife ? "/Equippables/Melee/" : "/Guns/" + folder;
         string Folder(string k) => k[(k.IndexOf(place, StringComparison.OrdinalIgnoreCase) + place.Length)..].Split('/')[0];
-        var files = game.Files.Keys.Where(k => k.Contains(place, StringComparison.OrdinalIgnoreCase)
-            && k.EndsWith(".uasset")).ToArray();
+        var files = AssetNames.Equipment(game).Where(k => k.Contains(place, StringComparison.OrdinalIgnoreCase)).ToArray();
         var levels = files.Where(k => k.EndsWith("_Skin.uasset")).OrderBy(k => System.Text.RegularExpressions.Regex.Match(k,
             @"Lv(\d+)_Skin") is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0).ToArray();
         var largest = levels.GroupBy(Folder, StringComparer.OrdinalIgnoreCase)
@@ -251,7 +251,14 @@ sealed partial class Weapon {
                 // A folder can hold a skin for each team (the VCT Classics): the levels next to the color are its own, and the
                 // ones of the folder are only the base they inherit from.
                 var its = c.IndexOf("/Chromas/", StringComparison.OrdinalIgnoreCase);
-                if (its > 0) skin = levels.LastOrDefault(k => k.StartsWith(c[..(its + 1)], StringComparison.OrdinalIgnoreCase)) ?? skin;
+                if (its > 0) {
+                    var prefix = c[..(its + 1)];
+                    skin = levels.LastOrDefault(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) ?? skin;
+                }
+                if (!labels) {
+                    lines.Add(("", Game(c), Game(skin)));
+                    continue;
+                }
                 string? name = null;
                 var ui = c.Replace("_Chroma.uasset", "_UIData.uasset");
                 if (game.Files.ContainsKey(ui))

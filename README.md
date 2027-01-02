@@ -133,6 +133,13 @@ You do not need a fork or a pull request to have the game your way. A mod is a f
 soon as you save it: weapons, damage, bullets, bots, movement, solid blocks, models, sounds, windows and whole training modes. Open MODS in the
 menu and press CREATE, or read [the documentation](docs/MODS.md). To share one, send its folder. Pull requests are for what everyone should have.
 
+### Workshop
+
+The WORKSHOP page of the menu has the drills that people share, in one list for everybody. **SUBSCRIBE** puts one with yours, and a new version of it
+waits for your click. The game only connects when you open that page.
+
+To share one of yours, press **PUBLISH** beside it: a page of GitHub opens already filled in, and you press Create. [How it works](docs/WORKSHOP.md).
+
 ### Planned
 
 - **Horde, as a drill.** Enemies that come from every side, without end, used to be a mode of its own. It was removed because it is not

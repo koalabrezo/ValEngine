@@ -120,20 +120,29 @@ void App::shareDrill(const std::filesystem::path& file) {
     tellOfDrills(tr("Code of \"") + plan.fullTitle() + tr("\" copied. Your friend copies it too and presses IMPORT DRILL CODE."));
 }
 
+std::pair<std::filesystem::path, bool> App::keepDrill(const DrillPlan& plan) {
+    const std::string code = writeDrillCode(plan);
+    for (const SavedDrill& d : savedDrills(drillsFolder(), plan.map))
+        if (DrillPlan had; loadPlan(had, d.file) && writeDrillCode(had) == code) return {d.file, false};
+    const auto file = newDrillFile(drillsFolder());
+    if (!savePlan(plan, file)) return {};
+    drillLists.clear();
+    return {file, true};
+}
+
 const DrillPlan* App::importDrill() {
     const char* copied = ImGui::GetClipboardText();
     std::string why;
     std::error_code e;
     if (!copied || !*copied) why = "Copy a drill code first: it is taken from the clipboard.";
     else if (readDrillCode(copied, importedDrill, why)) {
-        const std::string place = tr(mapTitle({importedDrill.map.begin(), importedDrill.map.end()})), code = writeDrillCode(importedDrill);
-        for (const SavedDrill& d : savedDrills(drillsFolder(), importedDrill.map))
-            if (DrillPlan had; loadPlan(had, d.file) && writeDrillCode(had) == code) {
-                tellOfDrills(tr("You already have \"") + d.title + tr("\", in ") + place + ".");
-                return &importedDrill;
-            }
-        if (savePlan(importedDrill, newDrillFile(drillsFolder()))) {
-            drillLists.clear();
+        const std::string place = tr(mapTitle({importedDrill.map.begin(), importedDrill.map.end()}));
+        const auto [file, isNew] = keepDrill(importedDrill);
+        if (!file.empty() && !isNew) {
+            tellOfDrills(tr("You already have \"") + importedDrill.fullTitle() + tr("\", in ") + place + ".");
+            return &importedDrill;
+        }
+        if (isNew) {
             tellOfDrills((inChinese() ? "“" : "\"") + importedDrill.fullTitle() + tr("\" imported, in ") + place + ", " + (importedDrill.defense ? tr("DEFENSE.") : tr("ATTACK."))
                 + (std::filesystem::exists(dataFolder / (importedDrill.map + ".map"), e) ? "" : tr(" Add that map to play it.")));
             return &importedDrill;
