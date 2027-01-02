@@ -515,7 +515,8 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
         const Clip& c = *now_;
         const float ends = c.repeats || kit.ammo < 0 || c.leaves <= 0 ? 1 : std::clamp((c.arms.dur - t_) / (c.leaves * c.rate), 0.f, 1.f);
         const auto put = [&](const BotClip& b, const Model& m, std::vector<Bone>& pose) {
-            std::vector<Bone> own = m.base;
+            // an additive one (Neon's slide, FP_Sprinter_S0_E_CrouchIn) goes over the pose under it, as the game plays it
+            std::vector<Bone> own = b.additive ? pose : m.base;
             ::play(m, b, t_, c.repeats, 1, own);
             for (size_t i = 0; i < pose.size(); i++) pose[i] = mix(pose[i], own[i], ends);
         };
