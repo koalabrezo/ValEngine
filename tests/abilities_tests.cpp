@@ -688,6 +688,72 @@ static void fastLane() {
     verifies("and after 0.65 s", b.kit.harm({1000, 150, 0}), 29.9f, 30.1f);
 }
 
+// What is seen of Fast Lane: the dart ahead of it, the floor marks as it is laid, and when they go.
+static void fastLaneSeen() {
+    const auto pairs = Neon::laneDecals(8);
+    verifies("floor marks join every other point, from the second", float(pairs.size()), 3, 3);
+    verifies("the first from point 1 to 3", float(pairs.empty() ? -1 : pairs[0].first * 10 + pairs[0].second), 13, 13);
+    verifies("the last from point 5 to 7", float(pairs.empty() ? -1 : pairs.back().first * 10 + pairs.back().second), 57, 57);
+    verifies("none with fewer than four points", float(Neon::laneDecals(3).size()), 0, 0);
+    NeonMatch m{{kFloor}};
+    std::vector<AbilityEvent> seen;
+    const auto keep = [&] { seen.insert(seen.end(), m.kit.events.begin(), m.kit.events.end()); m.kit.events.clear(); };
+    m.press(AbilityC);
+    m.step();
+    keep();
+    verifies("the dart leaves with the throw", float(m.kit.thrown.size()), 1, 1);
+    if (m.kit.thrown.empty()) return;
+    verifies("at 6000 uu/s", std::sqrt(dot(m.kit.thrown[0].vel, m.kit.thrown[0].vel)), 5999, 6001);
+    const float eye = m.kit.thrown[0].pos.z + 100;  // it leaves 100 below the eye
+    m.run(.5f, keep);
+    verifies("in first person it comes up 100 to the line in 0.5 s", m.kit.thrown.empty() ? -1 : eye - m.kit.thrown[0].pos.z, -.5f, .5f);
+    m.run(.24f, keep);
+    verifies("flying until 4500 (0.75 s)", float(m.kit.thrown.size()), 1, 1);
+    m.run(.02f, keep);
+    verifies("and then no more", float(m.kit.thrown.size()), 0, 0);
+    int decals = 0, impacts = 0, lands = 0;
+    float turned = 0;
+    for (const AbilityEvent& e : seen) {
+        decals += e.name == "lane.decal";
+        impacts += e.name == "lane.impact";
+        lands += e.name == "lane.land";
+        if (e.name == "lane.decal") turned = std::fmax(turned, std::fabs(e.way.y) + std::fabs(e.way.z));
+    }
+    // 4500 / 125 + 1 = 37 points on each side: 17 marks each
+    verifies("the floor marks of both sides (laid at 15000 uu/s, all in 0.3 s)", float(decals), 34, 34);
+    verifies("each one turned along the line", turned, 0, 0);
+    verifies("no hit in the open", float(impacts), 0, 0);
+    verifies("and the dart ends once", float(lands), 1, 1);
+    for (const AbilityEvent& e : seen)
+        if (e.name == "lane.decal") {
+            verifies("the first mark between the points at 125 and 375 (uu)", e.at.x, 249, 251);
+            verifies("on the floor, at a side", e.at.z + std::fabs(std::fabs(e.at.y) - 175), -.01f, .01f);
+            break;
+        }
+    seen.clear();
+    m.run(3.7f, keep);  // 4.47 s from the throw: the walls ended at 4.4
+    bool off = false, gone = false;
+    for (const AbilityEvent& e : seen) off |= e.name == "lane.decals.off";
+    verifies("the marks stop 0.05 s after the walls end", float(off), 1, 1);
+    seen.clear();
+    m.run(2.5f, keep);
+    for (const AbilityEvent& e : seen) gone |= e.name == "lane.gone";
+    verifies("and go 2.5 s after the walls end", float(gone), 1, 1);
+    // a wall ahead: the dart hits it, facing out of it
+    NeonMatch w{{kFloor, {{2000, -3000, 0}, {2100, 3000, 900}}}};
+    seen.clear();
+    const auto keepW = [&] { seen.insert(seen.end(), w.kit.events.begin(), w.kit.events.end()); w.kit.events.clear(); };
+    w.press(AbilityC);
+    w.run(1, keepW);
+    const AbilityEvent* hit = nullptr;
+    for (const AbilityEvent& e : seen)
+        if (e.name == "lane.impact") hit = &e;
+    verifies("the dart hits the wall ahead", float(hit != nullptr), 1, 1);
+    if (!hit) return;
+    verifies("where it is (uu)", hit->at.x, 1999, 2001);
+    verifies("facing out of it", hit->way.x, -1.01f, -.99f);
+}
+
 static void relayBolt() {
     // in the open it flies too far to hit a second time: a wall ahead
     NeonMatch m{{kFloor, {{1500, -3000, 0}, {1600, 3000, 3000}}}};
@@ -922,6 +988,7 @@ int main() {
     highGear();
     slide();
     fastLane();
+    fastLaneSeen();
     relayBolt();
     overdrive();
     neonPairs();

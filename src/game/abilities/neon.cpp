@@ -22,6 +22,11 @@ namespace {
     constexpr float kLaneUp = .4f, kRaises = .75f, kRaiseFrom = -5000, kRaiseTo = 5000;  // SyncedTimer_WallActivate, VisCollisionRaiseTimeline
     constexpr float kLaneLasts = 4, kLaneTells = 1, kDissolves = 2, kLowerAfter = .05f, kLowers = .5f, kLowerTo = 4600;
     constexpr float kBurnsAfter = .25f, kBurns = 1 / .033333f, kBurnsNear = 85;  // WallDamageStartDelay; Buff_Sprinter_4_Shocked; HorizontalDistanceToWall
+    constexpr float kLaneSpeed = 15000;  // Projectile_Neon_C_Tunnel: it lays the points, and the floor marks, as it passes them
+    constexpr float kGone = .5f;  // after DeactivateTimeline, the Delay before K2_DestroyActor takes the floor marks with it
+    // Projectile_Neon_C_Tunnel_Cosmetic: FiniteSpeedMovement, Comp_Projectile_MaximumRange; Comp_Projectile_CosmeticProjectileOffset in
+    // first person starts 100 below and comes to the line in 0.5 s (our choice: at a steady pace, the component's logic is not read)
+    constexpr float kDartSpeed = 6000, kDartReach = 4500, kDartBelow = 100, kDartSettles = .5f;
     // Ability_Sprinter_Q (Relay Bolt), Projectile_Sprinter_4_GroundStrike and GameObject_Sprinter_Q_ElectricSphere
     constexpr float kBoltHands = .7f, kBoltSpeed = 4125, kBoltGravity = .15f, kBoltArc = .5f * kRad, kBoltShift = 4, kBoltCharge = 1.0022f;
     constexpr float kBounce = .9f, kFriction = .1f, kBoltLasts = 5, kBoltRange = 10000, kOffWall = 100, kFindFloor = 5000;
@@ -68,6 +73,7 @@ void Neon::refill() {
     flying_.clear();
     spheres_.clear();
     walls_.clear();
+    darts_.clear();
     thrown.clear();
     shots.clear();
     blasts.clear();
@@ -270,6 +276,9 @@ void Neon::throwLane(const AbilityInput& in, const World& world) {
     const Vec3 across{-way.y, way.x, 0};
     const RayHit ahead = world.raycast(in.eye, in.eye + way * kLaneMost);
     const float length = ahead.found ? std::max(0.f, ahead.t * kLaneMost - kLanePadding) : kLaneMost;
+    const float reach = ahead.found ? ahead.t * kLaneMost : kDartReach;
+    darts_.push_back({++lastId_, in.eye, way, in.eye - Vec3{0, 0, kDartBelow}, in.eye - Vec3{0, 0, kDartBelow}, ahead.n, 0, reach, ahead.found});
+    say("lane.fly", lastId_, darts_.back().pos, false, way);
     Wall w{++lastId_, 0, {}, {}};
     for (float d = 0;; d = std::min(length, d + kLaneEvery)) {
         w.along.push_back(d);
@@ -363,6 +372,34 @@ void Neon::spheres(const Player& p, float dt) {
     std::erase_if(spheres_, [](const Sphere& s) { return s.id == 0; });
 }
 
+std::vector<std::pair<int, int>> Neon::laneDecals(int points) {
+    std::vector<std::pair<int, int>> pairs;
+    bool everyOther = true;  // its default
+    int last = -1;
+    for (int i = 0; i < points; i++) {
+        everyOther = !everyOther;
+        if (!everyOther) continue;
+        if (last >= 0) pairs.push_back({last, i});
+        last = i;
+    }
+    return pairs;
+}
+
+// The dart that is seen: it goes along the line and, where a wall stopped the lane, hits it (FXC_Sprinter_4_ProjectileImpact).
+void Neon::flyDarts(float dt) {
+    for (Dart& d : darts_) {
+        d.age += dt;
+        d.before = d.pos;
+        const float gone = std::min(d.reach, d.age * kDartSpeed);
+        d.pos = d.from + d.way * gone - Vec3{0, 0, kDartBelow * std::max(0.f, 1 - d.age / kDartSettles)};
+        if (gone < d.reach) continue;
+        if (d.hits) say("lane.impact", d.id, d.pos, false, d.normal);  // MakeRotFromX of the normal
+        say("lane.land", d.id, d.pos);
+        d.id = 0;
+    }
+    std::erase_if(darts_, [](const Dart& d) { return d.id == 0; });
+}
+
 void Neon::walls(float dt) {
     screens.clear();
     const float end = kLaneUp + kLaneLasts;
@@ -371,9 +408,18 @@ void Neon::walls(float dt) {
         w.age += dt;
         const auto passes = [&](float at) { return before < at && w.age >= at; };
         const Vec3 middle = (w.sides[0].front() + w.sides[1].front()) * .5f;
+        // SpawnGroundVFX: halfway between the two points, turned only about the up axis, toward the later one
+        const auto pairs = laneDecals(int(w.along.size()));
+        for (; w.decals < pairs.size() && w.along[size_t(pairs[w.decals].second)] <= w.age * kLaneSpeed; w.decals++)
+            for (const auto& side : w.sides) {
+                const Vec3 a = side[size_t(pairs[w.decals].first)], b = side[size_t(pairs[w.decals].second)];
+                say("lane.decal", w.id, (a + b) * .5f, false, {b.x - a.x, b.y - a.y, 0});
+            }
         if (passes(kLaneUp)) say("lane.up", w.id, middle);
         if (passes(end - kLaneTells)) say("lane.ends", w.id, middle);
         if (passes(end)) say("lane.down", w.id, middle);
+        if (passes(end + kLowerAfter)) say("lane.decals.off", w.id, middle);  // the same Delay 0.05, then each one Deactivate()
+        if (passes(end + kDissolves + kGone)) say("lane.gone", w.id, middle);
         // the sight is stopped from the start of the wall on, as the wave goes along it, and let through again the same way
         const float raised = kRaiseFrom + (kRaiseTo - kRaiseFrom) * std::clamp((w.age - kLaneUp) / kRaises, 0.f, 1.f);
         const float lowered = w.age < end + kLowerAfter ? -1 : kLowerTo * std::clamp((w.age - end - kLowerAfter) / kLowers, 0.f, 1.f);
@@ -382,7 +428,7 @@ void Neon::walls(float dt) {
             for (size_t i = 0; i + 1 < side.size(); i++)
                 if (w.along[i] <= raised && w.along[i] >= lowered) screens.push_back({side[i], side[i + 1], kLaneHigh});
     }
-    std::erase_if(walls_, [&](const Wall& w) { return w.age >= end + kDissolves; });
+    std::erase_if(walls_, [&](const Wall& w) { return w.age >= end + kDissolves + kGone; });
 }
 
 float Neon::harm(const Vec3& feet) const {
@@ -446,6 +492,7 @@ void Neon::step(const AbilityInput& in, const Player& p, const World& world, flo
     flyBolts(world, dt);
     spheres(p, dt);
     walls(dt);
+    flyDarts(dt);
 
     const bool fireClick = in.fire && !lastFire_, burstClick = in.burst && !lastBurst_;
     lastFire_ = in.fire;
@@ -489,6 +536,7 @@ void Neon::step(const AbilityInput& in, const Player& p, const World& world, flo
     returned_ = false;
     thrown.clear();
     for (const Flying& b : flying_) thrown.push_back({b.id, b.pos, b.before, b.vel, b.age});
+    for (const Dart& d : darts_) thrown.push_back({d.id, d.pos, d.before, d.way * kDartSpeed, d.age});
     if (endless) {
         fill();
         fuel_ = 1;  // IsInfiniteAbilitiesEnabled: AuthAddFuel(1) every tick

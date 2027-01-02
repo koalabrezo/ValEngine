@@ -28,13 +28,26 @@ public:
     bool sprinting() const { return sprint_; }
     bool sliding() const { return slide_ < kSlideLasts; }
     float concussed() const { return dazed_; }  // seconds the player's own bolt still holds
+    // The points of a side of Fast Lane whose floor marks join: SetupAnchorLocation flips EveryOther on each point and, on every
+    // other one, marks the floor from the last such point to it.
+    static std::vector<std::pair<int, int>> laneDecals(int points);
 
 private:
     enum Hands { Weapon, Sprint, Lane, Bolt, Slide, Beam };
     struct Flying { int id; Vec3 pos, before, vel; float age, travelled; int bounces; };
     struct Sphere { int id; Vec3 center; float age; };
-    struct Wall { int id; float age; std::array<std::vector<Vec3>, 2> sides; std::vector<float> along; };  // feet of each side
-    void say(const std::string& name, int id = 0, const Vec3& at = {}, bool loud = false) { events.push_back({name, id, at, 1, loud}); }
+    struct Wall {
+        int id;
+        float age;
+        std::array<std::vector<Vec3>, 2> sides;  // feet of each side
+        std::vector<float> along;
+        size_t decals = 0;  // pairs of points already marked on the floor
+    };
+    // What is seen flying ahead of the walls (Projectile_Neon_C_Tunnel_Cosmetic): along the line, to where it ends.
+    struct Dart { int id; Vec3 from, way, pos, before, normal; float age, reach; bool hits; };
+    void say(const std::string& name, int id = 0, const Vec3& at = {}, bool loud = false, const Vec3& way = {}) {
+        events.push_back({name, id, at, 1, loud, way});
+    }
     void answer(const AbilityInput& in, const World& world);
     void take(Hands what);
     void giveBack();
@@ -50,6 +63,7 @@ private:
     void placeSphere(const Vec3& hit, const Vec3& normal, const World& world);
     void spheres(const Player& player, float dt);
     void walls(float dt);
+    void flyDarts(float dt);
     void beam(const AbilityInput& in, float dt);
     void burn(float dt);
     void fill();
@@ -78,5 +92,6 @@ private:
     std::vector<Flying> flying_;
     std::vector<Sphere> spheres_;
     std::vector<Wall> walls_;
+    std::vector<Dart> darts_;
     std::array<float, kAbilities> asked_{};  // seconds that a key pressed too soon still waits
 };
