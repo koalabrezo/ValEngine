@@ -21,7 +21,8 @@ sealed partial class Weapon {
     void Notices(BinaryWriter w, string? montage, List<string> sounds, bool follow = false, float pace = 1) {
         var l = new List<(float T, int S)>();
         var muni = new List<(float T, int Type, int Valid, int End)>();
-        if (montage != null && game.TryLoadPackage(montage, out var pac) && Montage(pac) is {} mo)
+        var mo = montage != null && FastCache.For(game).TryGetPackage(montage, out var pac) && pac != null ? Montage(pac) : null;
+        if (mo != null)
             foreach (var n in mo.GetOrDefault<FStructFallback[]>("Notifies", [])) {
                 var t = n.GetOrDefault<float>("LinkValue");
                 if (n.GetOrDefault<FPackageIndex>("Notify")?.Load() is {} a && a.TryGetValue<FPackageIndex>(out var ev, "Event")
@@ -54,8 +55,8 @@ sealed partial class Weapon {
             }
         // Montage curves that turn off part of the sway while it plays. Type 10: walking and breathing sums; 11: look springs;
         // 12: lowering the weapon when running. Value: thousandths.
-        if (montage != null && game.TryLoadPackage(montage, out var pc) && Montage(pc) is {} mc)
-            foreach (var c in mc.GetOrDefault<FStructFallback>("RawCurveData")?.GetOrDefault<FStructFallback[]>("FloatCurves", [])
+        if (mo != null)
+            foreach (var c in mo.GetOrDefault<FStructFallback>("RawCurveData")?.GetOrDefault<FStructFallback[]>("FloatCurves", [])
                 ?? []) {
                 var type = c.GetOrDefault<FName>("CurveName").Text switch { "Additive_DisableCurve" => 10,
                     "Spring_DisableCurve" => 11, "WeaponInaccuracy_DisableCurve" => 12, _ => 0 };
@@ -66,13 +67,13 @@ sealed partial class Weapon {
             }
         // Type 13: how long before its end, in thousandths of a real second, the montage starts to leave (BlendOutTriggerTime). Only
         // when it leaves before it has to: without it, it leaves just in time to be gone at the end.
-        if (montage != null && game.TryLoadPackage(montage, out var pt) && Montage(pt) is {} mt
-            && mt.GetOrDefault("BlendOutTriggerTime", -1f) is var trigger
-            && trigger > (mt.GetOrDefault<FStructFallback>("BlendOut")?.GetOrDefault("BlendTime", .25f) ?? .25f))
+        if (mo != null
+            && mo.GetOrDefault("BlendOutTriggerTime", -1f) is var trigger
+            && trigger > (mo.GetOrDefault<FStructFallback>("BlendOut")?.GetOrDefault("BlendTime", .25f) ?? .25f))
             muni.Add((0, 13, (int)MathF.Round(trigger * 1000), 0));
         var parts = new List<(string Name, float T)>();
-        if (montage != null && game.TryLoadPackage(montage, out var pm) && Montage(pm) is {} mm)
-            foreach (var c in mm.GetOrDefault<FStructFallback[]>("CompositeSections", []))
+        if (mo != null)
+            foreach (var c in mo.GetOrDefault<FStructFallback[]>("CompositeSections", []))
                 parts.Add((c.GetOrDefault<FName>("SectionName").Text, c.GetOrDefault<float>("LinkValue")));
         if (follow && montage != null) {
             var r = PathOf(montage, true);
@@ -86,8 +87,8 @@ sealed partial class Weapon {
             l = newOnes;
         }
         // Montage blend in and blend out times, in real seconds. Without the field, Unreal uses 0.25.
-        float Blend(string field) => montage != null && game.TryLoadPackage(montage, out var pb) && Montage(pb) is {} mb
-            ? mb.GetOrDefault<FStructFallback>(field)?.GetOrDefault("BlendTime", .25f) ?? .25f : 0;
+        float Blend(string field) => mo != null
+            ? mo.GetOrDefault<FStructFallback>(field)?.GetOrDefault("BlendTime", .25f) ?? .25f : 0;
         w.Write(Blend("BlendIn"));
         w.Write(Blend("BlendOut"));
         w.Write(parts.Count);
@@ -184,7 +185,7 @@ sealed partial class Weapon {
                 w.Write(x.Channels);
                 w.Write(x.Rate);
                 w.Write(x.Pcm.Length);
-                foreach (var p in x.Pcm) w.Write(p);
+                w.Write(MemoryMarshal.AsBytes(x.Pcm.AsSpan()));
             }
         }
     }
@@ -193,6 +194,7 @@ sealed partial class Weapon {
     public static void SaveSounds(DefaultFileProvider game, BinaryWriter w, List<string> sounds, bool enemy = false, int layeredFrom = int.MaxValue) {
         w.Write(sounds.Count);
         var soundsReader = sounds.Count > 0 ? new Sounds(game) { Enemy = enemy } : null;
+        soundsReader?.PreloadAudio(sounds, layeredFrom);
         foreach (var (k, s) in sounds.Index()) {
             Text(w, s);
             var vz = k >= layeredFrom ? soundsReader!.Layers(s, s.Contains("ModelViewer")) : soundsReader!.Voices(s);

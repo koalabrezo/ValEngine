@@ -17,10 +17,11 @@ using CUE4Parse.UE4.Objects.Meshes;
 sealed partial class Weapon {
     public static List<string> ConvertSkin(CUE4Parse.FileProvider.DefaultFileProvider game, string output, string chroma,
         string level) {
+        using var scope = FastCache.For(game).BeginSkinScope();
         var ofLevel = Stats.Inheritance(Stats.Standard(game, level));
         var n = Math.Max(1, Grips(ofLevel).Length);
         var done = new List<string>();
-        if (HasForms(Stats.Inheritance(Stats.Standard(game, level)))) {
+        if (HasForms(ofLevel)) {
             var other = output[..^".weapon".Length] + FormSuffix + ".weapon";
             new Weapon(game, Holder(level)) { SecondForm = true }.ConvertAsset(other, chroma, level);
             done.Add(other);
@@ -44,7 +45,11 @@ sealed partial class Weapon {
 
     // Without skin: complete base weapon. With skin: only what it changes (model, magazine, materials, animations and sounds).
     public void ConvertAsset(string output, string? chroma = null, string? skin = null) {
-        var arms = Open("/Game/Characters/Wushu/S0/1P/Models/FP_Wushu_S0_Skelmesh");
+        var cache = FastCache.For(game);
+        using var scope = cache.BeginSkinScope();
+        var arms = skin != null
+            ? (Model)(cache.CachedArms ??= Open("/Game/Characters/Wushu/S0/1P/Models/FP_Wushu_S0_Skelmesh"))
+            : Open("/Game/Characters/Wushu/S0/1P/Models/FP_Wushu_S0_Skelmesh");
         string[] mWeapon = [], mMagazine = [], old = [];
         string[][] roll = [];
         var premio = false;
@@ -58,7 +63,7 @@ sealed partial class Weapon {
         var variant = 0;
         if (skin != null) {
             var chain = new List<UObject>();
-            for (UObject? o = game.LoadPackage(skin).GetExports().First(e => e.Name.StartsWith("Default__")); o != null
+            for (UObject? o = cache.GetExports(skin).First(e => e.Name.StartsWith("Default__")); o != null
                 && chain.Count < 10; o = o.Template?.Load())
                 chain.Add(o);
             string[] Mats(UObject o, string p) => [.. o.GetOrDefault<FPackageIndex[]>(p,
@@ -72,7 +77,7 @@ sealed partial class Weapon {
             graph = Stats.Package(Stats.Value(skinPack, "Weapon Cosmetic AnimGraph"));
             chain.Reverse();
             if (chroma != null)
-                for (UObject? o = game.LoadPackage(chroma).GetExports().First(e => e.Name.StartsWith("Default__")); o != null;
+                for (UObject? o = cache.GetExports(chroma).First(e => e.Name.StartsWith("Default__")); o != null;
                     o = null) {
                     chain.Add(o);
                     ofColor.Add(o);
@@ -82,16 +87,16 @@ sealed partial class Weapon {
                 }
             foreach (var o in chain) {
                 if (o.TryGetValue<FSoftObjectPath>(out var a, "Weapon 1P") && a.AssetPathName.Text.Contains('/')
-                    && game.TryLoadPackage(a.AssetPathName.Text.Split('.')[0], out _))
+                    && cache.TryGetPackage(a.AssetPathName.Text.Split('.')[0], out _))
                     mesh = a.AssetPathName.Text.Split('.')[0];
                 foreach (var field in new[] { "NewMesh", "New Mesh" })  // knives
-                    if (Stats.Package(o.GetOrDefault<FPackageIndex>(field)) is {} nm && game.TryLoadPackage(nm, out _)) mesh = nm;
+                    if (Stats.Package(o.GetOrDefault<FPackageIndex>(field)) is {} nm && cache.TryGetPackage(nm, out _)) mesh = nm;
                 if (o.TryGetValue<int>(out var several, "Combo Number")) combo = several;
                 if (o.TryGetValue<FSoftObjectPath>(out var cz, "Weapon 1P Cosmetic") && cz.AssetPathName.Text.Contains('/')
-                    && game.TryLoadPackage(cz.AssetPathName.Text.Split('.')[0], out _))
+                    && cache.TryGetPackage(cz.AssetPathName.Text.Split('.')[0], out _))
                     attachment = cz.AssetPathName.Text.Split('.')[0];
                 if (o.TryGetValue<FSoftObjectPath>(out var b, "Magazine 1P") && b.AssetPathName.Text.Contains('/')
-                    && game.TryLoadPackage(b.AssetPathName.Text.Split('.')[0], out _))
+                    && cache.TryGetPackage(b.AssetPathName.Text.Split('.')[0], out _))
                     magazine = b.AssetPathName.Text.Split('.')[0];
                 // An empty list recorded at a skin level cancels the swap of the level below: the model's own material applies
                 // (Neo Frontier). On the color, empty means it replaces nothing.
@@ -317,8 +322,8 @@ sealed partial class Weapon {
         }
         if (Montages) return;
         void Released(string name, int mod, string? file) {
-            if (file == null || !game.TryLoadPackage(file, out var pa)
-                || pa.GetExports().OfType<UAnimSequence>().FirstOrDefault() is not {} a)
+            if (file == null || cache.TryGetExports(file) is not {} ex
+                || ex.OfType<UAnimSequence>().FirstOrDefault() is not {} a)
                 return;
             // Riot itself left the arms pose in the weapon's list on some skins (Vandal Cyrax). Movement of another skeleton does
             // not touch the weapon.
@@ -364,8 +369,7 @@ sealed partial class Weapon {
             static string Folder(string f) => string.Join('/', f.Split('/').Take(7)) + "/";
             if (file == null || mod != 2 || name != Names.Idle || skin == null || !file.Contains("/Guns/")
                 || file.StartsWith(Folder(skin)[..(Folder(skin).TrimEnd('/').LastIndexOf('/') + 1)], StringComparison.OrdinalIgnoreCase)) return file;
-            var own = game.Files.Keys.Where(k => k.EndsWith("uasset")).Select(k => "/Game" + k["ShooterGame/Content".Length..^7])
-                .Where(k => k.StartsWith(Folder(skin), StringComparison.OrdinalIgnoreCase) && k.Contains("/Anims/") && !k.Contains("/3P/")).ToArray();
+            var own = cache.AnimAssets.Where(k => k.StartsWith(Folder(skin), StringComparison.OrdinalIgnoreCase)).ToArray();
             var r = own.FirstOrDefault(k => k.EndsWith("_IdleAdd_Cosmetic", StringComparison.OrdinalIgnoreCase))
                 ?? own.FirstOrDefault(k => k.EndsWith("_IdleAdd", StringComparison.OrdinalIgnoreCase));
             if (r != null) Log.Step("Own idle", $"{Brief(r)} instead of {Brief(file)}");
@@ -646,7 +650,7 @@ sealed partial class Weapon {
             foreach (var (name, fxc) in Actions().OrderBy(a => a.Name == Names.Equip ? 0 : 1))
                 if (effects.GetValueOrDefault(Brief(fxc)) is {} tr)
                     try {
-                        looks.Play(tr, name == Names.Inspect ? 15 : 7, false, name, notifiesOf.GetValueOrDefault(name));
+                        looks.Play(tr, name == Names.Inspect ? 15 : 7, false, name, notifiesOf.GetValueOrDefault(name), layersOnly: true);
                     } catch {}
             ro.Layers.AddRange(looks.Layers);
             var fxLayers = looks.Layers.Select((c, i) => (c, i)).Where(x => good.Any(b => b.i == x.c.Who - 10)).ToArray();

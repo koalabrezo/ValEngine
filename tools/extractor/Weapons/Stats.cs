@@ -25,7 +25,7 @@ sealed class Stats(DefaultFileProvider game, string weapon) {
         return 0;
     }
 
-    public static UObject Standard(DefaultFileProvider game, string package) => game.LoadPackage(package).GetExports()
+    public static UObject Standard(DefaultFileProvider game, string package) => FastCache.For(game).GetExports(package)
         .First(e => e.Name.StartsWith("Default__"));
     public static List<UObject> Inheritance(UObject? o) {
         var l = new List<UObject>();

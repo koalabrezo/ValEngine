@@ -112,8 +112,8 @@ sealed partial class Weapon {
                 (chroma == null ? "" : Folder(chroma), "") }) {
                 if (where == "") continue;
                 var dir = "ShooterGame/Content" + where["/Game".Length..];
-                foreach (var k in game.Files.Keys.Where(k => k.StartsWith(dir, StringComparison.OrdinalIgnoreCase)
-                    && k.EndsWith("_PrimaryAsset.uasset", StringComparison.OrdinalIgnoreCase) && k.IndexOf('/', dir.Length) < 0
+                foreach (var k in FastCache.For(game).PrimaryAssets.Where(k => k.StartsWith(dir, StringComparison.OrdinalIgnoreCase)
+                    && k.IndexOf('/', dir.Length) < 0
                     && (name == "" || Path.GetFileName(k).StartsWith(name + "_", StringComparison.OrdinalIgnoreCase))).Order())
                     if (Stats.Value([Stats.Standard(game, "/Game" + k["ShooterGame/Content".Length..^".uasset".Length])],
                         "AttachmentOverrides") is UScriptMap map) {
