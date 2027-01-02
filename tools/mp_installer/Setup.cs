@@ -11,16 +11,16 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Installation de ValEngine MP-01")]
-[assembly: AssemblyProduct("ValEngine MP-01")]
-[assembly: AssemblyVersion("1.24.1.4")]
-[assembly: AssemblyFileVersion("1.24.1.4")]
+[assembly: AssemblyTitle("Installation de ValEngine MP-02")]
+[assembly: AssemblyProduct("ValEngine MP-02")]
+[assembly: AssemblyVersion("1.31.1.0")]
+[assembly: AssemblyFileVersion("1.31.1.0")]
 
 static class Package {
-    public const string Backup = "Sauvegarde-avant-MP-01";
-    public const string Guide = "ValEngine-MP-01.txt";
+    public const string Backup = "Sauvegarde-avant-MP-02";
+    public const string Guide = "ValEngine-MP-02.txt";
     static readonly string[] Parts = {"ValEngine.exe", "play", "licenses", "LICENSE", "THIRD_PARTY.md",
-        ".env.example", "README.md", Guide, "Source-MP-01.zip"};
+        ".env.example", "README.md", Guide, "Source-MP-02.zip"};
 
     static string Join(string a, string b) {
         string prefix = Path.GetFullPath(a).TrimEnd('\\') + "\\";
@@ -61,7 +61,7 @@ static class Package {
     public static string Detect() {
         var here = AppDomain.CurrentDomain.BaseDirectory;
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string fresh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ValEngine-MP-01");
+        string fresh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ValEngine-MP-02");
         var places = new List<string> {here, Path.GetFullPath(Path.Combine(here, "..")), fresh};
         foreach (var dir in new[]{Path.Combine(home, "Downloads"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                                    Path.Combine(home, "Games"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)}) {
@@ -98,7 +98,7 @@ static class Package {
                 using (var input = entry.Open()) using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
                     input.CopyTo(output);
                 if (new FileInfo(dest).Length != entry.Length) throw new IOException("Fichier incomplet.\n" + entry.Name);
-                if (++n % 15 == 0) progress(5 + (n * 65 / Math.Max(1, zip.Entries.Count)), "Extraction de ValEngine MP-01…");
+                if (++n % 15 == 0) progress(5 + (n * 65 / Math.Max(1, zip.Entries.Count)), "Extraction de ValEngine MP-02…");
             }
         }
         if (!Game(stage) || !File.Exists(Join(stage, @"play\extractor\CUE4Parse-Natives.dll")))
@@ -111,7 +111,7 @@ static class Package {
 
     public static string Run(string folder, bool restore, Action<int, string> progress) {
         string root = Normalize(folder);
-        using (var gate = new Mutex(false, @"Local\ValEngineMp01Install")) {
+        using (var gate = new Mutex(false, @"Local\ValEngineMp02Install")) {
             bool held = false;
             try {
                 try { held = gate.WaitOne(0); } catch (AbandonedMutexException) { held = true; }
@@ -154,7 +154,7 @@ static class Package {
                 if (game) Directory.CreateDirectory(old);
                 Directory.CreateDirectory(Join(root, "local"));
                 try {
-                    progress(78, restore ? "Restauration de la version précédente…" : "Sauvegarde et installation de MP-01…");
+                    progress(78, restore ? "Restauration de la version précédente…" : "Sauvegarde et installation de MP-02…");
                     if (!restore && File.Exists(Join(root, @"play\settings.ini")))
                         File.Copy(Join(root, @"play\settings.ini"), Join(stage, @"play\settings.ini"));
                     foreach (string name in Parts) {
@@ -175,9 +175,9 @@ static class Package {
                     Check(stage);
                     try { Directory.Delete(stage, true); } catch (IOException) {} catch (UnauthorizedAccessException) {}
                 }
-                return restore ? "Version précédente restaurée. L'ancienne copie MP-01 reste dans l'archive." :
-                    Ready(root) ? "MP-01 est installé. Ouvre Play > Private Room pour jouer ensemble." :
-                    "Jeu installé. Ajoute tes propres fichiers .env et local\\valorant.usmap avant de jouer. Voir ValEngine-MP-01.txt.";
+                return restore ? "Version précédente restaurée. L'ancienne copie MP-02 reste dans l'archive." :
+                    Ready(root) ? "MP-02 est installé. Ouvre Play > Private Room pour jouer ensemble." :
+                    "Jeu installé. Ajoute tes propres fichiers .env et local\\valorant.usmap avant de jouer. Voir ValEngine-MP-02.txt.";
             } finally { if (held) gate.ReleaseMutex(); }
         }
     }
@@ -229,7 +229,7 @@ sealed class SetupWindow : Form {
 
     async void Apply(bool previous) {
         if (busy) return;
-        if (previous && MessageBox.Show(this, "Restaurer la version sauvegardée avant MP-01 ? La version actuelle sera archivée.", "Restaurer ValEngine", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (previous && MessageBox.Show(this, "Restaurer la version sauvegardée avant MP-02 ? La version actuelle sera archivée.", "Restaurer ValEngine", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         string folder = path.Text;
         busy = true;
         path.Enabled = pick.Enabled = launch.Enabled = restore.Enabled = install.Enabled = false;
@@ -246,11 +246,11 @@ sealed class SetupWindow : Form {
     public SetupWindow() {
         AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(654, 467); FormBorderStyle = FormBorderStyle.FixedSingle;
-        Text = "ValEngine  /  Installation de MP-01"; StartPosition = FormStartPosition.CenterScreen;
+        Text = "ValEngine  /  Installation de MP-02"; StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false; BackColor = Color.FromArgb(16, 24, 37); Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        TextAt(30, 22, 590, 22, "VALENGINE     /     MOD MULTIJOUEUR     /     1.24.01", 9, mint, true);
-        TextAt(26, 45, 590, 59, "MP-01", 31, white, true);
-        TextAt(30, 111, 600, 54, "Salons privés PvP 128 Hz   •   Visée, animations et agents synchronisés\r\nPouvoirs de Jett   •   Scoreboard Tab, killfeed, ping et option murs", 10, muted, false);
+        TextAt(30, 22, 590, 22, "VALENGINE     /     MOD MULTIJOUEUR     /     1.31.01", 9, mint, true);
+        TextAt(26, 45, 590, 59, "MP-02", 31, white, true);
+        TextAt(30, 111, 600, 54, "Base officielle 1.31.01 (Deathmatch, mods Lua, HRTF, français)\r\nSalons privés PvP 128 Hz   •   Jett, scoreboard Tab, ping et option murs", 10, muted, false);
         TextAt(30, 181, 580, 22, "Dossier de ValEngine", 10, white, true);
         path.BackColor = blue; path.BorderStyle = BorderStyle.FixedSingle; path.AutoSize = false;
         Place(path, 30, 212, 454, 33, Package.Detect(), 10, white, false);
@@ -258,7 +258,7 @@ sealed class SetupWindow : Form {
         Place(state, 30, 255, 594, 23, "", 9, mint, true);
         Place(progress, 30, 291, 594, 7, "", 9, mint, false);
         Place(note, 30, 310, 594, 68, "", 10, muted, false);
-        ActionButton(install, "Installer MP-01", 30, 397, 210, true);
+        ActionButton(install, "Installer MP-02", 30, 397, 210, true);
         ActionButton(restore, "Restaurer", 252, 397, 155, false);
         ActionButton(launch, "Lancer ValEngine", 419, 397, 205, false);
         Status();

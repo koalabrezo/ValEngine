@@ -295,7 +295,7 @@ void App::playPage() {
     sub = std::clamp(sub, 0, 2);
     if (kit.button(tr("QUIT GAME"), {kSide, 988}, {220, 52})) kit.ask("quit");
     updateButton(false);
-    const std::string version = "ValEngine " + options.version + "  |  MP-01";
+    const std::string version = "ValEngine " + options.version + "  |  MP-02";
     art.text(HudArt::Regular, 9, {kit.width() - kSide - art.measure(HudArt::Regular, 9, version).x, 1010}, version, MenuKit::cream(.5f));
     kit.subtabs({tr("MAPS"), tr("MODES"), "PRIVATE ROOM"}, sub);
     if (sub == 0) mapsPage();
