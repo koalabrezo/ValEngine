@@ -20,6 +20,7 @@ namespace hud {
     bool canDisplay(Language language);
     std::vector<std::string> languageNames();
     void mergeChinese(float size, bool bold = false, ImFont* input = nullptr);
+    void mergeTurkish(float size, bool title);
     void mergeSymbols(float size);  // gives the last font the letters and symbols it lacks
 
     // Everything goes to the background list, over the world and under the windows, unless another list is given.

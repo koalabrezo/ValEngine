@@ -16,12 +16,17 @@ namespace {
 #include "game/ui/locales/fr.inc"
     };
 
+    constexpr Translation kTurkish[]{
+#include "game/ui/locales/tr.inc"
+    };
+
     constexpr Locale locales[]{
         {"en-US", "English", {}},
         {"zh-CN", "简体中文", kChinese},
         {"pt-BR", "Português (Brasil)", kPortuguese},
         {"es", "Español", kSpanish},
         {"fr", "Français", kFrench},
+        {"tr-TR", "Türkçe", kTurkish},
     };
     static_assert(std::size(locales) == size_t(Language::Count));
 
@@ -45,6 +50,7 @@ Language languageFor(std::string_view tag) {
     const std::string language = code.substr(0, code.find('-'));  // of any country
     if (language == "pt") return Language::Portuguese;
     if (language == "es") return Language::Spanish;
+    if (language == "tr") return Language::Turkish;
     if (language == "fr") return Language::French;
     return Language::English;
 }
@@ -61,9 +67,10 @@ void setLanguage(Language choice) {
 
 bool inEnglish() { return active == Language::English; }
 bool inChinese() { return active == Language::Chinese; }
+bool inTurkish() { return active == Language::Turkish; }
 
 std::string trPlural(const char* singular, size_t n) {
-    if (n == 1 || inChinese()) return tr(singular);
+    if (n == 1 || inChinese() || inTurkish()) return tr(singular);
     std::string many = singular;
     many += many.back() >= 'A' && many.back() <= 'Z' ? 'S' : 's';
     if (inEnglish()) return many;
@@ -72,6 +79,21 @@ std::string trPlural(const char* singular, size_t n) {
 }
 
 std::string upperCase(std::string text) {
+    if (inTurkish()) {
+        // Keep names like Classic and Killjoy in their original spelling.
+        const auto name = labels.find(text);
+        const bool original = name != labels.end() && text == name->second;
+        std::string out;
+        out.reserve(text.size());
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (!original && text[i] == 'i') out += "İ";
+            else if (text.compare(i, 2, "ı") == 0) { out += 'I'; ++i; }
+            else if (text.compare(i, 2, "ğ") == 0) { out += "Ğ"; ++i; }
+            else if (text.compare(i, 2, "ş") == 0) { out += "Ş"; ++i; }
+            else out += text[i];
+        }
+        text.swap(out);
+    }
     for (size_t i = 0; i < text.size(); i++) {
         const auto c = static_cast<unsigned char>(text[i]), before = static_cast<unsigned char>(i ? text[i - 1] : 0);
         if (c >= 'a' && c <= 'z') text[i] = char(c - 32);

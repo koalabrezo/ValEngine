@@ -51,6 +51,13 @@ int main() {
     check(doorPrompt(1) == "1 秒后可用" && doorPrompt(3) == "3 秒后可用", "localized door countdown");
     check(trCount("%d left", 12) == "剩余 12 项", "localized refresh count");
     check(trPlural("BOT", 3) == tr("BOT"), "no plural in Chinese");
+    check(languageFor("TR_tr") == Language::Turkish && languageFor("tr") == Language::Turkish, "Turkish locale");
+    setLanguage(Language::Turkish);
+    check(tr("PLAY") == "OYNA"sv && tr("GENERAL") == "GENEL"sv, "Turkish labels");
+    check(upperCase("nişangâh ışığı, çiğ köfte, üzüm") == "NİŞANGÂH IŞIĞI, ÇİĞ KÖFTE, ÜZÜM", "Turkish casing");
+    check(trPlural(" path", 5) == " rota", "Turkish after numbers");
+    check(tr("paths") == "rota"sv && tr("places") == "konum"sv, "Turkish workshop counts");
+    check(upperCase(tr("Classic")) == "CLASSIC" && upperCase(tr("Killjoy")) == "KILLJOY", "keep English names");
     setLanguage(Language::Portuguese);
     check(trPlural(" path", 1) == " caminho" && trPlural(" path", 3) == " caminhos", "translated plurals");
 

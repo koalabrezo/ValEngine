@@ -204,6 +204,7 @@ void HudArt::loadFonts() {
         fonts_[k] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char*>(data.data()), int(data.size()), 32, &own);
         hud::mergeChinese(32, k == Medium || k == Bold || k == Title);
         if (k == Regular) hud::mergeSymbols(32);  // song names
+        else if (inTurkish()) hud::mergeTurkish(32, k == Title);
     }
 }
 

@@ -65,6 +65,17 @@ void hud::mergeChinese(float size, bool bold, ImFont* input) {
     ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data.data(), int(data.size()), size, &merge);
 }
 
+void hud::mergeTurkish(float size, bool title) {
+    static auto condensed = readFont({"impact.ttf", "segoeuib.ttf"});
+    static auto bold = readFont({"segoeuib.ttf", "segoeui.ttf"});
+    auto& data = title ? condensed : bold;
+    if (data.empty()) return;
+    ImFontConfig merge;
+    merge.MergeMode = true;
+    merge.FontDataOwnedByAtlas = false;
+    ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data.data(), int(data.size()), size, &merge);
+}
+
 void hud::mergeSymbols(float size) {
     ImFontConfig merge;
     merge.MergeMode = true;

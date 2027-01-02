@@ -32,7 +32,10 @@ namespace {
         const auto lines = side + tr(" Lines");
         kit.section(upperCase(lines).c_str());
         ImGui::PushID(which);
-        kit.onOff((tr("Show ") + lines).c_str(), l.shows);
+        const std::string showLines = inTurkish()
+            ? tr(std::string_view(which) == "Inner" ? "Show Inner Lines" : "Show Outer Lines")
+            : tr("Show ") + lines;
+        kit.onOff(showLines.c_str(), l.shows);
         if (l.shows) {
             real(kit, name(" Line Opacity").c_str(), l.opacity, 1);
             whole(kit, name(" Line Length").c_str(), l.length, 0, longest);

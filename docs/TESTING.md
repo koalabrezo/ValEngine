@@ -40,7 +40,7 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 
 | Variable | Effect |
 | --- | --- |
-| `VAL_LANGUAGE` | The language, such as `pt-BR`, `es`, `fr` or `zh-CN`. Unset, `en-US` or unsupported values select English. Tests ignore saved preferences. |
+| `VAL_LANGUAGE` | The language, such as `pt-BR`, `es`, `fr`, `tr-TR` or `zh-CN`. Unset, `en-US` or unsupported values select English. Tests ignore saved preferences. |
 | `VAL_SHOW` | `1` shows the window and lets the sound out, with `VAL_VOLUME`. Only when the person asks to watch |
 | `VAL_TIME`, `VAL_DT` | seconds until the capture; fixed step, for runs that repeat exactly |
 | `VAL_WEAPON`, `VAL_SKIN`, `VAL_REQUEST`, `VAL_SWAP` | weapon; skin file; skin by name; weapon to change to at 1 s |
