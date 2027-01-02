@@ -978,7 +978,7 @@
 {" paths", " caminhos"},
 {" places", " lugares"},
 {"PATHS", "CAMINHOS"},
-{"PLACES", "LUGARES"},
+{"PLACES", "POSIÇÕES"},
 {"SECONDS", "SEGUNDOS"},
 {"STEPS", "PASSOS"},
 {"Another update is already waiting.", "Outra atualização já está esperando."},

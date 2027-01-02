@@ -40,7 +40,7 @@ namespace {
 
     // From the eyes of the player, near where they look: turned to what is open and to where the bots may be, and not to the wall of who waits behind one.
     Camera cameraOf(const DrillPlan& plan, const World& world) {
-        constexpr float kEyes = 175, kHead = 150, kFar = 3000, kMostTurned = 90, kStep = 10, kSide = 40;
+        constexpr float kEyes = 175, kHead = 150, kFar = 3000, kMostTurned = 90, kTurn = 10, kSide = 40;
         const Vec3 eye = plan.start + Vec3{0, 0, kEyes};
         std::vector<float> bots;  // where the ones in sight are
         for (const DrillSpot& s : plan.spots) {
@@ -49,10 +49,10 @@ namespace {
         }
         Camera best{eye, plan.yaw, -.05f};
         float most = -1e9f;
-        for (float turned = -kMostTurned; turned <= kMostTurned; turned += kStep) {
+        for (float turned = -kMostTurned; turned <= kMostTurned; turned += kTurn) {
             const float yaw = plan.yaw + turned * kRadian;
             float open = 0, rays = 0, seen = 0;
-            for (float side = -kSide; side <= kSide; side += kStep, rays++) {
+            for (float side = -kSide; side <= kSide; side += kTurn, rays++) {
                 const float a = yaw + side * kRadian;
                 open += world.raycast(eye, eye + Vec3{std::cos(a) * kFar, std::sin(a) * kFar, 0}).t;
             }

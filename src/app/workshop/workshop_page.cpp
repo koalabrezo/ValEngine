@@ -143,8 +143,8 @@ void WorkshopPage::card(MenuKit& kit, const Local& local, const Item& i, ImVec2 
     art.rect(at, size, MenuKit::dark(.9f));
     if (photo(kit, i, at, {size.x, high}, light, 1 + .04f * w)) {
         // the minimap in a corner of it
-        const ImVec2 small{size.x * .36f, high * .46f}, corner{at.x + size.x - small.x - 10, at.y + high - small.y - 10};
-        if (drawDrillPicture(art, planOf(i), corner, small)) kit.border(corner, small, MenuKit::cream(.5f));
+        const ImVec2 tiny{size.x * .36f, high * .46f}, corner{at.x + size.x - tiny.x - 10, at.y + high - tiny.y - 10};
+        if (drawDrillPicture(art, planOf(i), corner, tiny)) kit.border(corner, tiny, MenuKit::cream(.5f));
     } else drawDrillPicture(art, planOf(i), at, {size.x, high}, light);
     if (place) {
         const std::string text = "#" + std::to_string(place) + tr(" THIS WEEK");
