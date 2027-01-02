@@ -88,6 +88,12 @@ bool loadSettings(Settings& a, const std::string& file) {
             int value = 0, count = 0;
             while (count < kBindingSlots && ts >> value)
                 slots[size_t(count++)] = validBinding(value) ? value : 0;
+            // Migrate the temporary four-slot format: keep the original two
+            // slots and fill a vacant one with a later unique binding if possible.
+            for (int extra = kBindingSlots; extra < 4 && ts >> value; ++extra) {
+                if (!value || !validBinding(value) || std::find(slots.begin(), slots.end(), value) != slots.end()) continue;
+                if (auto empty = std::find(slots.begin(), slots.end(), 0); empty != slots.end()) *empty = value;
+            }
             if (count)
                 for (size_t i = 0; i < kActionCount; i++)
                     if (name.substr(kKeyPrefix.size()) == kActionInfos[i].lookupKey) {

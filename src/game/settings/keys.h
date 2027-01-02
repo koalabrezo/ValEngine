@@ -1,4 +1,4 @@
-// Keys of each action, with four independent slots and optional modifiers.
+// Keys of each action, with two independent slots and optional modifiers.
 #pragma once
 #include <array>
 #include <string>
@@ -10,7 +10,7 @@ enum Action {
 };
 
 inline constexpr int kWheelUp = 256, kWheelDown = 257, kNumpadEnter = 258, kKeyCount = 259;
-inline constexpr int kBindingSlots = 4, kBindingShift = 9, kBindingMask = 511;
+inline constexpr int kBindingSlots = 2, kBindingShift = 9, kBindingMask = 511;
 enum KeyModifier { ModCtrl = 1, ModShift = 2, ModAlt = 4, ModWin = 8 };
 inline int bindingKey(int binding) { return binding & kBindingMask; }
 inline int bindingModifiers(int binding) { return binding >> kBindingShift; }

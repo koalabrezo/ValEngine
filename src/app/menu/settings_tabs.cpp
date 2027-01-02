@@ -56,8 +56,8 @@ void App::keyRow(Action a) {
 }
 
 void App::controlsPage() {
-    kit.sideText("Click a slot and press a key or hold Ctrl, Shift, Alt or Win with another key or mouse button. Backspace or right-click clears a binding.");
-    kit.sideText("Four bindings per action. A key can be assigned to multiple actions.");
+    kit.sideText("Click a box and press a key or mouse button, or scroll. Backspace or right-click clears the box.");
+    kit.sideText("The same key can be assigned to multiple actions without removing other bindings.");
     if (!settings.keys.first(ActMenu)) kit.sideText("Shift + Escape opens the menu while it has no binding.");
     if (ui.captureAction >= 0 && kit.side("CANCEL BIND")) {
         ui.captureAction = -1;

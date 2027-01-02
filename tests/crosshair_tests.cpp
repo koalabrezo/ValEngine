@@ -65,17 +65,22 @@ int main() {
     q.bind(ActJump, 1, kWheelDown);
     verifies("two slots", q.t[ActJump][0] == ' ' && q.t[ActJump][1] == kWheelDown);
     q.bind(ActCrouch, 1, ' ');
-    q.bind(ActJump, 2, makeBinding('F', ModCtrl));
-    q.bind(ActJump, 3, makeBinding(kWheelUp, ModShift));
-    verifies("four independent bindings", q.t[ActJump][0] == ' ' && q.t[ActJump][1] == kWheelDown
-        && q.t[ActJump][2] == makeBinding('F', ModCtrl) && q.t[ActJump][3] == makeBinding(kWheelUp, ModShift));
+    verifies("only the original two slots", q.t[ActJump].size() == 2);
+    constexpr int middle = 4; // VK_MBUTTON
+    q.bind(ActSpike, 1, middle);
+    q.bind(ActAbilityC, 1, middle);
     std::array<bool, kKeyCount> down{};
+    down[middle] = true;
+    verifies("same middle click triggers spike and ability",
+        bindingDown(q.t[ActSpike][1], down) && bindingDown(q.t[ActAbilityC][1], down));
+    q.bind(ActSpike, 1, 0);
+    verifies("clearing spike keeps middle click on ability", q.t[ActSpike][1] == 0 && q.t[ActAbilityC][1] == middle);
+    q.bind(ActSpike, 1, middle);
+    q.bind(ActReload, 1, makeBinding('F', ModCtrl));
     down['F'] = true;
-    verifies("chord requires its modifier", !bindingDown(q.t[ActJump][2], down));
-    down[0xA2] = true; // left Ctrl
-    verifies("chord works while Ctrl is held", bindingDown(q.t[ActJump][2], down) && keyName(q.t[ActJump][2]) == "Ctrl + F");
-    down[kWheelUp] = down[0xA0] = true; // left Shift
-    verifies("multiple chords can be active together", bindingDown(q.t[ActJump][2], down) && bindingDown(q.t[ActJump][3], down));
+    verifies("optional chord requires modifier", !bindingDown(q.t[ActReload][1], down));
+    down[0xA2] = true;
+    verifies("optional Ctrl+F still works", bindingDown(q.t[ActReload][1], down));
     verifies("one key may trigger multiple actions", q.t[ActJump][0] == ' ' && q.t[ActCrouch][1] == ' ');
     q.bind(ActNextWeapon, 1, kWheelDown);
     verifies("mouse wheel can be shared", q.t[ActJump][1] == kWheelDown && q.t[ActNextWeapon][1] == kWheelDown

@@ -855,7 +855,7 @@ int MenuKit::keys(const char* name, const std::vector<std::string>& bindings, in
         if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) clicked = k + int(bindings.size());
         const bool hears = listening == k;
         field(at, size, over, hears);
-        const std::string label = hears ? "Press key or combo" : bindings[size_t(k)] == "-" ? "+ Add binding" : bindings[size_t(k)];
+        const std::string label = hears ? "Press a key" : bindings[size_t(k)];
         middle(HudArt::Medium, kRowText, {at.x + size.x / 2, at.y + size.y / 2}, shortened(HudArt::Medium, kRowText, label, size.x - 16), hears ? green() : shade(cream()));
     }
     ImGui::PopID();

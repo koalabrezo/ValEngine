@@ -72,7 +72,7 @@ A map has drills: rounds in one part of it, which the main menu lists by side, a
 
 The [competitive community drill pack](community-drills/bombsites-and-mid/README.txt) contains 179 attack and defense drills across nine maps. The files and import codes are included; see the pack instructions.
 
-In Controls each action has four independent binding slots. Click an empty slot and press a key, mouse button or wheel; hold Ctrl, Shift, Alt or Win with another input to record a chord. Right-click a slot or press Backspace while capturing to clear that slot. Existing two-slot settings load unchanged and the additional slots persist on restart.
+In Controls each action retains the original two binding slots. The same key or mouse button can be bound to multiple actions, such as Use Spike and an ability, without one assignment removing the other. Both bindings persist after restart. Right-click a slot or press Backspace while capturing to clear that slot.
 
 You make them yourself: choose "Walk the map" in the main menu, and in the Match page of the Esc menu open the editor. There you fly over the map, click where each bot may be, and say its weapon, where it
 looks and where it comes out. Each round draws some of those places and ends when you clear them, die or run out of time. In a defense
