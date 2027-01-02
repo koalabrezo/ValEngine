@@ -346,12 +346,20 @@ void App::pollSkinText() {
     }
     if (triedSkinText || extracting == 0) return;
     const bool collection = ui.menuOpen && page == CollectionPage && !shelf.weapon.empty();
-    if (!collection && !inChinese()) return;
+    if (!collection && !inChinese() && !inJapanese()) return;
     const auto& first = collection ? shelf.weapon : wantedWeapon;
     if (!needsSkinText(dataFolder / (first + ".skins"))) return;
     triedSkinText = true;  // missing language packs must not start a reader every frame
     skinTextLines = 0;
-    skinTextReader.init({"skin-text", textOf(dataFolder), first});
+    skinTextReader.init({"skin-text", textOf(dataFolder), first, skinTextCulture()});
+}
+
+void App::forgetSkinText() {
+    skinTextReader.stop();
+    skinTextLines = 0;
+    triedSkinText = false;
+    skins.clear();
+    previousFilter.clear();
 }
 
 void App::pollReaders() {

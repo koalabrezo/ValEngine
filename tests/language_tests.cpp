@@ -41,7 +41,7 @@ int main() {
         check(languageFor(tag) == Language::English, tag);
     check(languageFor("zh-CN") == Language::Chinese && languageFor("ZH_cn") == Language::Chinese, "opt in to Chinese");
     check(languageFor("pt") == Language::Portuguese && languageFor("pt-PT") == Language::Portuguese && languageFor("es-MX") == Language::Spanish
-        && languageFor("fr_CA") == Language::French, "a language of any country");
+        && languageFor("fr_CA") == Language::French && languageFor("ja-JP") == Language::Japanese, "a language of any country");
     check(trPlural(" path", 1) == " path" && trPlural(" path", 3) == " paths" && trPlural("BOT", 0) == "BOTS", "English plurals");
     check(upperCase("Configurações, ñ, œuvre, 中文, ÷") == "CONFIGURAÇÕES, Ñ, ŒUVRE, 中文, ÷", "capitals with accents");
     setLanguage(Language::Chinese);
@@ -51,8 +51,15 @@ int main() {
     check(doorPrompt(1) == "1 秒后可用" && doorPrompt(3) == "3 秒后可用", "localized door countdown");
     check(trCount("%d left", 12) == "剩余 12 项", "localized refresh count");
     check(trPlural("BOT", 3) == tr("BOT"), "no plural in Chinese");
+    check(openQuote() == "“"sv, "Chinese quotation mark");
     setLanguage(Language::Portuguese);
     check(trPlural(" path", 1) == " caminho" && trPlural(" path", 3) == " caminhos", "translated plurals");
+    check(openQuote() == "\""sv, "plain quotation mark");
+    setLanguage(Language::Japanese);
+    check(tr("GENERAL") == "一般"sv && tr("CROSSHAIR") == "クロスヘア"sv, "Japanese, with the words of the game");
+    check(tr("Vandal") == "ヴァンダル"sv && tr("Jett") == "ジェット"sv && tr("ASCENT") == "アセント"sv, "Japanese names of the game");
+    check(trPlural("BOT", 3) == tr("BOT") && trPlural(" path", 3) == tr(" path"), "no plural in Japanese");
+    check(openQuote() == "「"sv, "Japanese quotation mark");
 
     // A missing text is not a failure: it shows in English, and tools/translations.ps1 lists it. What is there has to be right.
     size_t labels = 0;

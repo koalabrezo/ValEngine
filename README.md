@@ -4,7 +4,7 @@
 
 # ValEngine
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 An aim and skins trainer for Windows, with the feel, weapons and look of VALORANT, on its own engine in C++ and Direct3D 11.
 
@@ -62,7 +62,7 @@ gh attestation verify <file.zip> --repo koalabrezo/ValEngine
 
 ## In the game
 
-ValEngine starts in English. To use Brazilian Portuguese, Spanish, French or Simplified Chinese, choose
+ValEngine starts in English. To use Brazilian Portuguese, Spanish, French, Japanese or Simplified Chinese, choose
 **General → Language**. The change is immediate and is kept. What is not translated yet shows in English:
 [anyone can complete a language or add one](docs/TRANSLATING.md).
 See [Testing](docs/TESTING.md#interface-languages) for font support and language checks.
@@ -72,7 +72,8 @@ and the built-in room. This mode uses a separate settings file and has no weapon
 
 In **Collection**, open a weapon or Melee and type part of a skin or variant name. With Simplified Chinese text
 installed in VALORANT, either UI language accepts Chinese characters, English, pinyin and initials. Combine terms
-with spaces to find a specific colour. Search only changes the preview. Equip or double-click to change the loadout.
+with spaces to find a specific colour. With the interface and the text of VALORANT in Japanese, the names show in
+Japanese and can be searched in it, in English or in romaji. Search only changes the preview. Equip or double-click to change the loadout.
 
 Extra labels are read locally in the background. The original name stays available when a translation is missing.
 Pinyin is optional and uses the transliterator supplied by Windows ICU in the reader.

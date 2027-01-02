@@ -118,7 +118,9 @@ Start-Process -FilePath $exe -ArgumentList '--test . 60 1' -WorkingDirectory $fo
 Review `build/language-preview/capture.bmp`. Repeat with `VAL_LANGUAGE` unset and verify the English labels.
 Check the door prompt at one and three seconds. English should display “Available in 1 Second” and
 “Available in 3 Seconds”. Switch languages and restart after a normal exit to check persistence.
-The UI falls back to English if the necessary Simplified Chinese font is missing.
+The UI falls back to English if the necessary Simplified Chinese or Japanese font is missing. Japanese uses the fonts
+the game has for it, read with the HUD, and until they are read Yu Gothic, which
+Windows 10 and 11 have in every language, then Meiryo and MS Gothic.
 
 The [Simplified Chinese catalog](../src/game/ui/locales/zh-CN.inc) uses the displayed English text as keys.
 [Translating](TRANSLATING.md) explains how to find what is missing, fill it in and add a language.
@@ -126,11 +128,12 @@ The [Simplified Chinese catalog](../src/game/ui/locales/zh-CN.inc) uses the disp
 ### Skin names
 
 The base `.skins` files keep the original names and resource paths. The optional `skin-text` reader uses the
-installed Simplified Chinese text pack to write local labels under `data/zh-CN/`. It matches a label to the
+installed Simplified Chinese text pack to write local labels under `data/zh-CN/`, or the
+Japanese one under `data/ja-JP/` while the interface is in Japanese. It matches a label to the
 original colour path, independently of sort order. A file is read again when its base list timestamp changes.
 These files belong only on the player's machine. Do not commit or distribute them.
 
-Run the `skin_text` test for synthetic local names, missing or stale translations and search in both languages.
+Run the `skin_text` test for synthetic local names, missing or stale translations and search in Chinese, Japanese and English.
 With a configured installation, use `VAL_SKIN_SEARCH` to check a substring of a local name, a variant colour,
 pinyin and initials. Allow time for the first background read. Clearing the query should restore the grid and
 an empty result should hide the equip action. Switching language should preserve the equipped item.

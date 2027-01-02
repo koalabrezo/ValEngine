@@ -15,6 +15,7 @@ Nobody has to translate everything. A text that a file does not have shows in En
 | Brazilian Portuguese | [`pt-BR.inc`](../src/game/ui/locales/pt-BR.inc) |
 | Spanish | [`es.inc`](../src/game/ui/locales/es.inc) |
 | French | [`fr.inc`](../src/game/ui/locales/fr.inc) |
+| Japanese | [`ja.inc`](../src/game/ui/locales/ja.inc) |
 
 ## In the browser, without installing anything
 
@@ -67,7 +68,7 @@ A plural is a text of its own, such as `" path"` and `" paths"`. If the language
 2. In `src/game/ui/language.h`, add the language at the end of `Language`, before `Count`.
 3. In `src/game/ui/language.cpp`, add its file, its line in `locales` and its code in `languageFor`.
 
-Languages written with the Latin alphabet of Western Europe work with the fonts there are. Another alphabet needs a font, as Chinese has in
+Languages written with the Latin alphabet of Western Europe work with the fonts there are. Another alphabet needs a font, as Chinese and Japanese have in
 `src/app/hud_style.cpp`.
 
 ## For those who write a feature

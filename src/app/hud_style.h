@@ -20,6 +20,9 @@ namespace hud {
     bool canDisplay(Language language);
     std::vector<std::string> languageNames();
     void mergeChinese(float size, bool bold = false, ImFont* input = nullptr);
+    // Gives the last font kana and kanji while Japanese is chosen: with the font of the game, when it was read, or else one of Windows.
+    // Nothing in the other languages.
+    void mergeJapanese(float size, bool bold = false, const std::vector<char>* ofGame = nullptr, float scale = 1);
     void mergeSymbols(float size);  // gives the last font the letters and symbols it lacks
 
     // Everything goes to the background list, over the world and under the windows, unless another list is given.

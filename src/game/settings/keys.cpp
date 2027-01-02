@@ -5,7 +5,7 @@
 #include <windows.h>
 
 const std::array<ActionInfo, kActionCount> kActionInfos{{{"forward", trLater("Forward"), 'W'}, {"back", trLater("Back"), 'S'},
-    {"left", trLater("Left"), 'A'}, {"right", trLater("Right"), 'D'}, {"jump", trLater("Jump"), VK_SPACE}, {"crouch", trLater("Crouch"), VK_LCONTROL},
+    {"left", trLater("Strafe Left"), 'A'}, {"right", trLater("Strafe Right"), 'D'}, {"jump", trLater("Jump"), VK_SPACE}, {"crouch", trLater("Crouch"), VK_LCONTROL},
     {"walk", trLater("Walk"), VK_LSHIFT}, {"primary", trLater("Equip Primary Weapon"), '1'}, {"secondary", trLater("Equip Secondary Weapon"), '2'},
     {"melee", trLater("Equip Melee Weapon"), '3'}, {"last_weapon", trLater("Equip Last Used Weapon"), 0},
     {"next_weapon", trLater("Equip Next Weapon"), kWheelUp}, {"previous_weapon", trLater("Equip Previous Weapon"), kWheelDown}, {"fire", trLater("Primary Fire"), VK_LBUTTON},
