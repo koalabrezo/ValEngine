@@ -140,7 +140,7 @@ sealed partial class Weapon {
             new("bolt.throw", "bolt", [S("AbilQ_Cast")]),
             new("bolt.fly", "", [S("AbilQ_ProjectileLoop")], From: From.Thrown),
             new("bolt.hit", "", [S("AbilQ_ProjectileBounce")], From: From.Place),
-            new("bolt.last", "", null, [S("AbilQ_ProjectileLoop")], From.Self, ["bolt.fly"]),
+            new("bolt.last", "", null, [S("AbilQ_ProjectileLoop")], From.Self, ["bolt.fly", "bolt.hit"]),
             new("bolt.sphere", "", [S("AbilQ_SphereWindup")], From: From.Place),
             new("bolt.blast", "", [S("AbilQ_SphereExplode")], [S("AbilQ_SphereWindup")], From.Place, ["bolt.sphere"]),
             new("sprint.start", "sprint.equip", [S("AbilE_Cast")]), new("sprint.back", "sprint.equip"),
