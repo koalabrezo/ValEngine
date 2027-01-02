@@ -548,13 +548,15 @@ void AbilityView::moves(const Frame& f, const AbilityKit& kit, float pace, bool 
     s.inAir += f.dt;
     s.sinceGround += f.dt;
     s.still += f.dt;
-    s.steps += f.dt;
+    // our choice: the stride clips of a pose (run, walk) advance with the pace of the movement, so the arms keep the speed of the feet
+    s.steps += f.dt * std::max(0.f, pace);
     to(s.air, s.off, .1f);
     to(s.moves, going, .3f);
     to(s.slow, walks, .3f);
     // what is held has whole poses, one for each way of moving, .3 s from one to another
     const Clip* land = clip("held.jumpland");
-    const int way = s.off ? Jumping : land && s.sinceGround < land->held.dur ? Landing : !going ? Still : walks ? Walking : Running;
+    const float landFor = land ? (land->holds ? land->held.dur : land->arms.dur) : 0.f;
+    const int way = s.off ? Jumping : land && s.sinceGround < landFor ? Landing : !going ? Still : walks ? Walking : Running;
     if (way != s.way) {
         s.way = way;
         std::copy(std::begin(s.ways), std::end(s.ways), s.waysFrom);
