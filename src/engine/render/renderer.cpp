@@ -85,7 +85,8 @@ bool Renderer::init(HWND window) {
         || failed(dev_->CreatePixelShader(pf->GetBufferPointer(), pf->GetBufferSize(), nullptr, &psF_), "Final pass"))
         return false;
     const std::pair<const char*, P<ID3D11PixelShader>*> others[] = {{"psDownscale", &psDownscale_}, {"psBlur", &psBlur_},
-        {"psToScreen", &psToScreen_}, {"psFromScreen", &psFromScreen_}, {"psRoom", &psRoom_}, {"psStretch", &psStretch_}};
+        {"psToScreen", &psToScreen_}, {"psFromScreen", &psFromScreen_}, {"psRoom", &psRoom_}, {"psStretch", &psStretch_},
+        {"psPost", &psPost_}};
     for (const auto& [fn, ps] : others) {
         P<ID3DBlob> b;
         if (!compiles(fn, "ps_5_0", b) || failed(dev_->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
@@ -214,6 +215,8 @@ void Renderer::renew(bool isNewWindow) {
     srvI_.Reset();
     image_.Reset();
     copy_.Reset();
+    postCopy_.Reset();
+    srvPostCopy_.Reset();
     srvCopy_.Reset();
     copyZ_.Reset();
     srvCopyZ_.Reset();
@@ -339,6 +342,56 @@ void Renderer::close(float exposure, Finish finish, float glow) {
     ctx_->PSSetShader(psF_.Get(), nullptr, 0);
     ctx_->PSSetConstantBuffers(0, 1, cb_.GetAddressOf());
     ID3D11ShaderResourceView* l[2] = {srvI_.Get(), glow > 0 ? flash_[0][2].reads.Get() : nullptr};
+    ctx_->PSSetShaderResources(0, 2, l);
+    ctx_->PSSetSamplers(0, 1, saC_.GetAddressOf());
+    ctx_->Draw(3, 0);
+    l[0] = l[1] = nullptr;
+    ctx_->PSSetShaderResources(0, 2, l);
+}
+
+void Renderer::post(const Post& p) {
+    if (!rtvJ_ || !p.glow || !(p.amount > 0)) return;
+    P<ID3D11Resource> shown;
+    rtvJ_->GetResource(&shown);
+    P<ID3D11Texture2D> t;
+    if (FAILED(shown.As(&t))) return;
+    D3D11_TEXTURE2D_DESC d;
+    t->GetDesc(&d);
+    D3D11_TEXTURE2D_DESC had{};
+    if (postCopy_) postCopy_->GetDesc(&had);
+    if (!postCopy_ || had.Width != d.Width || had.Height != d.Height || had.Format != d.Format) {
+        const CD3D11_TEXTURE2D_DESC c(d.Format, d.Width, d.Height, 1, 1, D3D11_BIND_SHADER_RESOURCE);
+        srvPostCopy_.Reset();
+        if (FAILED(dev_->CreateTexture2D(&c, nullptr, postCopy_.ReleaseAndGetAddressOf()))
+            || FAILED(dev_->CreateShaderResourceView(postCopy_.Get(), nullptr, &srvPostCopy_))) {
+            postCopy_.Reset();
+            return;
+        }
+    }
+    ctx_->OMSetRenderTargets(0, nullptr, nullptr);
+    ctx_->CopyResource(postCopy_.Get(), t.Get());
+    Constants c{};
+    c.bmin[0] = 1 / float(d.Width);
+    c.bmin[1] = 1 / float(d.Height);
+    c.color[0] = p.amount;
+    c.color[1] = p.warp * p.amount;
+    c.color[2] = p.warp2 * p.amount;
+    D3D11_MAPPED_SUBRESOURCE map;
+    if (FAILED(ctx_->Map(cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) return;
+    std::memcpy(map.pData, &c, sizeof c);
+    ctx_->Unmap(cb_.Get(), 0);
+    ctx_->OMSetRenderTargets(1, rtvJ_.GetAddressOf(), nullptr);
+    const CD3D11_VIEWPORT vp(0.f, 0.f, float(d.Width), float(d.Height));
+    ctx_->RSSetViewports(1, &vp);
+    ctx_->RSSetState(rs_.Get());
+    ctx_->OMSetDepthStencilState(dsF_.Get(), 0);
+    ctx_->OMSetBlendState(nullptr, nullptr, ~0u);
+    ctx_->IASetInputLayout(nullptr);
+    ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ctx_->VSSetShader(vsF_.Get(), nullptr, 0);
+    ctx_->PSSetShader(psPost_.Get(), nullptr, 0);
+    ctx_->PSSetConstantBuffers(0, 1, cb_.GetAddressOf());
+    ID3D11ShaderResourceView* l[2] = {srvPostCopy_.Get(), p.glow};
     ctx_->PSSetShaderResources(0, 2, l);
     ctx_->PSSetSamplers(0, 1, saC_.GetAddressOf());
     ctx_->Draw(3, 0);

@@ -81,6 +81,17 @@ struct AbilityWall {
     float dissolve = 1;   // from 1, whole, to 0, gone
 };
 
+// What the abilities do now to the player's own sight and aim. Whoever concusses or veils is the kit; what it means for the screen,
+// the movement and the weapon is the same for every agent (concussion.h, and the view).
+struct AbilitySight {
+    float concuss = -1;     // level of the player's concussion (Concussion::level), from 0 at its start to 1; -1: not concussed
+    float concussFor = 0;   // seconds since it began: the clock of its camera shake
+    // A wall the player's eyes are in, drawn over the screen as the game's smoke overlay (Comp_PlayerCharacter_SmokeOverlays):
+    // its Alpha, Smoke_Color and Smoke_Color_Fringe; veil 0: none
+    float veil = 0;
+    Vec3 veilMain, veilFringe;
+};
+
 // How the weapon comes back to the hands (EEquipSpeed).
 enum class WeaponDraw { Normal, Quick, Instant };
 
@@ -127,6 +138,7 @@ public:
     std::vector<AbilityBlast> blasts;  // the same
     std::vector<World::Screen> screens;  // what hides now as a wall does
     std::vector<AbilityWall> walls;  // what is seen now as a wall
+    AbilitySight sight;
 };
 
 std::unique_ptr<AbilityKit> kitOf(const std::string& agent);  // by the name of its file; null: none yet

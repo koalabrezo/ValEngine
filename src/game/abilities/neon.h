@@ -2,6 +2,7 @@
 // are the game's (files under /Game/Characters/Sprinter/); what the game does not say is written down where it is chosen.
 #pragma once
 #include "game/abilities/ability_kit.h"
+#include "game/abilities/concussion.h"
 
 class Neon : public AbilityKit {
 public:
@@ -29,7 +30,7 @@ public:
     bool armsLocomotion() const override { return true; }
     bool sprinting() const { return sprint_; }
     bool sliding() const { return slide_ < kSlideLasts; }
-    float concussed() const { return dazed_; }  // seconds the player's own bolt still holds
+    float concussed() const { return concussion_.left(); }  // seconds the player's own bolt still holds
     // The points of a side of Fast Lane whose floor marks join: SetupAnchorLocation flips EveryOther on each point and, on every
     // other one, marks the floor from the last such point to it.
     static std::vector<std::pair<int, int>> laneDecals(int points);
@@ -38,6 +39,9 @@ public:
     // 1 / EndTelegraphDuration).
     static float laneDissolve(float since);
     static float laneTell(float since);
+    // FXC_Sprinter_4_Tunnel_Blind: the overlay's alpha by the distance from the eyes to the nearer wall (BlindCurve,
+    // Curve_Pandemic_E_Smokescreen_BlindByDistance, times CurrentMaxAlpha, which is 1 once the walls are up).
+    static float laneBlind(float distance);
 
 private:
     enum Hands { Weapon, Sprint, Lane, Bolt, Slide, Beam };
@@ -71,6 +75,7 @@ private:
     void placeSphere(const Vec3& hit, const Vec3& normal, const World& world);
     void spheres(const Player& player, float dt);
     void lanes(float dt);
+    void blind(const Vec3& eye, const Vec3& feet);
     void flyDarts(float dt);
     void beam(const AbilityInput& in, float dt);
     void burn(float dt);
@@ -93,7 +98,7 @@ private:
     float wait_ = 0, cool_ = 9999, overheat_ = 0;  // until the next shot, since the last one, and the stop when it emptied
     float beamAmmo_ = kBeamMagazine;
     bool firing_ = false;
-    float dazed_ = 0;
+    Concussion concussion_;  // the player's own, by Relay Bolt
     float feetZ_ = 0;
     int lastId_ = 0;
     bool lastFire_ = false, lastBurst_ = false;

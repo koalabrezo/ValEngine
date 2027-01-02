@@ -1,4 +1,5 @@
 #include "game/abilities/ability_beam.h"
+#include "game/abilities/concussion.h"
 #include "game/abilities/jett.h"
 #include "game/abilities/neon.h"
 #include "game/abilities/wall_mesh.h"
@@ -891,6 +892,102 @@ static void relayBolt() {
     verifies("one charge", float(w.kit.takesHands()), 0, 0);
 }
 
+// Being concussed (Comp_Actor_Concussable, Buff_Global_Concuss, FXC_Global_ConcussedWavy_Prototype) and Neon's own, by Relay Bolt.
+static void concussed() {
+    Concussion c;
+    verifies("without a request it is not on, level 1", c.level() + float(c.on()), 1, 1);
+    c.add(0);
+    verifies("a request of 0 s is none", float(c.on()), 0, 0);
+    c.add(2.5f);
+    verifies("a request starts at level 0", c.level(), 0, 0);
+    c.step(1.25f);
+    verifies("halfway through it, 0.5", c.level(), .499f, .501f);
+    c.add(2.5f);
+    verifies("a second one counts, being less through", c.level(), 0, 0);
+    c.step(2.4f);
+    verifies("the first has gone, the second is at 0.96", c.level(), .959f, .961f);
+    verifies("the shake's clock runs from the first", c.sinceStart(), 3.649f, 3.651f);
+    verifies("0.1 s left", c.left(), .099f, .101f);
+    c.step(.2f);
+    verifies("then it is over", float(c.on()) + c.left(), 0, 0);
+    // the curves, at their keys and between them
+    verifies("the distortion whole up to 0.8", concussion::fullscreen(.5f), 1, 1);
+    verifies("and gone at 0.95", concussion::fullscreen(.95f), 0, 0);
+    verifies("in between", concussion::fullscreen(.875f), .01f, .99f);
+    verifies("the border whole up to 0.9", concussion::border(.9f), 1, 1);
+    verifies("and gone at the end", concussion::border(1), 0, 0);
+    verifies("the white at its start", concussion::blind(0), 1, 1);
+    verifies("and gone at 0.15", concussion::blind(.15f), 0, 0);
+    verifies("the speed at 15% at first", concussion::speed(.05f), .149f, .151f);
+    verifies("75% at 0.9", concussion::speed(.9f), .749f, .751f);
+    verifies("and whole at the end", concussion::speed(1), 1, 1);
+    verifies("the fire rate at 30% at first", concussion::fireRate(0), .3f, .3f);
+    verifies("70% at 0.9", concussion::fireRate(.9f), .699f, .701f);
+    verifies("spread recovery 65% at 0.9", concussion::spreadRecovery(.9f), .649f, .651f);
+    verifies("the shake starts at the peak of its pitch (deg)", concussion::shake(0, 0).pitch, 1.199f, 1.201f);
+    verifies("and of its roll", concussion::shake(0, 0).roll, 1.199f, 1.201f);
+    verifies("its yaw at 0", concussion::shake(0, 0).yaw, 0, 0);
+    verifies("half as much halfway through", concussion::shake(.5f, 0).pitch, .599f, .601f);
+    verifies("yaw at 0.8 rad/s", concussion::shake(0, 1).yaw, 1.2f * std::sin(.8f) - .001f, 1.2f * std::sin(.8f) + .001f);
+    verifies("none at the end", std::fabs(concussion::shake(1, .3f).pitch), 0, 0);
+
+    // the bolt at the player's feet: two spheres, one at each hit, a second apart
+    NeonMatch f{{kFloor, {{-3000, -3000, 600}, {3000, 3000, 700}}}};
+    f.in.look = {0, 0, -1};
+    f.press(AbilityQ);
+    f.run(.9f);
+    verifies("not concussed before the sphere", f.kit.sight.concuss, -1, -1);
+    int starts = 0, ends = 0, fading = 0;
+    float first = -1, shortly = -1;
+    f.run(3.2f, [&] {
+        for (const AbilityEvent& e : f.kit.events) {
+            starts += e.name == "concussed";
+            ends += e.name == "concussed.end";
+            fading += e.name == "concussed.fading";
+        }
+        f.kit.events.clear();
+        if (starts && first < 0) first = f.kit.sight.concuss;
+        else if (starts && shortly < 0 && f.kit.sight.concussFor >= .5f) shortly = f.kit.sight.concuss;
+    });
+    verifies("it begins once, at level 0", float(starts) + first, 1, 1.01f);
+    // alone it would be 0.2 of the way; the second sphere, a little later, is less through and counts
+    verifies("0.5 s later the second sphere counts", shortly, .05f, .19f);
+    verifies("its sound fades once, at 0.85", float(fading), 1, 1);
+    verifies("and it ends once", float(ends), 1, 1);
+    verifies("not concussed after it", f.kit.sight.concuss, -1, -1);
+    // dying or a new round takes it away
+    NeonMatch d{{kFloor, {{-3000, -3000, 600}, {3000, 3000, 700}}}};
+    d.in.look = {0, 0, -1};
+    d.press(AbilityQ);
+    d.run(1.2f);
+    verifies("concussed", float(d.kit.sight.concuss >= 0), 1, 1);
+    d.kit.drop();
+    verifies("not after dying", d.kit.sight.concuss, -1, -1);
+}
+
+// FXC_Sprinter_4_Tunnel_Blind: the overlay of the one whose eyes are by a wall of Fast Lane, the player who threw it too.
+static void fastLaneBlind() {
+    verifies("the curve: whole up to 21 uu", Neon::laneBlind(21), 1, 1);
+    verifies("and none from 60", Neon::laneBlind(60), 0, 0);
+    verifies("in between at 40", Neon::laneBlind(40), .01f, .99f);
+    const auto at = [](float y, float seconds) {
+        NeonMatch m{{kFloor}};
+        m.press(AbilityC);
+        m.run(seconds, [&] {
+            m.p.pos = {1000, y, 0};
+            m.p.vel = {};
+        });
+        return m.kit.sight;
+    };
+    verifies("nothing before the damage begins (0.6 s)", at(165, .6f).veil, 0, 0);
+    const AbilitySight by = at(165, 1.5f);
+    verifies("10 from a wall: all of it", by.veil, 1, 1);
+    verifies("in the game's colors", by.veilMain.z + by.veilFringe.x, .916666f + .023935f - .001f, .916667f + .023935f + .001f);
+    verifies("50 from it: some", at(125, 1.5f).veil, .01f, .99f);
+    verifies("in the middle of the lane: none", at(0, 1.5f).veil, 0, 0);
+    verifies("nor once the damage has stopped", at(165, 5.6f).veil, 0, 0);
+}
+
 static void overdrive() {
     NeonMatch m{{kFloor}};
     m.press(AbilityX);
@@ -1109,6 +1206,8 @@ int main() {
     wallMesh();
     fastLaneWalls();
     relayBolt();
+    concussed();
+    fastLaneBlind();
     overdrive();
     overdriveBeam();
     neonPairs();

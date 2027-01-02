@@ -65,6 +65,8 @@ These are in shared files but only know one agent. Make each one general when th
 | `Weapon.Abilities.cs` | the sound that depends on how many knives are left |
 | `AbilityInput` | there is no second press with a target, such as a place on a map |
 | `ability_view.cpp` | Jett's arms keep their first locomotion (pace-weighted idle, run and walk); only kits with `armsLocomotion` (Neon) use `arms_locomotion.h` |
+| `ability_view.cpp` | `screenNumbers` knows three meshes in front of the camera by name: `concuss.border`, `concuss.blind` and `veil` (a wall's overlay) |
+| `Renderer::post` | the only program of a post process material written is `Concuss_Post`'s |
 
 Already general, since Neon: the damage, reach and kill feed name of the shots (`shotDamage`, `shotRange`, `shotCause`); the events bots
 hear (`AbilityEvent::loud`); blasts that daze the bots (`blasts`); walls that only hide (`screens`, checked by `World::sees`); damage per
@@ -85,7 +87,14 @@ the two ways out of a jump are `bIsJumping` negated by their copy records), thei
 jump 0.2, landing in 0.1 and out in 0.5 when less than 0.01 s is left, or 0.4 s above 150 uu/s, idle to crouched 0.2), the idle and the
 movement additives across `SmoothedMovementAdditiveAlpha` (eased at 6 while crouching changes) with the jump added over them, walk, run
 and crouch walk repeating at `TempMovementSpeedModifier` (not at the player's speed), and the alphas of the layer over the pose
-(`1 - 0.6 GunKickBackAlpha - Additive_DisableCurve`) and of the two aim offsets.
+(`1 - 0.6 GunKickBackAlpha - Additive_DisableCurve`) and of the two aim offsets. And what the rules do to the player's own eyes
+(`AbilityKit::sight`, `AbilitySight`): being concussed (`concussion.h`, the same for every character: the requests of
+`Comp_Actor_Concussable`, its level, the curves of `Buff_Global_Concuss` and of `FXC_Global_ConcussedWavy_Prototype` and the oscillation
+of `CameraShake_Global_Concussed`), which the app turns into speed, fire rate, no zoom and a shake of the view (not of the aim); meshes
+in front of the camera whose material numbers follow the rules (`AbilityScreen` in `Weapon.Abilities.cs`, dials found as for the walls,
+a number moved by two axes of a color takes both); and a post process material of the game after the tone curve (`AbilityPost`,
+`Renderer::post`). Any agent whose kit writes `sight` and whose set appends `ConcussEvents`, `ConcussEffects`, `ConcussScreens` and
+`ConcussPosts` shows a concussion.
 
 Things that are aimed on the map, turrets and traps do not exist yet. They are new pieces, and it is worth choosing the next agent knowing
 that one who smokes or moves costs much less than one who builds.
@@ -93,7 +102,16 @@ that one who smokes or moves costs much less than one who builds.
 ## Neon: what is still open
 
 - The strafe limit of High Gear (`ForceModule_Sprinter_E_StrafeReduction`) is left out.
-- The player's own concussion and the blindness inside Fast Lane (`FXC_Sprinter_4_Tunnel_Blind`) are only events: nothing on screen or aim.
+- The player's own concussion: `SpreadRecoveryModifier` and `DashSpeedMultiplier` (0.5) of `Buff_Global_Concuss` are not applied (the
+  native code that reads them is not decompiled, and whether the slide is a dash is not known); `MovementSlow` is taken as 1 + its value
+  times the speed (our reading); `MinimapBlinded` has no minimap. The shake has no roll (the camera has none); `EOO_OffsetMax` is read as
+  the peak (pi / 2) and the random start of the yaw is 0. The game ticks the requests every 0.2 s on the server; here they end exactly.
+- The blindness inside Fast Lane (`FXC_Sprinter_4_Tunnel_Blind`): `WallMesh.DistanceToWall` is native and not decompiled (its arguments
+  0.5, (200, 0) and 0 are not used); our reading is the flat distance from the eye to the opened part of each side, plus the height
+  outside it. The player takes no wall damage, so the HUD overlay of `FXC_Sprinter_ShockDamage_Feedback` (`Sprinter_Damage_Overlays_Inst`)
+  does not show.
+- The meshes in front of the camera are drawn over the hands and everything else, through the hands' lens (our choice: the game sorts them
+  with the rest of what is translucent); only the first material of each is moved. Their place and look are to be checked by eye.
 - Fast Lane hurts only the bots and the wall goes level at the height of the eyes whatever the pitch. What is seen of it: the dart
   (`Projectile_Neon_C_Tunnel_Cosmetic`, 6000 uu/s, its particle and the two legs), its hit on a wall (`FXC_Sprinter_4_ProjectileImpact`),
   the floor marks (`Sprinter_C_GroundDecals`, every other point, laid at 15000 uu/s, stopped 0.05 s after the end and taken with the

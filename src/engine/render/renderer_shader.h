@@ -158,6 +158,21 @@ float4 psF(float4 p : SV_Position) : SV_Target {
     return float4(lerp(lerp(c[0], c[1], f.x), lerp(c[2], c[3], f.x), f.y), 1);
 }
 
+// Concuss_Post, as its program does it after the tone curve (see Renderer::post). tImg: the screen; tFlash: the glow texture;
+// bmin: 1 / size; color: the amount, and Warp and Warp2 times it. The weights of the grey are the program's.
+float4 psPost(float4 p : SV_Position) : SV_Target {
+    static const float3 kGrey = float3(.3, .59, .11);
+    float2 uv = p.xy * bmin.xy;
+    float glow = tFlash.SampleLevel(sFlash, uv, 0).r;
+    float2 pull = (uv - .5) * glow;
+    float3 a = tImg.SampleLevel(sFlash, uv + pull * color.y, 0).rgb, b = tImg.SampleLevel(sFlash, uv + pull * color.z, 0).rgb;
+    float3 c = lerp(lerp(b, a, .5), tImg.SampleLevel(sFlash, uv, 0).rgb, .3);
+    float3 out0 = lerp(c, dot(c, kGrey), color.x);
+    float3 s = saturate(c);
+    float3 in0 = lerp(s, dot(s, kGrey), .45 * color.x);
+    return float4(max(lerp(out0, in0, glow), 0), 1);
+}
+
 // The screen on the window, whatever the shape of each one. bmin: 1 / size of the window
 float4 psStretch(float4 p : SV_Position) : SV_Target { return float4(tImg.SampleLevel(sFlash, p.xy * bmin.xy, 0).rgb, 1); }
 

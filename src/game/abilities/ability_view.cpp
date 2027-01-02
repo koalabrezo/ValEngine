@@ -1,4 +1,5 @@
 #include "game/abilities/ability_view.h"
+#include "game/abilities/concussion.h"
 #include "game/abilities/wall_mesh.h"
 #include "game/weapons/clip_pose.h"
 #include "game/weapons/impacts.h"
@@ -46,6 +47,48 @@ namespace {
         y = y * (1 / std::sqrt(dot(y, y)));
         const Vec3 z = cross(x, y);
         return {x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, at.x, at.y, at.z, 1};
+    }
+
+    // The numbers of a material as the rules give them now, in its own buffer.
+    void upload(Renderer& v, Paint& p, const std::vector<float>& now) {
+        ID3D11DeviceContext* x = v.ctx();
+        if (!p.living) {
+            const CD3D11_BUFFER_DESC d(UINT(now.size() * 4), D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
+            if (FAILED(v.dev()->CreateBuffer(&d, nullptr, &p.living))) return;
+        }
+        D3D11_MAPPED_SUBRESOURCE r;
+        if (FAILED(x->Map(p.living.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &r))) return;
+        std::memcpy(r.pData, now.data(), now.size() * 4);
+        x->Unmap(p.living.Get(), 0);
+        p.alive = true;
+    }
+
+    // What each mesh in front of the camera shows now, by its name and the roles of its material (see the extractor); false: it is
+    // not seen. FXC_Global_ConcussedWavy_Prototype: the border while concussed, the flat overlay only while its alpha is above 0.
+    // FXC_Sprinter_4_Tunnel_Blind: the veil of a wall, while its alpha is.
+    bool screenNumbers(const std::string& screen, const AbilitySight& s, std::map<std::string, float>& out) {
+        out.clear();
+        if (screen == "concuss.border") {
+            if (s.concuss < 0) return false;
+            out["amount"] = concussion::border(s.concuss);
+            return true;
+        }
+        if (screen == "concuss.blind") {
+            if (s.concuss < 0 || concussion::blind(s.concuss) <= 0) return false;
+            out["alpha"] = concussion::blind(s.concuss);
+            return true;
+        }
+        if (screen == "veil") {
+            if (s.veil <= 0) return false;
+            out["alpha"] = s.veil;
+            for (const auto& [role, c] : {std::pair{"main", s.veilMain}, {"fringe", s.veilFringe}}) {
+                out[std::string(role) + ".x"] = c.x;
+                out[std::string(role) + ".y"] = c.y;
+                out[std::string(role) + ".z"] = c.z;
+            }
+            return true;
+        }
+        return false;
     }
 }
 
@@ -107,6 +150,22 @@ struct AbilityView::Data {
     };
     std::vector<Beam> beams;
     std::map<std::string, Impacts::Curve> impacts;  // what shots leave on walls: their size by distance
+    // Meshes in front of the camera (AbilityScreen): how far ahead, their model, the material the rules move and its dials.
+    struct Screen {
+        std::string name;
+        float ahead = 0;
+        Model model;
+        int mat = -1;
+        std::vector<Dial> dials;
+    };
+    std::vector<Screen> screens;
+    // Post process materials (AbilityPost): the texture they read and their numbers, in the order the extractor names them.
+    struct Post {
+        std::string name;
+        int texture = -1;
+        std::vector<float> numbers;
+    };
+    std::vector<Post> posts;
 };
 
 bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::string& error) try {
@@ -114,6 +173,19 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
     auto o = std::make_shared<Data>();
     FileReader l = openLook(file, kVersion);
     ID3D11Device* d = v.dev();
+    const auto readDials = [&](std::vector<Data::Dial>& dials, const char* of) {
+        for (size_t n = l.count(8); n > 0; n--) {
+            Data::Dial& q = dials.emplace_back();
+            q.role = l.text();
+            for (size_t k = l.count(12); k > 0; k--) {
+                std::array<float, 3> a;
+                l.copy(a.data(), 12);
+                if (!(a[0] >= 0 && a[0] < 65536) || !std::isfinite(a[1]) || !std::isfinite(a[2]))
+                    throw std::runtime_error(std::string("bad number of ") + of);
+                q.at.push_back(a);
+            }
+        }
+    };
     std::vector<TextureCpu> ts;
     std::vector<PaintCpu> pt;
     readMaterials(l, ts, o->mat);
@@ -184,17 +256,7 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
             const int m = l.one<int>();
             if (m < 0 || size_t(m) >= o->mat.size()) throw std::runtime_error("bad material of a wall");
             (k ? w.rim : w.inner) = m;
-            for (size_t n = l.count(8); n > 0; n--) {
-                Data::Dial& d = w.dials[k].emplace_back();
-                d.role = l.text();
-                for (size_t q = l.count(12); q > 0; q--) {
-                    std::array<float, 3> a;
-                    l.copy(a.data(), 12);
-                    if (!(a[0] >= 0 && a[0] < 65536) || !std::isfinite(a[1]) || !std::isfinite(a[2]))
-                        throw std::runtime_error("bad number of a wall");
-                    d.at.push_back(a);
-                }
-            }
+            readDials(w.dials[k], "a wall");
         }
     }
     for (size_t left = l.count(48); left > 0; left--) {
@@ -233,6 +295,27 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
             const float x = l.one<float>(), y = l.one<float>();
             if (!std::isfinite(x) || !std::isfinite(y)) throw std::runtime_error("bad curve of an impact");
             c.emplace_back(x, y);
+        }
+    }
+    for (size_t left = l.count(16); left > 0; left--) {
+        Data::Screen& s = o->screens.emplace_back();
+        s.name = l.text();
+        s.ahead = l.one<float>();
+        if (!(s.ahead > 0 && s.ahead < 1000)) throw std::runtime_error("bad screen of an ability");
+        if (l.one<int>()) s.model = readModel(l, d, o->mat.size());
+        s.mat = l.one<int>();
+        if (s.mat < 0 || size_t(s.mat) >= o->mat.size()) s.mat = -1;  // its material was not read: see the log of the extractor
+        readDials(s.dials, "a screen");
+    }
+    for (size_t left = l.count(12); left > 0; left--) {
+        Data::Post& p = o->posts.emplace_back();
+        p.name = l.text();
+        p.texture = l.one<int>();
+        if (p.texture >= int(ts.size())) throw std::runtime_error("bad texture of a post process");
+        for (size_t n = l.count(4); n > 0; n--) {
+            const float x = l.one<float>();
+            if (!std::isfinite(x)) throw std::runtime_error("bad number of a post process");
+            p.numbers.push_back(x);
         }
     }
     for (const auto& [name, e] : o->events) o->ended.insert(e.ends.begin(), e.ends.end());
@@ -538,17 +621,6 @@ void AbilityView::drawWalls(Renderer& v, const AbilityKit& kit) {
     ID3D11DeviceContext* x = v.ctx();
     BoneMatrices one{};
     one[0] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};  // the mesh is already in the world
-    const auto upload = [&](Paint& p, const std::vector<float>& now) {
-        if (!p.living) {
-            const CD3D11_BUFFER_DESC d(UINT(now.size() * 4), D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
-            if (FAILED(v.dev()->CreateBuffer(&d, nullptr, &p.living))) return;
-        }
-        D3D11_MAPPED_SUBRESOURCE r;
-        if (FAILED(x->Map(p.living.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &r))) return;
-        std::memcpy(r.pData, now.data(), now.size() * 4);
-        x->Unmap(p.living.Get(), 0);
-        p.alive = true;
-    };
     for (const AbilityWall& a : kit.walls) {
         const auto found = data_->walls.find(a.look);
         if (found == data_->walls.end()) continue;
@@ -595,7 +667,7 @@ void AbilityView::drawWalls(Renderer& v, const AbilityKit& kit) {
                 if (float x0 = 0; value(d.role, x0))
                     for (const auto& [index, times, plus] : d.at)
                         if (size_t(index) < now.size()) now[size_t(index)] = plus + times * x0;
-            upload(p, now);
+            upload(v, p, now);
         }
         std::vector<int> ending;
         if (a.ending) {
@@ -928,13 +1000,17 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
     pi_.originals.scene(nullptr);
 }
 
-void AbilityView::drawOver(Renderer& v, const Frame& f) {
+void AbilityView::drawOver(Renderer& v, const Frame& f, const AbilityKit& kit) {
     if (!data_) return;
     mine_.step(f.dt, 0, [&](const std::string&, Matrix& at) {
         at = eyeOf(f.cam);
         return true;
     }, eyeOf(f.cam));
-    if (!mine_.count()) return;
+    std::map<std::string, float> numbers;
+    const bool screens = std::any_of(data_->screens.begin(), data_->screens.end(), [&](const Data::Screen& s) {
+        return screenNumbers(s.name, kit.sight, numbers);
+    });
+    if (!mine_.count() && !screens) return;
     v.clearDepth();
     // through the same lens as the hands: their edges are out of the screen
     Camera lens = f.cam;
@@ -946,8 +1022,52 @@ void AbilityView::drawOver(Renderer& v, const Frame& f) {
     v.copyDepth(z, mark);
     pi_.originals.depth(z, mark);
     mine_.draw(v, pi_.originals, f.cam);
+    if (screens) drawScreens(v, f, kit);
     pi_.originals.depth(nullptr, nullptr);
     pi_.originals.scene(nullptr);
+}
+
+// The meshes in front of the camera, the farthest first, over everything else and its effects on the eyes (our choice: the game
+// sorts them with the rest of what is translucent, and the hands are rarely nearer than 17). They are in the camera's space of
+// UE, +Y to the right: the engine's turned over, whose faces the painter turns too. Drawn through the lens of the hands, like the
+// effects on the eyes: FullScreen_Overlay (24 by 13.5) at 16.99 ahead fills 70 degrees, the width of that lens.
+void AbilityView::drawScreens(Renderer& v, const Frame& f, const AbilityKit& kit) {
+    const Matrix eye = eyeOf(f.cam);
+    std::vector<const Data::Screen*> order;
+    for (const Data::Screen& s : data_->screens) order.push_back(&s);
+    std::stable_sort(order.begin(), order.end(), [](const Data::Screen* a, const Data::Screen* b) { return a->ahead > b->ahead; });
+    std::map<std::string, float> numbers;
+    for (const Data::Screen* s : order) {
+        if (s->model.sections.empty() || s->mat < 0 || !screenNumbers(s->name, kit.sight, numbers)) continue;
+        Paint& p = data_->pin[size_t(s->mat)];
+        if (!p.exists) continue;
+        // every axis of a color was tried with the others at 0: a number two of them move takes the sum of what each adds
+        std::vector<float> now = p.normal;
+        std::vector<bool> set(now.size());
+        for (const Data::Dial& d : s->dials)
+            if (const auto found = numbers.find(d.role); found != numbers.end())
+                for (const auto& [index, times, plus] : d.at)
+                    if (const size_t i = size_t(index); i < now.size()) {
+                        if (!set[i]) now[i] = plus;
+                        set[i] = true;
+                        now[i] += times * found->second;
+                    }
+        upload(v, p, now);
+        BoneMatrices one{};
+        one[0] = Matrix{1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, s->ahead, 0, 0, 1} * eye;
+        pi_.draw(v.ctx(), s->model, one, data_->mat, data_->tex, data_->pin, one[0], true);
+    }
+}
+
+// Concuss_Post while concussed: its Concuss_Fullscreen is Curve_Global_ConcussedWavy_FullScreen at the level (UpdateMaterialParameters).
+void AbilityView::post(Renderer& v, const AbilityKit& kit) const {
+    if (!data_ || kit.sight.concuss < 0) return;
+    for (const Data::Post& p : data_->posts) {
+        if (p.name != "concuss" || p.numbers.size() < 2) continue;
+        const float amount = concussion::fullscreen(kit.sight.concuss);
+        if (amount <= 0) continue;
+        v.post({p.texture >= 0 ? data_->tex[size_t(p.texture)].Get() : nullptr, amount, p.numbers[0], p.numbers[1]});
+    }
 }
 
 std::string AbilityView::list() const {

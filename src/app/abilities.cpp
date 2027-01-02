@@ -10,6 +10,8 @@ bool App::usesAbilities() const { return abilities && !rhythm && !editor && !lev
 
 bool App::abilityInHand() const { return usesAbilities() && abilities->takesHands(); }
 
+bool App::concussed() const { return usesAbilities() && abilities->sight.concuss >= 0; }
+
 // Read from the game once, in the background.
 void App::pollAbilities() {
     if (abilitiesOf != agentInUse) {

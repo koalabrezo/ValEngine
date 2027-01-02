@@ -23,6 +23,7 @@ namespace {
     constexpr float kLaneLasts = 4, kLaneTells = 1, kDissolves = 2, kLowerAfter = .05f, kLowers = .5f, kLowerTo = 4600;
     constexpr float kBurnsAfter = .25f, kBurns = 1 / .033333f, kBurnsNear = 85;  // WallDamageStartDelay; Buff_Sprinter_4_Shocked; HorizontalDistanceToWall
     constexpr float kLaneSpeed = 15000;  // Projectile_Neon_C_Tunnel: it lays the points, and the floor marks, as it passes them
+    constexpr float kWallOpens = 15000;  // WallOpenSpeed of GameObject_Sprinter_4_Tunnel
     constexpr float kGone = .5f;  // after DeactivateTimeline, the Delay before K2_DestroyActor takes the floor marks with it
     // Projectile_Neon_C_Tunnel_Cosmetic: FiniteSpeedMovement, Comp_Projectile_MaximumRange; Comp_Projectile_CosmeticProjectileOffset in
     // first person starts 100 below and comes to the line in 0.5 s (our choice: at a steady pace, the component's logic is not read)
@@ -32,6 +33,8 @@ namespace {
     constexpr float kBounce = .9f, kFriction = .1f, kBoltLasts = 5, kBoltRange = 10000, kOffWall = 100, kFindFloor = 5000;
     constexpr int kBounces = 1;
     constexpr float kSphereWaits = 1, kSphereRadius = 500, kSphereBelow = 3.66f, kSphereAbove = 586.3f, kConcuss = 2.5f;
+    // FXC_Sprinter_4_Tunnel_Blind: the colors it gives AddOrUpdateSmokeOverlay, ColorMain and ColorFringe
+    constexpr Vec3 kVeilMain{.05915f, .279977f, .916667f}, kVeilFringe{.023935f, .058606f, .916667f};
     // Ability_Sprinter_X and Gun_Sprinter_X_HeavyLightningGun_Production
     constexpr float kFirstDraw = 0 + 1, kDrawAgain = .3f;  // ReadyingTimes[0] and TimedState_SummonCommit; ReadyingTimes[1]
     constexpr float kBeamEvery = 1 / 20.f, kBeamRefills = 20, kRefillsAfter = .5f, kOverheat = 1;
@@ -69,7 +72,9 @@ void Neon::refill() {
     fuel_ = 1;  // ResetFuelOnRoundStart
     sprint_ = summoned_ = firing_ = false;
     sprinted_ = slide_ = cool_ = 9999;
-    buffered_ = ready_ = wait_ = overheat_ = dazed_ = 0;
+    buffered_ = ready_ = wait_ = overheat_ = 0;
+    concussion_.clear();
+    sight = {};
     beamAmmo_ = float(kBeamMagazine);
     fill();
     asked_ = {};
@@ -102,6 +107,10 @@ void Neon::drop() {
     slide_ = 9999;
     buffered_ = 0;
     asked_ = {};
+    // the FXCs of the concussion and of the overlay only show on a character alive (AresActorIsAliveAndValid)
+    if (concussion_.on()) say("concussed.end");
+    concussion_.clear();
+    sight = {};
     show();
 }
 
@@ -368,8 +377,9 @@ void Neon::spheres(const Player& p, float dt) {
         say("bolt.blast", s.id, s.center);
         if (std::hypot(p.pos.x - s.center.x, p.pos.y - s.center.y) <= kSphereRadius && p.pos.z <= s.center.z + kSphereAbove
             && p.pos.z + p.height >= s.center.z - kSphereBelow) {
-            dazed_ = kConcuss;
-            say("concussed");
+            // ApplyConcuss(Concuss Duration): the buff, and what it shows, only comes when there was none
+            if (!concussion_.on()) say("concussed");
+            concussion_.add(kConcuss);
         }
         s.id = 0;
     }
@@ -448,6 +458,35 @@ void Neon::lanes(float dt) {
     std::erase_if(walls_, [&](const Wall& w) { return w.age >= end + kDissolves + kGone; });
 }
 
+float Neon::laneBlind(float d) { return curvePiece(d, 21, 1, -.08389532f, 60, 0, -.008386965f); }
+
+// FXC_Sprinter_4_Tunnel_Blind is applied to whoever the walls' Comp_Actor_WallMeshOverlap finds (HorizontalDistanceToWall, the same
+// band and the same time as the damage: it is turned on after WallDamageStartDelay and off when the damage stops), the player who
+// threw it too: nothing there asks for the team. While WallActive it sets the overlay to BlindCurve(GetDistanceToWall) times
+// CurrentMaxAlpha, with its own two colors. GetDistanceToWall is the smaller, of the two walls, of X + |Y| of the native
+// WallMesh::DistanceToWall(the eyes, WallFormingTime, WallOpenSpeed, 0.5, (200, 0), 0), which is not decompiled. Our reading: X
+// the distance across from the eyes to the part of the wall that has opened, Y how far the eyes are above or below it; the three
+// last arguments are left out.
+void Neon::blind(const Vec3& eye, const Vec3& feet) {
+    sight.veil = 0;
+    sight.veilMain = kVeilMain;
+    sight.veilFringe = kVeilFringe;
+    if (harm(feet) <= 0) return;
+    const float end = kLaneUp + kLaneLasts;
+    float nearest = 1e9f;
+    for (const Wall& w : walls_) {
+        if (w.age < kLaneUp + kBurnsAfter || (w.age >= end && decal(w.age - end) <= .5f)) continue;
+        const float open = (w.age - kLaneUp) * kWallOpens;  // from WallFormingTime, set when the walls are up
+        for (const auto& side : w.sides)
+            for (size_t i = 0; i + 1 < side.size() && w.along[i] <= open; i++) {
+                const float low = std::min(side[i].z, side[i + 1].z), high = std::max(side[i].z, side[i + 1].z) + kLaneHigh;
+                const float above = eye.z > high ? eye.z - high : eye.z < low ? low - eye.z : 0;
+                nearest = std::min(nearest, flatDistance(eye, side[i], side[i + 1]) + above);
+            }
+    }
+    sight.veil = nearest < 1e9f ? std::clamp(laneBlind(nearest), 0.f, 1.f) : 0;
+}
+
 float Neon::harm(const Vec3& feet) const {
     const float end = kLaneUp + kLaneLasts;
     for (const Wall& w : walls_) {
@@ -500,7 +539,12 @@ void Neon::beam(const AbilityInput& in, float dt) {
 void Neon::step(const AbilityInput& in, const Player& p, const World& world, float dt) {
     t_ += dt;
     sprinted_ += dt;
-    dazed_ = std::max(0.f, dazed_ - dt);
+    if (concussion_.on()) {
+        const float before = concussion_.level();
+        concussion_.step(dt);
+        if (!concussion_.on()) say("concussed.end");
+        else if (before < concussion::kFadeSound && concussion_.level() >= concussion::kFadeSound) say("concussed.fading");
+    }
     if (slide_ < kSlideLasts && (slide_ += dt) >= kSlideLasts) {
         slide_ = 9999;
         say("slide.end");
@@ -508,7 +552,10 @@ void Neon::step(const AbilityInput& in, const Player& p, const World& world, flo
     burn(dt);
     flyBolts(world, dt);
     spheres(p, dt);
+    sight.concuss = concussion_.on() ? concussion_.level() : -1;
+    sight.concussFor = concussion_.sinceStart();
     lanes(dt);
+    blind(in.eye, p.pos);
     flyDarts(dt);
 
     const bool fireClick = in.fire && !lastFire_, burstClick = in.burst && !lastBurst_;

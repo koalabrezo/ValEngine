@@ -14,7 +14,7 @@
 
 class AbilityView {
 public:
-    static constexpr const char* kVersion = "TRJ6";
+    static constexpr const char* kVersion = "TRJ7";
     using Ear = SpikeView::Ear;
     using Frame = SpikeView::Frame;
     bool init(Renderer& v, const std::filesystem::path& file, std::string& error);
@@ -50,7 +50,10 @@ public:
         bool slowly = false, crouched = false, onGround = true;
     };
     void drawHands(Renderer& v, const Frame& f, const Hands& hands, const AbilityKit& kit, const Steps& steps);
-    void drawOver(Renderer& v, const Frame& f);  // on the eyes of the player, over the hands
+    // On the eyes of the player, over the hands: the effects on the camera and the meshes in front of it that the rules show
+    // (AbilitySight).
+    void drawOver(Renderer& v, const Frame& f, const AbilityKit& kit);
+    void post(Renderer& v, const AbilityKit& kit) const;  // after Renderer::close: the post process materials the rules show
     std::string list() const;  // for the tests: what is playing
 private:
     struct Clip;
@@ -63,6 +66,7 @@ private:
     void frame(Renderer& v, const Frame& f, const Camera& lens, float fov);
     void drawFlights(ID3D11DeviceContext* x, bool translucent);
     void drawWalls(Renderer& v, const AbilityKit& kit);
+    void drawScreens(Renderer& v, const Frame& f, const AbilityKit& kit);
     bool fog(Renderer& v, const Frame& f, const AbilityKit& kit);
     void beam(Renderer& v, const Frame& f, const AbilityKit& kit);
     void beamAir(bool air);

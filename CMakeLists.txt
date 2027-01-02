@@ -37,6 +37,7 @@ add_library(val_rules STATIC
   src/engine/render/occlusion.cpp
   src/engine/render/skin_points.cpp
   src/game/abilities/ability_kit.cpp
+  src/game/abilities/concussion.cpp
   src/game/abilities/jett.cpp
   src/game/abilities/neon.cpp
   src/game/abilities/wall_mesh.cpp

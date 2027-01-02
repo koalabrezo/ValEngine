@@ -199,6 +199,7 @@ private:
     // abilities.cpp
     bool usesAbilities() const;
     bool abilityInHand() const;  // the weapon is away
+    bool concussed() const;      // by the player's own ability (AbilitySight)
     void pollAbilities();
     void refillAbilities();
     void abilityKeys();

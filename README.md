@@ -123,8 +123,9 @@ You play as Jett in every mode but the rhythm one: smoke (C, hold to bend it), U
 Blade Storm (X, left button for one knife, right button for all of them), and holding the jump key glides. The keys are in the Controls
 page. Smokes also hide you from the bots.
 
-With Neon's hands you play as Neon: Fast Lane (C, two walls that hide and hurt), Relay Bolt (Q, a bolt that bounces once and dazes the
-bots near each hit), High Gear (E to run faster on fuel, E or the left button to stop, the right button to slide once a round) and
+With Neon's hands you play as Neon: Fast Lane (C, two walls that hide and hurt, and turn the screen blue when you stand in one), Relay
+Bolt (Q, a bolt that bounces once and dazes the bots near each hit, and you too: the screen greys, warps and shakes, and you move and fire
+slower and cannot zoom until it wears off), High Gear (E to run faster on fuel, E or the left button to stop, the right button to slide once a round) and
 Overdrive (X, a beam that fires with the left button while you run, until the fuel is gone; kills fill it). The fuel shows on the game's
 own fuel gauge above the abilities and fills slowly by itself.
 
