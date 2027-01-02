@@ -57,6 +57,7 @@ void DefenseDrill::begin() {
     downAt_ = -1;
     end_ = End::None;
     came_ = gone_ = 0;
+    supportQuota_ = plan_.balancedRetake ? 1 + int(rng_() % 2) : 0;
     spike_.reset();
     if (plan_.spike) spike_.emplace(*plan_.spike, false);
     defusing_ = false;
@@ -120,6 +121,32 @@ void DefenseDrill::tick(float dt) {
 // Never where another one stands, nor the same place twice in a row; out of the sight of the player whenever there is a way.
 std::optional<size_t> DefenseDrill::draw(const std::vector<Bot>& list, const Vec3& eye) {
     constexpr float kRoom = 90;
+    if (plan_.balancedRetake) {
+        const bool wantSupport = came_ >= plan_.enemies - supportQuota_;
+        std::vector<size_t> eligible, spread, elevated, lower;
+        for (size_t i = 0; i < plan_.spots.size(); ++i) {
+            const auto& s = plan_.spots[i];
+            if (s.support != wantSupport) continue;
+            if (std::any_of(list.begin(), list.end(), [&](const Bot& b) { return b.alive && away(b.j.pos - s.pos) < kRoom; })) continue;
+            eligible.push_back(i);
+            if (std::none_of(list.begin(), list.end(), [&](const Bot& b) { return b.alive && away(b.j.pos - s.pos) < 240; }))
+                spread.push_back(i);
+        }
+        auto& pool = spread.empty() ? eligible : spread;
+        if (pool.empty()) return {};
+        if (wantSupport && supportQuota_ == 2 && spike_) {
+            bool alreadyHigh = false;
+            for (const Actor& a : actors_) if (a.alive && plan_.spots[a.spot].support
+                && plan_.spots[a.spot].pos.z > spike_->pos().z + 180) alreadyHigh = true;
+            for (size_t i : pool)
+                (plan_.spots[i].pos.z > spike_->pos().z + 180 ? elevated : lower).push_back(i);
+            auto& prefer = alreadyHigh ? lower : elevated;
+            if (!prefer.empty()) return prefer[rng_() % prefer.size()];
+        }
+        // Unlike a rush, these positions are all part of the post-plant setup.
+        // Do not favor hidden enemies over valid site angles.
+        return pool[rng_() % pool.size()];
+    }
     std::vector<size_t> hidden, seen;
     for (size_t i = 0; i < plan_.spots.size(); i++) {
         const Vec3& at = plan_.spots[i].pos;
@@ -154,7 +181,7 @@ std::optional<Vec3> DefenseDrill::appear(size_t which, const std::vector<Bot>& l
     last_ = spot;
     gap_ = plan_.gap * between(.6f, 1.4f);
     // one that starts next to it may come along
-    if (!followed && rng_() % 100 < 50) {
+    if (!plan_.balancedRetake && !followed && rng_() % 100 < 50) {
         std::vector<size_t> near;
         for (size_t i = 0; i < plan_.spots.size(); i++)
             if (i != *spot && away(plan_.spots[i].pos - s.pos) < 600) near.push_back(i);

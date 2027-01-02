@@ -32,6 +32,10 @@ bool DrillPlan::settle() {
     atOnce = std::clamp(atOnce, 1, kMostAtOnce);
     gap = std::isfinite(gap) ? std::clamp(gap, 0.f, 20.f) : 2;
     enemies = std::clamp(enemies, 0, kMostEnemies);
+    if (balancedRetake) {
+        const auto supports = std::count_if(spots.begin(), spots.end(), [](const DrillSpot& s) { return s.support; });
+        balancedRetake = defense && spike && enemies == 5 && atOnce == 5 && supports >= 2 && int(spots.size()) - supports >= 4;
+    }
     seconds = std::clamp(seconds, 0, 600);
     many = std::clamp(many, 1, 100);
     few = std::clamp(few, 1, many);
@@ -79,6 +83,8 @@ bool loadPlan(DrillPlan& plan, const std::filesystem::path& file) {
         else if (what == "fill") s >> p.few >> p.many;
         else if (what == "defense") p.defense = true, s >> p.atOnce >> p.gap;
         else if (what == "enemies") s >> p.enemies;
+        else if (what == "balance") p.balancedRetake = true;
+        else if (what == "support" && !p.spots.empty()) p.spots.back().support = true;
         else if (what == "spike") {
             SpikeSpot q;
             if (s >> q.pos.x >> q.pos.y >> q.pos.z >> q.yaw >> q.seconds) p.spike = q;
@@ -126,6 +132,7 @@ bool savePlan(const DrillPlan& p, const std::filesystem::path& file) {
     const auto place = [&](const Vec3& v) -> std::ostream& { return out << v.x << ' ' << v.y << ' ' << v.z; };
     out << kHeader << "\ntitle " << p.title << "\nmap " << p.map << "\nsite " << p.site << "\nseconds " << p.seconds << "\nfill " << p.few << ' ' << p.many << '\n';
     if (p.defense) out << "defense " << p.atOnce << ' ' << p.gap << '\n';
+    if (p.balancedRetake) out << "balance\n";
     out << "start ";
     place(p.start) << ' ' << p.yaw << '\n';
     if (p.spike) {
@@ -135,6 +142,7 @@ bool savePlan(const DrillPlan& p, const std::filesystem::path& file) {
     for (const DrillSpot& s : p.spots) {
         out << "spot ";
         place(s.pos) << ' ' << s.yaw << ' ' << s.gun << ' ' << s.crouched << ' ' << int(s.way) << '\n';
+        if (s.support) out << "support\n";
         for (const Vec3& v : s.path) {
             out << "path ";
             place(v) << '\n';

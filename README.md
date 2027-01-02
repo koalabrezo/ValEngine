@@ -70,7 +70,7 @@ are saved in `beatmaps/`, and the ones put there by hand show up in the list ([f
 
 A map has drills: rounds in one part of it, which the main menu lists by side, attack or defense, and by bomb site. F5 starts one again.
 
-The [competitive community drill pack](community-drills/bombsites-and-mid/README.txt) contains 203 drills across nine maps (143 attack and 60 defense). The defense pack consists entirely of 1v5 clutches with a pre-planted spike and five enemies holding randomized site positions; no infinite rushes. Dedicated attack drills practice tight corners and entry angles on every bombsite. The files and import codes are included; see the pack instructions.
+The [competitive community drill pack](community-drills/bombsites-and-mid/README.txt) contains 203 drills across nine maps (143 attack and 60 defense). The defense pack consists entirely of 1v5 clutches with a pre-planted spike and five enemies holding randomized positions: three to four on the site and one to two on its nearby entrances or elevated support positions; no infinite rushes. Dedicated attack drills practice tight corners and entry angles on every bombsite. The files and import codes are included; see the pack instructions.
 
 In Controls each action retains the original two binding slots. The same key or mouse button can be bound to multiple actions, such as Use Spike and an ability, without one assignment removing the other. Both bindings persist after restart. Right-click a slot or press Backspace while capturing to clear that slot.
 

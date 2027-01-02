@@ -17,6 +17,7 @@ struct DrillSpot {
     float yaw = 0;  // to where it looks; whoever comes from behind is not seen
     int gun = 13;  // see BotGun; -1: any of them
     bool crouched = false;  // while it waits
+    bool support = false;  // nearby Heaven/entry position, rather than a bombsite core mark
     std::optional<Vec3> opens;  // hides at pos and comes out to here when the player can be seen from it
     OpenWay way = OpenWay::Run;
     std::vector<Vec3> path;  // of a defense: where it goes from pos, one after the other; it stays at the last one
@@ -32,6 +33,7 @@ struct DrillPlan {
     Vec3 start;
     float yaw = 0;
     bool defense = false;  // the bots come to the player, without end; if not, the player goes to them
+    bool balancedRetake = false;  // 1v5: three or four site marks, one or two nearby support marks
     int atOnce = 3;  // of a defense: bots alive at the same time
     float gap = 2;  // of a defense: seconds from one to the next, more or less
     int seconds = 60;  // 0: no limit; with a spike, it is the spike who says

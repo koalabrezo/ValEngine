@@ -13,13 +13,13 @@ static void verifies(const char* name, bool ok) {
 static bool near(const Vec3& a, const Vec3& b) { return std::fabs(a.x - b.x) < .06f && std::fabs(a.y - b.y) < .06f && std::fabs(a.z - b.z) < .06f; }
 
 static bool same(const DrillPlan& a, const DrillPlan& b) {
-    bool r = a.title == b.title && a.site == b.site && a.map == b.map && near(a.start, b.start) && std::fabs(a.yaw - b.yaw) < .001f && a.defense == b.defense
+    bool r = a.title == b.title && a.site == b.site && a.map == b.map && near(a.start, b.start) && std::fabs(a.yaw - b.yaw) < .001f && a.defense == b.defense && a.balancedRetake == b.balancedRetake
         && a.seconds == b.seconds && a.few == b.few && a.many == b.many && a.spike.has_value() == b.spike.has_value() && a.spots.size() == b.spots.size();
     if (r && a.defense) r = a.atOnce == b.atOnce && std::fabs(a.gap - b.gap) < .01f;
     if (r && a.spike) r = near(a.spike->pos, b.spike->pos) && a.enemies == b.enemies && std::fabs(a.spike->seconds - b.spike->seconds) < .01f;
     for (size_t i = 0; r && i < a.spots.size(); i++) {
         const DrillSpot &s = a.spots[i], &q = b.spots[i];
-        r = near(s.pos, q.pos) && std::fabs(s.yaw - q.yaw) < .001f && s.gun == q.gun && s.crouched == q.crouched && s.way == q.way
+        r = near(s.pos, q.pos) && std::fabs(s.yaw - q.yaw) < .001f && s.gun == q.gun && s.crouched == q.crouched && s.way == q.way && s.support == q.support
             && s.opens.has_value() == q.opens.has_value() && (!s.opens || near(*s.opens, *q.opens)) && s.path.size() == q.path.size();
         for (size_t k = 0; r && k < s.path.size(); k++) r = near(s.path[k], q.path[k]);
     }
@@ -58,6 +58,11 @@ int main(int argc, char** argv) {
     verifies("an attack comes back the same", readDrillCode(code, q, why) && same(p, q));
     verifies("   and gives the same code", writeDrillCode(q) == code);
     verifies("a defense comes back the same", readDrillCode(writeDrillCode(d), q, why) && same(d, q));
+    DrillPlan balanced = d;
+    balanced.balancedRetake = true; balanced.enemies = balanced.atOnce = 5;
+    for (size_t i = 0; i < balanced.spots.size(); ++i) balanced.spots[i].support = i % 3 == 0;
+    const std::string balancedCode = writeDrillCode(balanced);
+    verifies("balanced retake code preserves site and support marks", balancedCode.starts_with("VALDRILL2-") && readDrillCode(balancedCode, q, why) && same(balanced, q));
     verifies("with a message around it", readDrillCode("look at this: " + code + "\nnice one", q, why) && same(p, q));
     verifies("with words right after it", readDrillCode(code + " nice one", q, why) && same(p, q));
     std::string broken = code;
@@ -71,7 +76,7 @@ int main(int argc, char** argv) {
         return !readDrillCode(text, kept, why) && !why.empty() && same(kept, d);
     };
     verifies("refuses what is not a code", refused("hello") && refused("") && refused("VALDRILL") && refused("VALDRILL1-"));
-    verifies("refuses one of a newer version", refused("VALDRILL2-" + code.substr(10)) && why.find("newer") != std::string::npos);
+    verifies("refuses one of a newer version", refused("VALDRILL3-" + code.substr(10)) && why.find("newer") != std::string::npos);
     bool all = true;
     for (size_t n = 0; n < code.size(); n++) all &= refused(code.substr(0, n));
     verifies("refuses one cut anywhere", all);

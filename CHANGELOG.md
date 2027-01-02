@@ -16,3 +16,9 @@
 - Added 40 dedicated bombsite-corner and entrance-angle attack drills and refocused existing entry-clear drills around site cover and chokes. Total: 203 drills (143 attack, 60 defense) across nine maps.
 - Validated the 203 drill files and codes, candidate floor/clearance checks, and the finite five-enemy defense behavior.
 - Bounded spike-route and post searches so a disconnected or distant candidate position cannot hold up retake startup; Haven B 1v5 verified in the Windows runtime.
+
+## Balanced 1v5 retake placements
+
+- Authored and validated 22 bombsite-core and 12 nearby support marks per retake (34 candidate marks total). The runtime draws exactly three or four core enemies and one or two nearby support enemies each round. It no longer prefers hidden positions over visible site angles in these specific drills.
+- Recalibrated the core positions using the installed map geometry and nearby floor levels, limited support marks to the immediate site area, and added an automated 40-round test of the allocation.
+- Added VALDRILL2 balanced retake metadata in the native code format; the previous VALDRILL1 attack codes remain unchanged.

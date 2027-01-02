@@ -308,6 +308,43 @@ int main() {
         verifies("   and lands there", b ? away(b->j.pos - s.path[1]) : 1e9f, 0, 80);
     }
 
+    // A balanced 1v5 selects three or four core marks and one or two
+    // nearby supports, regardless of whether supports are hidden from the player.
+    {
+        DrillPlan balanced = p;
+        balanced.atOnce = balanced.enemies = 5;
+        balanced.gap = 0;
+        balanced.spike = SpikeSpot{{-1500, 900, 0}, 0, 45};
+        balanced.balancedRetake = true;
+        balanced.spots.clear();
+        for (int i = 0; i < 16; ++i) {
+            DrillSpot s;
+            s.support = i >= 8;
+            s.pos = {s.support ? 2100.f + (i % 4) * 300.f : -1300.f + (i % 4) * 250.f,
+                     200.f + ((i % 8) / 4) * 350.f, 1};
+            s.yaw = kHalf;
+            balanced.spots.push_back(s);
+        }
+        DefenseDrill drill(balanced, m, waysOf(p, m));
+        int mixed = 0, one = 0, two = 0;
+        for (unsigned seed = 1; seed <= 40; ++seed) {
+            drill.reset(seed);
+            drill.tick(4);
+            std::vector<Bot> list;
+            int supports = 0;
+            for (size_t i = 0; i < 5; ++i) {
+                const auto pos = drill.appear(i, list, {-1500, 400, 166});
+                if (!pos) break;
+                Bot b; b.alive = true; b.j.pos = *pos; list.push_back(b);
+                supports += pos->x > 1900;
+            }
+            mixed += list.size() == 5 && supports >= 1 && supports <= 2;
+            one += supports == 1; two += supports == 2;
+        }
+        verifies("every balanced retake draws three or four core and one or two supports", float(mixed), 40, 40);
+        verifies("some rounds draw one support", float(one > 0), 1, 1);
+        verifies("some rounds draw two supports", float(two > 0), 1, 1);
+    }
     // A real 1v5 retake: five enemies hold their randomized spots, with
     // the spike already planted and no replenishment after an enemy dies.
     {

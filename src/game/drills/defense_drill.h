@@ -92,6 +92,7 @@ private:
     float gap_ = 0, sinceEnd_ = 0;  // gap_: seconds until the next one
     float downAt_ = -1;  // when the explosion took the player, after the end
     End end_ = End::None;
+    int supportQuota_ = 0;  // one or two of the five clutch opponents
     int came_ = 0, gone_ = 0, wins_ = 0, losses_ = 0;  // came_, gone_: enemies of this round
     int streak_ = 0, best_ = 0, kills_ = 0, deaths_ = 0, gotIn_ = 0;
 };
