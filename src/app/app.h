@@ -244,6 +244,8 @@ private:
 
     // hud.cpp: what is over the image while playing
     void drawHud();
+    void buildMinimap(const Ways& floor);
+    void drawMinimap();
     float squeeze() const;
     void hudCrosshair();
     void hudHitboxes();
@@ -471,6 +473,16 @@ private:
     float dpi = 1;
     Level level;
     std::shared_future<std::shared_ptr<const Ways>> ways;
+    struct Minimap {
+        struct Callout { std::string name; int prio = 0; Vec3 lo{}, hi{}; };
+        std::wstring mapName;
+        HudImage floor;
+        Vec3 center{};
+        float scale = 0;
+        bool native = false;
+        std::vector<BombSite> sites;
+        std::vector<Callout> callouts;
+    } minimap;
     std::unique_ptr<GameMode> mode;
     Scene scene;
     MapParts parts;

@@ -50,6 +50,9 @@ static class Hud {
         ("chat_arrow", "/Game/UI/OutOfGame/MainMenu/Social/assets/TX_icon_chatNotPinned"),
         ("spike", "/Game/UI/Screens/Shared/Icons/Weapons/TX_Icon_Bomb_v2"),
         ("spike_planted", "/Game/UI/Screens/Shared/Icons/Weapons/TX_Icon_Bomb_v2_flipped"),
+        ("site:A", "/Game/UI/InGame/HUD/Minimap/assets/TX_HUD_Minimap_SiteA"),
+        ("site:B", "/Game/UI/InGame/HUD/Minimap/assets/TX_HUD_Minimap_SiteB"),
+        ("site:C", "/Game/UI/InGame/HUD/Minimap/assets/TX_HUD_Minimap_SiteC"),
         // the top of a deathmatch, and its announcements
         ("ffa_card", FreeForAll + "PC_BG"), ("ffa_back", FreeForAll + "_AnnouncmentBGAlpha"),
         ("ffa_color", FreeForAll + "_Announcment_PlayerColor"), ("ffa_border", FreeForAll + "_AnnouncmentBorder"),
@@ -77,6 +80,16 @@ static class Hud {
         foreach (var (file, name, loading) in Maps) {
             images.Add(("mode:" + file, $"/Game/UI/Textures/MapBackgrounds/TX_UI_Background_Map_{name}_Lobby"));
             if (loading != null) images.Add(("loading:" + file, "/Game/UI/OutOfGame/Transitions/Assets/" + loading));
+            var mapUiPath = $"/Game/Maps/{file}/{file}_UIData";
+            if (game.Files.ContainsKey($"ShooterGame/Content/Maps/{file}/{file}_UIData.uasset")) {
+                var ui = Stats.Inheritance(Stats.Standard(game, mapUiPath));
+                if (Stats.Package(Stats.Value(ui, "DisplayIcon")) is {} minimapTex) {
+                    var revealed = game.Files.Keys.FirstOrDefault(k => k.Contains($"/Maps/{file}/", StringComparison.OrdinalIgnoreCase)
+                        && k.EndsWith("_Minimap_Revealed.uasset", StringComparison.OrdinalIgnoreCase));
+                    if (revealed != null) minimapTex = "/Game" + revealed["ShooterGame/Content".Length..^".uasset".Length];
+                    images.Add(("minimap:" + file, minimapTex));
+                }
+            }
         }
         foreach (var (name, _, _) in Weapon.All) {
             // what the inventory and the killfeed show is on the data of the weapon's interface
@@ -138,7 +151,75 @@ static class Hud {
                 "UI_ModelViewer_Skins_Pressed", "Play_UI_MatchFound_Sweetener"], layeredFrom: 4);
         }
         File.Move(output + ".partial", output, true);
+        var outDir = Path.GetDirectoryName(output) ?? ".";
+        WriteCallouts(game, Path.Combine(outDir, "callouts.txt"));
         Log.Step("HUD of the game ready", $"{good} drawings of {images.Count}, {Fonts.Length} fonts");
         return good == images.Count ? 0 : 1;
+    }
+
+    static string SuperPrefix(string? sr) {
+        if (string.IsNullOrEmpty(sr)) return "";
+        var s = sr.Contains("::") ? sr[(sr.LastIndexOf("::") + 2)..] : sr;
+        return s switch {
+            "A" => "A",
+            "B" => "B",
+            "C" => "C",
+            "Mid" => "Mid",
+            "AttackerSide" => "Attacker Side",
+            "DefenderSide" => "Defender Side",
+            _ => ""
+        };
+    }
+
+    static void WriteCallouts(DefaultFileProvider game, string path) {
+        var lines = new List<string>();
+        foreach (var (file, _, _) in Maps) {
+            var folder = $"/Maps/{file}/";
+            var pkg = game.Files.Keys.FirstOrDefault(k => k.Contains(folder, StringComparison.OrdinalIgnoreCase)
+                && (k.EndsWith("_CalloutVolumes.umap", StringComparison.OrdinalIgnoreCase)
+                    || k.EndsWith("_Callout_Volumes.umap", StringComparison.OrdinalIgnoreCase)));
+            if (pkg == null) continue;
+            try {
+                var exports = game.LoadPackage("/Game" + pkg["ShooterGame/Content".Length..^".umap".Length]).GetExports().ToArray();
+                foreach (var region in exports.Where(e => e.ExportType.Contains("CalloutRegion", StringComparison.OrdinalIgnoreCase) && !e.Name.StartsWith("Default__"))) {
+                    var rname = region.GetOrDefault<CUE4Parse.UE4.Objects.Core.i18N.FText?>("RegionName")?.Text?.Trim() ?? "";
+                    if (string.IsNullOrWhiteSpace(rname)) continue;
+                    var super = SuperPrefix(region.GetOrDefault<CUE4Parse.UE4.Objects.UObject.FName>("SuperRegion").Text);
+                    var full = (super.Length > 0 && !rname.StartsWith(super, StringComparison.OrdinalIgnoreCase)) ? $"{super} {rname}" : rname;
+                    var prio = region.GetOrDefault("Priority", 0);
+                    var root = exports.FirstOrDefault(e => e.Outer?.Name == region.Name && e.Name.Contains("Root", StringComparison.OrdinalIgnoreCase));
+                    var rootLoc = root?.GetOrDefault("RelativeLocation", CUE4Parse.UE4.Objects.Core.Math.FVector.ZeroVector) ?? CUE4Parse.UE4.Objects.Core.Math.FVector.ZeroVector;
+                    var rootRot = (root?.GetOrDefault("RelativeRotation", new CUE4Parse.UE4.Objects.Core.Math.FRotator(0, 0, 0)) ?? new CUE4Parse.UE4.Objects.Core.Math.FRotator(0, 0, 0)).Quaternion();
+                    var rootScale = root?.GetOrDefault("RelativeScale3D", CUE4Parse.UE4.Objects.Core.Math.FVector.OneVector) ?? CUE4Parse.UE4.Objects.Core.Math.FVector.OneVector;
+                    foreach (var sub in exports.Where(e => e.Outer?.Name == region.Name && (e.ExportType.Contains("Subregion", StringComparison.OrdinalIgnoreCase) || e.ExportType == "BoxComponent" || e.ExportType == "StaticMeshComponent"))) {
+                        var loc = sub.GetOrDefault("RelativeLocation", CUE4Parse.UE4.Objects.Core.Math.FVector.ZeroVector);
+                        var rot = rootRot * sub.GetOrDefault("RelativeRotation", new CUE4Parse.UE4.Objects.Core.Math.FRotator(0, 0, 0)).Quaternion();
+                        var sc = sub.GetOrDefault("RelativeScale3D", CUE4Parse.UE4.Objects.Core.Math.FVector.OneVector);
+                        var wLoc = rootLoc + rootRot.RotateVector(new(loc.X * rootScale.X, loc.Y * rootScale.Y, loc.Z * rootScale.Z));
+                        var boxExt = sub.GetOrDefault("BoxExtent", new CUE4Parse.UE4.Objects.Core.Math.FVector(50, 50, 50));
+                        var ext = new CUE4Parse.UE4.Objects.Core.Math.FVector(boxExt.X * rootScale.X * sc.X, boxExt.Y * rootScale.Y * sc.Y, boxExt.Z * rootScale.Z * sc.Z);
+                        var orig = CUE4Parse.UE4.Objects.Core.Math.FVector.ZeroVector;
+                        if (sub.GetOrDefault<CUE4Parse.UE4.Objects.UObject.FPackageIndex>("StaticMesh")?.Load<CUE4Parse.UE4.Assets.Exports.StaticMesh.UStaticMesh>() is {} sm
+                            && sm.RenderData?.Bounds is {} b) {
+                            orig = new(b.Origin.X * rootScale.X * sc.X, b.Origin.Y * rootScale.Y * sc.Y, b.Origin.Z * rootScale.Z * sc.Z);
+                            ext = new(b.BoxExtent.X * rootScale.X * sc.X, b.BoxExtent.Y * rootScale.Y * sc.Y, b.BoxExtent.Z * rootScale.Z * sc.Z);
+                        }
+                        var min = new CUE4Parse.UE4.Objects.Core.Math.FVector(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+                        var max = new CUE4Parse.UE4.Objects.Core.Math.FVector(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+                        for (var ix = -1; ix <= 1; ix += 2)
+                            for (var iy = -1; iy <= 1; iy += 2)
+                                for (var iz = -1; iz <= 1; iz += 2) {
+                                    var p = wLoc + rot.RotateVector(new(orig.X + ix * ext.X, orig.Y + iy * ext.Y, orig.Z + iz * ext.Z));
+                                    min = new(Math.Min(min.X, p.X), Math.Min(min.Y, p.Y), Math.Min(min.Z, p.Z));
+                                    max = new(Math.Max(max.X, p.X), Math.Max(max.Y, p.Y), Math.Max(max.Z, p.Z));
+                                }
+                        lines.Add($"{file}\t{full}\t{prio}\t{min.X:0.##}\t{min.Y:0.##}\t{min.Z:0.##}\t{max.X:0.##}\t{max.Y:0.##}\t{max.Z:0.##}");
+                    }
+                }
+            } catch {}
+        }
+        File.WriteAllLines(path + ".partial", lines, new UTF8Encoding(false));
+        File.Move(path + ".partial", path, true);
+        Log.Step("Callout regions ready", $"{lines.Count} volumes");
     }
 }

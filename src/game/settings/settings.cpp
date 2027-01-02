@@ -13,6 +13,15 @@ template <class F> static void fields(Settings& a, F f) {
     f("sens", a.sens, 0.001f, 10.f);
     f("ads_sens", a.adsSens, 0.01f, 10.f);
     f("scope_sens", a.scopeSens, 0.01f, 10.f);
+    f("invert_mouse", a.invertMouse, 0.f, 1.f);
+    f("minimap_fixed", a.minimapFixed, 0.f, 1.f);
+    f("minimap_orientation", a.minimapOrientation, 0.f, 1.f);
+    f("minimap_centered", a.minimapCentered, 0.f, 1.f);
+    f("minimap_size", a.minimapSize, 0.5f, 1.2f);
+    f("minimap_zoom", a.minimapZoom, 0.5f, 1.f);
+    f("minimap_cones", a.minimapCones, 0.f, 1.f);
+    f("minimap_region_names", a.minimapRegionNames, 0.f, 2.f);
+    f("show_fps", a.showFps, 0.f, 1.f);
     f("toggle_crouch", a.toggleCrouch, 0.f, 1.f);
     f("toggle_walk", a.toggleWalk, 0.f, 1.f);
     f("show_crosshair", a.showCrosshair, 0.f, 1.f);

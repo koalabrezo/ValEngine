@@ -60,6 +60,22 @@ void App::generalPage() {
     kit.slider(tr("Sensitivity: Aim"), settings.sens, .01f, 3, 3, tr("The same number as in VALORANT. Click the box to write it."));
     kit.slider(tr("Scoped Sensitivity Multiplier"), settings.scopeSens, .1f, 3, 3);
     kit.slider(tr("ADS Sensitivity Multiplier"), settings.adsSens, .1f, 3, 3);
+    kit.onOff(tr("Invert Mouse"), settings.invertMouse);
+
+    kit.section(tr("MAP"));
+    kit.pair(tr("Rotate"), settings.minimapFixed, tr("Rotate"), tr("Fixed"), tr("Rotate turns the minimap to match where you look."));
+    kit.inside(true);
+    kit.enabled(settings.minimapFixed > .5f);
+    kit.pair(tr("Fixed Orientation"), settings.minimapOrientation, tr("Always the Same"), tr("Based on Side"));
+    kit.enabled(true);
+    kit.inside(false);
+    kit.onOff(tr("Keep Player Centered"), settings.minimapCentered);
+    kit.slider(tr("Minimap Size"), settings.minimapSize, .5f, 1.2f, 3);
+    kit.slider(tr("Minimap Zoom"), settings.minimapZoom, .5f, 1.f, 3);
+    kit.onOff(tr("Minimap Vision Cones"), settings.minimapCones);
+    int regionNames = int(settings.minimapRegionNames);
+    if (kit.dropdown(tr("Show Map Region Names"), regionNames, {tr("Never"), tr("Only in Buy Phase"), tr("Always")}))
+        settings.minimapRegionNames = float(regionNames);
 
     kit.section(tr("OTHER"));
     kit.pair(tr("First Person Handedness"), settings.leftHanded, tr("Right"), tr("Left"), tr("The hand that holds the weapons, the knife and the abilities."));
@@ -180,6 +196,7 @@ void App::videoPage() {
     fps(tr("Max FPS in Game"), settings.gameFps);
     fps(tr("Max FPS in Menus"), settings.menuFps);
     kit.section(tr("STATS"));
+    kit.pair(tr("Client FPS"), settings.showFps, tr("Hide"), tr("Text Only"), tr("Shows a compact Client FPS bar at the top-left of the screen."));
     kit.onOff(tr("Show FPS and Speed"), settings.showInfo);
     int error = int(settings.shootingError);
     if (kit.dropdown(tr("Shooting Error"), error, {tr("Off"), tr("Text Only"), tr("Graph Only"), tr("Both Text and Graph")},

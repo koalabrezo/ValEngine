@@ -191,6 +191,7 @@ add_executable(ValEngine WIN32
   src/app/menu/showcase.cpp
   src/app/menu/skin_pictures.cpp
   src/app/map_parts.cpp
+  src/app/minimap.cpp
   src/app/portals.cpp
   src/app/ropes.cpp
   src/app/map_reads.cpp

@@ -12,7 +12,16 @@ struct Settings {
     static constexpr MovementSettings mov{};  // game values, not editable
     Language language = Language::English;
     // same as in the game: see degreesPerCount. adsSens and scopeSens multiply the sensitivity while aiming
-    float sens = 0.4f, adsSens = 1, scopeSens = 1;
+    float sens = 0.4f, adsSens = 1, scopeSens = 1, invertMouse = 0;
+    // VALORANT Minimap settings
+    float minimapFixed = 0;         // 0 Rotate, 1 Fixed
+    float minimapOrientation = 0;   // 0 Always the Same, 1 Based on Side
+    float minimapCentered = 0;      // 0 Off, 1 On (Keep Player Centered)
+    float minimapSize = 1.0f;       // 0.5 to 1.2
+    float minimapZoom = 0.9f;       // 0.5 to 1.0
+    float minimapCones = 1;         // 0 Off, 1 On (Minimap Vision Cones)
+    float minimapRegionNames = 2;   // 0 Never, 1 Only in Buy Phase, 2 Always
+    float showFps = 1;              // 0 Hide, 1 Text Only (top-left Client FPS pill)
     Keys keys;
     float toggleCrouch = 0, toggleWalk = 0;  // 0 hold, 1 toggle
     std::vector<Crosshair> crosshairs = std::vector<Crosshair>(1);

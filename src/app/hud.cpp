@@ -39,6 +39,7 @@ void App::drawHud() {
         if (const float dark = darkness(); dark > 0) gameHud.art.rect({0, 0}, {gameHud.art.width(), 1080}, {0, 0, 0, dark});
         if (!rhythm && settings.shootingError >= 2) gameHud.drawShootingError(shotErrors);  // behind the killfeed, as in the game
         if (!rhythm) hudGame();
+        drawMinimap();
         hudTop();
         gameHud.drawVersion(options.version);
         hudChat();
@@ -46,7 +47,7 @@ void App::drawHud() {
         drawMods();
     }
     if (botsActive() && settings.botsHitboxes > 0) hudHitboxes();
-    if (settings.showHud > 0 && (settings.showInfo > 0 || showsShotText())) hudInfo();
+    if (settings.showHud > 0 && (settings.showInfo > 0 || settings.showFps > 0 || showsShotText())) hudInfo();
 }
 
 // How narrow what is drawn on the screen has to be, to have the shape of the world when the window stretches it.
@@ -235,6 +236,17 @@ void App::hudInfo() {
         std::snprintf(b, sizeof b, "%.1fms", v);
         return std::string(b);
     };
+    if (settings.showFps > 0) {
+        HudArt& art = gameHud.art;
+        const std::string val = whole(averageFps);
+        const std::string label = "Client FPS: ";
+        const ImVec2 ls = art.measure(HudArt::Medium, 13.f, label);
+        const ImVec2 vs = art.measure(HudArt::Bold, 13.f, val);
+        const float w = ls.x + vs.x + 18.f;
+        art.rect({0, 0}, {w, 22}, {0.06f, 0.09f, 0.11f, .52f});
+        art.text(HudArt::Medium, 13.f, {8, 4}, label, {0.86f, 0.90f, 0.92f, .92f});
+        art.text(HudArt::Bold, 13.f, {8 + ls.x, 4}, val, {0.42f, 0.92f, 0.98f, .98f});
+    }
     std::vector<std::pair<std::string, std::string>> stats;
     if (settings.showInfo > 0) stats = {{tr("Client FPS"), whole(averageFps)}, {tr("1% Low"), whole(worstFps)},
         {tr("CPU (Game) Time"), ms(cost.game)}, {tr("CPU (Render) Time"), ms(cost.render)}, {tr("GPU Render Time"), ms(cost.gpu)},
