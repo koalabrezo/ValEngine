@@ -103,6 +103,7 @@ void App::drawMenu() {
 }
 
 void App::go(const std::wstring& map, const std::filesystem::path& toPlay, bool toDeathmatch) {
+    if (map == L"Menu" && program.net.mode() != net::Mode::Offline) leavePrivateRoom();
     if (editor) editor->save();
     if (map != L"Menu") say(HudArt::MapEntered);  // it goes on while the place opens
     program.next = Program::Next{map, toPlay, toDeathmatch};
@@ -134,16 +135,19 @@ void App::matchSide() {
 void App::matchPage() {
     matchSide();
     if (!hasWeapons) return;
+    if (program.net.mode() != net::Mode::Offline) return privateRoomRows();
     const char* own = rhythm ? tr("SONGS") : editor ? tr("DRILL") : takesDrills() ? tr("ATTACK") : level.isSkinsRange ? tr("BOTS") : nullptr;
     std::vector<const char*> names;
     if (own) names.push_back(own);
     const bool hasOptions = takesDrills() && !editor;
     if (hasOptions) names.insert(names.end(), {tr("DEFENSE"), tr("DEATHMATCH"), tr("OPTIONS")});
+    names.push_back("PRIVATE ROOM");
     names.push_back(tr("SKIN TEST"));
     int& sub = subpage[MatchPage];
     sub = std::clamp(sub, 0, int(names.size()) - 1);
     kit.subtabs(names, sub);
     if (sub == int(names.size()) - 1) return skinTestRows();
+    if (sub == int(names.size()) - 2) return privateRoomRows();
     if (sub == 2) return deathmatchPage();
     if (sub == 3) {
         kit.beginList("options", MenuKit::kUnderSubtabs);

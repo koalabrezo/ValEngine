@@ -75,6 +75,7 @@ struct TestOptions {
     std::wstring song;  // beatmap of the rhythm mode
     double songFrom = 0;
     bool songVideo = false;
+    std::string roomTest;  // two local --test instances only
     int deathmatch = 0, deathmatchRank = -1;  // kills that win it; 0: none. Rank of the bots, from 0
     std::string drill;  // one made in the editor: the name of its file; with editor, opens it there
     std::string clipboard;  // what was copied before; the one of the computer is never touched

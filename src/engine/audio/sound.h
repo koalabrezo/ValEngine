@@ -64,6 +64,7 @@ public:
     void follow(const SoundEvent& e, const std::vector<std::vector<float>>& curves, float dist, const Direction& toward, int which = 0);
     void stop(const SoundEvent& e);  // the sound tied to an action that ended
     void stop(const SoundEvent& e, int which);
+    void endLaps(const SoundEvent& e);  // what play repeats by itself; what is heard goes on
     // What sounds in a place, held by who started it: 0 when it could not start. from: 0 to 1, where in it. The wave must outlive it.
     int startWave(const PackedWave& w, bool around, float from, float ratio, float gain, float side);
     void placeWave(int id, float gain, float side);

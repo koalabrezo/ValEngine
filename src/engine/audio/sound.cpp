@@ -190,7 +190,7 @@ static bool circles(const SoundVoice& v) {
 
 void Sound::play(SoundEvent& e, float lag, bool repeats, float gain) {
     if (repeats && (std::any_of(d_->laps.begin(), d_->laps.end(), [&](const auto& r) { return r.owner == &e; })
-        || std::any_of(d_->voices.begin(), d_->voices.end(), [&](const auto& v) { return v.owner == &e && v.circles && v.stays(); })))
+        || std::any_of(d_->voices.begin(), d_->voices.end(), [&](const auto& v) { return v.owner == &e && v.which == 0 && v.circles && v.stays(); })))
         return;  // already looping
     for (SoundVoice& v : e.voices) {
         const bool r = repeats && v.recovery > 0;
@@ -216,6 +216,10 @@ void Sound::stop(const SoundEvent& e) {
     std::erase_if(d_->laps, [&](const auto& r) { return r.owner == &e; });
     for (auto& v : d_->voices)
         if (v.owner == &e) v.end(now(), .8f);
+}
+
+void Sound::endLaps(const SoundEvent& e) {
+    std::erase_if(d_->laps, [&](const auto& r) { return r.owner == &e; });
 }
 
 void Sound::stop(const SoundEvent& e, int which) {

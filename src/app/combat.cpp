@@ -29,13 +29,26 @@ void App::startBots() {
     AgentPool& pool = botRenderer.agents;
     pool.only = test.agent;
     pool.init(renderer.dev(), dataFolder / L"agents", test.on ? 7u : std::random_device{}());
-    pool.step({}, mode->botRules(settings, true).living, test.on);
-    // the first time, or after a new agent came to the game
-    if (!test.on && pool.known() < std::max<size_t>(1, agents.size())) readingAgents = agentsReader.init({"agents", textOf(dataFolder)});
+    if (program.net.active()) {
+        pool.wanted.clear();
+        for (const auto& rp : program.net.remotePlayers())
+            if (!rp.agent.empty() && std::find(pool.wanted.begin(), pool.wanted.end(), rp.agent) == pool.wanted.end())
+                pool.wanted.push_back(rp.agent);
+    }
+    const int initialLiving = program.net.active()
+        ? std::max(1, int(pool.wanted.size()))
+        : mode->botRules(settings, true).living;
+    pool.step({}, initialLiving, test.on);
+    bots.agents = pool.bodies();
+    // the first time, after a new agent came to the game, or when older .agent files need upgrading
+    const bool agentCurrent = !agentInUse.empty() && isCurrent(dataFolder / L"agents" / (agentInUse + ".agent"), kAgentVersion);
+    if (!test.on && (pool.known() < std::max<size_t>(1, agents.size()) || !agentCurrent))
+        readingAgents = agentsReader.init({"agents", textOf(dataFolder)});
 }
 
 // In tests the bots only appear when asked for.
 bool App::botsActive() const {
+    if (program.net.active()) return botRenderer.isReady();
     return botRenderer.isReady() && botRenderer.agents.ready(bots.rules.living) && mode->hasBots(settings) && (!test.on || settings.botsEnabled > 0);
 }
 
@@ -104,6 +117,38 @@ void App::backToStart() {
     shotErrors.clear();
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
+    // Keep solo spawn untouched. In private rooms, pick the spawn farthest from living opponents.
+    const auto& starts = level.map.spawnPoints;
+    if (program.net.active() && starts.size() > 1 && !test.hasPosition) {
+        std::vector<Vec3> occupied;
+        for (const auto& rp : program.net.remotePlayers())
+            if (rp.hasState && (rp.state.flags & net::kFlagAlive))
+                occupied.push_back({rp.state.px, rp.state.py, rp.state.pz});
+        size_t chosen = (program.net.localId() > 0 ? size_t(program.net.localId() - 1) : 0) % starts.size();
+        if (!occupied.empty()) {
+            float bestScore = -1.f;
+            for (size_t i = 0; i < starts.size(); i++) {
+                float minD2 = 1e30f;
+                for (const Vec3& p : occupied) {
+                    const Vec3 d = starts[i].pos - p;
+                    minD2 = std::min(minD2, dot(d, d));
+                }
+                const float score = int(i) == lastRoomSpawn ? minD2 * .7f : minD2;
+                if (score > bestScore) {
+                    bestScore = score;
+                    chosen = i;
+                }
+            }
+        }
+        lastRoomSpawn = int(chosen);
+        const auto& start = starts[chosen];
+        const auto floor = level.world().raycast(start.pos + Vec3{0, 0, 50}, start.pos - Vec3{0, 0, 300}, true);
+        if (floor.found) {
+            player.pos = start.pos + Vec3{0, 0, 50 - 350 * floor.t};
+            previousPlayer = shown = player;
+            yaw = start.yaw;
+        }
+    }
     pitch = 0;
     bots.rise();
     botRenderer.letGo();
@@ -113,8 +158,13 @@ void App::backToStart() {
 void App::respawn() {
     backToStart();
     life = kFullLife;
-    resetParts();
-    bots.list.clear();
+    if (!program.net.active()) {
+        resetParts();
+        bots.list.clear();
+    } else {
+        if (!loadout[0].empty()) weapon.refill(loadout[0]);
+        if (!loadout[1].empty()) weapon.refill(loadout[1]);
+    }
     bots.shots.clear();
     bots.steps.clear();
     if (drill) drill->playerBack();
@@ -208,15 +258,20 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& common, bool is
     bool body = false, head = false;
     int dead = 0;
     std::vector<std::pair<Hit, bool>> kills;  // through a wall or not
+    std::vector<Hit> netHits;
+    const bool inRoom = program.net.active();
     for (Bullet& b : bullets) {
         Damage own = damage;
         for (float& r : own.regions) r *= b.times;
         const Hit c = bots.shoot(b.from, b.dir, b.path.until, own, drawAlpha, &b.path, bullets.size() > 1);
-        scoreboard.shot(c, std::exchange(isNew, false));
+        Hit scored = c;
+        if (inRoom) scored.killed = false;  // room kills are confirmed by KillEvent
+        scoreboard.shot(scored, std::exchange(isNew, false));
         b.didHit = c.found;
         b.hitAt = c.dist;
         b.who = c.who;
         if (!c.found) continue;
+        if (inRoom) netHits.push_back(c);
         hitEffect(c, b.from + b.dir * c.dist, b.dir, damage.falloff(c.dist) * b.path.left(c.dist));
         if (c.damage > 0) (c.region == Head ? head : body) = true;
         modEvent("on_hit", {}, {{"damage", double(c.damage)}, {"headshot", c.region == Head}, {"distance", double(c.dist / 100)}, {"bot", double(c.who)}, {"killed", c.killed}});
@@ -225,10 +280,11 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& common, bool is
         Weapon::match.victim = botRenderer.agents.portrait(c.agent);
         kills.emplace_back(c, b.path.left(c.dist) < 1);
     }
+    if (inRoom) netPlayerShot(bullets, netHits);
     tellShot(bullets);
     hitParts(bullets, damage);
     if (head || body) sound.play(botRenderer.sounds[head ? 1 : 0]);
-    if (dead) {
+    if (dead && !inRoom) {
         celebrateKill(weapon, head);
         for (const auto& [hit, wall] : kills) feedKill(hit, mods.cause, wall);
         for (size_t i = 0; i < kills.size(); i++) narrateKill(kills[i].first, false, int(kills.size() - 1 - i));
@@ -255,11 +311,13 @@ void App::knifeSwing(const KnifeSwing& common, int which) {
         }
         return;
     }
+    const bool inRoom = program.net.active();
+    if (inRoom) netPlayerShot({Bullet{knifeEye, knifeDir, {}}}, {c}, net::kKnifeHit);
     knife.struck();
-    scoreboard.kill(c);
+    if (!inRoom) scoreboard.kill(c);
     hitEffect(c, where, knifeDir, 1);
     sound.play(botRenderer.sounds[0]);
-    if (c.killed) {
+    if (c.killed && !inRoom) {
         Weapon::match.victim = botRenderer.agents.portrait(c.agent);
         celebrateKill(knife);
         feedKill(c, kKnife, false);

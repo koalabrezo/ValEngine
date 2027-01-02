@@ -82,6 +82,7 @@ struct Bot {
     float tReload = 99;
     // what a pilot decides
     bool holdsFire = false, zoomed = false, dozes = false;  // dozes: notices nobody
+    bool meleeOnly = false;  // holding knife or abilities: hide firearm and muzzle flash
     bool defuses = false;  // the spike, with the device in its hands
     bool busy = false;  // on a rope, or with a door in the way: it is not stuck
     float tBreaks = 0;  // seconds until its next shot at that door
@@ -197,6 +198,9 @@ public:
     // The body the player leaves when it dies. dir: of the bullet; body: as in Bot. It falls until rise.
     void fall(const Player& player, float yaw, float pitch, BotGun gun, int region, const Vec3& dir, int agent, int body);
     void stepFallen(const World& m, const Player& player, float dt);
+    // Another person, whose place and aim are already known: only the body is animated. Once per frame, and it is drawn right there.
+    struct Mirrored { Vec3 pos, vel; float height = 196, yaw = 0, pitch = 0; bool onGround = true, alive = true; };
+    void mirror(Bot& b, const Mirrored& now, const World& m, const MovementSettings& mov, float dt);
     void rise() { fallen.reset(); }
     std::optional<Bot> fallen;
     // The body of the player, standing, when it is seen from outside. Once per frame.

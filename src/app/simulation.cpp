@@ -24,8 +24,9 @@ void App::readKeys() {
         if (test.mouse) mouseX = std::exchange(test.mouse, 0);
         if (test.mouseDown) mouseY = std::exchange(test.mouseDown, 0);
     }
-    const bool typing = ui.shopOpen && ImGui::GetIO().WantTextInput;
-    const bool isOpen = ui.shopOpen || ui.menuOpen;
+    if (!ui.chatOpen && chatOpen) chatOpen = false;  // closed via Esc in windowProc
+    const bool typing = (ui.shopOpen && ImGui::GetIO().WantTextInput) || chatOpen;
+    const bool isOpen = ui.shopOpen || ui.menuOpen || chatOpen;
     if (isOpen && !windowWasOpen) {
         ImGui::GetIO().ClearInputKeys();
         ImGui::GetIO().ClearInputMouse();
@@ -54,7 +55,12 @@ void App::readKeys() {
         clicked[q] = valid[q] && (turned || !wasValid[q]);
     }
     wasValid = valid;
-    if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
+    if (clicked[ActChat] && chatShows() && !chatOpen) {
+        chatOpen = true;
+        chatFocus = true;
+        chatInput[0] = '\0';
+    }
+    ui.chatOpen = chatOpen && chatShows() && !ui.menuOpen;
     modKeys();
     if (pressed[VK_LBUTTON] || pressed[VK_RBUTTON]) ui.captureRest = ui.captureRest ? 3 : 0;
     else if (ui.captureRest) ui.captureRest--;
@@ -183,6 +189,7 @@ void App::simulate() {
         if (drill) drill->confine(player);
         playSteps(c, mov);
         stepPortals();
+        if (program.net.active()) continue;
         if (botsActive()) bots.step(world, player, settings.mov);
         else bots.stepFallen(world, player, kStep);
     }
@@ -270,6 +277,10 @@ void App::dieOfMap(const std::string& by) {
     if (player.rope) letGo(player);
     die(Body, {std::cos(yaw), std::sin(yaw), 0});
     if (narrates()) narrator.say(sound, narration.died());
+    if (program.net.active()) {
+        program.net.sendKill({0, program.net.localId(), net::kFallHit, 0, 0});
+        return;
+    }
     chat.say(ChatLog::Channel::Match, by == "Fall" ? tr("Killed by the fall") : tr("Killed by the door"), time);
     gameHud.killed({fighter(-1), fighter(-1), "Fall"}, time);
 }

@@ -92,7 +92,7 @@ void GameHud::drawBoard(const std::vector<Board>& rows) {
     if (rows.empty()) return;
     constexpr float kWidth = 776, kHead = 30, kCard = 34, kFoot = 20, kPortrait = 71, kColumns = 242;
     const float all = kCard * float(rows.size());
-    const float left = art.width() / 2 - kWidth / 2, top = 534 - (kHead + all + kFoot) / 2, first = top + kHead, foot = first + all;
+    const float left = art.width() / 2 - kWidth / 2, top = std::max(120.f, 534 - (kHead + all + kFoot) / 2), first = top + kHead, foot = first + all;
     const auto line = [&](float y) {
         art.rect({left, y}, {kWidth, 1}, kWhite.faded(.5f));
         art.rect({left, y}, {4, 1}, kWhite);
@@ -116,8 +116,10 @@ void GameHud::drawBoard(const std::vector<Board>& rows) {
         band(left + kPortrait, kColumns - kPortrait, .557f);
         const HudColor mine = (board.me ? kMe : kText).faded(shown), text = kText.faded(shown);
         art.image(art.find("face:" + board.face), {left + 1, row}, {kCard, kCard - 1}, kWhite.faded(shown));
-        const ImVec2 name = art.measure(HudArt::Medium, 12, board.name);
-        art.centered(HudArt::Medium, 12, {left + 75 + name.x / 2, middle}, board.name, mine);
+        std::string label = board.name;
+        while (label.size() > 1 && art.measure(HudArt::Medium, 12, label).x > kColumns - 82) label.pop_back();
+        const ImVec2 name = art.measure(HudArt::Medium, 12, label);
+        art.centered(HudArt::Medium, 12, {left + 75 + name.x / 2, middle}, label, mine);
         float x = left + kColumns;
         bool dark = false;
         for (const Column& c : board.columns) {
@@ -126,7 +128,9 @@ void GameHud::drawBoard(const std::vector<Board>& rows) {
             const float each = c.width / float(std::max<size_t>(c.values.size(), 1));
             for (size_t k = 0; k < c.values.size(); k++)
                 art.centered(HudArt::Medium, 11, {x + each * (float(k) + .5f), middle}, c.values[k], mine);
-            if (const HudImage* gun = art.find("gun:" + c.weapon)) {
+            const HudImage* gun = art.find("gun:" + c.weapon);
+            if (!gun && !c.weapon.empty()) gun = art.find("kill:" + c.weapon);
+            if (gun) {
                 // the weapon and, next to it, the shield
                 const float s = std::min({1.f, 108.8f / gun->w, 28 / gun->h});
                 const ImVec2 size{gun->w * s, gun->h * s};
@@ -170,6 +174,16 @@ void GameHud::drawStats(const std::vector<std::pair<std::string, std::string>>& 
         art.text(HudArt::Bold, 10, {x + 2 + a.x, 8.5f - b.y / 2}, value, kValue);
         x += width + 10.5f;
     }
+}
+
+void GameHud::drawPing(const std::string& name, const std::string& value) {
+    constexpr HudColor kBack{.06f, .08f, .11f, .55f}, kName{.8125f, .8125f, .8125f}, kValue{.2396f, .8567f, 1};
+    const std::string label = name + ": ";
+    const ImVec2 a = art.measure(HudArt::Regular, 10, label), b = art.measure(HudArt::Bold, 10, value);
+    const float width = a.x + b.x + 10, x = art.width() - 16 - width;
+    art.rect({x, 0}, {width, 17}, kBack);
+    art.text(HudArt::Regular, 10, {x + 5, 8.5f - a.y / 2}, label, kName);
+    art.text(HudArt::Bold, 10, {x + 5 + a.x, 8.5f - b.y / 2}, value, kValue);
 }
 
 // FiringandMovementShotError, a PlayerFacingPerfGraphWrapper: the recent shots as stacked bars, movement error in blue below firing error in

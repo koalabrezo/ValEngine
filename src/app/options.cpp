@@ -99,6 +99,7 @@ namespace {
         t.songVideo = isOn("VAL_SONG_VIDEO");
         t.editor = isOn("VAL_EDITOR");
         t.drill = env("VAL_DRILL");
+        t.roomTest = env("VAL_ROOM_TEST");
         sscanf_s(env("VAL_DEATHMATCH").c_str(), "%d %d", &t.deathmatch, &t.deathmatchRank);
         t.clipboard = env("VAL_CLIPBOARD");
         t.hrtf = env("VAL_HRTF");

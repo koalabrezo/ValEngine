@@ -54,6 +54,16 @@ public:
         float width;
         std::vector<std::string> values;
         std::string weapon;
+        bool isWeapon = false;
+    };
+
+    struct BoardRow {
+        std::string face, name;
+        bool alive = true;
+        bool me = false;
+        std::vector<std::vector<std::string>> cells;  // parallel to Board::columns
+        std::string weapon;
+        bool hasArmor = true;
     };
 
     struct Board {
@@ -127,13 +137,15 @@ public:
     void drawCards(const std::vector<Card>& cards, int goal, double clock);  // the best first
     void drawAnnouncement(const Announcement& a);
     void drawStreak(const Streak& s);
-    void drawChat(const ChatLog& chat, bool open, bool popups, const std::string& hint);  // popups: what comes while closed; hint: in the bar
+    bool drawChat(const ChatLog& chat, bool open, bool popups, const std::string& hint,
+                  char* inputBuf = nullptr, size_t inputSize = 0, bool* focusInput = nullptr, std::string* submitted = nullptr);  // returns true if Enter pressed
     void scrollChat(float notches);  // up, to what is older
     void drawVersion(const std::string& version);  // in the corner; it can be empty
     void drawOutcome(const Outcome& outcome);
     // The panel of the announcements of the game: what is behind it out of focus, a line above and another below, with their ends.
     void drawFrame(ImVec2 at, ImVec2 size, const HudColor& tint, float alpha = 1);
     void drawStats(const std::vector<std::pair<std::string, std::string>>& stats);
+    void drawPing(const std::string& label, const std::string& value);
     void drawShootingError(const ShootingErrorGraph& graph);
     void drawDamage(const Vec3& eye, float yaw);
     static constexpr float kWeak = 35;  // life under which it is about to end

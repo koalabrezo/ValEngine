@@ -38,6 +38,8 @@ public:
     std::vector<int> bodies() const;  // for Bots::agents; without the one that is apart
     std::string apart;  // where each one is somebody else: the agent of the player, which no bot takes
     std::string only;  // tests: just this agent
+    std::vector<std::string> wanted;  // the files of the other people in a room: loaded before any other, and they keep their place
+    int placeOf(const std::string& file) const;  // -1: not loaded
     static constexpr int kMost = 13;  // on the map at the same time; more bots than this repeat them
 private:
     static constexpr int kNext = 3;

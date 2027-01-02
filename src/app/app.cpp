@@ -110,6 +110,11 @@ int App::run(HINSTANCE instance) {
     startClock();
     startChat();
     startMods();
+    if (test.on && level.hasMap && !test.roomTest.empty()) {
+        program.net.setName(test.roomTest);
+        if (test.roomTest == "host") hostPrivateRoom(43779);
+        if (test.roomTest == "guest") joinPrivateRoom("127.0.0.1:43779");
+    }
     if (test.on && !test.drill.empty()) {
         const auto file = drillsFolder() / (test.drill + ".drill");
         placeCamera();
@@ -167,7 +172,7 @@ bool App::openWindow(HINSTANCE instance) {
         RegisterRawInputDevices(&rd, 1, sizeof rd);
     } else {
         window = program.window;
-        ui.quit = ui.menuOpen = ui.shopOpen = ui.holdsEscape = false;
+        ui.quit = ui.menuOpen = ui.shopOpen = ui.chatOpen = ui.holdsEscape = false;
         ui.captureAction = -1;
         Weapon::match = {};
     }
@@ -409,6 +414,7 @@ bool App::frame() {
     if (drill) drillKills();
     if (isPlaying && (drill || !ui.shopOpen)) narrate();
     if (test.on) testSequence();
+    pollNet();
     updateChat();
     followParts();
     ambience.update(sound, hasSound && level.hasMap && !level.isBackdrop && !level.isMenu && !editor, camera.eye,
