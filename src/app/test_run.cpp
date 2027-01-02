@@ -334,7 +334,11 @@ void App::testFinish() {
     if (!test.roomTest.empty()) {
         std::ofstream log(test.folder / L"room.txt");
         log << "players " << program.net.playerCount() << " models " << netRemoteIds.size() << " map " << program.net.currentMap() << '\n';
-        for (const auto& b : bots.list) log << "agent " << b.agent << " alive " << b.alive << " position " << b.j.pos.x << ' ' << b.j.pos.y << ' ' << b.j.pos.z << '\n';
+        for (const auto& b : bots.list) {
+            const AgentBody* a = botRenderer.agents.at(b.agent);
+            log << "agent " << b.agent << " file " << (a ? a->file : "robot") << " alive " << b.alive
+                << " position " << b.j.pos.x << ' ' << b.j.pos.y << ' ' << b.j.pos.z << '\n';
+        }
     }
     std::ofstream(test.folder / L"effects.txt") << (hand == 2 ? knife : weapon).effectsList() << "--- impacts\n" << impacts.list();
     std::ofstream(test.folder / L"measurement.txt") << "limit " << test.fps << " measured " << measures.frames / (elapsed()) << " worst1% "

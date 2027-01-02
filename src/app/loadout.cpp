@@ -265,11 +265,15 @@ void App::pollAgents() {
         pool.refresh();
     }
     pool.wear(agentInUse);  // the body of the player is seen when it falls, with bots or without them
-    if (!mode->hasBots(settings)) return;
+    const bool inRoom = program.net.active();
+    if (!mode->hasBots(settings) && !inRoom) return;
     std::vector<int> used;
     for (const Bot& b : bots.list)
         if (b.exists) used.push_back(b.agent);
-    pool.step(used, bots.rules.living, test.on && elapsed() < 1);  // a test starts with every agent ready
+    const int living = inRoom
+        ? std::max(1, int(std::max(bots.list.size(), pool.wanted.size())))
+        : bots.rules.living;
+    pool.step(used, living, test.on && elapsed() < 1);  // a test starts with every agent ready
     bots.agents = pool.bodies();
     for (int i = 0; i < int(bots.agents.size()); i++)
         if (const AgentBody* a = pool.at(i)) {

@@ -21,6 +21,7 @@ void AgentPool::init(ID3D11Device* d, const std::filesystem::path& folder, unsig
 
 void AgentPool::refresh() {
     known_ = loadAgents(folder_);
+    bad_.clear();
     if (!only.empty()) std::erase_if(known_, [&](const Agent& a) { return a.name != only && a.file != only; });
 }
 

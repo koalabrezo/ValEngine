@@ -29,9 +29,21 @@ void App::startBots() {
     AgentPool& pool = botRenderer.agents;
     pool.only = test.agent;
     pool.init(renderer.dev(), dataFolder / L"agents", test.on ? 7u : std::random_device{}());
-    pool.step({}, mode->botRules(settings, true).living, test.on);
-    // the first time, or after a new agent came to the game
-    if (!test.on && pool.known() < std::max<size_t>(1, agents.size())) readingAgents = agentsReader.init({"agents", textOf(dataFolder)});
+    if (program.net.active()) {
+        pool.wanted.clear();
+        for (const auto& rp : program.net.remotePlayers())
+            if (!rp.agent.empty() && std::find(pool.wanted.begin(), pool.wanted.end(), rp.agent) == pool.wanted.end())
+                pool.wanted.push_back(rp.agent);
+    }
+    const int initialLiving = program.net.active()
+        ? std::max(1, int(pool.wanted.size()))
+        : mode->botRules(settings, true).living;
+    pool.step({}, initialLiving, test.on);
+    bots.agents = pool.bodies();
+    // the first time, after a new agent came to the game, or when older .agent files need upgrading
+    const bool agentCurrent = !agentInUse.empty() && isCurrent(dataFolder / L"agents" / (agentInUse + ".agent"), kAgentVersion);
+    if (!test.on && (pool.known() < std::max<size_t>(1, agents.size()) || !agentCurrent))
+        readingAgents = agentsReader.init({"agents", textOf(dataFolder)});
 }
 
 // In tests the bots only appear when asked for.

@@ -291,7 +291,9 @@ void App::followRemotes() {
     const auto remotes = program.net.remotePlayers(at);
     auto& wanted = botRenderer.agents.wanted;
     wanted.clear();
-    for (const auto& rp : remotes) wanted.push_back(rp.agent);
+    for (const auto& rp : remotes)
+        if (!rp.agent.empty() && std::find(wanted.begin(), wanted.end(), rp.agent) == wanted.end())
+            wanted.push_back(rp.agent);
 
     std::vector<Bot> nextBots;
     std::vector<uint8_t> nextIds;
@@ -351,6 +353,7 @@ void App::forgetRemotes() {
     echoes.clear();
     netGuesses.clear();
     netRemoteIds.clear();
+    botRenderer.agents.wanted.clear();
     bots.list.clear();
 }
 
