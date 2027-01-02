@@ -181,6 +181,19 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
             if (const Anim* a = anim(shotAnim_, im); a && tShot_ < a->dur && tShot_ + dt >= a->dur) ends |= 1 << im;
     const PoseSnapshot beforeEnd = ends ? snapshot() : PoseSnapshot{};
     applySway(dt, yaw, tilt, state.onGround);
+    const float speedCm = std::hypot(walking.x, walking.y);
+    const bool grounded = state.onGround || state.onRope;
+    for (int im = 0; im < 3; im++) {
+        const Anim *j = anim(names::kJump, im), *l = anim(names::kLand, im),
+            *ci = anim(names::kCrouch, im), *co = anim(names::kStandUp, im);
+        nav_[im].step(dt, grounded, state.crouched, speedCm,
+            {j != nullptr, l ? l->dur : 0.f, ci ? ci->dur : 0.f, co ? co->dur : 0.f});
+        if (im > 0) {
+            const Anim *aj = anim(names::kAimJump, im), *al = anim(names::kAimLand, im);
+            navAim_[im - 1].step(dt, grounded, state.crouched, speedCm,
+                {aj != nullptr, al ? al->dur : 0.f, 0.f, 0.f});
+        }
+    }
     run(dt);
     dtFx_ += dt;
     const float acts = (quick_ ? dt * n.quickPace : dt) * (reloading() ? reloads : 1);

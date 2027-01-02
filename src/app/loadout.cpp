@@ -80,8 +80,7 @@ void App::readSavedLoadout() {
 
 void App::use(const std::string& n, const std::string& color, bool take) {
     const Skin* k = color.empty() ? nullptr : findSkin(n, color);
-    weaponNotice.clear();
-    request = {n, k ? color : "", false, take};
+    const std::string resolved = k ? color : "";
     std::vector<std::string> args;
     if (!isCurrent(weaponFile(n))) args = {"weapons", textOf(dataFolder), n};
     else if (k && (!isCurrent(skinFile(dataFolder, *k), "TRAt")
@@ -89,19 +88,17 @@ void App::use(const std::string& n, const std::string& color, bool take) {
         || (!take && refreshes() && !refresher.wasTried(skinName(*k)) && DataVersions::current().isOld(dataFolder, skinName(*k)))))
         args = {"skin", textOf(skinFile(dataFolder, *k)), k->color, k->level};
     if (!args.empty()) {
-        if (reader.init(args)) request.reading = true;
-        else {
-            weaponNotice = reader.available() ? tr("Wait for the current read to finish.")
-                : tr("The game file reader was not found.");
-            request = {};
-        }
+        weaponNotice.clear();
+        if (reader.init(args)) request = {n, resolved, true, take};
+        else weaponNotice = reader.available() ? tr("Wait for the current read to finish.")
+            : tr("The game file reader was not found.");
         return;
     }
+    if (!request.reading) weaponNotice.clear();
     if (!take && n != kKnife && n != wantedWeapon) {
         // it wears it when it comes to the hand
-        skinInUse[n] = request.color;
+        skinInUse[n] = resolved;
         saveLoadout();
-        request = {};
         return;
     }
     // Phaseguard and Recon: the pieces are rolled when the weapon is born (on purchase), not on each equip. Each grip has its own
@@ -127,18 +124,16 @@ void App::use(const std::string& n, const std::string& color, bool take) {
     if (n == kKnife) {
         knife.ask(renderer, n, weaponFile(n).wstring(), skinPath.wstring());
         if (take) hand = 2;
-        skinInUse[n] = request.color;
+        skinInUse[n] = resolved;
         saveLoadout();
-        request = {};
         return;
     }
     weapon.ask(renderer, n, weaponFile(n).wstring(), skinPath.wstring(), side);
     wantedWeapon = n;
     if (take) hand = slotOf(n);
     loadout[size_t(slotOf(n))] = n;
-    skinInUse[n] = request.color;
+    skinInUse[n] = resolved;
     saveLoadout();
-    request = {};
 }
 
 void App::startWeapons() {
@@ -367,17 +362,20 @@ void App::pollReaders() {
     if (request.reading && isTime(readChecked, time, .1)) {
         const int r = reader.check();
         if (r == 1) {
-            skins.erase(request.weapon);
+            const Request done = std::exchange(request, {});
+            skins.erase(done.weapon);
             // it was read now, whatever its version says: a reader older than this program would make it be read forever
-            if (const Skin* k = findSkin(request.weapon, request.color); k && isCurrent(skinFile(dataFolder, *k), "TRAt")) refresher.tried(skinName(*k));
-            use(request.weapon, request.color, request.take);
+            if (const Skin* k = findSkin(done.weapon, done.color); k && isCurrent(skinFile(dataFolder, *k), "TRAt")) refresher.tried(skinName(*k));
+            use(done.weapon, done.color, done.take);
             if (request.reading) {
+                reader.stop();
                 weaponNotice = tr("The read finished without creating the file.");
                 request = {};
             }
         } else if (const Skin* k = r == 2 ? findSkin(request.weapon, request.color) : nullptr; k && isCurrent(weaponFile(request.weapon)) && isCurrent(skinFile(dataFolder, *k), "TRAt")) {
+            const Request done = std::exchange(request, {});
             refresher.tried(skinName(*k));
-            use(request.weapon, std::string(request.color), request.take);
+            use(done.weapon, done.color, done.take);
             weaponNotice = tr("This skin could not be updated, and stays as it was.");
         } else if (r == 2) {
             weaponNotice = tr("The read failed. See the log below.");
@@ -511,6 +509,7 @@ void App::pollWeapons() {
     std::string e;
     const int r = weapon.receive(sound, e);
     if (r == 1) {
+        if (hand == 2) weapon.store(sound);
         measures.swaps++;
         listRebuilt = false;
     }

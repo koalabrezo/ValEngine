@@ -7,6 +7,7 @@
 #include "game/weapons/hands.h"
 #include "game/weapons/held_gun.h"
 #include "game/weapons/look_spring.h"
+#include "game/weapons/weapon_nav.h"
 #include "game/weapons/penetration.h"
 #include "game/weapons/recoil.h"
 #include "game/weapons/effects.h"
@@ -571,6 +572,7 @@ private:
     float looked_[2]{};
     bool newSpring_ = true, inAir_ = false;
     float tAir_ = 0, tGround_ = 99, air_ = 0, walks_ = 0, moves_ = 0, incl_[4]{};
+    WeaponNav nav_[3], navAim_[2];
     void applySway(float dt, float yaw, float tilt, bool onGround);
     void move(std::vector<Bone>& r) const;
     void hold(std::vector<Bone>& r, const std::vector<Bone>& clean) const;

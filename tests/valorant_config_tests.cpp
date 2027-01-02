@@ -205,6 +205,55 @@ int main() {
             ok && nearby(s.sens, .25f) && res.crosshairs == 0 && s.crosshairs[0].name == "KeepMe");
     }
 
+    // 4. Overlapping keybinds across actions are preserved instead of wiping each other out.
+    {
+        const auto overlap1 = tempRoot / L"account-overlap-shift";
+        writeFile(overlap1 / L"Windows" / L"RiotUserSettings.ini",
+            "[Settings]\n"
+            "EAresFloatSettingName::MouseSensitivity=0.3\n");
+        writeFile(overlap1 / L"WindowsClient" / L"BackupKeybinds.json",
+            "{\n"
+            "  \"actionMappings\": [\n"
+            "    {\"name\": \"Jump\", \"bindIndex\": 1, \"key\": \"LeftShift\"},\n"
+            "    {\"name\": \"Crouch\", \"bindIndex\": 0, \"key\": \"LeftShift\"},\n"
+            "    {\"name\": \"Walk\", \"bindIndex\": 0, \"key\": \"CapsLock\"},\n"
+            "    {\"name\": \"UseObject\", \"bindIndex\": 0, \"key\": \"E\"},\n"
+            "    {\"name\": \"UseAlternateObject\", \"bindIndex\": 0, \"key\": \"E\"},\n"
+            "    {\"name\": \"Activate_Ability2\", \"bindIndex\": 0, \"key\": \"F\"},\n"
+            "    {\"name\": \"Reload\", \"bindIndex\": 1, \"key\": \"R\"}\n"
+            "  ]\n"
+            "}\n");
+        Settings s;
+        ValorantImport res;
+        std::string err;
+        const bool ok = importValorantConfig(s, overlap1, res, err);
+        verifies("overlapping Jump[1]=Shift & Crouch[0]=Shift preserved",
+            ok && s.keys.t[ActJump][0] == VK_SPACE && s.keys.t[ActJump][1] == VK_LSHIFT
+            && s.keys.t[ActCrouch][0] == VK_LSHIFT && s.keys.t[ActWalk][0] == VK_CAPITAL);
+        verifies("overlapping UseObject & UseAlternateObject on E preserved",
+            s.keys.t[ActUse][0] == 'E' && s.keys.t[ActSpike][0] == 'E' && s.keys.t[ActAbilityE][0] == 'F');
+        verifies("same-action duplicate slot cleared",
+            s.keys.t[ActReload][0] == 0 && s.keys.t[ActReload][1] == 'R');
+
+        const auto overlap2 = tempRoot / L"account-overlap-default";
+        writeFile(overlap2 / L"Windows" / L"RiotUserSettings.ini",
+            "[Settings]\n"
+            "EAresFloatSettingName::MouseSensitivity=0.3\n");
+        writeFile(overlap2 / L"WindowsClient" / L"BackupKeybinds.json",
+            "{\n"
+            "  \"actionMappings\": [\n"
+            "    {\"name\": \"Crouch\", \"bindIndex\": 0, \"key\": \"LeftShift\"},\n"
+            "    {\"name\": \"Crouch\", \"bindIndex\": 1, \"key\": \"SpaceBar\"},\n"
+            "    {\"name\": \"Walk\", \"bindIndex\": 0, \"key\": \"CapsLock\"}\n"
+            "  ]\n"
+            "}\n");
+        Settings s2;
+        const bool ok2 = importValorantConfig(s2, overlap2, res, err);
+        verifies("overlapping Crouch[1]=Space preserves default Jump[0]=Space",
+            ok2 && s2.keys.t[ActJump][0] == VK_SPACE && s2.keys.t[ActCrouch][0] == VK_LSHIFT
+            && s2.keys.t[ActCrouch][1] == VK_SPACE);
+    }
+
     std::filesystem::remove_all(tempRoot, ec);
     return failures ? 1 : 0;
 }

@@ -325,7 +325,7 @@ std::vector<std::string> ModBridge::weapons() {
 }
 
 bool ModBridge::giveWeapon(const std::string& name) {
-    if (!findWeapon(name) || !app.alive || !app.hasWeapons || app.request.reading || !App::isCurrent(app.weaponFile(name))) return false;
+    if (!findWeapon(name) || !app.alive || !app.hasWeapons || !App::isCurrent(app.weaponFile(name))) return false;
     app.modLater([&a = app, name] {
         const std::string color = a.skinInUse[name];
         const Skin* skin = a.findSkin(name, color);

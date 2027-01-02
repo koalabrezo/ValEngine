@@ -40,7 +40,7 @@ void Weapon::ask(Renderer& v, const std::string& name, const std::wstring& file,
     requestedSkin_ = skin;
     requestedSide_ = side;
     draw_ = Draw::Normal;
-    leaving_ = item_ != nullptr;
+    leaving_ = item_ != nullptr && (away_ || item_->name != name);
     if (reading_.valid()) other_ = true;
     else launch();
 }
@@ -102,11 +102,15 @@ int Weapon::receive(Sound& sound, std::string& error, bool waitFor) {
             if (p) fx_.prepare(p, p->fx, p->pin);
         unseen_ = 0;
         if (only) {
+            for (WeaponNav& nv : nav_) nv.reset();
+            for (WeaponNav& nv : navAim_) nv.reset();
             startAction(drawing());
             aim_ = view_ = 0;
             way_ = {};
             wanted_ = 0;
             remaining_ = 0;
+            opens_ = false;
+            tShot_ = tArmShot_ = 99;
         } else {
             zero();
             if (const auto m = ammo_.find(item_->name); m != ammo_.end()) {
@@ -120,7 +124,7 @@ int Weapon::receive(Sound& sound, std::string& error, bool waitFor) {
         leaving_ = away_ = false;
         if (other_) {
             other_ = false;
-            leaving_ = item_ != nullptr;
+            leaving_ = item_ != nullptr && (away_ || item_->name != requestedName_);
             launch();
         } else if (item_)
             startAction(names::kEquip);
@@ -238,6 +242,8 @@ void Weapon::zero() {
     tSight_ = 99;
     recoil_.reset(++seed_);
     newSpring_ = true;
+    for (WeaponNav& nv : nav_) nv.reset();
+    for (WeaponNav& nv : navAim_) nv.reset();
     if (item_->skinPack) item_->skinPack->fx.zero();
     if (item_->skinPack)
         item_->skinPack->fx.rollPaint(unsigned(std::chrono::steady_clock::now().time_since_epoch().count() / 1000));
