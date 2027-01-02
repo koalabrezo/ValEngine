@@ -92,7 +92,7 @@ bool readMesh(const std::filesystem::path& file, const std::function<std::filesy
     // the triangles of each part, as an object may come in pieces
     std::vector<std::vector<uint32_t>> triangles;
     size_t part = 0;
-    int line = 0;
+    int line = 0, mtls = 0;
     const auto into = [&](const std::string& name) {
         const int known = to.part(name);
         if (known >= 0) return part = size_t(known), true;
@@ -115,10 +115,12 @@ bool readMesh(const std::filesystem::path& file, const std::function<std::filesy
         } else if (what == "vn") {
             Vec3 n;
             if (!w.point(n)) return fails("a normal needs three numbers");
+            if (normals.size() >= ModMesh::kVertices) return fails("too many normals");
             normals.push_back(n);
         } else if (what == "o" || what == "g") {
             if (!into(w.rest())) return fails("more than 64 parts");
         } else if (what == "mtllib") {
+            if (++mtls > 8) return fails("too many .mtl files");
             std::string more;
             const auto from = find(w.rest());
             if (from.empty() || !readAll(from, more)) return fails("the .mtl is not in the folder of the mod");

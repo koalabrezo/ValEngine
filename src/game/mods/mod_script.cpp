@@ -41,6 +41,14 @@ function util.rainbow(part)
     return string.format('#%02X%02X%02X', one(5), one(3), one(1))
 end
 function util.time(seconds) return string.format('%d:%02d', seconds // 60, math.floor(seconds % 60)) end
+function coroutine.wrap(f)
+    local co = coroutine.create(f)
+    return function(...)
+        local r = table.pack(coroutine.resume(co, ...))
+        if not r[1] then error(r[2], 0) end
+        return table.unpack(r, 2, r.n)
+    end
+end
 )";
 
     void push(lua_State* l, const ModValue& v) {
@@ -1113,7 +1121,7 @@ struct ModApi {
         const float x = real(l, 2), y = real(l, 3), w = real(l, 4), least = real(l, 6), most = real(l, 7);
         if (least >= most) luaL_argerror(l, 7, "the most has to be over the least");
         float v = std::clamp(real(l, 5), least, most);
-        const float from = x + w * .45f, wide = w * .55f - 80;
+        const float from = x + w * .45f, wide = std::max(1.f, w * .55f - 80);
         const std::string id = t + std::to_string(int(x)) + '/' + std::to_string(int(y));
         if (over(m, from - 10, y, wide + 20, 36) && m.clicks_) m.slides_ = id, m.clicks_ = false;
         if (!m.holds_) m.slides_.clear();
@@ -1321,7 +1329,7 @@ struct ModApi {
         std::vector<std::string> all;
         for (auto i = std::filesystem::directory_iterator(file(l, name), e); !e && i != std::filesystem::directory_iterator() && all.size() < 500; i.increment(e)) {
             const std::u8string t = i->path().filename().u8string();
-            if (i->is_regular_file(e)) all.emplace_back(t.begin(), t.end());
+            if (!i->is_symlink(e) && i->is_regular_file(e)) all.emplace_back(t.begin(), t.end());
         }
         std::sort(all.begin(), all.end());
         lua_createtable(l, int(all.size()), 0);
@@ -1485,6 +1493,17 @@ struct ModApi {
         lua_getglobal(l, "string");
         lua_pushnil(l);
         lua_setfield(l, -2, "dump");
+        lua_pop(l, 1);
+        lua_getglobal(l, "coroutine");
+        lua_getfield(l, -1, "create");
+        lua_pushcclosure(l, [](lua_State* l) {
+            lua_pushvalue(l, lua_upvalueindex(1));
+            lua_insert(l, 1);
+            lua_call(l, lua_gettop(l) - 1, 1);
+            if (lua_State* co = lua_tothread(l, -1)) lua_sethook(co, watch, LUA_MASKCOUNT, 1000);
+            return 1;
+        }, 1);
+        lua_setfield(l, -2, "create");
         lua_pop(l, 1);
         lua_register(l, "print", print);
         lua_register(l, "include", include);

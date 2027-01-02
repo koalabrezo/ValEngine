@@ -97,13 +97,15 @@ void App::modsPage() {
 void App::installMod(const fs::path& from) {
     Mods& m = mods;
     std::error_code e;
-    if (!fs::is_regular_file(from / "mod.txt", e)) {
+    if (fs::is_symlink(from / "mod.txt", e) || !fs::is_regular_file(from / "mod.txt", e)) {
         m.notice = tr("Drop the folder of a mod, the one with mod.txt inside. If it came in a ZIP, extract it first.");
         return;
     }
     const std::u8string name = from.filename().u8string();
-    const fs::path home = fs::weakly_canonical(modsFolder(), e), to = newModFolder(modsFolder(), std::string(name.begin(), name.end()));
-    if (fs::weakly_canonical(from, e).parent_path() == home) {
+    const fs::path home = fs::weakly_canonical(modsFolder(), e), src = fs::weakly_canonical(from, e);
+    const fs::path to = newModFolder(modsFolder(), std::string(name.begin(), name.end()));
+    const fs::path rel = home.lexically_relative(src);
+    if (src.parent_path() == home || src == home || (!rel.empty() && !rel.is_absolute() && *rel.begin() != "..")) {
         m.notice = tr("This mod is already here.");
         return;
     }
@@ -231,7 +233,8 @@ void App::modsInstalled() {
     constexpr float kButton = 190;
     const float line = kEnd - 52;
     if (kit.button(isOn ? tr("TURN OFF") : tr("TURN ON"), {kStage, line}, {kButton, 52}, isOn ? MenuKit::Look::Plain : MenuKit::Look::Main, isOn || file.error.empty())) turnMod(file.id, !isOn);
-    if (kit.button(tr("EDIT CODE"), {kStage + kButton + 10, line}, {kButton, 52})) edit(file.folder / "main.lua");
+    if (kit.button(tr("EDIT CODE"), {kStage + kButton + 10, line}, {kButton, 52}))
+        if (const fs::path p = modPath(file.folder, "main.lua"); !p.empty()) edit(p);
     if (kit.button(tr("OPEN FOLDER"), {kStage + 2 * (kButton + 10), line}, {kButton, 52})) openFolder(file.folder);
     if (kit.button(tr("RESTART"), {kStage + 3 * (kButton + 10), line}, {kButton, 52}, MenuKit::Look::Plain, isOn)) restartMod(file.id);
     if (kit.button(tr("DELETE"), {kit.width() - kAside - kButton, line}, {kButton, 52})) m.deletes = file.id, kit.ask("delete mod");

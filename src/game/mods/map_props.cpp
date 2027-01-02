@@ -45,10 +45,12 @@ void MapProps::take(const MapCpu& map) {
         if (moves[i] || a.v.empty() || a.i.empty() || a.i.size() > 90000) continue;
         const auto shows = [&](int material) {
             if (material < 0 || size_t(material) >= p.materials.size()) return false;
-            const int mode = materials[size_t(p.materials[size_t(material)])].mode;
+            const int global = p.materials[size_t(material)];
+            if (global < 0 || size_t(global) >= materials.size()) return false;
+            const int mode = materials[size_t(global)].mode;
             return mode == 1 || mode == 2;
         };
-        const auto hasEffect = std::any_of(p.materials.begin(), p.materials.end(), [&](int k) { return materials[size_t(k)].mode >= 4; });
+        const auto hasEffect = std::any_of(p.materials.begin(), p.materials.end(), [&](int k) { return k >= 0 && size_t(k) < materials.size() && materials[size_t(k)].mode >= 4; });
         if (hasEffect || std::none_of(a.s.begin(), a.s.end(), [&](const SectionCpu& s) { return shows(s.material); })) continue;
         const Bounds& b = bounds[size_t(p.mesh)];
         Prop q;
@@ -112,7 +114,9 @@ std::vector<SkinPoint> MapProps::points(int which) {
     for (size_t k = 0; k + 2 < all.size(); k += 3) {
         const int m = all[k].material;
         if (m < 0 || size_t(m) >= p.materials.size()) continue;
-        const int global = p.materials[size_t(m)], mode = materials[size_t(global)].mode;
+        const int global = p.materials[size_t(m)];
+        if (global < 0 || size_t(global) >= materials.size()) continue;
+        const int mode = materials[size_t(global)].mode;
         if (mode != 1 && mode != 2) continue;
         for (size_t e = k; e < k + 3; e++) {
             all[e].p = placed(p.m, all[e].p) - from;

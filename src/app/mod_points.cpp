@@ -11,7 +11,7 @@ struct ModPoints::Thing : ModHost::Points {
     int object = -1, map = 0;
     int gun = -1, reading = 0;  // reading: of a weapon with its skin; 0: the one that the bots hold
     Weapon::Look look;
-    Matrix lies{};
+    Matrix lies{}, fallbackLies{};
 };
 
 namespace {
@@ -80,6 +80,8 @@ int ModPoints::makeWeapon(const std::string& name, std::shared_ptr<ModHost::Poin
     t->map = map_;
     t->gun = which;
     if (reads_ != name) {
+        if (!reads_.empty() && ++readStall_ < 120) return 0;
+        readStall_ = 0;
         if (!opened_) {
             std::string e;
             opened_ = weapon_.init(app.renderer, e);
@@ -97,6 +99,7 @@ int ModPoints::makeWeapon(const std::string& name, std::shared_ptr<ModHost::Poin
             return 0;
         }
     } else {
+        readStall_ = 0;
         std::string e;
         const int r = weapon_.receive(app.sound, e);
         if (r == 0) return 0;
@@ -115,6 +118,8 @@ int ModPoints::makeWeapon(const std::string& name, std::shared_ptr<ModHost::Poin
                 l.points.clear();
                 t->look = std::move(l);
                 t->lies = at;
+                const float c = -sy, n = cy;
+                t->fallbackLies = app.botRenderer.lying(app.renderer.ctx(), BotGun(which)) * Matrix{c, n, 0, 0, -n, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
                 t->reading = read_;
                 out = std::move(t);
                 return 1;
@@ -134,6 +139,7 @@ bool ModPoints::stillThere(const Thing& t) const { return t.kind != Source::Obje
 void ModPoints::forget() {
     clear();
     reads_.clear();
+    readStall_ = 0;
     read_++;
     if (opened_) weapon_.forget();
     suns_.clear();
@@ -201,8 +207,8 @@ void ModPoints::draw(const Camera& view, const Light& light, ID3D11ShaderResourc
         const Matrix at = t.lies * moved(w.at);
         const Vec3 middle = w.at + Vec3{0, 0, 90};
         const float sun = lit(middle);
-        if (!t.reading) app.botRenderer.drawLoose(app.renderer, BotGun(t.gun), at, view, light, level.map.sun, sun, level.air, reflection);
-        else if (t.reading == read_) weapon_.lay(app.renderer, view, light, airAt(middle), sun, level.map.sun, at, dt);
+        if (t.reading && t.reading == read_) weapon_.lay(app.renderer, view, light, airAt(middle), sun, level.map.sun, at, dt);
+        else app.botRenderer.drawLoose(app.renderer, BotGun(t.gun), (t.reading ? t.fallbackLies : t.lies) * moved(w.at), view, light, level.map.sun, sun, level.air, reflection);
     }
     if (!view_.isReady()) return;
     PieceView::Frame v;
