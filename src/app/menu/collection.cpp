@@ -57,7 +57,8 @@ namespace {
 
 void App::collectionPage() {
     showcase.coverWanted = 1;
-    if (shelf.agents || !shelf.weapon.empty()) showcase.room.panels = showcase.room.platform = 1;
+    if (shelf.agents || shelf.sprays || !shelf.weapon.empty()) showcase.room.panels = showcase.room.platform = 1;
+    if (shelf.sprays) return collectionSprays();
     if (shelf.agents) return collectionAgents();
     if (!shelf.weapon.empty()) return collectionSkins();
     collectionGrid();
@@ -120,6 +121,14 @@ void App::collectionGrid() {
     kit.fit(kit.art.find("face:" + agentInUse), {at.x + 20, at.y + 30}, {size.x - 40, size.y - 70});
     title("Skins", x + last / 2, 497);
     collectionReading({x, 530}, last);
+
+    // Sprays collection
+    title("Sprays", x + last / 2, 815);
+
+    if (kit.button("SPRAYS", {x, 850}, {last, 65})) {
+        shelf = {};
+        shelf.sprays = true;
+    }
 }
 
 // Reading every skin at once, so that changing them is instant, and deleting what was read.
@@ -360,5 +369,34 @@ void App::collectionAgents() {
         const bool isWorn = shelf.agent == agentInUse, waits = handsLoad.valid();
         if (kit.button(isWorn ? tr("EQUIPPED") : waits ? tr("LOADING...") : tr("EQUIP"), {kit.width() - 126 - 220, kListEnd - 52}, {220, 52},
             isWorn || waits ? MenuKit::Look::Plain : MenuKit::Look::Main, !isWorn && !waits, HudArt::AgentChoose)) useHands(shelf.agent);
+    }
+}
+
+// Collection - Sprays page
+void App::collectionSprays() {
+    const float center = kit.center();
+
+    // Page title
+    kit.middle(
+        HudArt::Title,
+        42,
+        {center, 160},
+        "SPRAYS",
+        MenuKit::cream()
+    );
+
+    // Temporary message
+    kit.middle(
+        HudArt::Regular,
+        22,
+        {center, 450},
+        "No sprays loaded yet",
+        MenuKit::cream(.75f)
+    );
+
+    // Return to Collection
+    if (kit.button("BACK TO COLLECTION",
+        {center - 150, 850}, {300, 55})) {
+        shelf.sprays = false;
     }
 }
