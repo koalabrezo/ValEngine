@@ -90,6 +90,8 @@ public:
     virtual const char* shotCause() const { return ""; }
     // damage per second to a character that stands with its feet there
     virtual float harm(const Vec3&) const { return 0; }
+    // the clips of the file the hands take while they only hold something ("held", "sprint"); empty: the view decides by itself
+    virtual const char* pose() const { return ""; }
 
     bool endless = false;  // nothing is spent. In a match it always is, and only the round and the kills give it back
     std::array<AbilitySlot, kAbilities> slots;

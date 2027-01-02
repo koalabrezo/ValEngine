@@ -383,6 +383,7 @@ bool AbilityView::fog(Renderer& v, const Frame& f, const AbilityKit& kit) {
 }
 
 const char* AbilityView::holding(const AbilityKit& kit) const {
+    if (*kit.pose()) return kit.pose();
     if (kit.ammo >= 0) return "held";
     return now_ && now_->name.starts_with("smoke") ? "smoke" : "";
 }
@@ -467,7 +468,7 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
     t_ += f.dt * (now_ ? now_->rate : 1);
     if (now_ && !now_->repeats && t_ >= now_->arms.dur) {
         if (next_) start(next_);
-        else if (kit.ammo >= 0) start(nullptr);
+        else if (kit.ammo >= 0 || *kit.pose()) start(nullptr);
     }
 
     // what was thrown leaves from where it was in the last image: after a kill the hands are already taking out others
@@ -495,12 +496,13 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
     }
     // under it all, what the hands do while they only hold
     std::vector<Bone> arms = d.arms.base, things = d.held.base;
-    if (const Clip* c = kit.ammo >= 0 ? clip("held") : nullptr) {
+    const std::string base = *kit.pose() ? kit.pose() : kit.ammo >= 0 ? "held" : "";
+    if (const Clip* c = base.empty() ? nullptr : clip(base)) {
         ::play(d.arms, c->arms, sway_.still, true, 1, arms);
         float sum = 0;
-        for (const auto& [name, way, t, repeats] : {std::tuple{"held", Still, sway_.still, true}, {"held.walk", Walking, sway_.steps, true},
-                 {"held.run", Running, sway_.steps, true}, {"held.jump", Jumping, sway_.inAir, false}, {"held.jumpland", Landing, sway_.sinceGround, false}}) {
-            const Clip* q = clip(name);
+        for (const auto& [name, way, t, repeats] : {std::tuple{"", Still, sway_.still, true}, {".walk", Walking, sway_.steps, true},
+                 {".run", Running, sway_.steps, true}, {".jump", Jumping, sway_.inAir, false}, {".jumpland", Landing, sway_.sinceGround, false}}) {
+            const Clip* q = clip(base + name);
             const float w = sway_.ways[way];
             if (!q || !q->holds || w <= 0) continue;
             std::vector<Bone> own = d.held.base;

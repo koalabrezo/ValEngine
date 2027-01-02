@@ -20,7 +20,8 @@ sealed partial class Weapon {
     sealed record AbilityEffect(string Action, string File, string Point = "Camera", float Ahead = 0, float Scale = 1, bool World = false);
     // from the EffectAbilityVOComponent of the ability, or from the voice component of the character
     sealed record AbilityLine(string Sound, string[] Events, int Priority, float Delay = 0, float Patience = 0);
-    sealed record AbilitySet(string Held, string Alone, int Many, AbilityClip[] Clips, AbilityEvent[] Events, AbilityEffect[] Effects, (string Name, string Equippable)[] Sways, string Tracer,
+    // Held and Alone: null when nothing is held besides the arms
+    sealed record AbilitySet(string? Held, string? Alone, int Many, AbilityClip[] Clips, AbilityEvent[] Events, AbilityEffect[] Effects, (string Name, string Equippable)[] Sways, string Tracer,
         AbilityLine[] Lines);
 
     static AbilitySet Jett() {
@@ -95,18 +96,70 @@ sealed partial class Weapon {
             new("Play_VO_Wushu_UltReady", ["ultimate.ready"], 1, 0, 15),
         ]);
     }
+    // Neon holds nothing but the arms. "sprint" and "held" are the poses of High Gear and of the gun of Overdrive (Neon::pose).
+    static AbilitySet Neon() {
+        const string root = "/Game/Characters/Sprinter/S0/";
+        string Fp(string folder, string clip) => $"{root}{folder}/1P/Anims/FP_Sprinter_S0_{clip}";
+        string S(string name) => "Play_Sprinter_" + name;
+        string[] sides = ["East", "West", "North", "South"];
+        return new(null, null, 0,
+        [
+            new("lane", Fp("Ability_4", "4_Wall")),
+            new("bolt", Fp("Ability_Q", "Q_Concuss")),
+            new("sprint.equip", Fp("Ability_E", "E_Equip")),
+            new("slide", Fp("Ability_E", "E_CrouchIn")),
+            new("sprint", Fp("Ability_E", "E_IdlePose"), Repeats: true), new("sprint.idle", Fp("Ability_E", "E_Idle"), Repeats: true),
+            new("sprint.run", Fp("Ability_E", "E_Sprint_Add")), new("sprint.walk", Fp("Ability_E", "E_Walk")),
+            new("sprint.jump", Fp("Ability_E", "E_Jump")), new("sprint.jumpland", Fp("Ability_E", "E_JumpLand")),
+            .. "EWNS".Select(side => new AbilityClip("sprint.aim." + side, Fp("Ability_E", "E_Aim_" + side))),
+            .. "EWNS".Select(side => new AbilityClip("sprint.aim2." + side, Fp("Ability_E", "E_Aim2_" + side))),
+            new("equip", Fp("Ability_X", "X_Equip")), new("again", Fp("Ability_X", "X_ReEquip")),
+            new("fire", Fp("Ability_X", "X_Fire"), Repeats: true), new("stop", Fp("Ability_X", "X_StopFiring")),
+            new("nofuel", Fp("Ability_X", "X_NoFuel")),
+            new("held", Fp("Ability_X", "X_IdlePose_Both"), Repeats: true), new("held.idle", Fp("Ability_X", "X_Idle_Both"), Repeats: true),
+            new("held.run", Fp("Ability_X", "X_SprintAdd")), new("held.walk", Fp("Ability_X", "X_WalkAdd")),
+            new("held.jump", Fp("Ability_X", "X_Jump")), new("held.jumpland", Fp("Ability_X", "X_JumpLand")),
+            .. sides.Select(side => new AbilityClip("held.aim." + side[0], Fp("Ability_X", "X_Aim_" + side))),
+            .. sides.Select(side => new AbilityClip("held.aim2." + side[0], Fp("Ability_X", $"X_Aim_{side}_Rot"))),
+        ],
+        [
+            new("lane.throw", "lane", [S("AbilC_Cast"), S("AbilC_Projectile")]),
+            new("lane.up", "", [S("AbilC_Form_L"), S("AbilC_Form_R"), S("AbilC_Loop_L"), S("AbilC_Loop_R")], From: From.Place),
+            new("lane.down", "", [S("AbilC_Decay_Longer_L"), S("AbilC_Decay_Longer_R")], [S("AbilC_Loop_L"), S("AbilC_Loop_R")], From.Place),
+            new("bolt.throw", "bolt", [S("AbilQ_Cast")]),
+            new("bolt.fly", "", [S("AbilQ_ProjectileLoop")], From: From.Thrown),
+            new("bolt.hit", "", [S("AbilQ_ProjectileBounce")], From: From.Place),
+            new("bolt.sphere", "", [S("AbilQ_SphereWindup")], From: From.Place),
+            new("bolt.blast", "", [S("AbilQ_SphereExplode")], From: From.Place),
+            new("sprint.start", "sprint.equip", [S("AbilE_Cast")]), new("sprint.back", "sprint.equip"),
+            new("slide", "slide", [S("Slide")]),
+            new("beam.summon", "equip", [S("AbilX_Cast")]), new("beam.again", "again", [S("AbilX_ReEquip")]), new("beam.back", "again"),
+            new("beam.start", "fire", [S("AbilX_Loop_Start")]), new("beam.stop", "stop", [S("AbilX_Loop_Stop")], [S("AbilX_Loop_Start")]),
+            new("beam.overheat", "stop", [S("AbilX_Ammo_Out"), S("AbilX_Loop_Stop")], [S("AbilX_Loop_Start")]),
+            new("beam.over", "nofuel", null, [S("AbilX_Loop_Start")]),
+        ],
+        [],
+        [("held", root + "Ability_X/Gun_Sprinter_X_HeavyLightningGun_Production"), ("sprint", root + "Ability_E/Ability_Sprinter_E_Sprint_Production")],
+        root + "Ability_X/Sprinter_X_Tracer_1P_Solo",
+        [
+            new("Play_VO_Sprinter_E04_AbilityCCast_01", ["lane.throw"], 3, .1f), new("Play_VO_Sprinter_E04_AbilityQCast_01", ["bolt.throw"], 1, .2f),
+            new("Play_VO_Sprinter_E04_AbilityECast_01", ["sprint.start"], 1), new("Play_VO_Sprinter_E04_AbilityXCast_01", ["beam.summon"], 4, .1f),
+            new("Play_VO_Sprinter_E04_AbilityEOutOfFuel_01", ["fuel.empty"], 1),
+        ]);
+    }
     // written by its name alone: looked for in the effects of the agent
     static string ParticleNamed(string name) => "?" + name;
 
     public void Abilities(string agent, string output) {
         mats.Largest = 1024;
-        var set = agent == "Wushu" ? Jett() : throw new InvalidDataException("no abilities known for " + agent);
+        var set = agent switch { "Wushu" => Jett(), "Sprinter" => Neon(), _ => throw new InvalidDataException("no abilities known for " + agent) };
         using var body = new MemoryStream();
         using var w = new BinaryWriter(body);
-        var arms = Open("/Game/Characters/Wushu/S0/1P/Models/FP_Wushu_S0_Skelmesh");
-        var held = Open(set.Held);  // only bones: each thing in the hands is the same model, on its own one
+        var arms = Open($"/Game/Characters/{agent}/S0/1P/Models/FP_{agent}_S0_Skelmesh");
+        var held = set.Held == null ? null : Open(set.Held);  // only bones: each thing in the hands is the same model, on its own one
         foreach (var m in new[] { arms, held }) {
-            w.Write(m.Bones.Length);
+            w.Write(m?.Bones.Length ?? 0);
+            if (m == null) continue;
             for (var i = 0; i < m.Bones.Length; i++) {
                 Text(w, m.Bones[i]);
                 w.Write(m.Parents[i]);
@@ -134,7 +187,7 @@ sealed partial class Weapon {
             w.Write(c.Repeats ? 1 : 0);
             WriteClip(w, SequenceAt(c.Arms), [arms]);
             w.Write(c.Held == null ? 0 : 1);
-            if (c.Held != null) WriteClip(w, SequenceAt(c.Held), [held]);
+            if (c.Held != null) WriteClip(w, SequenceAt(c.Held), [held!]);
         }
         var sounds = set.Events.SelectMany(e => (e.Starts ?? []).Concat(e.Stops ?? [])).Distinct().ToArray();
         w.Write(set.Events.Length);
