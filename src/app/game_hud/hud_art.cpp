@@ -162,6 +162,11 @@ std::shared_ptr<const HudPack> HudArt::read(ID3D11Device* d, const std::filesyst
 
         pack->sounds = readEvents(l);
         if (pack->sounds.size() != kSounds) throw std::runtime_error("missing sound");
+        if (l.p < l.b.size())  // a file of an older version ends here
+            for (size_t n = l.count(20); n; n--) {
+                const std::string name = l.text();
+                pack->minimaps[name] = l.one<Minimap>();
+            }
 
         P<ID3DBlob> code, why;
         if (FAILED(compileShader(kFx, std::strlen(kFx), "main", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, &code, &why)))
@@ -281,6 +286,12 @@ void HudArt::box(const HudImage* g, ImVec2 at, ImVec2 size, bool mirrored, bool 
 
 void HudArt::image(const HudImage* g, ImVec2 at, ImVec2 size, const HudColor& tint, bool mirrored, bool flipped) {
     box(g, at, size, mirrored, flipped, tint.packed(), nullptr);
+}
+
+const Minimap* HudArt::minimap(const std::string& map) const {
+    if (!pack_) return nullptr;
+    const auto i = pack_->minimaps.find(map);
+    return i == pack_->minimaps.end() ? nullptr : &i->second;
 }
 
 void HudArt::image(const char* name, ImVec2 at, ImVec2 size, const HudColor& tint, bool mirrored) {
