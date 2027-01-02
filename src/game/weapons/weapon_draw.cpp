@@ -607,6 +607,80 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
             }
             parts.push_back({&e.m, os, &package(1).mat, &package(1), root});
         }
+    // Gun buddy: hangs from the charm socket of the weapon (its name varies by weapon). The top of the model is
+    // kept just below the socket and a little away from the weapon, so it does not clip into it, and it swings as a
+    // damped pendulum with a small limit: dragged by the socket, never through the weapon. Its own loose bones,
+    // if the file brings them, keep their place in the model.
+    if (buddy) {
+        const Model& a = model(1);
+        Matrix place{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        bool found = false, exact = false;
+        auto has = [](const std::string& n, const char* part) {
+            return std::search(n.begin(), n.end(), part, part + std::strlen(part),
+                       [](char x, char y) { return std::tolower((unsigned char)x) == std::tolower((unsigned char)y); })
+                != n.end();
+        };
+        for (const FxPoint& k : package(1).fx.points)
+            if (has(k.name, "charm") || has(k.name, "buddy") || has(k.name, "trinket"))
+                if (const int o = a.bone(k.bone.c_str()); o >= 0) { place = matrix(k.local) * ga[size_t(o)]; found = exact = true; break; }
+        if (!found)
+            for (size_t i = 0; i < a.names.size() && !found; i++)
+                if (has(a.names[i], "charm") || has(a.names[i], "buddy") || has(a.names[i], "trinket")) { place = ga[i]; found = exact = true; }
+        if (!found)
+            for (const char* bone : {"Magazine_Main", "WeaponGameOverride", "R_WeaponMaster"})
+                if (const int o = a.bone(bone); o >= 0) { place = ga[size_t(o)]; found = true; break; }
+        if (found) {
+            const Matrix root0 = place * worldA;
+            const Vec3 at{root0[12], root0[13], root0[14]};
+            BuddySwing& sw = buddySwing_;
+            const float dt = std::min(dtFx_, .05f);
+            if (sw.isNew) { sw.at = at; sw.angle[0] = sw.angle[1] = sw.speed[0] = sw.speed[1] = 0; sw.isNew = false; }
+            if (dt > 0) {
+                // Socket velocity in the weapon's own axes drags the pendulum the other way, gently: the old
+                // version fed raw displacement/dt into the spring and it snapped to its 51 degree limit.
+                const Vec3 moved = at - sw.at;
+                float pull[2] = {(moved.x * root0[0] + moved.y * root0[4] + moved.z * root0[8]) / dt,
+                    (moved.x * root0[2] + moved.y * root0[6] + moved.z * root0[10]) / dt};
+                for (float& v : pull) v = std::clamp(v, -60.f, 60.f);  // teleports (equip, inspect) do not fling it
+                const int steps = std::max(1, int(std::ceil(dt * 120)));
+                const float h = dt / float(steps);
+                for (int s = 0; s < steps; s++)
+                    for (int i = 0; i < 2; i++) {
+                        sw.speed[i] += (-55.f * sw.angle[i] - 7.f * sw.speed[i] - pull[i] * .55f) * h;
+                        sw.speed[i] = std::clamp(sw.speed[i], -2.2f, 2.2f);
+                        sw.angle[i] += sw.speed[i] * h;
+                        const float limit = i ? .38f : .30f;  // about 22 and 17 degrees: it stays off the weapon
+                        if (sw.angle[i] > limit || sw.angle[i] < -limit) {
+                            sw.angle[i] = std::clamp(sw.angle[i], -limit, limit);
+                            if (sw.speed[i] * sw.angle[i] > 0) sw.speed[i] = 0;  // rests against the limit
+                        }
+                    }
+                sw.at = at;
+            }
+            // Fit and anchor in WEAPON axes (z up, y sideways), not in the socket's own axes: the socket
+            // orientation varies by weapon, so dropping along its local z threw the buddy sideways into
+            // the weapon in Collection and floating away from it in first person. The top centre of the
+            // model (the ring/chain) is pinned at the socket point, swinging about that point.
+            const Vec3 lo = buddy->model.smallest, hi = buddy->model.largest;
+            // Native size, no forced fit: the extractor writes the mesh exactly as authored in the
+            // game (centimetres, chain included), so scaling it to a target height only blew it up.
+            // It was never tiny, it was floating detached; the anchor below is the fix, not the size.
+            const float fit = 1.f;
+            }
+            const Vec3 anchor{(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z};
+            const Vec3 middle{(a.smallest.x + a.largest.x) / 2, (a.smallest.y + a.largest.y) / 2, (a.smallest.z + a.largest.z) / 2};
+            const float away = (exact ? .4f : 2.f) * (place[13] < middle.y ? -1.f : 1.f);
+            const Vec3 socket{place[12], place[13] + away, place[14] - (exact ? 0.f : 2.f)};
+            const Quat turn = normal(Quat{std::sin(sw.angle[0] / 2), 0, std::sin(sw.angle[1] / 2), std::cos((sw.angle[0] + sw.angle[1]) / 4)});
+            const Matrix root = matrix(Bone{{}, {-anchor.x, -anchor.y, -anchor.z}, {1, 1, 1}})
+                * matrix(Bone{turn, socket, {fit, fit, fit}}) * worldA;
+            BoneMatrices os{};
+            const auto g = globals(buddy->model, buddy->model.base);
+            for (size_t i = 0; i < g.size() && i < os.size(); i++) os[i] = buddy->model.inverse[i] * g[i] * root;
+            parts.push_back({&buddy->model, os, &buddy->mat, nullptr, root, buddy.get()});
+        }
+    }
+    bool muted = false;
     bool muted = false;
     Matrix barrelPiece{};
     bool hasBarrel = false;

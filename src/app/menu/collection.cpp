@@ -64,6 +64,7 @@ void App::collectionPage() {
     showcase.coverWanted = 1;
     if (shelf.agents || !shelf.weapon.empty()) showcase.room.panels = showcase.room.platform = 1;
     if (shelf.agents) return collectionAgents();
+    if (!shelf.weapon.empty() && shelf.buddies) return collectionBuddies();
     if (!shelf.weapon.empty()) return collectionSkins();
     collectionGrid();
 }
@@ -83,7 +84,7 @@ void App::collectionCard(ImVec2 at, ImVec2 size, const std::string& name) {
 void App::collectionSlot(const std::string& name, ImVec2 at, ImVec2 size) {
     const Skin* skin = skinInUse[name].empty() ? nullptr : findSkin(name, skinInUse[name]);
     if (kit.zone(name.c_str(), at, size, nullptr, HudArt::GunHover, HudArt::GunSelect)) {
-        shelf = {name, skinInUse[name], false, ""};
+        shelf = {name, skinInUse[name], false, false, ""};
         filter[0] = 0;
     }
     collectionCard(at, size, name == kKnife ? tr("MELEE") : upper(tr(name)));
@@ -120,7 +121,7 @@ void App::collectionGrid() {
     }
     title("Agent", x + last / 2, 116);
     const ImVec2 at{x, 149}, size{last, 300};
-    if (kit.zone("agent", at, size, nullptr, HudArt::GunHover, HudArt::GunSelect)) shelf = {"", "", true, agentInUse};
+    if (kit.zone("agent", at, size, nullptr, HudArt::GunHover, HudArt::GunSelect)) shelf = {"", "", true, false, agentInUse};
     collectionCard(at, size, upper(agentName()));
     kit.fit(kit.art.find("face:" + agentInUse), {at.x + 20, at.y + 30}, {size.x - 40, size.y - 70});
     title("Skins", x + last / 2, 497);
@@ -231,6 +232,8 @@ void App::collectionSkins() {
     HudArt& art = kit.art;
     const std::string weaponName = shelf.weapon;
     const std::string inUse = skinInUse[weaponName];
+    if (kit.button("SKINS", {kListX, 141}, {186, 40}, MenuKit::Look::Plain, false)) {}
+    if (kit.button("BUDDIES", {kListX + 202, 141}, {186, 40})) { shelf.buddies = true; filter[0] = 0; }
     const bool filtering = filter[0] != 0;
     kit.typing(filter, sizeof filter, tr("Search"), {kListX, 191}, {kListWide - (filtering ? 104 : 0), 50}, 12, true);
     if (filtering && kit.button("×##clear-filter", {kListX + kListWide - 46, 191}, {46, 50})) filter[0] = 0;
@@ -366,4 +369,50 @@ void App::collectionAgents() {
         if (kit.button(isWorn ? tr("EQUIPPED") : waits ? tr("LOADING...") : tr("EQUIP"), {kit.width() - 126 - 220, kListEnd - 52}, {220, 52},
             isWorn || waits ? MenuKit::Look::Plain : MenuKit::Look::Main, !isWorn && !waits, HudArt::AgentChoose)) useHands(shelf.agent);
     }
+}
+
+// The gun buddies of the open weapon: rank and Riot first, then every other one. Choosing reads it from the
+// game the first time and hangs it from this weapon, in hand and on the stage.
+void App::collectionBuddies() {
+    HudArt& art = kit.art;
+    const std::string weaponName = shelf.weapon;
+    if (buddies.empty()) buddies = loadBuddies(dataFolder / L"charms");
+    if (kit.button("SKINS", {kListX, 141}, {186, 40})) { shelf.buddies = false; filter[0] = 0; }
+    if (kit.button("BUDDIES", {kListX + 202, 141}, {186, 40}, MenuKit::Look::Plain, false)) {}
+    kit.typing(filter, sizeof filter, "Search", {kListX, 191}, {kListWide, 50}, 12, true);
+    const std::string inUse = buddyInUse[weaponName];
+    kit.beginArea("buddies", {kListX, kListY}, {kListWide, kListEnd - kListY});
+    const ImGuiTextFilter wanted(filter);
+    int n = 0;
+    const auto row = [&](const std::string& name, const std::string& file, const std::string& kind) {
+        if (!wanted.PassFilter(name.c_str())) return;
+        const ImVec2 at{kListX, kit.areaTop() + float(n++) * 56};
+        if (!kit.shows(at.y, 52)) return;
+        const bool worn = file == inUse;
+        ImGui::PushID(file.empty() ? "none" : file.c_str());
+        if (kit.zone("buddy", at, {kListWide, 52}, nullptr, HudArt::GunHover, HudArt::SkinEquip) && !worn)
+            useBuddy(weaponName, file);
+        ImGui::PopID();
+        art.rect(at, {kListWide, 52}, MenuKit::cream(worn ? .22f : .07f + .09f * kit.warm()));
+        art.text(HudArt::Medium, 12, {at.x + 16, at.y + 17},
+            kit.shortened(HudArt::Medium, 12, upper(name), kListWide - 120), MenuKit::cream());
+        if (!kind.empty() && kind != "normal")
+            art.text(HudArt::Regular, 9, {at.x + kListWide - 76, at.y + 20}, upper(kind), MenuKit::green());
+        if (worn) art.rect({at.x, at.y + 49}, {kListWide, 3}, MenuKit::green());
+    };
+    row("None", "", "");
+    for (const BuddyInfo& b : buddies) row(b.name, b.file, b.kind);
+    kit.endArea(std::max(1.f, float(n) * 56 - 4));
+    if (buddies.empty())
+        kit.paragraph(HudArt::Regular, 10.5f, {kListX, kListY + 10}, kListWide,
+            readingBuddies ? "Reading the buddies from your VALORANT."
+                           : "The buddies could not be read. See buddies.log in the data folder.",
+            MenuKit::cream(.7f));
+    const float stage = kit.width() - kStageEnd - kStageX;
+    showSkin(weaponName, skinInUse[weaponName], {kStageX, 262}, {stage, 536});
+    art.text(HudArt::Title, 33, {kStageX, 176}, upper(weaponName) + " BUDDIES", MenuKit::cream());
+    if (!weaponNotice.empty()) art.text(HudArt::Regular, 9.75f, {kStageX, 978}, weaponNotice, MenuKit::red());
+    else if (readingBuddies)
+        art.text(HudArt::Regular, 9.75f, {kStageX, 978}, "Reading the buddy from your VALORANT, only the first time.",
+            MenuKit::cream(.8f));
 }

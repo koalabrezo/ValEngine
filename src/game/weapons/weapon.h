@@ -162,6 +162,8 @@ public:
     bool hasVariants() const { return item_ && item_->skinPack && item_->skinPack->fx.varies(); }
     void clearKills();
     std::shared_ptr<const Hands> hands;  // the agent's; without it, the arms of the weapon file
+    std::shared_ptr<const Hands> buddy;  // gun buddy hanging from the weapon; null: none
+    void setBuddy(std::shared_ptr<const Hands> b) { buddy = std::move(b); buddySwing_ = {}; }
     bool leftHanded = false;
     bool infiniteReserve = false;
     bool noEffects = false;  // test: compare with and without
@@ -510,6 +512,8 @@ private:
     std::map<std::string, float> livesFx_;  // effects still living their own time, and how much of it is left
     std::string actionFx_;
     float dtFx_ = 0, smokes_ = 0;
+    // the buddy as a pendulum from its socket: angle and speed on two axes, and where the socket was
+    struct BuddySwing { float angle[2]{}, speed[2]{}; Vec3 at{}; bool isNew = true; } buddySwing_;
     bool smoking_ = false, newFx_ = true, finishedFx_ = false;
     int killFx_ = 1;  // kill number in the round, for its effect
     Recoil recoil_;

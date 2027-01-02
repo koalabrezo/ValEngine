@@ -11,6 +11,8 @@ if (args.Length < 1) {
           skin-text <data folder> <first weapon>         optional local Chinese labels and pinyin
           table <output.txt>                             stats of the weapons
           hands <data folder> [part of the name]         first person arms of the agents
+          buddies <data folder> [name or rank or riot]   gun buddies: list and models
+          buddy <output.buddy> <primary asset>           one gun buddy
           agents <data folder> [part of the name]        whole body of the agents, for the bots
           surfaces <data folder>                         steps of the agents and bullets, by surface
           voices <data folder> [agent to read first]     narration: the lines of the announcer and of the agents
@@ -68,6 +70,8 @@ if (args[0] == "kill-banners")
     return args.Length > 2 ? KillBanners.Everything(p, args[1], args[2])
         : Keep(Path.Combine(args[1], "banners", "list.txt"), KillBanners.Everything(p, args[1], null));
 if (args[0] == "hands") return Weapon.Hands(p, args[1], args.ElementAtOrDefault(2));
+if (args[0] == "buddies") return Weapon.ConvertBuddies(p, args[1], args.ElementAtOrDefault(2));
+if (args[0] == "buddy") { new Weapon(p).ConvertBuddy(args[2], args[1]); return Keep(args[1]); }
 if (args[0] == "surfaces") return Keep(Path.Combine(args[1], "surfaces", "list.txt"), Weapon.Surfaces(p, args[1]));
 if (args[0] == "voices") return Weapon.Voices(p, args[1], args.ElementAtOrDefault(2));
 if (args[0] == "agents") return Weapon.AgentBodies(p, args[1], args.ElementAtOrDefault(2));

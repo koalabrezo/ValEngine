@@ -95,6 +95,7 @@ add_library(val_game STATIC
   src/game/modes/game_mode.cpp
   src/game/ui/countdown.cpp
   src/game/ui/kill_banner.cpp
+  src/game/weapons/buddy.cpp
   src/game/weapons/hands.cpp
   src/game/weapons/impacts.cpp
   src/game/weapons/particles.cpp

@@ -36,6 +36,7 @@
 #include "game/ui/countdown.h"
 #include "game/ui/kill_banner.h"
 #include "game/weapons/impacts.h"
+#include "game/weapons/buddy.h"
 #include "game/weapons/skins.h"
 #include "game/weapons/weapon.h"
 #include <atomic>
@@ -298,6 +299,7 @@ private:
     void collectionGrid();
     void collectionSlot(const std::string& weaponName, ImVec2 at, ImVec2 size);
     void collectionSkins();
+    void collectionBuddies();
     void collectionAgents();
     void collectionReading(ImVec2 at, float wide);
     void collectionCard(ImVec2 at, ImVec2 size, const std::string& name);
@@ -422,6 +424,14 @@ private:
     };
     std::map<std::string, Born> born;
     std::map<std::string, std::string> skinInUse;  // weapon -> path of the skin in use
+    std::map<std::string, std::string> buddyInUse;  // weapon -> file of the gun buddy hanging from it
+    std::vector<BuddyInfo> buddies;
+    GameReader buddyReader;
+    bool readingBuddies = false;
+    std::string buddyWanted;  // weapon whose buddy is being read
+    void useBuddy(const std::string& weaponName, const std::string& file);  // empty file: none
+    void applyBuddy();  // puts the buddy of the weapon in hand on it, reading it first if needed
+    void pollBuddies();
 
     struct Request {
         std::string weapon, color;
@@ -600,6 +610,7 @@ private:
     struct Shelf {
         std::string weapon, color;  // open in the Collection, and the skin being looked at
         bool agents = false;
+        bool buddies = false;
         std::string agent;
     } shelf;
     // What the menu shows. When something else is chosen, this one goes away before the other comes.
