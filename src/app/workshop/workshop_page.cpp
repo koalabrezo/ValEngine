@@ -238,10 +238,10 @@ void WorkshopPage::browse(MenuKit& kit, const Local& local) {
 
 void WorkshopPage::followed(MenuKit& kit, const Local& local) {
     int updates = view_.updates ? 0 : 1;
-    if (kit.choice("updates", {44, withSongs ? 334.f : 242.f}, {396, 46}, updates, {tr("UPDATES BY ITSELF"), tr("ASKS BEFORE UPDATING")})) library_->updates(updates == 0);
+    if (kit.choice("updates", {44, withSongs ? 334.f : kTop}, {396, 46}, updates, {tr("UPDATES BY ITSELF"), tr("ASKS BEFORE UPDATING")})) library_->updates(updates == 0);
     if (withSongs) room(kit);
     std::vector<const Item*> items;
-    for (const Entry& e : view_.entries) items.push_back(&e.item);
+    for (const Entry& e : view_.entries) items.push_back(itemOf(e.item.key()));  // as its list has it, with its votes
     cards(kit, local, items, tr("You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and its new versions show here."));
 }
 
