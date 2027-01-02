@@ -53,20 +53,35 @@ Write the answers to these before the first line of code:
 4. **Installation:** the line of its file in `src/app/setup.cpp`.
 5. **Docs:** the agent and its keys in the README.
 
-## Made for Jett so far
+## Made for one agent so far
 
-These are in shared files but only know her. Make each one general when the next agent needs it, and not before:
+These are in shared files but only know one agent. Make each one general when the next agent needs it, and not before:
 
 | Where | What |
 | --- | --- |
-| `ability_kit.cpp` | `SmokeCloud` has the size, the times and the curve of her smoke |
-| `ability_view.cpp` | `kInSmoke` is the fog inside hers (other smokes are hollow); `holding` knows the clips `held` and `smoke` |
-| `src/app/abilities.cpp` | `daggerDamage`, `kDaggerRange`, `kDagger` and the ring of the burst; the events that bots hear; E as the ability that kills give back |
-| `Weapon.Abilities.cs` | the arms used to read the clips; the sound that depends on how many knives are left |
+| `ability_kit.cpp` | `SmokeCloud` has the size, the times and the curve of Jett's smoke |
+| `ability_view.cpp` | `kInSmoke` is the fog inside hers (other smokes are hollow); without `AbilityKit::pose`, `holding` knows the clips `held` and `smoke` |
+| `src/app/abilities.cpp` | the ring of Jett's burst; E as the ability that kills give back (`recharge`); the kill feed name of what hurts by standing near it is the agent of `shotCause` and `:C` |
+| `Weapon.Abilities.cs` | the sound that depends on how many knives are left |
 | `AbilityInput` | there is no second press with a target, such as a place on a map |
 
-Things that stay in the world (walls, turrets, traps), that hit or blind, or that are aimed on the map do not exist yet. They are new pieces,
-and it is worth choosing the next agent knowing that one who smokes or moves costs much less than one who builds.
+Already general, since Neon: the damage, reach and kill feed name of the shots (`shotDamage`, `shotRange`, `shotCause`); the events bots
+hear (`AbilityEvent::loud`); blasts that daze the bots (`blasts`); walls that only hide (`screens`, checked by `World::sees`); damage per
+second near something (`harm`, bots only); how the weapon comes back (`draw`); a fuel shown on the bar over the abilities (`fuel`); the
+pose of the hands (`pose`); the arms, read from the agent's own folder, and a set without anything held besides them.
+
+Things that are aimed on the map, turrets and traps do not exist yet. They are new pieces, and it is worth choosing the next agent knowing
+that one who smokes or moves costs much less than one who builds.
+
+## Neon: what is still open
+
+- The strafe limit of High Gear (`ForceModule_Sprinter_E_StrafeReduction`) and the player's own push during the slide (x0.1) are left out.
+- The player's own concussion and the blindness inside Fast Lane (`FXC_Sprinter_4_Tunnel_Blind`) are only events: nothing on screen or aim.
+- Fast Lane hurts only the bots, goes level at the height of the eyes, and its effects in the world are not drawn yet.
+- The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`) and no effects of its own besides the tracer.
+- The fuel uses the bar over the abilities: the game's fuel widget (`Widget_Sprinter_E_Energy_AbilityHUD_Fuel`) is not read yet.
+- Her voice lines (`Play_VO_Sprinter_E04_*`) are found but the reader gets no audio from them.
+- High Gear speeds up the acceleration with the run (x1.35): without it the friction of this movement stops the run at 774 uu/s.
 
 ## What went wrong with Jett
 
