@@ -10,6 +10,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         if (!program.next) return result;
         options.map = std::filesystem::path(options.map).replace_filename(program.next->map + L".map").wstring();
         options.drill = program.next->drill;
+        options.deathmatch = program.next->deathmatch;
         options.test.clicks.clear();
     }
 }

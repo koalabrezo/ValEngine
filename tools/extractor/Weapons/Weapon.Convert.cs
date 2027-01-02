@@ -154,6 +154,14 @@ sealed partial class Weapon {
                 if (Stats.Package(v?.GenericValue) is {} where)
                     effects[Brief((k.GenericValue is FSoftObjectPath fs ? fs.AssetPathName.Text : k.GenericValue?.ToString()
                         ?? "").Split('.')[0])] = where;
+        // A skin can inherit from the one of another weapon (the Araxys Sheriff, from the Vandal) and keep its effects in the list.
+        // Only the one this weapon turns on while in the hand counts; the other's stayed in the air where its barrel would be.
+        var equipped = Brief(Stats.Package(Stats.Value(category, "EquippedEffect")) ?? "");
+        foreach (var k in effects.Keys.Where(k => k.Contains("WhileEquip", StringComparison.OrdinalIgnoreCase) && !k.Contains("3P")
+            && !k.Equals(equipped, StringComparison.OrdinalIgnoreCase)).ToArray()) {
+            effects.Remove(k);
+            Log.Step("Effect of another weapon", k);
+        }
         var weapon = Open(mesh);
         var common = weapon;
         var standardOpen = weapon;
@@ -364,13 +372,29 @@ sealed partial class Weapon {
             return r ?? file;
         }
         // The weapon's own list applies to what the skin does not replace: it places the Odin and Ares belts, which hang in the
-        // model's rest pose without it.
-        foreach (var (name, alt, lookupKey) in new[] { (Names.Idle, "", "Idle"), (Names.Run, "", "Run"),
-            (Names.Aim, "Altmode ", "Idle") })
-            foreach (var (mod, field) in new[] { (1, "Gun 1P Animation "), (2, "Cosmetic Gun 1P Animation ") })
-                if (mod == 1 || layers)
-                    Released(name, mod, OwnIdle(name, mod, Stats.Animation(skinPack, field + alt + "Overrides Map", lookupKey, "AnimSlotGun1P"))
-                        ?? (mod == 1 ? Stats.Animation(category, $"GunAnims{alt.Trim()}1P", lookupKey, "AnimSlotGun1P") : null));
+        // model's rest pose without it. Extract all 1P gun and cosmetic movement/navigation slots (Idle, Walk, Run, Jump, JumpLand,
+        // Crouch, StandUp, CrouchIdle, CrouchWalk, plus Altmode variants), skipping entries identical to Idle/Aim to avoid bloat.
+        foreach (var (mod, field) in new[] { (1, "Gun 1P Animation "), (2, "Cosmetic Gun 1P Animation ") }) {
+            if (mod == 2 && !layers) continue;
+            string? Slot(string alt, string lookupKey) =>
+                Stats.Animation(skinPack, field + alt + "Overrides Map", lookupKey, "AnimSlotGun1P")
+                ?? (mod == 1 ? Stats.Animation(category, $"GunAnims{alt.Trim()}1P", lookupKey, "AnimSlotGun1P") : null);
+            static bool Same(string? a, string? b) => a != null && b != null && a.Equals(b, StringComparison.OrdinalIgnoreCase);
+            var idle = OwnIdle(Names.Idle, mod, Slot("", "Idle"));
+            var walk = Slot("", "Walk");
+            var aim = Slot("Altmode ", "Idle");
+            Released(Names.Idle, mod, idle);
+            Released(Names.Aim, mod, aim);
+            foreach (var (name, lookupKey) in new[] { (Names.Run, "Run"), (Names.Walk, "Walk"), (Names.Jump, "Jump"),
+                (Names.Land, "JumpLand"), (Names.Crouch, "Crouch"), (Names.StandUp, "StandUp"), (Names.Crouched, "CrouchIdle"),
+                (Names.CrouchWalk, "CrouchWalk") })
+                if (Slot("", lookupKey) is {} file && !Same(file, idle) && !(name == Names.CrouchWalk && Same(file, walk)))
+                    Released(name, mod, file);
+            foreach (var (name, lookupKey) in new[] { (Names.AimRunning, "Run"), (Names.AimWalk, "Walk"),
+                (Names.AimJump, "Jump"), (Names.AimLand, "JumpLand") })
+                if (Slot("Altmode ", lookupKey) is {} file && !Same(file, aim ?? idle))
+                    Released(name, mod, file);
+        }
         if (primary == Knife && skin != null && IdleOf(graph) is {} still) list.Add((Names.Idle, 1, still, null));
         // Continuous animation that is not in the lists: an "idle" effect of the skin (Singularity) or a sequence inside its
         // animation program.

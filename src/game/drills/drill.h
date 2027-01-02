@@ -44,7 +44,7 @@ public:
     };
     virtual News news() const = 0;  // how the round ended
     // Of those where each round has a place of its own.
-    virtual std::optional<DrillStand> stand() const { return {}; }  // where the next one starts
+    virtual std::optional<DrillStand> startsAt() const { return {}; }  // where the next one starts
     virtual std::string label() const { return {}; }  // what this round is called
     virtual const std::vector<Vec3>* trail() const { return nullptr; }  // the way to go, on the floor
     virtual std::optional<Vec3> caught() { return {}; }  // once: a bot got to the player and kills them, from there

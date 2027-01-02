@@ -1,5 +1,6 @@
 #include "app/rhythm/rhythm_stage.h"
 #include "game/ui/language.h"
+#include "app/file_picker.h"
 #include "app/hud_style.h"
 #include "app/window.h"
 #include "game/ui/countdown.h"
@@ -22,17 +23,6 @@ namespace {
     constexpr float kMusicGain = .5f;
 
     float musicGain(float slider) { return kMusicGain * slider * slider; }
-
-    // To the Recycle Bin, never for good without Windows asking.
-    bool recycle(const std::filesystem::path& file) {
-        std::wstring names = file.wstring();
-        names.push_back(0);
-        SHFILEOPSTRUCTW op{};
-        op.wFunc = FO_DELETE;
-        op.pFrom = names.c_str();
-        op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
-        return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted;
-    }
 }
 
 bool RhythmStage::init(Renderer& renderer, const WallScreen& wall, const std::filesystem::path& folder, HWND window,
@@ -57,7 +47,9 @@ void RhythmStage::listSongs() {
         const auto changed = f->last_write_time(gone);
         if (gone) continue;
         const auto old = std::find_if(songs_.begin(), songs_.end(), [&](const Song& s) { return s.file == f->path() && s.changed == changed; });
-        if (old != songs_.end() && old->hasVideo) {
+        // one without its video is only read again when the video shows up, in its place or beside the beatmap
+        const auto videoCame = [&] { return std::filesystem::exists(old->video, gone) || std::filesystem::exists(f->path().parent_path() / old->video.filename(), gone); };
+        if (old != songs_.end() && (old->hasVideo || (old->error.empty() && !videoCame()))) {
             fresh.push_back(*old);
             continue;
         }

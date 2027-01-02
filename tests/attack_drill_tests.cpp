@@ -1,5 +1,6 @@
 #include "game/drills/attack_drill.h"
 #include "game/modes/ranks.h"
+#include "own_temp.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -102,7 +103,7 @@ int main() {
     p.spots[2].opens = Vec3{1500, 900, 1};
     p.spots[2].way = OpenWay::Jump;
 
-    const auto file = std::filesystem::temp_directory_path() / "val_attack_drill_test.drill";
+    const auto file = ownTemp("val_attack_drill_test.drill");
     DrillPlan q;
     verifies("saved and read again", float(savePlan(p, file) && loadPlan(q, file)), 1, 1);
     std::filesystem::remove(file);
@@ -115,7 +116,7 @@ int main() {
     // the draw
     std::map<size_t, int> times, seen;
     for (unsigned seed = 1; seed <= 200; seed++) {
-        AttackDrill d(p, m);
+        AttackDrill d(p, m, waysOf(p, m));
         d.reset(seed);
         times[d.drawn().size()]++;
         for (size_t i : d.drawn()) seen[i]++;
@@ -124,15 +125,29 @@ int main() {
     verifies("   and not always the same number", float(std::min({times[2], times[3], times[4]})), 30, 100);
     DrillPlan full = p;
     full.few = full.many = 100;
-    AttackDrill whole(full, m);
+    AttackDrill whole(full, m, waysOf(full, m));
     whole.reset(1);
     verifies("all of the places when told to", float(whole.drawn().size()), 8, 8);
     verifies("every place comes up", float(seen.size()), 8, 8);
     DrillPlan twins = p;
     twins.spots = {p.spots[0], p.spots[0]};
-    AttackDrill two(twins, m);
+    AttackDrill two(twins, m, waysOf(twins, m));
     two.reset(1);
     verifies("nobody inside another", float(two.drawn().size()), 1, 1);
+
+    // three marks in a row, each near the next: one place or two, by the order they are looked at
+    DrillPlan row = p;
+    row.spots = {p.spots[0], p.spots[0], p.spots[0]};
+    row.spots[1].pos.x -= 70;
+    row.spots[2].pos.x += 70;
+    row.few = row.many = 100;
+    size_t mostDrawn = 0;
+    for (unsigned seed = 1; seed <= 60; seed++) {
+        AttackDrill d(row, m, waysOf(row, m));
+        d.reset(seed);
+        mostDrawn = std::max(mostDrawn, d.drawn().size());
+    }
+    verifies("never more bots than there are to come", float(mostDrawn), 1, float(AttackDrill::place(row).bots.living));
 
     // three crowded corners: each of them gets its share in every round
     {
@@ -149,7 +164,7 @@ int main() {
         int fewest = 99, fullest = 0;
         std::map<size_t, int> came;
         for (unsigned seed = 1; seed <= 500; seed++) {
-            AttackDrill d(crowd, m);
+            AttackDrill d(crowd, m, waysOf(crowd, m));
             d.reset(seed);
             int each[3]{};
             for (size_t i : d.drawn()) each[i / 10]++, came[i]++;

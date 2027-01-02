@@ -13,6 +13,8 @@ void App::say(MenuKit::Cue cue) {
 }
 
 void App::menuSounds() {
+    program.menuSound.volumes(settings.effectsVolume, settings.speechVolume);
+    program.menuSound.mono(settings.mono());
     if (!program.menuSounds.empty()) program.menuSound.update(test.on ? test.volume : settings.volume);
     if (!level.isMenu && ui.menuOpen != menuWasOpen) say(ui.menuOpen ? HudArt::PanelOpen : HudArt::PanelClose);
     const bool shops = ui.shopOpen && !ui.menuOpen;
@@ -27,9 +29,9 @@ void App::drawMenu() {
         int page;
         void (App::*draw)();
     };
-    static constexpr Entry kEntries[]{{"MATCH", MatchPage, &App::matchPage}, {"COLLECTION", CollectionPage, &App::collectionPage},
-        {"GENERAL", GeneralPage, &App::generalPage}, {"CONTROLS", ControlsPage, &App::controlsPage}, {"CROSSHAIR", CrosshairPage, &App::crosshairPage},
-        {"VIDEO", VideoPage, &App::videoPage}, {"AUDIO", AudioPage, &App::audioPage}};
+    static constexpr Entry kEntries[]{{trLater("MATCH"), MatchPage, &App::matchPage}, {trLater("COLLECTION"), CollectionPage, &App::collectionPage},
+        {trLater("GENERAL"), GeneralPage, &App::generalPage}, {trLater("CONTROLS"), ControlsPage, &App::controlsPage}, {trLater("CROSSHAIR"), CrosshairPage, &App::crosshairPage},
+        {trLater("VIDEO"), VideoPage, &App::videoPage}, {trLater("AUDIO"), AudioPage, &App::audioPage}, {trLater("MODS"), ModsPage, &App::modsPage}};
     const bool playing = level.isMenu && page == MatchPage;
     kit.begin("menu", 0);  // the room is behind it; over a match, some of the match is still seen
     showcase.coverWanted = kMenuCover;
@@ -50,7 +52,7 @@ void App::drawMenu() {
     }
     std::string where = tr("BACK");  // in the Collection, it says what is open
     if (page == CollectionPage) where = shelf.agents ? tr("AGENT") : shelf.weapon.empty() ? tr("COLLECTION") : shelf.weapon == kKnife ? tr("MELEE") : tr(shelf.weapon);
-    for (char& c : where) c = char(std::toupper(static_cast<unsigned char>(c)));
+    where = upperCase(where);
     const bool inside = page == CollectionPage && (!shelf.weapon.empty() || shelf.agents);
     if (playing) backToModes();
     else if (kit.back(where.c_str())) {
@@ -102,14 +104,14 @@ void App::drawMenu() {
     kit.end();
 }
 
-void App::go(const std::wstring& map, const std::filesystem::path& toPlay) {
+void App::go(const std::wstring& map, const std::filesystem::path& toPlay, bool toDeathmatch) {
     if (editor) editor->save();
     if (map != L"Menu") say(HudArt::MapEntered);  // it goes on while the place opens
     if (!level.isMenu) {
         program.trains = dynamic_cast<FightDrill*>(drill.get());
         if (program.trains) program.map = level.name;
     }
-    program.next = Program::Next{map, toPlay};
+    program.next = Program::Next{map, toPlay, toDeathmatch};
     ui.quit = true;
 }
 
@@ -125,8 +127,7 @@ void App::restartMatch() {
 
 // The column on the left: what is being played and the ways out of it.
 void App::matchSide() {
-    std::string title = drill || editor ? drillTitle : levelTitle();
-    for (char& c : title) c = char(std::toupper(static_cast<unsigned char>(c)));
+    const std::string title = upperCase(drill || editor ? drillTitle : levelTitle());
     kit.sideTitle(editor ? tr("EDITING") : tr("PLAYING"), title);
     if (!editor && kit.side(tr("RESTART"))) restartMatch();
     if (!options.preview && kit.side(tr("CHANGE MODE"))) go(L"Menu");
@@ -146,7 +147,7 @@ void App::matchPage() {
     auto* fights = editor ? nullptr : dynamic_cast<FightDrill*>(drill.get());
     if (hasOptions) names.push_back(tr("DEFENSE"));
     if (fights) names.push_back(tr("FIGHTS"));
-    if (hasOptions) names.push_back(tr("OPTIONS"));
+    if (hasOptions) names.insert(names.end(), {tr("DEATHMATCH"), tr("OPTIONS")});
     names.push_back(tr("SKIN TEST"));
     int& sub = subpage[MatchPage];
     // the ones after FIGHTS stay where they were when it comes and goes
@@ -155,7 +156,9 @@ void App::matchPage() {
     kit.subtabs(names, sub);
     if (sub == int(names.size()) - 1) return skinTestRows();
     if (fights && sub == 2) return fightsPage(*fights);
-    if (hasOptions && sub == (fights ? 3 : 2)) {
+    const int after = fights ? 3 : 2;  // the first one after FIGHTS
+    if (sub == after) return deathmatchPage();
+    if (sub == after + 1) {
         if (fights) fightSide(*fights);
         kit.beginList("options", MenuKit::kUnderSubtabs);
         if (fights) fightRows(*fights);
@@ -187,6 +190,7 @@ void App::rangeRows() {
         restartBots();
     }
     kit.onOff(tr("Armor"), settings.botsArmor);
+    kit.onOff(tr("Headshot Only"), settings.headshotOnly, tr("Only headshots deal damage to bots."));
     kit.onOff(tr("Show Hitboxes"), settings.botsHitboxes);
     abilityRow();
 }

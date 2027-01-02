@@ -1,4 +1,5 @@
 #include "app/window.h"
+#include <shellapi.h>
 #include "engine/render/renderer.h"
 #include <imgui.h>
 #include <imgui_impl_win32.h>
@@ -35,16 +36,8 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (ui.ready && (ui.menuOpen || ui.shopOpen || released) && ImGui_ImplWin32_WndProcHandler(h, m, w, l)) return 1;
     switch (m) {
         case WM_INPUT:
-            {
-                RAWINPUT ri;
-                UINT n = sizeof ri;
-                if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &ri, &n, sizeof(RAWINPUTHEADER)) != UINT(-1)
-                    && ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
-                    ui.mouseX += ri.data.mouse.lLastX;
-                    ui.mouseY += ri.data.mouse.lLastY;
-                }
-                break;
-            }
+            ui.mouse.read(l);  // what the buffer did not take
+            break;
         case WM_KEYDOWN:
             if (l & (1 << 30)) return 0;
             if (w == VK_ESCAPE) {
@@ -80,6 +73,12 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return TRUE;
             }
             break;
+        case WM_DROPFILES: {
+            wchar_t name[32768];
+            if (DragQueryFileW(HDROP(w), 0, name, 32768)) ui.dropped = name;
+            DragFinish(HDROP(w));
+            return 0;
+        }
         case WM_CLOSE:
             ui.quit = true;
             return 0;
@@ -95,8 +94,10 @@ HWND createWindow(HINSTANCE instance, bool full) {
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
-    return full ? CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, 0, 0,
+    const HWND made = full ? CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, 0, 0,
         GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, instance, nullptr)
         : CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_OVERLAPPEDWINDOW, 80, 60, 1296, 759, nullptr, nullptr,
         instance, nullptr);
+    if (made) DragAcceptFiles(made, TRUE);
+    return made;
 }

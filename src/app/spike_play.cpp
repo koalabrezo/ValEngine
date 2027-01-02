@@ -7,7 +7,7 @@
 Spike* App::spikeHere() { return drill && !editor ? drill->spike() : nullptr; }
 
 SpikeView::Ear App::spikeEar() const {
-    return {camera.eye, [this](const Vec3& from) { return sideOf(from, camera.eye); }, dt};
+    return {camera.eye, [this](const Vec3& from) { return directionOf(from, camera.eye); }, dt};
 }
 
 // Read from the game once, in the background, and from the disk only when a drill has one.
@@ -16,7 +16,7 @@ void App::pollSpike() {
         checked = time;
         const int r = spikeReader.check();
         if (r) readingSpike = false;
-        if (r == 2) spikeError = "could not be read from the game";
+        if (r == 2) spikeError = trLater("could not be read from the game");
     }
     if (spikeView.isReady() || readingSpike || !spikeError.empty() || !hasWeapons || !(spikeHere() || editor)) return;
     if (!isCurrent(spikeFile, SpikeView::kVersion)) readingSpike = spikeReader.init({"spike", textOf(spikeFile)});
@@ -25,7 +25,7 @@ void App::pollSpike() {
 
 bool App::canDefuse() {
     const Spike* s = spikeHere();
-    return s && !s->ours() && s->state() == Spike::Planted && alive && player.onGround && !drill->holds() && s->reaches(player.pos);
+    return s && !ownMovement() && !s->ours() && s->state() == Spike::Planted && alive && player.onGround && !drill->holds() && s->reaches(player.pos);
 }
 
 // Before each step of the movement: whoever is defusing stays crouched where it is.
@@ -58,9 +58,15 @@ void App::letDefuse() {
 // after an ability. Chosen as the hands are taken, so a weapon that has to be read from the disk is ready by the time they are free.
 void App::pickStrongest() {
     const int best = loadout[0].empty() ? 1 : 0;
-    if (hand == best || loadout[size_t(best)].empty() || request.reading) return;
+    if (hand == best || loadout[size_t(best)].empty()) return;
     if (slotOf(wantedWeapon) == best) hand = best;
-    else use(loadout[size_t(best)], std::string(skinInUse[loadout[size_t(best)]]));
+    else {
+        const std::string& name = loadout[size_t(best)];
+        if (request.reading && !isCurrent(weaponFile(name))) return;
+        const std::string& color = skinInUse[name];
+        const Skin* skin = color.empty() ? nullptr : findSkin(name, color);
+        use(name, !request.reading || (skin && isCurrent(skinFile(dataFolder, *skin), "TRAt")) ? color : "");
+    }
     changeHand();
     weapon.store(sound);
 }

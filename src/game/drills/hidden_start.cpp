@@ -62,7 +62,7 @@ bool showsBody(const World& world, const Vec3& feet, const Vec3& eye) {
     if (away < 1) return true;
     const Vec3 side{-d.y / away * kWide, d.x / away * kWide, 0};
     for (const Vec3& p : {Vec3{0, 0, 185}, Vec3{0, 0, 110}, side + Vec3{0, 0, 140}, side * -1 + Vec3{0, 0, 140}, Vec3{0, 0, 15}})
-        if (!world.raycast(eye, feet + p).found) return true;
+        if (world.isOpen(eye, feet + p)) return true;
     return false;
 }
 

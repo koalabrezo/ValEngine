@@ -27,6 +27,9 @@ void App::changeMatch(const DrillPlan* plan, const DrillPlace* place) {
         level.start.pos = plan->start + Vec3{0, 0, 1};
         level.startYaw = plan->yaw;
         drillTitle = plan->fullTitle();
+    } else if (deathmatch()) {
+        level.drill = Deathmatch::place();  // where one starts is for each match to say
+        drillTitle = tr("Deathmatch");
     } else {
         level.drill.reset();
         level.start = drillHome->first;
@@ -206,31 +209,31 @@ void App::fightRows(FightDrill& fights) {
         else if (moved) now[r] = v;
     };
     const auto onOff = [&](FightRule r, const char* name, const char* hint) {
-        rule(r, tr(fights.made(r) > 0 ? "On" : "Off"), [&](float& v) { return kit.onOff(tr(name), v, tr(hint)); });
+        rule(r, tr(fights.made(r) > 0 ? "On" : "Off"), [&](float& v) { return kit.onOff(name, v, hint); });
     };
     const auto pair = [&](FightRule r, const char* name, const char* zero, const char* one) {
-        rule(r, tr(fights.made(r) > 0 ? one : zero), [&](float& v) { return kit.pair(tr(name), v, tr(zero), tr(one)); });
+        rule(r, fights.made(r) > 0 ? one : zero, [&](float& v) { return kit.pair(name, v, zero, one); });
     };
     const auto slider = [&](FightRule r, const char* name, int decimals, const char* unit, const char* hint) {
         const FightRuleInfo& k = kFightRules[size_t(r)];
-        rule(r, numberOf(fights.made(r), unit), [&](float& v) { return kit.slider(tr(name), v, k.least, k.most, decimals, tr(hint), nullptr, unit); });
+        rule(r, numberOf(fights.made(r), unit), [&](float& v) { return kit.slider(name, v, k.least, k.most, decimals, hint, nullptr, unit); });
     };
     const std::string scope = trWith("Only %s, on every map", {title});
     kit.section(tr("SPAWNS"), scope.c_str());
-    onOff(FightRule::Hidden, "Bots Can't Spawn in Sight",
-        "A bot never appears where you can see it. Its start moves to a hidden spot near its way, or it waits until there is one.");
+    onOff(FightRule::Hidden, tr("Bots Can't Spawn in Sight"),
+        tr("A bot never appears where you can see it. Its start moves to a hidden spot near its way, or it waits until there is one."));
     kit.section(tr("FLOW"), scope.c_str());
-    slider(FightRule::Pace, "Pace", 0, "%", "How fast the bots of a fight come, one after the other. 100% is how the mode was made.");
-    slider(FightRule::Gap, "Delay Between Fights", 1, " s", "From the last kill of a fight to the start of the next one.");
-    slider(FightRule::Ready, "Time to Get Ready", 1, " s", "At the start of each fight, before any bot comes out. The ones that hold a place are already there.");
+    slider(FightRule::Pace, tr("Pace"), 0, "%", tr("How fast the bots of a fight come, one after the other. 100% is how the mode was made."));
+    slider(FightRule::Gap, tr("Delay Between Fights"), 1, " s", tr("From the last kill of a fight to the start of the next one."));
+    slider(FightRule::Ready, tr("Time to Get Ready"), 1, " s", tr("At the start of each fight, before any bot comes out. The ones that hold a place are already there."));
     if (fights.rule(FightRule::Ready) > 0) {
         kit.inside(true);
-        onOff(FightRule::Freeze, "Stand Still Until Then", "You can aim but not walk until the time to get ready is over.");
+        onOff(FightRule::Freeze, tr("Stand Still Until Then"), tr("You can aim but not walk until the time to get ready is over."));
         kit.inside(false);
     }
-    pair(FightRule::InOrder, "Order of the Fights", "Shuffled", "In Order");
-    pair(FightRule::NextAfterDeath, "After You Die", "Same Fight", "Next Fight");
-    onOff(FightRule::Learn, "Lost Fights Come Back Sooner", "A fight you lost comes again a few fights after you win it, and not only once all the others have.");
+    pair(FightRule::InOrder, tr("Order of the Fights"), tr("Shuffled"), tr("In Order"));
+    pair(FightRule::NextAfterDeath, tr("After You Die"), tr("Same Fight"), tr("Next Fight"));
+    onOff(FightRule::Learn, tr("Lost Fights Come Back Sooner"), tr("A fight you lost comes again a few fights after you win it, and not only once all the others have."));
     if (now.count()) settings.modes[title] = now;
     else settings.modes.erase(title);
     tellFights();
@@ -351,8 +354,7 @@ void App::fightSide(const FightDrill& fights) {
     const std::string& title = fights.plan().title;
     const auto own = settings.modes.find(title);
     const int n = own == settings.modes.end() ? 0 : own->second.count();
-    std::string big = title;
-    for (char& c : big) c = char(std::toupper(static_cast<unsigned char>(c)));
+    const std::string big = upperCase(title);
     const std::string reset = trWith("RESET %s", {big});
     if (kit.side(reset.c_str(), MenuKit::Look::Plain, n > 0)) {
         settings.modes.erase(title);
@@ -371,14 +373,14 @@ void App::drillRows() {
     const char* scope = fights ? tr("All modes") : nullptr;
     const auto onOff = [&](const char* name, float Settings::* field, const char* hint = nullptr) {
         if ((settings.*field > 0) != (kMade.*field > 0)) kit.changed(tr(kMade.*field > 0 ? "On" : "Off"));
-        kit.onOff(tr(name), settings.*field, tr(hint));
+        kit.onOff(name, settings.*field, hint);
         if (kit.undone()) settings.*field = kMade.*field;
     };
     // first: the number of the first option
-    const auto list = [&](const char* name, float Settings::* field, const std::vector<std::string>& options, int first = 0) {
+    const auto list = [&](const char* name, float Settings::* field, const std::vector<std::string>& options, int first = 0, const char* hint = nullptr) {
         if (settings.*field != kMade.*field) kit.changed(options[size_t(int(kMade.*field) - first)]);
         int now = int(settings.*field) - first;
-        if (kit.dropdown(tr(name), now, options)) settings.*field = float(now + first);
+        if (kit.dropdown(name, now, options, hint)) settings.*field = float(now + first);
         if (kit.undone()) settings.*field = kMade.*field;
     };
     std::vector<std::string> ranks, guns{tr("Random")};
@@ -390,21 +392,24 @@ void App::drillRows() {
         kit.absent(tr("Bots Shoot Back"), tr("Not in this mode: they run at you instead"));
         kit.absent(tr("Weapon"), tr("Not in this mode: they run at you instead"));
     } else {
-        list("Difficulty of the Bots", &Settings::botsRank, ranks);
-        onOff("Bots Shoot Back", &Settings::botsShoot);
-        if (fights) list("Weapon", &Settings::botsGun, guns, -1);
+        list(tr("Difficulty of the Bots"), &Settings::botsRank, ranks);
+        onOff(tr("Bots Shoot Back"), &Settings::botsShoot);
+        if (fights) list(tr("Weapon"), &Settings::botsGun, guns, -1);
     }
-    onOff("Armor", &Settings::botsArmor);
-    onOff("Show Hitboxes", &Settings::botsHitboxes);
+    onOff(tr("Armor"), &Settings::botsArmor);
+    onOff(tr("Headshot Only"), &Settings::headshotOnly, tr("Only headshots deal damage to bots."));
+    onOff(tr("Show Hitboxes"), &Settings::botsHitboxes);
     kit.section(tr("PLAYER"), scope);
-    list("Ammo", &Settings::drillAmmo, {tr("Endless magazine"), tr("Endless, with reloading"), tr("As in a match")});
-    onOff("Infinite Abilities", &Settings::endlessAbilities, "Off, abilities are spent and recharge as they do in a match. On, they never run out.");
+    list(tr("Ammo"), &Settings::drillAmmo, {tr("Endless magazine"), tr("Endless, with reloading"), tr("As in a match")});
+    list(tr("Heal on Kill"), &Settings::healOnKill, {tr("By mode"), tr("On"), tr("Off")}, 0,
+        fights ? tr("By mode: each fight starts with all your life, and a kill gives none back.") : tr("By mode: defense drills heal on each kill and attack drills do not."));
+    onOff(tr("Infinite Abilities"), &Settings::endlessAbilities, tr("Off, abilities are spent and recharge as they do in a match. On, they never run out."));
     if (!fights) return;
     const auto& all = fights->plan().fights;
     if (std::any_of(all.begin(), all.end(), [](const Fight& f) { return !f.trail.empty(); }))
-        onOff("Show Guide Line", &Settings::guideLine, "The green line on the floor, with the way to go.");
+        onOff(tr("Show Guide Line"), &Settings::guideLine, tr("The green line on the floor, with the way to go."));
     else kit.absent(tr("Show Guide Line"), tr("This mode has none"));
-    onOff("Show Fight Name", &Settings::fightName, "What the fight is called, at the top of the screen.");
+    onOff(tr("Show Fight Name"), &Settings::fightName, tr("What the fight is called, at the top of the screen."));
     tellFights();
 }
 
@@ -491,7 +496,7 @@ void App::drillsPage() {
         if (drillNoticeShows()) kit.sideText(drillNotice);
         return planRows();
     }
-    if (drill) {
+    if (drill && !deathmatch()) {
         const bool edits = !dynamic_cast<FightDrill*>(drill.get());  // the editor does not open the training modes
         if (edits && kit.side(tr("EDIT THIS DRILL"))) return editDrill(drillFile);
         if (edits && kit.side(tr("COPY DRILL CODE"))) shareDrill(drillFile);
@@ -524,7 +529,7 @@ void App::drillList(bool defense) {
         if (const std::string now = siteTitle(d.site); !any || now != site) kit.section(tr((site = now).c_str()));
         any = true;
         ImGui::PushID(textOf(d.file.filename()).c_str());
-        const std::string detail = std::to_string(d.spots) + (defense ? tr(" path") : tr(" place")) + (!inEnglish() || d.spots == 1 ? "" : "s");
+        const std::string detail = std::to_string(d.spots) + (defense ? trPlural(" path", d.spots) : trPlural(" place", d.spots));
         const int button = kit.actions(d.name, detail, {tr("PLAY"), tr("EDIT"), tr("SHARE"), tr("DELETE")}, d.spots ? 0 : 5);
         if (button == 0) plays = d.file;
         else if (button == 1) edits = d.file;

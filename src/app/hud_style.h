@@ -16,6 +16,7 @@ namespace hud {
 
     enum class Font { Text, Number };  // light for names and phrases, heavy for numbers
     void loadFonts();
+    ImFont* codeFont();  // with every letter as wide, for code
     bool canDisplay(Language language);
     std::vector<std::string> languageNames();
     void mergeChinese(float size, bool bold = false, ImFont* input = nullptr);

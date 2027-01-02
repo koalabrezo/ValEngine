@@ -2,6 +2,7 @@
 #include "engine/assets/data_names.h"
 #include "game/settings/keys.h"
 #include <windows.h>
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -32,6 +33,14 @@ namespace {
         t.time = number("VAL_TIME", 3);
         t.limit = 180 + 2 * t.time;
         t.fixedStep = number("VAL_DT");
+        if (const std::string polling = env("VAL_POLLING"); !polling.empty()) {
+            t.polling = std::clamp(std::atof(polling.c_str()), 0., 60.);
+            t.pollsAsBefore = polling.find("before") != std::string::npos;
+        }
+        if (t.polling > 0) {
+            t.visible = true;
+            t.fixedStep = 0;
+        }
         t.volume = t.visible ? float(number("VAL_VOLUME")) : 0;
         if (const std::string eye = env("VAL_EYE"); !eye.empty()) {
             float yaw = 0, tilt = 0;
@@ -76,11 +85,14 @@ namespace {
         const DWORD length = GetEnvironmentVariableW(L"VAL_SKIN_SEARCH", query, 192);
         if (length && length < 192) t.skinSearch = query;
         t.toggle = !env("VAL_TOGGLE").empty();
+        t.wheelTakes = isOn("VAL_WHEEL");
         t.update = isOn("VAL_UPDATE");
         t.updateFrom = env("VAL_UPDATE_FROM");
         t.refresh = isOn("VAL_REFRESH");
         t.shotAt = number("VAL_SHOT", 2.8);
+        t.dieAt = number("VAL_DIE");
         t.noEffects = isOn("VAL_NOFX");
+        t.shootingError = int(number("VAL_SHOOTING_ERROR"));
         t.download = isOn("VAL_DOWNLOAD");
         t.bloom = float(number("VAL_BLOOM", -1));
         std::istringstream then(env("VAL_THEN"));
@@ -95,7 +107,17 @@ namespace {
         t.songVideo = isOn("VAL_SONG_VIDEO");
         t.editor = isOn("VAL_EDITOR");
         t.drill = env("VAL_DRILL");
+        sscanf_s(env("VAL_DEATHMATCH").c_str(), "%d %d", &t.deathmatch, &t.deathmatchRank);
         t.clipboard = env("VAL_CLIPBOARD");
+        t.hrtf = env("VAL_HRTF");
+        t.speakers = env("VAL_SPEAKERS");
+        t.volumes = env("VAL_VOLUMES");
+        std::istringstream hear(env("VAL_HEAR"));
+        for (std::string from; hear >> from;) t.hear.push_back(from);
+        if (!t.hear.empty()) {
+            t.time = std::max(t.time, TestOptions::kHearFrom + TestOptions::kHearEvery * double(t.hear.size()));
+            if (t.action.empty()) t.action = "listen";  // without one, it walks
+        }
         t.newSong = isOn("VAL_NEW_SONG");
     }
 }

@@ -264,9 +264,18 @@ std::vector<Vec3> Ways::walk(const World& world, const Vec3& from, const Vec3& t
     r.push_back(at(all[0]));
     for (size_t i = 0; i + 1 < all.size();) {
         size_t next = i + 1;
-        if (!between(all[i], all[next]))
-            while (next + 1 < all.size() && next - i < kAhead && !between(all[next], all[next + 1]) && straight(world, at(all[i]), at(all[next + 1]))
-                && !meetsPortal(at(all[i]), at(all[next + 1]))) next++;
+        if (!between(all[i], all[next])) {
+            size_t last = next;  // as far as one walks without a portal or a rope
+            while (last + 1 < all.size() && last - i < kAhead && !between(all[last], all[last + 1])) last++;
+            // farther each time while it is straight, and then back by halves: each try walks the whole way again
+            for (size_t step = 1, grows = 1; step;) {
+                const size_t to = std::min(last, next + step);
+                const bool goes = to > next && straight(world, at(all[i]), at(all[to])) && !meetsPortal(at(all[i]), at(all[to]));
+                if (goes) next = to;
+                else grows = 0;
+                step = goes && grows ? step * 2 : step / 2;
+            }
+        }
         r.push_back(at(all[i = next]));
     }
     return r;

@@ -62,6 +62,9 @@ static class Names {
     public const string DoesNotDraw = "NaoDesenha";
     public const string BallEdge = "BallEdge";
     public const string Crouched = "agachado";
+    public const string Crouch = "agachar";
+    public const string StandUp = "levantar";
+    public const string CrouchWalk = "agachadoandar";
     public const string DeathHeadFront = "morteCabecaF";
     public const string DeathHeadBack = "morteCabecaT";
     public const string DeathBodyFront = "morteCorpoF";
@@ -162,6 +165,9 @@ static class Names {
     public const string ShootAlt = "atiraralt";
     public const string ReloadEmpty = "recarregarvazia";
     public const string AimRunning = "mirarcorrer";
+    public const string AimWalk = "mirarandar";
+    public const string AimJump = "mirarpular";
+    public const string AimLand = "mirarcair";
     public const string AimIdle = "miraparada";
     public const string Unstable = "instavel";
     public const string SparkPrefix = "faisca.";

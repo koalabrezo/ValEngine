@@ -44,7 +44,7 @@ public:
     std::optional<float> clock() const override { return {}; }
     int remaining() const override { return left_; }
     News news() const override;
-    std::optional<DrillStand> stand() const override { return DrillStand{plan_.fights[next_].start, plan_.fights[next_].yaw}; }
+    std::optional<DrillStand> startsAt() const override { return DrillStand{plan_.fights[next_].start, plan_.fights[next_].yaw}; }
     std::string label() const override { return fight().name; }
     const std::vector<Vec3>* trail() const override { return fight().trail.empty() ? nullptr : &fight().trail; }
     std::optional<Vec3> caught() override { return std::exchange(caught_, std::nullopt); }

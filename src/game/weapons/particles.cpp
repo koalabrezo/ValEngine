@@ -220,15 +220,22 @@ void Particles::keep(const std::string& a) {
         if (v.place->action == a) v.kept = true;
 }
 
+void Particles::stop(Alive& v) {
+    if (std::exchange(v.off, true)) return;
+    const auto& es = v.e->systems[size_t(v.place->system)].emitters;
+    for (size_t k = 0; k < es.size(); k++)
+        if (es[k].killTurnsOff) v.at[k].ps.clear();
+        else std::erase_if(v.at[k].ps, [](const P1& p) { return p.perLife == 0; });
+}
+
 void Particles::turnOff(const std::string& a) {
     for (Alive& v : living_)
-        if (v.place->action == a && !v.off) {
-            v.off = true;
-            const auto& es = v.e->systems[size_t(v.place->system)].emitters;
-            for (size_t k = 0; k < es.size(); k++)
-                if (es[k].killTurnsOff) v.at[k].ps.clear();
-                else std::erase_if(v.at[k].ps, [](const P1& p) { return p.perLife == 0; });
-        }
+        if (v.place->action == a) stop(v);
+}
+
+void Particles::turnOff(int rider) {
+    for (Alive& v : living_)
+        if (v.rider == rider) stop(v);
 }
 
 bool Particles::has(const std::string& a) const {

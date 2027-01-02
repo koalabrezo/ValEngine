@@ -10,10 +10,6 @@
 #include <utility>
 
 namespace {
-    std::string upper(std::string t) {
-        for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return t;
-    }
 }
 
 // done: how much of it is ready, from 0 to 1
@@ -32,13 +28,14 @@ void App::loadingPicture(float done, float alpha) {
 
     std::string title = "VALENGINE", what;
     if (!level.isMenu) {
-        title = level.hasMap || !level.file.empty() ? mapTitle(level.name) : upper(textOf(level.name));
+        title = level.hasMap || !level.file.empty() ? mapTitle(level.name) : upperCase(textOf(level.name));
         if (level.isSkinsRange) title = "SKINS RANGE";
         DrillPlan plan;
         FightPlan fights;
         if (!options.drill.empty() && loadPlan(plan, options.drill)) what = plan.fullTitle();
         else if (!options.drill.empty() && loadFights(fights, options.drill)) what = fights.title;
-        what = upper(what);
+        if (options.deathmatch) what = tr("Deathmatch");
+        what = upperCase(what);
     }
     const HudColor cream = MenuKit::cream(.95f * alpha), pale = HudColor{1, 1, 1, .75f * alpha}, faint = HudColor{1, 1, 1, .5f * alpha};
     art.text(HudArt::Title, 120, {69, 36}, tr(title), cream);
@@ -67,11 +64,7 @@ void App::whileLoading(const std::vector<std::function<void()>>& jobs) {
     };
     double before = now();
     do {
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
+        ui.mouse.pump();
         const double t = now();
         drawLoading(float(std::min(t - std::exchange(before, t), .05)));
         limiter.waitFor(settings.menuFps > 0 ? settings.menuFps : 240);

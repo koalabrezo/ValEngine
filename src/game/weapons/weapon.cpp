@@ -40,7 +40,7 @@ void Weapon::ask(Renderer& v, const std::string& name, const std::wstring& file,
     requestedSkin_ = skin;
     requestedSide_ = side;
     draw_ = Draw::Normal;
-    leaving_ = item_ != nullptr;
+    leaving_ = item_ != nullptr && (away_ || item_->name != name);
     if (reading_.valid()) other_ = true;
     else launch();
 }
@@ -49,6 +49,12 @@ void Weapon::forget(const std::string& name) {
     for (const auto& g : stored_)
         if (g->name == name) retired_.push_back(g);  // a sound of it may still be playing
     std::erase_if(stored_, [&](const auto& g) { return g->name == name; });
+}
+
+void Weapon::renumber() {
+    if (!item_) return;
+    num_ = item_->base->num;
+    if (const auto c = changes.find(item_->name); c != changes.end()) changeStats(num_, c->second);
 }
 
 int Weapon::receive(Sound& sound, std::string& error, bool waitFor) {
@@ -81,23 +87,30 @@ int Weapon::receive(Sound& sound, std::string& error, bool waitFor) {
         putOut();
         if (item_) ammo_[item_->name] = {bullets, reserve};
         item_ = std::move(isNew);
+        seenOf_ = nullptr;  // another one may be born in the place of one already released
+        pendingOwner_ = ofOthers_ = nullptr;
         side_ = requestedSide_;
         if (!retired_.empty()) {
             if (!silent) sound.muteAll();
             retired_.clear();
         }
         putOut();
-        recoil_.use(&item_->base->num);
+        renumber();
+        recoil_.use(&num_);
         fx_.forget();
         for (const auto& p : {item_->base, item_->skinPack, item_->other})
             if (p) fx_.prepare(p, p->fx, p->pin);
         unseen_ = 0;
         if (only) {
+            for (WeaponNav& nv : nav_) nv.reset();
+            for (WeaponNav& nv : navAim_) nv.reset();
             startAction(drawing());
             aim_ = view_ = 0;
             way_ = {};
             wanted_ = 0;
             remaining_ = 0;
+            opens_ = false;
+            tShot_ = tArmShot_ = 99;
         } else {
             zero();
             if (const auto m = ammo_.find(item_->name); m != ammo_.end()) {
@@ -111,7 +124,7 @@ int Weapon::receive(Sound& sound, std::string& error, bool waitFor) {
         leaving_ = away_ = false;
         if (other_) {
             other_ = false;
-            leaving_ = item_ != nullptr;
+            leaving_ = item_ != nullptr && (away_ || item_->name != requestedName_);
             launch();
         } else if (item_)
             startAction(names::kEquip);
@@ -229,6 +242,8 @@ void Weapon::zero() {
     tSight_ = 99;
     recoil_.reset(++seed_);
     newSpring_ = true;
+    for (WeaponNav& nv : nav_) nv.reset();
+    for (WeaponNav& nv : navAim_) nv.reset();
     if (item_->skinPack) item_->skinPack->fx.zero();
     if (item_->skinPack)
         item_->skinPack->fx.rollPaint(unsigned(std::chrono::steady_clock::now().time_since_epoch().count() / 1000));
@@ -243,8 +258,11 @@ void Weapon::clearKills() {
 }
 
 std::string Weapon::skinColor() const {
-    if (!item_ || !item_->skinPack) return "";
-    std::string s = std::filesystem::path(item_->skin).stem().string();
+    return item_ && item_->skinPack ? colorOf(item_->skin) : "";
+}
+
+std::string Weapon::colorOf(const std::wstring& skin) {
+    std::string s = std::filesystem::path(skin).stem().string();
     if (const size_t n = s.size(); n > 2 && s[n - 2] == '~') s.resize(n - 2);
     return s;
 }

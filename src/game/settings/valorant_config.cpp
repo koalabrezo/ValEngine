@@ -381,7 +381,8 @@ namespace {
         static const std::pair<const char*, Action> kMap[]{
             {"PrimaryTrigger", ActFire}, {"SecondaryTrigger", ActAim}, {"Reload", ActReload}, {"Jump", ActJump},
             {"Crouch", ActCrouch}, {"Walk", ActWalk}, {"Activate_Primary", ActPrimary}, {"Activate_Secondary", ActSecondary},
-            {"Activate_Melee", ActMelee}, {"EquipLastUsed", ActLastWeapon}, {"Activate_GrenadeAbility", ActAbilityC}, {"Activate_Ability1", ActAbilityQ},
+            {"Activate_Melee", ActMelee}, {"EquipLastUsed", ActLastWeapon}, {"NextWeapon", ActNextWeapon},
+            {"PrevWeapon", ActPreviousWeapon}, {"Activate_GrenadeAbility", ActAbilityC}, {"Activate_Ability1", ActAbilityQ},
             {"Activate_Ability2", ActAbilityE}, {"Activate_Ultimate", ActUltimate}, {"Inspect", ActInspect},
             {"UseObject", ActUse}, {"UseAlternateObject", ActSpike}, {"ToggleShop", ActShop},
             {"ShowScoreboard", ActScoreboard}, {"TeamChat", ActChat}};
@@ -442,13 +443,19 @@ namespace {
         Keys next;
         next.standard();
         next.t[ActRestart] = {};
+        // VALORANT allows multiple actions to share a key, and BackupKeybinds.json only lists overrides from defaults
+        // (explicitly writing "None" for unbound defaults). Keep bindings on other actions intact.
+        const auto assign = [&](int act, int slot, int code) {
+            if (code && next.t[size_t(act)][size_t(1 - slot)] == code) next.t[size_t(act)][size_t(1 - slot)] = 0;
+            next.t[size_t(act)][size_t(slot)] = code;
+        };
         if (const Json* actions = root.get("actionMappings"); actions && actions->kind == Json::Array) {
             for (const Json& entry : actions->items) {
                 if (!isForAll(entry) || isCombination(entry)) continue;
                 const int act = actionOf(entry.get("name") ? entry.get("name")->asString() : "");
                 const int slot = entry.get("bindIndex") ? int(entry.get("bindIndex")->asNumber(-1)) : -1;
                 const int code = keyCodeOf(entry.get("key") ? entry.get("key")->asString() : "");
-                if (act >= 0 && (slot == 0 || slot == 1) && code >= 0) next.bind(act, slot, code);
+                if (act >= 0 && (slot == 0 || slot == 1) && code >= 0) assign(act, slot, code);
             }
         }
         if (const Json* axes = root.get("axisMappings"); axes && axes->kind == Json::Array) {
@@ -461,7 +468,7 @@ namespace {
                 int act = -1;
                 if (name == "MoveForward") act = scale >= 0 ? ActForward : ActBack;
                 else if (name == "MoveRight") act = scale >= 0 ? ActRight : ActLeft;
-                if (act >= 0 && (slot == 0 || slot == 1) && code >= 0) next.bind(act, slot, code);
+                if (act >= 0 && (slot == 0 || slot == 1) && code >= 0) assign(act, slot, code);
             }
         }
 
@@ -564,6 +571,7 @@ bool importValorantConfig(Settings& settings, const std::filesystem::path& accou
     readFlag("ToggleWalk", next.toggleWalk, false);
     readFlag("LeftHanded", next.leftHanded, false);
     readFlag("AutoEquipPrioritizeStrongest", next.autoEquip, false);
+    readFlag("MouseWheelWrapsInventory", next.cycleWraps, false);
     readFlag("ShowBulletTracers", next.tracers, true);
     readFlag("ShowBlood", next.blood, true);
 

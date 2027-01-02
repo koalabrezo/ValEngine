@@ -10,12 +10,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # check_clean.ps1 also looks at the history
       - name: No key and nothing of the game
         shell: powershell
         run: tools/check_clean.ps1
       - name: What a change of the extractor affects
         shell: powershell
         run: tools/affected.ps1
+      - name: What is left to translate
+        shell: powershell
+        run: tools/translations.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x

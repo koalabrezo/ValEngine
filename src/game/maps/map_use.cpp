@@ -37,7 +37,7 @@ MapUse::Did MapUse::step(size_t who, Player& j, float& yaw, Command& c, const Wo
             return {.busy = true};
         }
     }
-    if (!map_->ropes.empty()) climb(j, c, world);
+    if (!map_->ropes.empty()) climb(u, j, c, world, dt);
     if (j.rope) return {.busy = true};
     if (!parts_ || !parts_->count() || !free || !c.to) return u.last = {};
     u.sought = u.seeks >= 0 ? u.sought + dt : 0;
@@ -55,11 +55,14 @@ MapUse::Did MapUse::step(size_t who, Player& j, float& yaw, Command& c, const Wo
     return u.last;
 }
 
-// On a rope only when the next place is at another of its floors, or across nothing to walk on.
-void MapUse::climb(Player& j, Command& c, const World& world) const {
+// On a rope only when the next place is at another of its floors, or across nothing to walk on. Who is on one goes to the end of it even
+// with nowhere to go anymore, as when it sees somebody: the way is only looked for from the ground.
+void MapUse::climb(User& u, Player& j, Command& c, const World& world, float dt) const {
     constexpr float kBeside = 260, kLeast = 200, kHigher = 120, kThere = 25, kDeep = 300, kOver = 40, kEnd = 400;  // cm
+    constexpr float kGivesUp = 1, kAgain = 4;  // seconds
     if (!j.rope) {
-        if (!c.to) return;
+        u.noRope = std::max(0.f, u.noRope - dt);
+        if (!c.to || u.noRope > 0) return;
         const Vec3 from = middleOf(j.pos, j.height), to = middleOf(*c.to, j.height);
         for (const Rope& r : map_->ropes) {
             const Rope::Place here = r.nearest(from), there = r.nearest(to);
@@ -67,17 +70,30 @@ void MapUse::climb(Player& j, Command& c, const World& world) const {
             const Vec3 half = (j.pos + *c.to) * .5f;
             if (std::fabs(to.z - from.z) < kHigher && world.raycast(half + Vec3{0, 0, kChest}, half - Vec3{0, 0, kDeep}, true).found) continue;
             holdRope(j, r);
+            u.leaves = *c.to;
+            u.hangs = 0;
+            u.hangsAt = j.pos;
             return;
         }
         return;
     }
     const Rope& r = *j.rope;
     c.jump = c.crouch = c.walk = false;
-    if (r.automatic || !c.to) return;
+    if (r.automatic) return;
+    if (c.to) u.leaves = *c.to;
     // the feet go a little over the floor
-    const Vec3 middle = middleOf(j.pos, j.height), to = middleOf(*c.to, j.height) + Vec3{0, 0, kOver};
+    const Vec3 middle = middleOf(j.pos, j.height), to = middleOf(u.leaves, j.height) + Vec3{0, 0, kOver};
     const Rope::Place here = r.nearest(middle), there = r.nearest(to);
     const bool ahead = there.key > here.key;
+    // somebody else or a wall is in the way: down from there, and by another way
+    constexpr float kFarther = 20;
+    u.hangs = away(u.hangsAt, j.pos) > kFarther ? 0 : u.hangs + dt;
+    if (u.hangs <= 0) u.hangsAt = j.pos;
+    if (u.hangs > kGivesUp && mayLetGo(j)) {
+        letGo(j);
+        u.noRope = kAgain;
+        return;
+    }
     if (away(here.at, there.at) < kThere || std::fabs(there.key - here.key) < 1e-4f) {
         if (!mayLetGo(j)) return;
         c.yaw = std::atan2(to.y - middle.y, to.x - middle.x);

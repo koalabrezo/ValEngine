@@ -1,5 +1,6 @@
 // The game window and what the person does to it. Windows calls windowProc, so its state is a single global: ui.
 #pragma once
+#include "engine/core/raw_mouse.h"
 #include <windows.h>
 #include <string>
 
@@ -9,11 +10,13 @@ struct UiState {
     Renderer* renderer = nullptr;
     bool quit = false, menuOpen = false, shopOpen = false,  // shopOpen: the buy menu
         focused = true, ready = false;
-    long mouseX = 0, mouseY = 0;  // counts since the last frame
+    RawMouse mouse;
     long wheel[2]{};  // turns up and down since the last frame
     int captureAction = -1, captureSlot = 0;  // key being chosen in the menu
     bool captureReleased = false;
+    int captureRest = 0;  // frames in which the mouse button just chosen is not yet a click of the menu
     bool holdsEscape = false;  // a list, a question or a text being written takes the Esc
+    std::wstring dropped;  // a file let go over the window; whoever takes it empties it
     bool unattended = false;  // a test: nothing may open another window, or touch the mouse and the clipboard
 };
 

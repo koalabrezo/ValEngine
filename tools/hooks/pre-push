@@ -1,3 +1,8 @@
 #!/bin/sh
-# What goes to GitHub has to pass tools/check_clean.ps1. The dev.ps1 setup turns this on.
-exec powershell -NoProfile -ExecutionPolicy Bypass -File tools/check_clean.ps1
+# What goes to GitHub has to pass tools/check_clean.ps1: the files here, and every version of a file in the commits that go, even one that a
+# later commit deletes. The dev.ps1 setup turns this on.
+commits=
+while read -r ref commit there old; do
+    case $commit in *[!0]*) commits="$commits $commit" ;; esac  # only zeros: a branch being deleted
+done
+exec powershell -NoProfile -ExecutionPolicy Bypass -File tools/check_clean.ps1 -Remote "$1" -Commits "$commits"

@@ -70,10 +70,19 @@ bool install(const fs::path& root) {
             }
             if (fs::exists(s.kept, e) && !fs::exists(s.to, e)) move(s.kept, s.to);
             for (size_t k = done.size(); k--;) {
-                move(done[k].to, done[k].from);
-                if (fs::exists(done[k].kept, e)) move(done[k].kept, done[k].to);
+                // the old one only comes back over a new one that is already safe in "next"
+                if (move(done[k].to, done[k].from) && fs::exists(done[k].kept, e)) move(done[k].kept, done[k].to);
             }
-            fs::remove(mark, e);
+            // what an installation interrupted before this one had already put in its place goes back too: otherwise the two versions would stay
+            // mixed, and the next one would throw away the old files
+            bool whole = true;
+            for (const auto& [was, place] : {std::pair{L"app", at.play}, std::pair{L"root", root}})
+                for (const fs::path& k : filesIn(at.previous / was)) {
+                    const fs::path next = at.next / was / k;
+                    if (fs::exists(place / k, e) && !fs::exists(next, e) && !move(place / k, next)) whole = false;
+                    else whole &= move(at.previous / was / k, place / k);
+                }
+            if (whole) fs::remove(mark, e);
             return false;
         }
     std::ofstream(at.previous / L"trial") << lineOf(at.play / L"version.txt") << '\n';

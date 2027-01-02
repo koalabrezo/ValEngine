@@ -64,6 +64,9 @@ namespace names {
     inline constexpr const char* kDoesNotDraw = "NaoDesenha";
     inline constexpr const char* kBallEdge = "BallEdge";
     inline constexpr const char* kCrouched = "agachado";
+    inline constexpr const char* kCrouch = "agachar";
+    inline constexpr const char* kStandUp = "levantar";
+    inline constexpr const char* kCrouchWalk = "agachadoandar";
     inline constexpr const char* kDeathHeadFront = "morteCabecaF";
     inline constexpr const char* kDeathHeadBack = "morteCabecaT";
     inline constexpr const char* kDeathBodyFront = "morteCorpoF";
@@ -167,6 +170,9 @@ namespace names {
     inline constexpr const char* kShootAlt = "atiraralt";
     inline constexpr const char* kReloadEmpty = "recarregarvazia";
     inline constexpr const char* kAimRunning = "mirarcorrer";
+    inline constexpr const char* kAimWalk = "mirarandar";
+    inline constexpr const char* kAimJump = "mirarpular";
+    inline constexpr const char* kAimLand = "mirarcair";
     inline constexpr const char* kAimIdle = "miraparada";
     inline constexpr const char* kUnstable = "instavel";
     inline constexpr const char* kSparkPrefix = "faisca.";

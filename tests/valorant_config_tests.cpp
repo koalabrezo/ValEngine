@@ -2,6 +2,7 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include "game/settings/valorant_config.h"
+#include "own_temp.h"
 #include <windows.h>
 #include <chrono>
 #include <cmath>
@@ -25,7 +26,7 @@ static void writeFile(const std::filesystem::path& p, const std::string& content
 }
 
 int main() {
-    const auto tempRoot = std::filesystem::temp_directory_path() / L"valengine_valorant_config_tests";
+    const auto tempRoot = ownTemp("valengine_valorant_config_tests");
     std::error_code ec;
     std::filesystem::remove_all(tempRoot, ec);
     std::filesystem::create_directories(tempRoot, ec);
@@ -78,6 +79,7 @@ int main() {
         "EAresBoolSettingName::HoldInputForSniperScopes=True\n"
         "EAresBoolSettingName::ToggleCrouch=True\n"
         "EAresBoolSettingName::LeftHanded=True\n"
+        "EAresBoolSettingName::MouseWheelWrapsInventory=True\n"
         "EAresBoolSettingName::ShowBulletTracers=False\n"
         "EAresIntSettingName::ColorBlindMode=2\n"
         "EAresStringSettingName::SavedCrosshairProfileData=" + escapedProfiles + "\n");
@@ -87,6 +89,9 @@ int main() {
         "  \"actionMappings\": [\n"
         "    {\"name\": \"Jump\", \"bindIndex\": 1, \"key\": \"MouseScrollDown\"},\n"
         "    {\"name\": \"EquipLastUsed\", \"bindIndex\": 0, \"key\": \"MouseScrollUp\"},\n"
+        "    {\"name\": \"PrevWeapon\", \"bindIndex\": 0, \"key\": \"LeftBracket\"},\n"
+        "    {\"name\": \"NextWeapon\", \"bindIndex\": 0, \"key\": \"None\"},\n"
+        "    {\"name\": \"NextWeapon\", \"bindIndex\": 1, \"key\": \"RightBracket\"},\n"
         "    {\"name\": \"Activate_Level\", \"bindIndex\": 0, \"key\": \"G\"},\n"
         "    {\"name\": \"UseAlternateObject\", \"bindIndex\": 1, \"key\": \"ThumbMouseButton\"},\n"
         "    {\"name\": \"Activate_GrenadeAbility\", \"bindIndex\": 0, \"key\": \"T\"},\n"
@@ -152,6 +157,8 @@ int main() {
             && s.keys.t[ActSpike][0] == '4' && s.keys.t[ActSpike][1] == VK_XBUTTON1
             && s.keys.t[ActAbilityQ][0] == VK_XBUTTON2 && s.keys.t[ActInspect][0] == 0
             && s.keys.t[ActForward][0] == 'Z');
+        verifies("next and previous weapon", s.keys.t[ActNextWeapon][0] == 0 && s.keys.t[ActNextWeapon][1] == VK_OEM_6
+            && s.keys.t[ActPreviousWeapon][0] == VK_OEM_4 && s.cycleWraps == 1);
         verifies("the key of a single agent is left out", s.keys.t[ActReload][0] == 'R');
         verifies("names of the game: ability C, shop, scoreboard and chat", s.keys.t[ActAbilityC][0] == 'T' && s.keys.t[ActShop][0] == 'N'
             && s.keys.t[ActScoreboard][0] == VK_CAPITAL && s.keys.t[ActChat][0] == 'U');
@@ -164,13 +171,13 @@ int main() {
         Settings s;
         s.adsSens = s.scopeSens = .5f;
         s.toggleAim = s.toggleScope = s.tracers = s.blood = 0;
-        s.toggleCrouch = s.toggleWalk = s.leftHanded = s.autoEquip = s.outlineColor = 1;
+        s.toggleCrouch = s.toggleWalk = s.leftHanded = s.autoEquip = s.cycleWraps = s.outlineColor = 1;
         s.crosshairs[0].name = "KeepMe";
         ValorantImport res;
         std::string err;
         verifies("what is missing is the standard of the game", importValorantConfig(s, oldAcct, res, err) && nearby(s.sens, .95f)
             && s.adsSens == 1 && s.scopeSens == 1 && s.toggleAim == 1 && s.toggleScope == 1 && s.tracers == 1 && s.blood == 1
-            && s.toggleCrouch == 0 && s.toggleWalk == 0 && s.leftHanded == 0 && s.autoEquip == 0 && s.outlineColor == 0);
+            && s.toggleCrouch == 0 && s.toggleWalk == 0 && s.leftHanded == 0 && s.autoEquip == 0 && s.cycleWraps == 0 && s.outlineColor == 0);
         verifies("no saved crosshair and no keys: the ones here stay", s.crosshairs[0].name == "KeepMe" && res.crosshairs == 0 && res.keys == 0);
 
         writeFile(oldAcct / L"WindowsClient" / L"BackupKeybinds.json", "{}");
@@ -196,6 +203,55 @@ int main() {
         const bool ok = importValorantConfig(s, badAcct, res, err);
         verifies("malformed JSON keeps existing crosshairs and still imports sens",
             ok && nearby(s.sens, .25f) && res.crosshairs == 0 && s.crosshairs[0].name == "KeepMe");
+    }
+
+    // 4. Overlapping keybinds across actions are preserved instead of wiping each other out.
+    {
+        const auto overlap1 = tempRoot / L"account-overlap-shift";
+        writeFile(overlap1 / L"Windows" / L"RiotUserSettings.ini",
+            "[Settings]\n"
+            "EAresFloatSettingName::MouseSensitivity=0.3\n");
+        writeFile(overlap1 / L"WindowsClient" / L"BackupKeybinds.json",
+            "{\n"
+            "  \"actionMappings\": [\n"
+            "    {\"name\": \"Jump\", \"bindIndex\": 1, \"key\": \"LeftShift\"},\n"
+            "    {\"name\": \"Crouch\", \"bindIndex\": 0, \"key\": \"LeftShift\"},\n"
+            "    {\"name\": \"Walk\", \"bindIndex\": 0, \"key\": \"CapsLock\"},\n"
+            "    {\"name\": \"UseObject\", \"bindIndex\": 0, \"key\": \"E\"},\n"
+            "    {\"name\": \"UseAlternateObject\", \"bindIndex\": 0, \"key\": \"E\"},\n"
+            "    {\"name\": \"Activate_Ability2\", \"bindIndex\": 0, \"key\": \"F\"},\n"
+            "    {\"name\": \"Reload\", \"bindIndex\": 1, \"key\": \"R\"}\n"
+            "  ]\n"
+            "}\n");
+        Settings s;
+        ValorantImport res;
+        std::string err;
+        const bool ok = importValorantConfig(s, overlap1, res, err);
+        verifies("overlapping Jump[1]=Shift & Crouch[0]=Shift preserved",
+            ok && s.keys.t[ActJump][0] == VK_SPACE && s.keys.t[ActJump][1] == VK_LSHIFT
+            && s.keys.t[ActCrouch][0] == VK_LSHIFT && s.keys.t[ActWalk][0] == VK_CAPITAL);
+        verifies("overlapping UseObject & UseAlternateObject on E preserved",
+            s.keys.t[ActUse][0] == 'E' && s.keys.t[ActSpike][0] == 'E' && s.keys.t[ActAbilityE][0] == 'F');
+        verifies("same-action duplicate slot cleared",
+            s.keys.t[ActReload][0] == 0 && s.keys.t[ActReload][1] == 'R');
+
+        const auto overlap2 = tempRoot / L"account-overlap-default";
+        writeFile(overlap2 / L"Windows" / L"RiotUserSettings.ini",
+            "[Settings]\n"
+            "EAresFloatSettingName::MouseSensitivity=0.3\n");
+        writeFile(overlap2 / L"WindowsClient" / L"BackupKeybinds.json",
+            "{\n"
+            "  \"actionMappings\": [\n"
+            "    {\"name\": \"Crouch\", \"bindIndex\": 0, \"key\": \"LeftShift\"},\n"
+            "    {\"name\": \"Crouch\", \"bindIndex\": 1, \"key\": \"SpaceBar\"},\n"
+            "    {\"name\": \"Walk\", \"bindIndex\": 0, \"key\": \"CapsLock\"}\n"
+            "  ]\n"
+            "}\n");
+        Settings s2;
+        const bool ok2 = importValorantConfig(s2, overlap2, res, err);
+        verifies("overlapping Crouch[1]=Space preserves default Jump[0]=Space",
+            ok2 && s2.keys.t[ActJump][0] == VK_SPACE && s2.keys.t[ActCrouch][0] == VK_LSHIFT
+            && s2.keys.t[ActCrouch][1] == VK_SPACE);
     }
 
     std::filesystem::remove_all(tempRoot, ec);

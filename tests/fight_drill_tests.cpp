@@ -1,6 +1,7 @@
 #include "game/drills/fight_drill.h"
 #include "game/modes/ranks.h"
 #include "game/settings/settings.h"
+#include "own_temp.h"
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -80,7 +81,7 @@ struct Match {
     }
     void stand() {
         player = {};
-        player.pos = drill.stand()->pos;
+        player.pos = drill.startsAt()->pos;
         player.onGround = true;
     }
     void run(float seconds) {
@@ -362,7 +363,7 @@ int main() {
         verifies("the bots carry the weapon that was chosen", float(int(g.bots.list[0].gun)), float(int(BotGun::Operator)), float(int(BotGun::Operator)));
     }
     {
-        const std::string file = (std::filesystem::temp_directory_path() / "val_fight_settings.ini").string();
+        const std::string file = ownTemp("val_fight_settings.ini").string();
         Settings a, b;
         a.modes["Angle Trainer"][FightRule::Pace] = 140.f;
         a.modes["Waves"][FightRule::Learn] = 1.f;
@@ -376,7 +377,7 @@ int main() {
         std::filesystem::remove(file);
     }
     {
-        const auto file = std::filesystem::temp_directory_path() / "val_fight_test.drill";
+        const auto file = ownTemp("val_fight_test.drill");
         std::ofstream(file) << "fights 1\ntitle T\nmap Ascent\nside defense\ncount 1\norder shuffle\nfirst 1.5\nspacing .2\nlearn\nreach 120\nfight 1.2 10 20 30 1.5 1\nname A Main\n"
                                "trail 1 2 3 4 5 6\nbot 0 .3 .9 .5 -1 0 0 2 .3 1.2 -1 1\nway 1 2 3 0 4 5 6 3.5 7 8 9 0\nway 1 1 1 0\n";
         FightPlan q;
