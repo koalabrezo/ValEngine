@@ -336,8 +336,8 @@ bool MenuKit::typing(char* text, size_t size, const char* empty, ImVec2 at, ImVe
     const float letters = art.letterHeight(HudArt::Regular, points) * art.unit(), in = looks ? 45.f : 10.f;
     static bool toEnd = false;
     const ImGuiIO& io = ImGui::GetIO();
-    const bool autoSearch = takesKeys && !io.WantTextInput && !ImGui::IsAnyItemActive() && !io.KeyCtrl
-        && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+    const bool autoSearch = takesKeys && !(ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled)
+        && !io.WantTextInput && !ImGui::IsAnyItemActive() && !io.KeyCtrl && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
     if (autoSearch) {
         bool came = false;
         size_t n = std::strlen(text);

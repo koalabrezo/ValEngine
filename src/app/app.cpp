@@ -134,7 +134,7 @@ int App::run(HINSTANCE instance) {
         startClock();
     }
     measures.openingMs = (now() - asked) * 1000;
-    bool chineseInput = inChinese();
+    bool chineseInput = inChinese(), chineseHud = inChinese();
     while (!ui.quit) {
         const Language language = settings.language;
         if (!frame()) break;
@@ -144,14 +144,18 @@ int App::run(HINSTANCE instance) {
             ImGui::GetIO().Fonts->Clear();  // the picture too: over the old letters, the new ones get specks
             hud::loadFonts();
             if (gameHud.art.ready()) gameHud.art.loadFonts();
-            chineseInput = inChinese();
+            chineseInput = chineseHud = inChinese();
         }
         // In English, load the extra glyphs only after typing Han or pasting a Chinese search.
         if (!chineseInput && (ui.hanInput
             || std::string_view(filter).find_first_of("\xe3\xe4\xe5\xe6\xe7\xe8\xe9") != std::string_view::npos)) {
             hud::mergeChinese(16, false, ImGui::GetIO().Fonts->Fonts[0]);
-            if (gameHud.art.ready()) hud::mergeChinese(32, false, gameHud.art.font(HudArt::Regular));
             chineseInput = true;
+        }
+        // The HUD can finish loading after the first Han input, even after the search was cleared.
+        if (chineseInput && !chineseHud && gameHud.art.ready()) {
+            hud::mergeChinese(32, false, gameHud.art.font(HudArt::Regular));
+            chineseHud = true;
         }
     }
     close();
