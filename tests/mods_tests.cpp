@@ -165,6 +165,14 @@ int main(int, char**) {
     check(make("", "number n = Bad | 5\n").error.starts_with("mod.txt:3:"), "an error says its line");
     check(!make("", "api = 99\n").error.empty() && !make("", "what\n").error.empty() && !make("", "key k = K | Nothing\n").error.empty(), "what is wrong is refused");
     check(!readMod(all / "none").error.empty(), "a folder without mod.txt");
+    const auto letters = [](size_t n) {
+        std::string t;
+        while (n--) t += "\xD8\xA8";  // two bytes each
+        return t;
+    };
+    write(all / "one/mod.txt", "name = a" + letters(99) + "\nauthor = b" + letters(99) + "\nversion = c" + letters(99) + "\nabout = d" + letters(999) + "\n");
+    m = readMod(all / "one");
+    check(m.name == "a" + letters(29) && m.author == "b" + letters(29) && m.version == "c" + letters(9) && m.about == "d" + letters(199), "what is too long ends in a whole letter");
     check(newModFolder(all, "My Mod! 2").filename() == "my-mod-2" && newModFolder(all, "One").filename() == "one-2" && newModFolder(all, "../..").filename() == "mod", "the folder of a new one");
 
     // paths
@@ -207,7 +215,13 @@ int main(int, char**) {
         return s;
     };
     c.mods.clear();
-    auto s = run("local n = 0\nfunction on_start() game.say('hi') end\nfunction on_kill(k) n = n + 1; game.say(k.weapon .. n .. tostring(k.headshot)) end\nfunction on_update(dt) player.set_health(player.get().health + dt) end");
+    auto s = run("game.say('a' .. ('\xD8\xA8'):rep(300))");
+    check(s->error.empty() && host.said.size() == 1 && host.said[0] == "a" + letters(149), "and so does a message in the chat");
+    s = run("local t = 'a' .. ('\xD8\xA8'):rep(300); print(t); print(t, t, t)");
+    const std::string one = "a" + letters(249);
+    check(s->error.empty() && s->log.size() == 2 && s->log[0] == one && s->log[1] == one + "  " + one, "   and a line of its log");
+    host.said.clear();
+    s = run("local n = 0\nfunction on_start() game.say('hi') end\nfunction on_kill(k) n = n + 1; game.say(k.weapon .. n .. tostring(k.headshot)) end\nfunction on_update(dt) player.set_health(player.get().health + dt) end");
     host.me.health = 50;
     s->event("on_kill", {}, {{"weapon", std::string("Vandal")}, {"headshot", true}});
     s->update(.5f);
