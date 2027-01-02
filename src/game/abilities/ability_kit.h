@@ -5,6 +5,7 @@
 #include "game/player/movement.h"
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,6 +58,18 @@ struct AbilityEvent {
     float strength = 1;  // of its sounds
 };
 
+// Offline training effects for kits without agent-specific animation archives.
+struct PracticePulse {
+    enum Kind { Recon, Shock, Dart, Fury } kind;
+    Vec3 at, direction;
+    float range = 0, damage = 0, reveal = 0;
+};
+struct PracticeMarker {
+    enum Kind { ArrowRecon, ArrowShock, Beacon, Recon, Shock, Beam } kind;
+    Vec3 pos, to;
+    float radius = 0, left = 0;
+};
+
 class AbilityKit {
 public:
     virtual ~AbilityKit() = default;
@@ -69,6 +82,13 @@ public:
     virtual void killed(bool byAbility) = 0;
     virtual bool takesHands() const = 0;  // the weapon is away
     virtual bool blocksWeapons() const = 0;  // and cannot be asked for
+    virtual bool practiceKit() const { return false; }
+    virtual const char* label(size_t) const { return ""; }
+    virtual const char* timerLabel() const { return "PRESS AGAIN TO DASH"; }
+    virtual std::string hint() const { return {}; }
+    virtual bool remote() const { return false; }
+    virtual std::optional<Vec3> remoteEye() const { return {}; }
+    virtual void hurtPlayer() {}
     virtual float weaponFactor() const { return 1; }  // of the speed, while it takes the hands
 
     bool endless = false;  // nothing is spent. In a match it always is, and only the round and the kills give it back
@@ -81,6 +101,8 @@ public:
     std::vector<SmokeCloud> clouds;
     std::vector<Thrown> thrown;
     std::vector<AbilityEvent> events;  // whoever reads them empties the list
+    std::vector<PracticePulse> pulses;
+    std::vector<PracticeMarker> markers;
     std::vector<AbilityShot> shots;    // the same
 };
 

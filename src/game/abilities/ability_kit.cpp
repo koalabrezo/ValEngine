@@ -1,5 +1,6 @@
 #include "game/abilities/ability_kit.h"
 #include "game/abilities/jett.h"
+#include "game/abilities/sova.h"
 #include <algorithm>
 
 namespace {
@@ -29,5 +30,6 @@ bool SmokeCloud::gone() const { return age >= kLasts + kCloses; }
 
 std::unique_ptr<AbilityKit> kitOf(const std::string& agent) {
     if (agent == "Wushu") return std::make_unique<Jett>();
+    if (agent == "Hunter") return std::make_unique<Sova>();
     return nullptr;
 }

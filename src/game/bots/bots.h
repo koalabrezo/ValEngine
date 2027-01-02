@@ -43,6 +43,7 @@ std::vector<Vec3> walkablePoints(const World& m, Vec3 start, size_t maximum = 12
 struct Bot {
     Player j, ant;
     float yaw = 0, life = 0, side = 0, tSwap = 0, tDeath = 0, tFirst = -1;
+    float revealed = 0; // temporary ability mark, reset on spawn
     bool alive = false, exists = false;
     BotMotion motion, before;  // of this step and of the previous one
     Footsteps feet;
@@ -144,6 +145,7 @@ public:
     // multiplier
     Hit strike(const Vec3& from, const Vec3& dir, const KnifeSwing& g, const World& m, Vec3& where, float k = 1);
     std::vector<Matrix> bones(const Bot& b, float k = 1) const;  // in the world; k interpolates between the last two steps
+    Hit abilityDamage(size_t which, float damage, const Vec3& from);
     std::vector<Vec3> blast(const Vec3& center, float radius);  // kills whoever is within it, and says where each one was
     std::vector<BotShot> shots;  // shots fired by the bots since the last read; the reader empties it
     std::vector<BotStep> steps;  // the same for the feet that made noise

@@ -307,6 +307,7 @@ void App::suffer(const Vec3& eye) {
             }
         if (b.damage <= 0 || life <= 0 || settings.invulnerable > 0) continue;
         life -= b.damage;
+        if (abilities) abilities->hurtPlayer();
         player.tag(b.wall ? Tag::ThroughWall : Tag::Bullet);
         measures.damageTaken += b.damage;
         gameHud.hurt(b.from, time);

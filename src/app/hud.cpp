@@ -4,6 +4,7 @@
 #include "app/hud_style.h"
 #include <algorithm>
 #include <cmath>
+#include <cfloat>
 #include <cstdio>
 
 namespace {
@@ -107,7 +108,8 @@ void App::hudGame() {
     if (weaponInHand() && alive && !mode->endlessMagazine(settings))
         gameHud.drawAmmo(weapon.name(), weapon.bullets, weapon.num().magazine, weapon.reserve, weapon.reloading(), mode->endlessReserve(settings));
     if (alive) hudAbilities();
-    if (alive && abilityInHand() && abilities->ammo >= 0) gameHud.drawAmmo("Jett:X", abilities->ammo, abilities->magazine, -1, false);
+    if (alive && usesAbilities() && abilities->practiceKit()) hudPracticeEffects();
+    if (alive && abilityInHand() && !abilities->practiceKit() && abilities->ammo >= 0) gameHud.drawAmmo("Jett:X", abilities->ammo, abilities->magazine, -1, false);
     std::array<GameHud::Item, 3> items;
     const auto capitals = [](std::string t) {
         for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
@@ -138,14 +140,15 @@ bool App::revealBots() {
 
 void App::hudBotReveal() {
     const double age = time - botsRevealedAt;
-    if (botsRevealedAt < 0 || age >= .56 || (age >= .18 && age < .38)) return;
+    const bool cheat = botsRevealedAt >= 0 && age < .56 && !(age >= .18 && age < .38);
+    if (!cheat && std::none_of(bots.list.begin(),bots.list.end(),[](const Bot& b){return b.alive&&b.revealed>0;})) return;
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 screen = screenSize();
     const float size = std::clamp(screen.y * .012f, 6.f, 16.f);
     float matrix[16];
     cameraMatrix(viewCamera(), renderer.aspect(), matrix);
     for (const Bot& bot : bots.list) {
-        if (!bot.alive) continue;
+        if (!bot.alive || (!cheat && bot.revealed <= 0)) continue;
         const Vec3 pos = bot.j.pos + Vec3{0, 0, 104};
         const float depth = matrix[12] * pos.x + matrix[13] * pos.y + matrix[14] * pos.z + matrix[15];
         const float divisor = std::max(std::abs(depth), 1.f);
@@ -158,12 +161,57 @@ void App::hudBotReveal() {
         }
         const ImVec2 at{(1 + x) * screen.x * .5f, (1 + y) * screen.y * .5f};
         draw->AddCircle(at, size, IM_COL32(15, 21, 25, 225), 24, 4.5f);
-        draw->AddCircle(at, size, IM_COL32(104, 239, 214, 250), 24, 2.f);
+        draw->AddCircle(at, size, bot.revealed>0?IM_COL32(255,190,55,250):IM_COL32(104,239,214,250), 24, 2.f);
         draw->AddCircleFilled(at, 2.3f, IM_COL32(216, 255, 247, 247), 10);
-        if (test.on && test.action == "revealcheck") {
+        if (cheat && test.on && test.action == "revealcheck") {
             const char* pulse = age < .18 ? "reveal-first " : "reveal-second ";
             if (cuesSaid.find(pulse) == std::string::npos) cuesSaid += pulse;
         }
+    }
+}
+
+void App::hudPracticeEffects() {
+    auto* draw=ImGui::GetBackgroundDrawList();
+    const ImVec2 screen=screenSize();
+    float matrix[16]; cameraMatrix(viewCamera(),renderer.aspect(),matrix);
+    auto project=[&](Vec3 pos,ImVec2& at,float& depth){
+        depth=matrix[12]*pos.x+matrix[13]*pos.y+matrix[14]*pos.z+matrix[15];
+        if(depth<15.f)return false;
+        const float x=(matrix[0]*pos.x+matrix[1]*pos.y+matrix[2]*pos.z+matrix[3])/depth;
+        const float y=-(matrix[4]*pos.x+matrix[5]*pos.y+matrix[6]*pos.z+matrix[7])/depth;
+        at={(1+x)*screen.x*.5f,(1+y)*screen.y*.5f};
+        return std::fabs(x)<1.1f&&std::fabs(y)<1.1f;
+    };
+    for(const PracticeMarker& m:abilities->markers){
+        ImVec2 at;float depth;
+        const bool visible=project(m.pos,at,depth);
+        if(m.kind==PracticeMarker::Beam){
+            const float opacity=std::clamp(m.left/.36f,0.f,1.f);
+            draw->AddCircle({screen.x*.5f,screen.y*.5f},screen.y*.12f,IM_COL32(65,185,255,int(160*opacity)),48,4.f);
+            continue;
+        }
+        if(!visible || !level.world().sees(camera.eye,m.pos))continue;
+        const ImU32 color=m.kind==PracticeMarker::ArrowShock||m.kind==PracticeMarker::Shock?IM_COL32(255,176,55,225):IM_COL32(45,190,255,240);
+        float radius=8.f;
+        if(m.kind==PracticeMarker::Shock||m.kind==PracticeMarker::Recon)
+            radius=std::clamp(m.radius*screen.y/(2*std::max(100.f,depth)),12.f,screen.y*.42f);
+        draw->AddCircle(at,radius,color,48,2.5f);
+        draw->AddCircleFilled(at,3.f,color,12);
+        if(m.kind==PracticeMarker::ArrowRecon||m.kind==PracticeMarker::ArrowShock){
+            ImVec2 tail;float d;if(project(m.to,tail,d))draw->AddLine(tail,at,color,2.f);
+        }
+    }
+    if(abilities->remote()){
+        draw->AddRect({screen.x*.08f,screen.y*.08f},{screen.x*.92f,screen.y*.90f},IM_COL32(44,203,193,200),0,0,2.f);
+        draw->AddCircle({screen.x*.5f,screen.y*.5f},screen.y*.025f,IM_COL32(44,203,193,220),24,2.f);
+    }
+    const std::string hint=abilities->hint();
+    if(!hint.empty()){
+        const float font=std::clamp(screen.y*.020f,12.f,23.f);
+        const ImVec2 size=ImGui::GetFont()->CalcTextSizeA(font,FLT_MAX,0,hint.c_str());
+        const ImVec2 p{(screen.x-size.x)/2,screen.y*.69f};
+        draw->AddRectFilled({p.x-8,p.y-5},{p.x+size.x+8,p.y+size.y+5},IM_COL32(12,22,36,210),4);
+        draw->AddText(ImGui::GetFont(),font,p,IM_COL32(135,220,255,255),hint.c_str());
     }
 }
 

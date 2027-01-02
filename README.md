@@ -85,9 +85,11 @@ explodes. In an attack drill it is yours, and they come to defuse it; in a defen
 Some pieces of a map move or break, as in the game: on Ascent, the doors of A and B start open and F at their switch ("Use Object" in the
 Controls page) closes and opens them, bullets turn them red and then destroy them, and the plates in mid and the glass of A break. Each round puts everything back.
 
-You play as Jett in every mode but the rhythm one: smoke (C, hold to bend it), Updraft (Q), Tailwind (E, then E again to dash) and
+Jett has the original fully animated ability kit in every mode but the rhythm one: smoke (C, hold to bend it), Updraft (Q), Tailwind (E, then E again to dash) and
 Blade Storm (X, left button for one knife, right button for all of them), and holding the jump key glides. The keys are in the Controls
 page. Smokes also hide you from the bots.
+
+Sova is available as an additional offline practice kit. Select him using F3 (or Collection → Agent). C equips and deploys a controllable Owl Drone; Q and E equip Shock and Recon Bolts (hold fire for charge, alternate fire cycles zero to two bounces); X equips the three Hunter's Fury blasts. Recon pulses and drone darts mark bots, shock blasts deal falloff damage, and Fury hits virtual targets through walls. The current Sova visuals are simplified practice indicators rather than extracted first-person ability models. Enemy destruction of deployed utility and exact game animation/audio are not implemented. Other agents still use cosmetic selection only until a dedicated ability kit is added.
 
 ### Planned
 

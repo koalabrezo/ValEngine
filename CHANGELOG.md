@@ -46,3 +46,10 @@
 - Added 298 validated entrance choices across 60 retakes (4–5 per drill); player position and enemy selection reproduce on same-seed retry and vary without immediately repeating the last player entrance on new rounds. Enemy marks, site/support targets, and all 143 attack drills remain unchanged.
 - Added VALDRILL4 alternate-start metadata and round-trip compatibility with older drill codes.
 - Added Next Drill (same map and same side), Random Map + Drill (other map, same side), a three-second circular auto-advance countdown, pause/resume and a selectable off/same-map/random-map mode with configurable delay. Added a configurable F3 shortcut for agent selection.
+
+## Sova practice ability kit
+
+- Implemented a second offline ability kit: controllable Owl Drone, chargeable Shock and Recon Bolts with up to two bounces, and Hunter's Fury.
+- Added a tested practice-effects layer that resolves line-of-sight recon marks, radial shock damage and virtual beam hits against existing bot health, including wall occlusion rules and score/kill updates.
+- Added temporary HUD labels, flight markers, drone camera/controls, and cooldown and charge feedback. The original Jett kit remains unchanged.
+- Sova's first-person ability models, original sound animations, and bots attacking deployed utility are not yet implemented; this is a functional training implementation, not a complete 1:1 recreation of the live game.

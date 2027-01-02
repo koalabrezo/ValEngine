@@ -603,6 +603,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
                 continue;
             }
         }
+        b.revealed = std::max(0.f, b.revealed - dt);
         const bool looks = (step_ + n++) % 8 == 0;
         if (looks) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
         b.ant = b.j;
@@ -726,6 +727,19 @@ void Bots::hurt(Bot& target, Hit& a, const Vec3& dir) {
     if (pilot) pilot->died(size_t(&target - list.data()));
     target.tDeath = target.motion.death = 0;
     target.motion.deathClip = sideClip("Death", a.region, dir, target.motion.feet, a.region != Leg && rng_() & 1 ? "_Small" : "");
+}
+
+Hit Bots::abilityDamage(size_t which, float damage, const Vec3& from) {
+    Hit hit;
+    if (which >= list.size() || !list[which].alive || damage <= 0) return hit;
+    Bot& b = list[which];
+    const Vec3 d = b.j.pos + Vec3{0,0,110} - from;
+    hit.found = true;
+    hit.region = Body;
+    hit.damage = damage;
+    hit.dist = norm(d);
+    hurt(b, hit, d * (1 / std::max(1.f, hit.dist)));
+    return hit;
 }
 
 std::vector<Vec3> Bots::blast(const Vec3& center, float radius) {

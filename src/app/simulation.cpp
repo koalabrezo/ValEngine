@@ -217,7 +217,10 @@ void App::simulate() {
         Command pushed = c;
         pushAbilities(pushed, kStep);
         stepMovement(player, pushed, mov, world, kStep, &others);
-        stepAbilities(pushed);
+        if (abilities && abilities->remote()) {
+            Command requested = c; requested.jumpHeld = held[ActJump] && alive;
+            stepAbilities(requested);
+        } else stepAbilities(pushed);
         if (drill) drill->confine(player);
         playSteps(mov);
         if (botsActive()) bots.step(world, player, settings.mov);
@@ -292,6 +295,7 @@ void App::placeCamera() {
     drawAlpha = float(stepTime / kStep);
     const Deviation recoil = weapon.ready() ? weapon.camera() : Deviation{};
     camera.eye = shown.pos + Vec3{0, 0, shown.eye + shown.smooth};
+    if (usesAbilities() && alive) if (const auto remote = abilities->remoteEye()) camera.eye = *remote;
     camera.yaw = yaw + recoil.lateral * .0174532925f;
     camera.tilt = std::min(pitch + recoil.vertical * .0174532925f, 1.553f);
     camera.fovH = zoomedFov();

@@ -46,7 +46,10 @@ void GameHud::drawAbilities(const Abilities& a) {
         f.held = s.held;
         art.flipbook("ability_back", {left, 913.44f}, {whole, 145.56f}, {.077f, .3125f, .2287f}, 6, 2, float((now_ - f.back) / kFlash));
         if (!last) centered("ability_split", left + kCell + kBetween / 2, kLineUp, {kBetween, 1}, {});
-        centered(("ability:" + a.agent + ':' + std::to_string(k)).c_str(), x, kIconUp, {kIcon, kIcon}, HudColor{1, 1, 1, s.ready ? 1 : kFaint});
+        const std::string icon = "ability:" + a.agent + ':' + std::to_string(k);
+        if (art.find(icon.c_str()) || a.labels[k].empty())
+            centered(icon.c_str(), x, kIconUp, {kIcon, kIcon}, HudColor{1, 1, 1, s.ready ? 1 : kFaint});
+        else art.centered(HudArt::Medium, 11, {x,kEnds-kIconUp}, a.labels[k], HudColor{1,1,1,s.ready?1.f:kFaint});
         centered("charge_base", x, kChargesUp, kCharges, {});
         if (last) {
             constexpr float kStep = 8, kHalf = 4.243f;
@@ -86,5 +89,5 @@ void GameHud::drawAbilities(const Abilities& a) {
     for (const float x : {at.x, at.x + kWide - 1}) art.rect({x, at.y}, {1, kHigh}, {});
     art.rect({at.x + kInside, at.y + kInside}, {kWide - 2 * kInside, kHigh - 2 * kInside}, {1, 1, 1, .2f});
     art.rect({at.x + kInside, at.y + kInside}, {(kWide - 2 * kInside) * a.left, kHigh - 2 * kInside}, kTime);
-    art.centered(HudArt::Regular, 8, {at.x + kWide / 2, at.y + kHigh + 10}, "[ PRESS AGAIN TO DASH ]", HudColor{1, 1, 1, .5f});
+    art.centered(HudArt::Regular, 8, {at.x + kWide / 2, at.y + kHigh + 10}, a.timerLabel, HudColor{1, 1, 1, .5f});
 }

@@ -27,6 +27,8 @@ add_library(val_rules STATIC
   src/engine/render/occlusion.cpp
   src/game/abilities/ability_kit.cpp
   src/game/abilities/jett.cpp
+    src/game/abilities/sova.cpp
+    src/game/abilities/practice_effects.cpp
   src/game/bots/bot_pose.cpp
   src/game/bots/bots.cpp
   src/game/drills/attack_drill.cpp
@@ -182,7 +184,7 @@ endif()
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene)
+foreach(name abilities sova chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}")

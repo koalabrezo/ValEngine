@@ -183,6 +183,8 @@ private:
     void stepAbilities(const Command& c);
     void playAbilities();
     void throwKnives(const AbilityShot& shot);
+    void practicePulse(const PracticePulse& pulse);
+    void hudPracticeEffects();
     void hudAbilities();
 
     // map_parts.cpp: doors, glass and plates

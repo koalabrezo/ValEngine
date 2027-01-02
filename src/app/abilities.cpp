@@ -1,6 +1,7 @@
 // The abilities in the hands of whoever plays: their keys, what they do to the movement and to the weapon, and who they hit. The rules
 // are in game/abilities/ability_kit.h and what is seen and heard in game/abilities/ability_view.h.
 #include "app/app.h"
+#include "game/abilities/practice_effects.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -39,6 +40,7 @@ void App::pollAbilities() {
         if (r == 2) abilitiesError = "could not be read from the game";
     }
     if (!usesAbilities() || abilityView.isReady() || readingAbilities || !abilitiesError.empty() || !hasWeapons) return;
+    if (!abilities->file()[0]) return;  // practice kit renders its own markers without an animation archive
     const auto file = dataFolder / abilities->file();
     if (isCurrent(file, AbilityView::kVersion)) abilityView.init(renderer, file, abilitiesError);
     else readingAbilities = abilitiesReader.init({"abilities", agentInUse, textOf(file)});
@@ -111,6 +113,7 @@ void App::playAbilities() {
     for (AbilityView::Line& l : std::exchange(abilityView.said, {}))
         if (narrates()) narrator.speak(sound, std::move(l.sound), l.priority, false, l.delay, l.patience);
     for (const AbilityShot& s : std::exchange(abilities->shots, {})) throwKnives(s);
+    for (const PracticePulse& pulse : std::exchange(abilities->pulses, {})) practicePulse(pulse);
 }
 
 void App::throwKnives(const AbilityShot& s) {
@@ -156,11 +159,34 @@ void App::throwKnives(const AbilityShot& s) {
     life = mode->lifeAfterKill(life);
 }
 
+void App::practicePulse(const PracticePulse& pulse) {
+    if (!botsActive() || (drill && drill->holds())) return;
+    const auto result = resolvePracticePulse(bots, level.world(), pulse, drawAlpha);
+    if(test.on) std::ofstream(test.folder / L"practice-abilities.txt",std::ios::app)
+        << "kind " << int(pulse.kind) << " hits " << result.hits.size() << " revealed " << result.revealed << '\n';
+    bool first = true;
+    int killed = 0;
+    for (const Hit& hit : result.hits) {
+        scoreboard.shot(hit,std::exchange(first,false));
+        if (hasSound && hit.found) sound.play(botRenderer.sounds[0]);
+        if (hit.killed) {
+            ++killed;
+            Weapon::match.victim=botRenderer.agents.portrait(hit.agent);
+            abilityKill=true; celebrateKill(weapon,false); abilityKill=false;
+            feedKill(hit,pulse.kind==PracticePulse::Shock?"Sova:Q":"Sova:X",false);
+            narrateKill(hit,false,0);
+            abilities->killed(true);
+        }
+    }
+    if(killed)life=mode->lifeAfterKill(life);
+}
 void App::hudAbilities() {
     if (!usesAbilities()) return;
     const AbilityKit& a = *abilities;
     GameHud::Abilities h;
     h.agent = agentInUse;
+    h.timerLabel = a.timerLabel();
+    for(size_t k=0;k<kAbilities;k++)h.labels[k]=a.label(k);
     for (size_t k = 0; k < kAbilities; k++) {
         h.slots[k] = {a.slots[k].charges, a.slots[k].most, a.slots[k].ready, a.slots[k].held, settings.keys.first(Action(ActAbilityC + k))};
     }

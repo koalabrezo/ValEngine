@@ -86,6 +86,8 @@ public:
     };
     struct Abilities {
         std::string agent;
+        std::array<std::string, 4> labels{};
+        std::string timerLabel = "PRESS AGAIN TO DASH";
         std::array<Slot, 4> slots;  // the last one is the ultimate
         std::array<int, 2> uses{};  // the keys of what is in the hands
         int points = 0, pointsMost = 0;
