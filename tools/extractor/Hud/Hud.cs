@@ -44,6 +44,8 @@ static class Hud {
         // Neon has none in ShippingIcons: the DisplayIcon of the UIData of each ability
         ("ability:Sprinter:0", "/Game/Characters/Sprinter/AbilityIcons/TX_Neon_Wall"), ("ability:Sprinter:1", "/Game/Characters/Sprinter/AbilityIcons/TX_Neon_Bomb"),
         ("ability:Sprinter:2", "/Game/Characters/Sprinter/AbilityIcons/TX__Neon_Sprint"), ("ability:Sprinter:3", "/Game/Characters/Sprinter/AbilityIcons/TX_Neon_Ult"),
+        // the fill of Widget_AbilitySlot_Sprinter_E_Fuel while a slide is left (SetSlideAvailabilityFill); otherwise it is 00_White_DIFF
+        ("fuel_slide", "/Game/Characters/Sprinter/S0/Ability_E/PrimaryResource_SlideAvailable"),
         ("prompt_crown", Panels + "Abilities/assets/TargetingTextures/TX_Button_Prompt_Crown"), ("prompt_sides", Panels + "Abilities/assets/TargetingTextures/TX_Button_Prompt_Base"),
         ("prompt_base", Panels + "Abilities/assets/TargetingTextures/TX_2ButtonPrompt_Base"),
         ("ability_back", "/Game/UI/Screens/Shared/Magic/Ether_Smoke_Anim"), ("ability_front", "/Game/UI/Screens/Shared/Magic/Ether_Spark_Anim"),
