@@ -85,6 +85,18 @@ int main() {
     Toggle g;
     verifies("hold", g.step(true, false) && !g.step(false, false));
 
+    Crosshair own;
+    own.primary.color = 7;
+    own.copyPrimary(false);
+    verifies("another crosshair to aim starts as the primary one", own.layerFor(true).color == 7);
+    own.sight.color = 0;
+    own.sight.point = true;
+    own.sight.inside.length = 1;
+    own.copyPrimary(true);
+    verifies("   copying the primary one again shows that one", own.layerFor(true).color == 7 && !own.layerFor(true).point);
+    own.copyPrimary(false);
+    verifies("   and a white one is still there when it stops copying", own.layerFor(true).color == 0 && own.layerFor(true).point && own.layerFor(true).inside.length == 1);
+
     Settings x, y;
     x.sens = .314f;
     x.adsSens = 1.2f;
