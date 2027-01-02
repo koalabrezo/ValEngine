@@ -26,7 +26,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     // thought the key was still down and the search erased or swallowed what was typed.
     const bool released = m == WM_KEYUP || m == WM_SYSKEYUP || m == WM_LBUTTONUP || m == WM_RBUTTONUP || m == WM_MBUTTONUP
         || m == WM_XBUTTONUP || m == WM_KILLFOCUS || m == WM_SETFOCUS;
-    if (ui.ready && m == WM_CHAR && (l & (1 << 30)) && !ImGui::GetIO().WantTextInput)
+    if (ui.ready && m == WM_CHAR && (l & (1 << 30)) && !ui.chatTyping && !ImGui::GetIO().WantTextInput)
         return 0;  // a key that was already held does not start a search
     if (ui.ready && m == WM_MOUSEMOVE && ui.renderer->isStretched()) {
         // from the window to the screen of the resolution in use
@@ -36,17 +36,37 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (ui.ready && (ui.menuOpen || ui.shopOpen || released) && ImGui_ImplWin32_WndProcHandler(h, m, w, l)) return 1;
     switch (m) {
         case WM_INPUT:
-            {
-                RAWINPUT ri;
-                UINT n = sizeof ri;
-                if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &ri, &n, sizeof(RAWINPUTHEADER)) != UINT(-1)
-                    && ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
-                    ui.mouseX += ri.data.mouse.lLastX;
-                    ui.mouseY += ri.data.mouse.lLastY;
+            ui.mouse.read(l);  // what the buffer did not take
+            break;
+        case WM_CHAR:
+            if (ui.chatTyping && ui.chatWaits && (ui.chatWaits != VK_RETURN || (l & (1 << 30)))) return 0;
+            if (ui.chatTyping && w >= 32 && w != 127) {
+                // what is past the first 65536, as an emoji, comes in two halves
+                static wchar_t first = 0;
+                if (IS_HIGH_SURROGATE(w)) {
+                    first = wchar_t(w);
+                    return 0;
                 }
-                break;
+                const wchar_t both[2]{std::exchange(first, wchar_t(0)), wchar_t(w)};
+                const bool pair = both[0] && IS_LOW_SURROGATE(w);
+                char utf8[8]{};
+                const int n = WideCharToMultiByte(CP_UTF8, 0, pair ? both : both + 1, pair ? 2 : 1, utf8, sizeof utf8, nullptr, nullptr);
+                if (n > 0) ui.chatChars.append(utf8, size_t(n));
+                return 0;
             }
+            break;
         case WM_KEYDOWN:
+            if (ui.chatTyping) {
+                if (int(w) == ui.chatWaits) return 0;
+                const bool repeat = (l & (1 << 30)) != 0;
+                if (w == VK_BACK) ui.chatKeys.push_back(UiState::ChatKey::Back);
+                else if (w == VK_UP) ui.chatKeys.push_back(UiState::ChatKey::Up);
+                else if (w == VK_DOWN) ui.chatKeys.push_back(UiState::ChatKey::Down);
+                else if (!repeat && w == VK_RETURN) ui.chatKeys.push_back(UiState::ChatKey::Enter);
+                else if (!repeat && w == VK_ESCAPE) ui.chatKeys.push_back(UiState::ChatKey::Escape);
+                else if (!repeat && w == VK_TAB) ui.chatKeys.push_back(UiState::ChatKey::Tab);
+                return 0;
+            }
             if (l & (1 << 30)) return 0;
             if (w == VK_ESCAPE) {
                 if (ui.captureAction >= 0) ui.captureAction = -1;

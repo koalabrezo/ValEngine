@@ -34,6 +34,18 @@ int main() {
     for (const char* k : {"", "abc", "1;P", "0;P;c", "0;P;c;99", "0;P;0l;-3", "0;P;0a;x", "0;P;P", "0;P;u;12", "0;P;0t;nan"})
         verifies(k, !parseCode(k, c, e) && !e.empty() && writeCode(c) == before);
 
+    {
+        Crosshair q;
+        verifies("loose: section of a newer game", parseCode("0;P;c;5;0l;4;F;o;1;S;c;1", q, e, true) && q.primary.color == 5 && q.primary.inside.length == 4 && q.scope.color == 1);
+        verifies("loose: text around it", parseCode("code: \"0;P;c;5\"", q, e, true) && q.primary.color == 5);
+        verifies("a section of a newer game leaves the next one alone",
+            parseCode("0;P;c;5;F;o;1;S;c;1", q, e) && q.primary.color == 5 && q.scope.color == 1 && parseCode("0;P;c;5;F;o;S;c;1", q, e) && q.scope.color == 1);
+        verifies("loose: words after it", parseCode("try 0;P;c;5;0l;4 nice one", q, e, true) && q.primary.inside.length == 4);
+        for (const char* k : {"I paid $20; ok?", "I paid 0; ok?", "1.0;P;c;5", ""}) verifies("loose: a message without a code", !parseCode(k, q, e, true));
+        verifies("loose: not a code", !parseCode("hello", q, e, true));
+        const std::string exported = "0;P;c;8;u;000000FF;h;0;d;1;b;1;f;0;s;0;0t;3;0l;5;0v;4;0g;1;0o;0;0a;1;0f;0;1t;0;1l;0;1o;0;1a;0;1m;0;1f;0";
+        verifies("a code as the game exports it", parseCode(exported, q, e) && writeCode(q) == exported && q.primary.finalColor() == 0 && q.primary.point && q.primary.inside.thickness == 3 && q.primary.inside.vertical == 4);
+    }
     CrosshairLayer m;
     m.outside.shows = false;
     m.inside.thickness = 2;

@@ -45,7 +45,7 @@ void RhythmEditor::placeFirstOrbs(const AutoMap& found) {
         map_.bpm = found.bpm;
         map_.firstBeat = found.firstBeat;
     }
-    for (const Orb& o : found.orbs) map_.add(o);
+    map_.addAll(found.orbs);
     commit();
     if (found.orbs.empty()) placed_ = tr("No music was found to place the first orbs");
     else {

@@ -21,6 +21,12 @@ void Beatmap::add(Orb orb) {
     sort();
 }
 
+void Beatmap::addAll(const std::vector<Orb>& more) {
+    orbs.reserve(orbs.size() + more.size());
+    for (const Orb& o : more) orbs.emplace_back(o).id = nextId_++;
+    sort();
+}
+
 void Beatmap::sort() {
     std::stable_sort(orbs.begin(), orbs.end(), [](const Orb& a, const Orb& b) { return a.time < b.time; });
 }
@@ -72,6 +78,7 @@ static bool readBeatmap(const std::filesystem::path& file, Beatmap& map, std::st
     }
     if (!error.empty()) return false;
     Beatmap m;
+    std::vector<Orb> orbs;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         std::istringstream s(line);
@@ -104,9 +111,10 @@ static bool readBeatmap(const std::filesystem::path& file, Beatmap& map, std::st
             o.x = std::clamp(o.x, 0.f, 1.f);
             o.y = std::clamp(o.y, 0.f, 1.f);
             if (o.type == OrbType::Hold) number(o.hold, 100, 60000);
-            m.add(o);
+            orbs.push_back(o);
         }
     }
+    m.addAll(orbs);
     if (m.end > 0 && m.end <= m.start) m.end = 0;
     // a video that travels together with the beatmap
     std::error_code e;

@@ -35,10 +35,16 @@ std::string trCount(const char* english, int count);
 std::string doorPrompt(int seconds);
 inline std::string tr(const std::string& english) { return tr(english.c_str()); }
 
-// Text inputs have a byte limit. Never split a UTF-8 character in a longer imported name.
-template<size_t N> void copyLabel(char (&buffer)[N], const std::string& text) {
-    size_t n = text.size() < N ? text.size() : N - 1;
+// The start of a text, with at most so many bytes. Never splits a UTF-8 character.
+inline std::string startOf(const std::string& text, size_t most) {
+    size_t n = text.size() < most ? text.size() : most;
     while (n && n < text.size() && (text[n] & 0xC0) == 0x80) n--;
-    std::memcpy(buffer, text.data(), n);
-    buffer[n] = 0;
+    return text.substr(0, n);
+}
+
+// Text inputs have a byte limit.
+template<size_t N> void copyLabel(char (&buffer)[N], const std::string& text) {
+    const std::string fits = startOf(text, N - 1);
+    std::memcpy(buffer, fits.data(), fits.size());
+    buffer[fits.size()] = 0;
 }

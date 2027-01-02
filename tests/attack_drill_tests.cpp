@@ -1,8 +1,10 @@
 #include "game/drills/attack_drill.h"
 #include "game/modes/ranks.h"
+#include "own_temp.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 #include <map>
 static int failures = 0;
 
@@ -102,7 +104,7 @@ int main() {
     p.spots[2].opens = Vec3{1500, 900, 1};
     p.spots[2].way = OpenWay::Jump;
 
-    const auto file = std::filesystem::temp_directory_path() / "val_attack_drill_test.drill";
+    const auto file = ownTemp("val_attack_drill_test.drill");
     DrillPlan q;
     verifies("saved and read again", float(savePlan(p, file) && loadPlan(q, file)), 1, 1);
     std::filesystem::remove(file);
@@ -115,7 +117,7 @@ int main() {
     // the draw
     std::map<size_t, int> times, seen;
     for (unsigned seed = 1; seed <= 200; seed++) {
-        AttackDrill d(p, m);
+        AttackDrill d(p, m, waysOf(p, m));
         d.reset(seed);
         times[d.drawn().size()]++;
         for (size_t i : d.drawn()) seen[i]++;
@@ -124,15 +126,29 @@ int main() {
     verifies("   and not always the same number", float(std::min({times[2], times[3], times[4]})), 30, 100);
     DrillPlan full = p;
     full.few = full.many = 100;
-    AttackDrill whole(full, m);
+    AttackDrill whole(full, m, waysOf(full, m));
     whole.reset(1);
     verifies("all of the places when told to", float(whole.drawn().size()), 8, 8);
     verifies("every place comes up", float(seen.size()), 8, 8);
     DrillPlan twins = p;
     twins.spots = {p.spots[0], p.spots[0]};
-    AttackDrill two(twins, m);
+    AttackDrill two(twins, m, waysOf(twins, m));
     two.reset(1);
     verifies("nobody inside another", float(two.drawn().size()), 1, 1);
+
+    // three marks in a row, each near the next: one place or two, by the order they are looked at
+    DrillPlan row = p;
+    row.spots = {p.spots[0], p.spots[0], p.spots[0]};
+    row.spots[1].pos.x -= 70;
+    row.spots[2].pos.x += 70;
+    row.few = row.many = 100;
+    size_t mostDrawn = 0;
+    for (unsigned seed = 1; seed <= 60; seed++) {
+        AttackDrill d(row, m, waysOf(row, m));
+        d.reset(seed);
+        mostDrawn = std::max(mostDrawn, d.drawn().size());
+    }
+    verifies("never more bots than there are to come", float(mostDrawn), 1, float(AttackDrill::place(row).bots.living));
 
     // three crowded corners: each of them gets its share in every round
     {
@@ -149,7 +165,7 @@ int main() {
         int fewest = 99, fullest = 0;
         std::map<size_t, int> came;
         for (unsigned seed = 1; seed <= 500; seed++) {
-            AttackDrill d(crowd, m);
+            AttackDrill d(crowd, m, waysOf(crowd, m));
             d.reset(seed);
             int each[3]{};
             for (size_t i : d.drawn()) each[i / 10]++, came[i]++;
@@ -210,6 +226,7 @@ int main() {
         DrillPlan one = p;
         one.spots = {p.spots[4]};
         one.few = one.many = 100;
+        one.seconds = 0;
         Match g(one, m, 3);
         g.player.pos = {2600, -300, 1};
         g.run(9);
@@ -219,7 +236,8 @@ int main() {
         verifies("until hitting it", float(g.shots), 1, 200);
         // out of its sight, it goes back to what it watched
         g.player.pos = {1500, -3990, -1500};
-        g.run(5);
+        // one that left its place because of the shots first waits for who shot, up to 9 s
+        g.run(14);
         verifies("and goes back to its side after losing the player", std::fabs(std::remainder(g.bots.list[0].yaw - kHalf, 2 * kHalf)), 0, .05f);
     }
 
@@ -254,10 +272,21 @@ int main() {
         verifies("comes out when the player passes", nearest, 0, 100);
         verifies("   jumping only if told to", float(highest > 60), way == int(OpenWay::Jump), way == int(OpenWay::Jump));
         if (!s.crouched) verifies("   crouching only if told to", float(lowest < 160), way == int(OpenWay::Crouch), way == int(OpenWay::Crouch));
-        verifies("   and shoots", float(g.shots), 1, 200);
-        g.player.pos = {900, 780, 1};
-        g.run(8);
-        verifies("goes back after losing the player", std::fabs(g.bots.list[0].j.pos.y - 400), 0, 30);
+        // now and then it only shows a shoulder, or goes to look for the player: one draw alone says nothing
+        int shoots = 0, returns = 0;
+        for (unsigned seed = 1; seed <= 60; seed++) {
+            Match h(one, m, seed);
+            h.player.pos = {900, 780, 1};
+            h.run(8);
+            h.player.pos = {-500, -100, 1};
+            h.run(4);
+            shoots += h.shots > 0;
+            h.player.pos = {900, 780, 1};
+            h.run(8);
+            returns += std::fabs(h.bots.list[0].j.pos.y - 400) < 30;
+        }
+        verifies("   and most of the times it shoots", float(shoots), 36, 60);
+        verifies("most of the times it goes back after losing the player", float(returns), 36, 60);
     }
 
     // the aim: where it waits, what it hears, and what that is worth
@@ -356,7 +385,7 @@ int main() {
         one.few = one.many = 100;
         one.seconds = 0;
         const WallRules soft{{.8f}, {{0, 1}, {100, 0}}};
-        int blind[2]{}, through = 0, never = 0;
+        int blind[2]{}, through = 0, never = 0, peeked = 0;
         float longest = 0;
         for (int crosses = 0; crosses < 2; crosses++)
             for (unsigned k = 1; k <= 20; k++) {
@@ -378,8 +407,14 @@ int main() {
                 h.bots.crosses = g.bots.crosses;
                 h.player.pos = {500, 500, 1};
                 h.player.vel = {0, 520, 0};
-                h.run(8);
-                never += h.blind;
+                // one that looks around the corner may see the player there, and then it is no longer only what it heard
+                bool saw = false;
+                for (int i = 0; i < 8 * 128 && !saw; i++) {
+                    h.run(1 / 128.f);
+                    saw = std::any_of(h.bots.list.begin(), h.bots.list.end(), [](const Bot& b) { return b.seesPlayer; });
+                    never += std::exchange(h.blind, 0);
+                }
+                peeked += saw;
             }
         std::printf("     %d shots through the wall, %d of them hit\n", blind[1], through);
         verifies("shoots through the wall at who went behind it", float(blind[1]), 40, 400);
@@ -387,6 +422,84 @@ int main() {
         verifies("   for a moment only", longest, .1f, 2);
         verifies("   not through one that stops the bullet", float(blind[0]), 0, 0);
         verifies("   nor at who it only heard", float(never), 0, 0);
+        verifies("   and most of the times it does not go to look", float(peeked), 0, 12);
+    }
+
+    // shot at through a wall, without seeing who shoots
+    {
+        DrillPlan one = p;
+        one.spots = {p.spots[4]};
+        one.spots[0].pos = {1200, 400, 1};
+        one.spots[0].gun = 13;
+        one.few = one.many = 100;
+        one.seconds = 0;
+        constexpr int kTimes = 30;
+        // 0: a hit; 1: two that go past
+        for (const int how : {0, 1}) {
+            int left = 0, line = 0;
+            for (unsigned k = 1; k <= kTimes; k++) {
+                Match g(one, m, k);
+                g.player.pos = {700, 400, 1};
+                g.run(4);
+                const Bot& b = g.bots.list[0];
+                const Vec3 was = b.j.pos, eye = g.player.pos + Vec3{0, 0, 165};
+                for (int i = 0; i < (how ? 2 : 1); i++) {
+                    const Vec3 d = was + Vec3{0, how ? 70.f : 0.f, 115} - eye;
+                    g.bots.shoot(eye, d * (1 / std::sqrt(dot(d, d))), 20000);
+                    g.run(.12f);
+                }
+                g.run(1.6f);
+                left += std::hypot(b.j.pos.x - was.x, b.j.pos.y - was.y) > 120;
+                line += std::fabs(b.j.pos.y - 400) > 110;
+            }
+            const char* names[] = {"hit through a wall, it leaves", "two bullets past it through the wall, it leaves"};
+            verifies(names[how], float(left) / kTimes, .9f, 1);
+            verifies("   out of the line of the shots", float(line) / kTimes, .9f, 1);
+        }
+    }
+
+    // who stands still at the corner of its eye is noticed after a moment, and behind it is not
+    for (const bool behind : {false, true}) {
+        DrillPlan one = p;
+        one.spots = {p.spots[4]};
+        one.spots[0].pos = {-1500, -1500, 1};
+        one.spots[0].yaw = kHalf / 2;
+        one.spots[0].gun = 13;
+        one.start = {-1500, 1500, 1};
+        one.few = one.many = 100;
+        one.seconds = 0;
+        int seen = 0;
+        for (unsigned k = 1; k <= 20; k++) {
+            Match g(one, m, k);
+            g.player.pos = {-1500, 1500, -3000};
+            g.run(4);
+            const Bot& b = g.bots.list[0];
+            const float side = b.yaw + (behind ? kHalf : 1.5f);
+            g.player.pos = b.j.pos + Vec3{std::cos(side), std::sin(side), 0} * 900.f;
+            g.run(1.6f);
+            seen += b.fights();
+        }
+        verifies(behind ? "   and who is behind it is not" : "who stands at the corner of its eye is noticed", float(seen) / 20, behind ? 0.f : .9f, behind ? .1f : 1.f);
+    }
+
+    // and only the ones that go past it count, not a single one, nor those that a far wall stops
+    {
+        std::mt19937 rng(3);
+        const Bot calm;
+        const auto fires = [&](const Vec3& feet, const Vec3& from, const Vec3& to, int times) {
+            UnderFire f;
+            const Vec3 d = to - from;
+            for (int i = 0; i < times; i++) f.bullet(m, feet, from, d * (1 / std::sqrt(dot(d, d))), rng);
+            bool r = false;
+            Bot b = calm;
+            b.j.onGround = true;
+            for (int i = 0; i < 128; i++) r |= f.moves(b, true, kStep);
+            return float(r);
+        };
+        verifies("two bullets close to it count", fires({1200, 400, 1}, {700, 400, 165}, {1200, 460, 120}, 2), 1, 1);
+        verifies("   a single one does not", fires({1200, 400, 1}, {700, 400, 165}, {1200, 460, 120}, 1), 0, 0);
+        verifies("   nor far to its side", fires({1200, 400, 1}, {700, 400, 165}, {1200, 750, 120}, 5), 0, 0);
+        verifies("   nor stopped by a wall far from it", fires({2500, 400, 1}, {700, 400, 165}, {2500, 400, 120}, 5), 0, 0);
     }
 
     // one of them dies: the others know from where, and do something about it
@@ -630,6 +743,62 @@ int main() {
         }
         verifies(still ? "standing still, nobody leaves the mark" : "free to move, many leave their marks", float(left), still ? 0.f : 10.f, still ? 0.f : 1e6f);
         verifies("   and they shoot", float(shots), 20, 1e6f);
+    }
+
+    // a shoulder out of a corner, with the eyes still behind it
+    {
+        DrillPlan one = p;
+        one.spots.resize(1);
+        one.spots[0].pos = {2500, -100, 1};
+        one.spots[0].yaw = kHalf;
+        one.spots[0].gun = 13;
+        one.spots[0].crouched = false;
+        one.few = one.many = 100;
+        one.seconds = 0;
+        for (const bool whole : {false, true}) {
+            Match k(one, m, 3, 7);
+            k.rules.lifelike = whole;
+            k.player.pos = {900, 10, 1};
+            k.run(3.05f);
+            const Bot& b = k.bots.list[0];
+            verifies(whole ? "sees a shoulder out of a corner" : "before, only the eyes counted", float(b.seesPlayer), whole, whole);
+            if (!whole) continue;
+            k.player.pos.y = 60;
+            k.run(.2f);
+            verifies("   and nobody behind the wall", float(k.bots.list[0].seesPlayer), 0, 0);
+            k.player.pos.y = 10;
+            k.run(6);
+            verifies("   and hits it", k.dealt, 40, 1e6f);
+        }
+    }
+    // the corner next to the bot: an arm is out and its eyes are not; it steps out to look
+    {
+        World box;
+        box.add({{-4000, -4000, -50}, {4000, 4000, 0}});
+        box.add({{1000, 0, 0}, {1100, 300, 400}});
+        box.prepare();
+        DrillPlan one = p;
+        one.spots.resize(1);
+        one.spots[0].pos = {1200, 5, 1};
+        one.spots[0].yaw = kHalf;
+        one.spots[0].gun = 13;
+        one.spots[0].crouched = false;
+        one.few = one.many = 100;
+        one.seconds = 0;
+        one.start = {-800, 150, 1};
+        Match k(one, box, 3, 7);
+        k.run(3.05f);
+        verifies("its eyes do not clear the corner", float(k.bots.list[0].seesPlayer), 0, 0);
+        bool saw = false;
+        for (int i = 0; i < 40; i++) k.run(.1f), saw |= k.bots.list[0].seesPlayer;
+        verifies("   it steps out of it and sees the player", float(saw), 1, 1);
+        verifies("   and shoots", float(k.shots), 1, 400);
+        one.start = {-800, 2500, 1};
+        one.spots[0].pos = {1200, 150, 1};
+        Match h(one, box, 3, 7);
+        h.player.pos = {-800, 150, 1};
+        h.run(8);
+        verifies("   and with nothing out it stays", std::fabs(h.bots.list[0].j.pos.y - 150), 0, 5);
     }
 
     std::printf("%d failure(s)\n", failures);

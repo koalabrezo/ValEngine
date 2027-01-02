@@ -29,6 +29,7 @@ struct Beatmap {
     std::vector<Orb> orbs;  // in time order; the ones outside that part stay in the file, but are not played
 
     void add(Orb orb);  // gives it an id
+    void addAll(const std::vector<Orb>& more);  // the same as one by one, in the time of a single one
     void sort();
     Orb* find(unsigned id);
     bool plays(double time) const { return time >= start && (end <= 0 || time < end); }

@@ -1,5 +1,6 @@
 // The log behind the chat: what stays on the screen, what changes in place and what goes to the file.
 #include "game/ui/chat_log.h"
+#include "own_temp.h"
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -12,7 +13,7 @@ static void check(bool ok, const char* what) {
 
 int main() {
     using Channel = ChatLog::Channel;
-    const auto file = std::filesystem::temp_directory_path() / L"val_chat_tests.log";
+    const auto file = ownTemp("val_chat_tests.log");
     std::error_code e;
     std::filesystem::remove(file, e);
     ChatLog chat;

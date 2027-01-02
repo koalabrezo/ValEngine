@@ -28,6 +28,10 @@ namespace {
 void App::startChat() {
     chat.keepIn(test.on ? test.folder / L"chat.txt" : dataFolder / L"chat.log");
     chat.say(Channel::System, "ValEngine " + options.version + tr(" on ") + (inEnglish() ? mapName(level.name) : levelTitle()), time);
+    chatCommands.registerCommand("help", "", "ValEngine", tr("List available commands, or /help <name>"));
+    chatCommands.registerCommand("mods", "", "ValEngine", tr("List active mods and their commands"));
+    chatCommands.registerCommand("restart", "", "ValEngine", tr("Restart the current drill or match"));
+    chatCommands.registerCommand("clear", "", "ValEngine", tr("Clear the chat window"));
 }
 
 void App::chatDrill() {
@@ -203,7 +207,114 @@ bool App::chatShows() const { return gameHud.art.ready() && !ui.menuOpen && !edi
 // Whether new messages come up: as in the game, not without the HUD.
 bool App::chatPopups() const { return settings.showHud > 0 && settings.showChat > 0; }
 
+void App::stepChatInput() {
+    constexpr size_t kMaxDraft = 160;
+    if (!ui.chatChars.empty()) {
+        for (size_t i = 0; i < ui.chatChars.size();) {
+            size_t next = i + 1;
+            while (next < ui.chatChars.size() && (static_cast<unsigned char>(ui.chatChars[next]) & 0xC0) == 0x80) next++;
+            if (chatDraft.size() + (next - i) <= kMaxDraft) chatDraft.append(ui.chatChars, i, next - i);
+            i = next;
+        }
+        ui.chatChars.clear();
+    }
+    const auto keys = std::exchange(ui.chatKeys, {});
+    for (const UiState::ChatKey k : keys) {
+        if (k == UiState::ChatKey::Back) {
+            ChatCommands::popUtf8Char(chatDraft);
+        } else if (k == UiState::ChatKey::Up) {
+            chatDraft = chatCommands.historyPrev(chatDraft);
+        } else if (k == UiState::ChatKey::Down) {
+            chatDraft = chatCommands.historyNext();
+        } else if (k == UiState::ChatKey::Tab) {
+            const std::string done = chatCommands.complete(chatDraft);
+            if (done != chatDraft) chatDraft = done;
+            else if (const auto cands = chatCommands.candidates(chatDraft); cands.size() > 1) {
+                std::string all;
+                for (const std::string& c : cands) all += (all.empty() ? "/" : ", /") + c;
+                chat.say(Channel::System, all, time);
+            }
+        } else if (k == UiState::ChatKey::Escape) {
+            chatDraft.clear();
+            chatCommands.resetHistoryCursor();
+            chatOpen = false;
+            ui.chatTyping = false;
+            return;
+        } else if (k == UiState::ChatKey::Enter) {
+            const std::string submitted = std::exchange(chatDraft, {});
+            chatCommands.resetHistoryCursor();
+            if (submitted.find_first_not_of(" \t\r\n") == std::string::npos) {
+                chatOpen = false;
+                ui.chatTyping = false;
+                return;
+            }
+            submitChat(submitted);
+            return;
+        }
+    }
+}
+
+void App::submitChat(const std::string& raw) {
+    chatCommands.pushHistory(raw);
+    const ParsedCommand parsed = ChatCommands::parse(raw);
+    if (!parsed.isCommand) {
+        chat.say(Channel::System, std::string(tr("Me")) + ": " + raw, time);
+        chatOpen = false;
+        ui.chatTyping = false;
+        return;
+    }
+    if (!parsed.valid) {
+        chat.say(Channel::Warning, tr("Invalid command. Type /help for available commands."), time);
+        return;
+    }
+
+    const auto matches = chatCommands.matching(parsed);
+    if (matches.empty()) {
+        chat.say(Channel::Warning, tr("Unknown command: /") + parsed.name + tr(". Type /help for available commands."), time);
+        return;
+    }
+
+    bool keepOpen = false;
+    for (const ChatCommand& cmd : matches) {
+        if (cmd.ownerId.empty()) {
+            if (cmd.name == "help") {
+                keepOpen = true;
+                const auto all = chatCommands.list(parsed.args);
+                if (all.empty()) {
+                    chat.say(Channel::Warning, tr("No matching commands found."), time);
+                } else {
+                    for (const ChatCommand& c : all) {
+                        const std::string prefix = c.ownerId.empty() ? "/" + c.name : "/" + c.name + " [" + c.ownerName + "]";
+                        chat.say(Channel::System, c.about.empty() ? prefix : prefix + " - " + c.about, time);
+                    }
+                }
+            } else if (cmd.name == "mods") {
+                keepOpen = true;
+                int active = 0;
+                for (const auto& [id, live] : mods.live) {
+                    if (!live.script || !live.script->runs()) continue;
+                    active++;
+                    std::string cmds;
+                    for (const ChatCommand& c : chatCommands.list())
+                        if (c.ownerId == id) cmds += (cmds.empty() ? "/" : ", /") + c.name;
+                    chat.say(Channel::System, live.script->file.name + (cmds.empty() ? "" : ": " + cmds), time);
+                }
+                if (!active) chat.say(Channel::System, tr("No active mods."), time);
+            } else if (cmd.name == "clear") {
+                chat.clear();
+            } else if (cmd.name == "restart") {
+                restartMatch();
+            }
+        } else if (const auto it = mods.live.find(cmd.ownerId); it != mods.live.end() && it->second.script && it->second.script->runs()) {
+            it->second.script->runCommand(cmd.name, parsed.args);
+        }
+    }
+    if (!keepOpen) {
+        chatOpen = false;
+        ui.chatTyping = false;
+    }
+}
+
 void App::hudChat() {
-    const auto& keys = settings.keys.t[ActChat];
-    gameHud.drawChat(chat, chatOpen, chatPopups(), tr("Mouse wheel scrolls, ") + tr(keyName(keys[0] ? keys[0] : keys[1])) + tr(" closes"));
+    gameHud.drawChat(chat, chatOpen, chatPopups(), tr("Type /help for commands..."), chatDraft);
 }

@@ -1,4 +1,5 @@
 #include "game/settings/settings.h"
+#include "own_temp.h"
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -496,7 +497,7 @@ int main() {
     Settings s;
     s.volume = 0.25f;
     s.gameFps = 60;
-    const std::string file = (std::filesystem::temp_directory_path() / "engine_test.ini").string();
+    const std::string file = ownTemp("engine_test.ini").string();
     saveSettings(s, file);
     s.gameFps = 144;
     saveSettings(s, file);  // over the one before

@@ -443,11 +443,55 @@ static void lookAhead() {
     verifies("two halves of a step are a step", std::fabs(half.pos.x - m.p.pos.x), 0, .5f);
 }
 
+// Equip Last Used Weapon, as the application asks for it: from the knives to the weapon and back to them.
+static void lastUsed() {
+    Match m{{kFloor}};
+    HeldBefore h;
+    const auto note = [&](int hand) { h.holds(m.kit.takesHands() ? HeldBefore::kUltimate : hand); };
+    const auto putAway = [&] {
+        m.in.leaves = true;
+        m.step();
+        m.in.leaves = false;
+    };
+    verifies("an ultimate that was not used is not taken out", float(h.wasUltimate(m.kit)), 0, 0);
+    m.press(AbilityX);
+    m.run(1.1f);
+    note(0);
+    verifies("with the knives out it goes to the weapon", float(h.wasUltimate(m.kit)), 0, 0);
+    for (int n = 0; n < 2; n++) {
+        putAway();
+        note(0);
+        verifies("from the weapon, back to the knives", float(h.wasUltimate(m.kit)), 1, 1);
+        m.press(AbilityX);
+        m.run(1.1f);
+        note(0);
+        verifies("and they are in the hands", float(m.kit.takesHands()), 1, 1);
+    }
+    putAway();
+    note(1);
+    verifies("also after asking for another weapon", float(h.wasUltimate(m.kit)), 1, 1);
+    note(0);
+    verifies("another weapon after them comes first", float(h.wasUltimate(m.kit)), 0, 0);
+    verifies("and it is the one before", float(h.before), 1, 1);
+    // thrown to the last one: it is over, and the next one is asked for with its own key
+    m.press(AbilityX);
+    m.run(1.1f);
+    note(0);
+    m.in.fire = true;
+    while (m.kit.ammo > 0) m.step();
+    m.in.fire = false;
+    putAway();
+    note(0);
+    m.kit.refill();
+    verifies("a spent one is not taken out again", float(h.wasUltimate(m.kit)), 0, 0);
+}
+
 int main() {
     updraft();
     dash();
     smoke();
     bladeStorm();
+    lastUsed();
     glideSounds();
     charges();
     combos();

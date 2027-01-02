@@ -30,7 +30,10 @@ endif()
 add_library(val_rules STATIC
   src/engine/assets/panes.cpp
   src/engine/audio/ambisonics.cpp
+  src/engine/audio/muffle.cpp
   src/engine/core/data_versions.cpp
+  src/engine/core/held_cursor.cpp
+  src/engine/core/raw_mouse.cpp
   src/engine/core/safe_file.cpp
   src/engine/physics/collision.cpp
   src/engine/render/air_light.cpp
@@ -48,6 +51,7 @@ add_library(val_rules STATIC
   src/game/drills/drill_code.cpp
   src/game/drills/drill_plan.cpp
   src/game/drills/instincts.cpp
+  src/game/drills/peek.cpp
   src/game/drills/spike_routes.cpp
   src/game/drills/walker.cpp
   src/game/maps/map_parts.cpp
@@ -65,12 +69,14 @@ add_library(val_rules STATIC
   src/game/rhythm/beatmap.cpp
   src/game/rhythm/rhythm_game.cpp
   src/game/rhythm/spectrum.cpp
+  src/game/settings/env_file.cpp
   src/game/settings/keys.cpp
   src/game/spike/spike.cpp
   src/game/mods/map_props.cpp
   src/game/mods/mod_lists.cpp
   src/game/settings/settings.cpp
   src/game/settings/valorant_config.cpp
+  src/game/ui/chat_commands.cpp
   src/game/ui/chat_log.cpp
   src/game/ui/language.cpp
   src/game/ui/crosshair.cpp
@@ -193,6 +199,7 @@ add_executable(ValEngine WIN32
   src/app/main.cpp
   src/app/narration.cpp
   src/app/options.cpp
+  src/app/polling_run.cpp
   src/app/refresher.cpp
   src/app/rhythm/hit_sounds.cpp
   src/app/rhythm/rhythm_editor.cpp
@@ -218,13 +225,16 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities mods chat movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound valorant_config held_gun frame_schedule)
+foreach(name language abilities mods chat chat_commands movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file frame_schedule)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}" MODS_FOLDER="${CMAKE_SOURCE_DIR}/mods")
   add_test(NAME ${name} COMMAND ${name}_tests)
   target_link_options(${name}_tests PRIVATE /STACK:8388608)  # they keep whole matches in main
 endforeach()
+add_executable(peek_tests tests/peek_tests.cpp)
+target_link_libraries(peek_tests PRIVATE val_rules)
+add_test(NAME peek COMMAND peek_tests)
 add_executable(hud_text_tests tests/hud_text_tests.cpp src/app/hud_style.cpp)
 target_compile_definitions(hud_text_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(hud_text_tests PRIVATE val_rules imgui)
@@ -233,6 +243,23 @@ add_test(NAME hud_text COMMAND hud_text_tests)
 add_executable(skin_text_tests tests/skin_text_tests.cpp)
 target_link_libraries(skin_text_tests PRIVATE val_game)
 add_test(NAME skin_text COMMAND skin_text_tests)
+
+# Not a test of the list: it takes the focus and moves the cursor. See docs/TESTING.md.
+add_executable(polling_probe tests/polling_probe.cpp)
+target_link_libraries(polling_probe PRIVATE val_rules winmm)
+
+add_executable(camera_tests tests/camera_tests.cpp)
+target_link_libraries(camera_tests PRIVATE val_engine)
+add_test(NAME camera COMMAND camera_tests)
+
+add_executable(reader_tests tests/reader_tests.cpp)
+target_link_libraries(reader_tests PRIVATE val_game)
+set_target_properties(reader_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/reader-tests")
+add_custom_command(TARGET reader_tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:reader_tests>/extractor"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:reader_tests>" "$<TARGET_FILE_DIR:reader_tests>/extractor/extractor.exe")
+add_test(NAME reader COMMAND reader_tests)
+set_tests_properties(reader PROPERTIES TIMEOUT 30)
 
 add_executable(kill_banner_tests tests/kill_banner_tests.cpp)
 target_link_libraries(kill_banner_tests PRIVATE val_game)

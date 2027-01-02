@@ -7,11 +7,13 @@
 #include "app/menu/menu_kit.h"
 #include "app/menu/skin_pictures.h"
 #include "app/options.h"
+#include "app/polling_run.h"
 #include "app/program.h"
 #include "app/rhythm/hit_sounds.h"
 #include "app/rhythm/rhythm_stage.h"
 #include "app/window.h"
 #include "engine/audio/sound.h"
+#include "engine/core/held_cursor.h"
 #include "engine/render/glass.h"
 #include "engine/render/gpu_timer.h"
 #include "engine/render/renderer.h"
@@ -34,6 +36,7 @@
 #include "app/mod_bridge.h"
 #include "game/abilities/ability_view.h"
 #include "game/spike/spike_view.h"
+#include "game/ui/chat_commands.h"
 #include "game/ui/chat_log.h"
 #include "game/ui/countdown.h"
 #include "game/ui/kill_banner.h"
@@ -155,6 +158,8 @@ private:
 
     // simulation.cpp: keys, movement and weapon
     void readKeys();
+    void holdCursor();
+    void lookAtKeys();
     void captureKey();
     Command handsCommand();
     Command testCommand();
@@ -199,6 +204,8 @@ private:
     // abilities.cpp
     bool usesAbilities() const;
     bool abilityInHand() const;  // the weapon is away
+    bool returnsToUltimate() const;  // what Equip Last Used Weapon does now
+    void noteHands();
     void pollAbilities();
     void refillAbilities();
     void abilityKeys();
@@ -269,6 +276,8 @@ private:
     std::string chatNumbers(double seconds) const;
     bool chatShows() const;
     bool chatPopups() const;
+    void stepChatInput();
+    void submitChat(const std::string& raw);
     void hudChat();
 
     // menu/buy_menu.cpp: only changes the weapon
@@ -445,6 +454,8 @@ private:
     void testStrip();
     void testTour();
     void testFinish();
+    bool testPolling();  // false: it is not that test
+    bool pollsMouse() const { return polling && polling->moving(); }
 
     const Options options;
     TestOptions test;
@@ -457,6 +468,7 @@ private:
     double settingsAt = 0;  // when to look again
     bool settingsOpen = false;
     HWND window = nullptr;
+    HeldCursor cursor;
     float dpi = 1;
     Level level;
     std::shared_future<std::shared_ptr<const Ways>> ways;
@@ -533,6 +545,7 @@ private:
     int hand = 0;  // 0 primary, 1 secondary, 2 knife
     int previousHand = 0, lastHand = 1;
     int abilityHand = 0;  // what was in the hand when the ability took its place
+    HeldBefore heldBefore;
     bool hasWeapons = false;
     char filter[192]{};
     std::string previousFilter;
@@ -650,6 +663,8 @@ private:
 
     // The chat. What was already told is kept, to tell only what changes.
     ChatLog chat;
+    ChatCommands chatCommands;
+    std::string chatDraft;
     bool chatOpen = false, chatUpdate = false;
     struct ChatJob {
         int line = 0;  // of the chat; 0: nothing being read
@@ -694,9 +709,10 @@ private:
     bool triggerReleased = true, jumpRequested = false;
 
     // Keys: the current state, with the wheel valid for one frame.
-    std::array<bool, kKeyCount> pressed{};
+    std::array<bool, kKeyCount> pressed{}, captureHeld{}, wasPressed{};
+    std::array<bool, kKeyCount> typed{};  // held since the chat was open: not for the mods until released
     // held: without the wheel, which the game presses and releases at once. It jumps, but it does not hold the jump.
-    std::array<bool, kActionCount> valid{}, held{}, clicked{}, wasValid{};
+    std::array<bool, kActionCount> valid{}, held{}, clicked{};
     long mouseX = 0, mouseY = 0;  // counts of this frame
     bool hands = true;  // false: a test without keys or mouse walks by itself
     bool windowWasOpen = false;
@@ -749,10 +765,11 @@ private:
         long frames = 0;
         int maxVoices = 0, swaps = 0, shotsAgainst = 0;
         float soundPeak = 0, peakSpeed = 0, longestFrame = 0, damageTaken = 0;
-        double drawMs = 0, stepMs = 0, pointsMs = 0, openingMs = 0;  // opening: from the call until the place can be played
+        double drawMs = 0, stepMs = 0, pointsMs = 0, pumpMs = 0, keysMs = 0, openingMs = 0;  // opening: from the call until the place can be played
         Vec3 handMin{1e9f, 1e9f, 1e9f}, handMax{-1e9f, -1e9f, -1e9f};
     } measures;
 
+    std::unique_ptr<PollingRun> polling;
     bool testReloaded = false, testMatchSet = false;
     size_t testStep = 0;
 };
