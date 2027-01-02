@@ -359,11 +359,12 @@ void App::pollReaders() {
             triedSkinText = false;
         }
     }
-    if (request.reading && isTime(readChecked, time, .1)) {
+    if (request.reading && isTime(readChecked, time, .025)) {
         const int r = reader.check();
         if (r == 1) {
             const Request done = std::exchange(request, {});
             skins.erase(done.weapon);
+            showcase.checked = 0;
             // it was read now, whatever its version says: a reader older than this program would make it be read forever
             if (const Skin* k = findSkin(done.weapon, done.color); k && isCurrent(skinFile(dataFolder, *k), "TRAt")) refresher.tried(skinName(*k));
             use(done.weapon, done.color, done.take);

@@ -12,6 +12,11 @@
 #include <psapi.h>
 #include <timeapi.h>
 
+static GameReader& skinReaderOf(Program& p, const std::filesystem::path& data) {
+    if (!p.skinReader) p.skinReader = std::make_unique<GameReader>(data, L"read.log", true);
+    return *p.skinReader;
+}
+
 static GameReader& extractorOf(Program& p, const std::filesystem::path& data) {
     if (!p.extractor) p.extractor = std::make_unique<GameReader>(data, L"extraction.log");
     return *p.extractor;
@@ -30,7 +35,7 @@ static MapReads& mapReadsOf(Program& p, const std::filesystem::path& data) {
 App::App(Options o, Program& p)
     : options(std::move(o)), test(options.test), program(p), renderer(p.renderer),
       dataFolder(options.preview ? (test.on ? test.folder : options.exe.parent_path()) / L"preview" : std::filesystem::path(options.map).parent_path()),
-      reader(dataFolder), skinTextReader(dataFolder, L"skin-text.log"), extractor(extractorOf(p, dataFolder)),
+      reader(skinReaderOf(p, dataFolder)), skinTextReader(dataFolder, L"skin-text.log"), extractor(extractorOf(p, dataFolder)),
       extraction(p.extraction), extracting(p.extracting), refresher(refresherOf(p, dataFolder)), mapReads(mapReadsOf(p, dataFolder)),
       knifeReader(dataFolder, L"knife.log"),
       impactsFile(dataFolder / L"Impacts.fx"), impactsReader(dataFolder, L"impacts.log"), spikeFile(dataFolder / L"Spike.spike"), spikeReader(dataFolder, L"spike.log"),
@@ -471,6 +476,7 @@ void App::keepSettings() {
 }
 
 void App::close() {
+    if (request.reading) reader.stop();
     if (ui.ready) chatMatch();
     sound.muteAll();
     closeMods();

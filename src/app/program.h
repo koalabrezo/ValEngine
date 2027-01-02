@@ -18,6 +18,7 @@ struct Program {
     HWND window = nullptr;
     Renderer renderer;
     std::shared_ptr<const HudPack> hud;  // the drawings of the interface
+    std::unique_ptr<GameReader> skinReader;
     std::unique_ptr<GameReader> extractor;
     std::unique_ptr<Refresher> refresher;
     std::unique_ptr<MapReads> mapReads;

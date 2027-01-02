@@ -510,7 +510,7 @@ private:
     // Weapons and skins live next to the map. Whatever was not read from the game yet is read once, when requested, and kept in
     // this PC's data folder.
     const std::filesystem::path dataFolder;
-    GameReader reader;
+    GameReader& reader;
     GameReader skinTextReader;
     bool triedSkinText = false;
     double checkedSkinText = 0;
