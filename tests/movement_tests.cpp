@@ -164,6 +164,24 @@ int main() {
     j = onGround(a, stairs);
     for (int i = 0; i < 160; i++) stepMovement(j, w, a, stairs);
     verifies("climbs steep stairs", j.pos.z, 119.9f, 120.2f);
+    // The top of the stairs of Ascent, from the A site to heaven: a ramp, and a floor that ends it a little above.
+    World flight;
+    flight.add(surface);
+    flight.add({{350, -500, 0}, {1500, 500, 65}});
+    flight.add({200, -500, 0}, {350, -500, 64}, {350, 500, 64});
+    flight.add({200, -500, 0}, {350, 500, 64}, {200, 500, 0});
+    flight.prepare();
+    float slowest = 9999;
+    for (int when = 50; when < 110; when++) {  // from before the ramp until after it
+        j = onGround(a, flight);
+        for (int i = 0; i < when + 40; i++) {
+            Command q = w;
+            q.jump = i == when;
+            stepMovement(j, q, a, flight);
+            if (i >= when) slowest = std::fmin(slowest, horizontalSpeed(j));
+        }
+    }
+    verifies("jumping at the top of stairs keeps the speed", slowest, 480, 541);
     const World wall = create({surface, {{200, -500, 0}, {300, 500, 60}}});
     j = onGround(a, wall);
     for (int i = 0; i < 160; i++) stepMovement(j, w, a, wall);

@@ -58,9 +58,10 @@ static Contacts detach(Player& j, float radius, float stair, const World& world)
             if (j.vel.z < 0) j.vel.z = 0;
             continue;
         }
-        // In the air, the edge of a floor higher than the jump's peak is a wall: the base of the body counts as flat.
-        if (!j.onGround && t.faceZ >= kWalkable && t.n.z > 0 && t.n.z < t.faceZ - 0.05f
-            && t.point.z > std::max(j.peakFeet, j.pos.z) + 1) {
+        // In the air, the edge of a floor higher than the jump's peak is a wall: the base of the body counts as flat. Whoever is still
+        // rising has not got to that peak, and what one climbs on foot is no wall: the top of a flight of stairs stopped the jump.
+        const float reached = std::max({j.peakFeet, j.pos.z, j.vel.z > 0 ? j.groundZ + stair : j.pos.z});
+        if (!j.onGround && t.faceZ >= kWalkable && t.n.z > 0 && t.n.z < t.faceZ - 0.05f && t.point.z > reached + 1) {
             const float h = std::sqrt(std::max(0.0f, 1 - t.n.z * t.n.z));
             if (h > 0.05f) {
                 const Vec3 n{t.n.x / h, t.n.y / h, 0};
