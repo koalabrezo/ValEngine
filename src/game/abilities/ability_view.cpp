@@ -319,6 +319,16 @@ void AbilityView::frame(Renderer& v, const Frame& f, const Camera& lens, float f
 }
 
 void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const Vec3& feet) {
+    if (kit.practiceKit()&&!kit.clouds.empty()) {
+        if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+        for(const auto& c:kit.clouds) {
+            const auto d=c.center-f.cam.eye;const float r=c.radius();
+            if(dot(d,d)<r*r) {
+                const BallPaint::Sight shadow{160,80,420,140,{.13f,.075f,.24f},{.08f,.04f,.15f}};
+                fog_->draw(v,f.cam,shadow);
+            }else fog_->opaqueSphere(v,f.cam,c.center,r,{.12f,.055f,.23f});
+        }
+    }
     if (!data_) return;
     world_.step(f.dt, 0, [&](const std::string&, Matrix& at) {
         at = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, feet.x, feet.y, feet.z, 1};

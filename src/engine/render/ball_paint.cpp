@@ -30,6 +30,19 @@ float4 ps(V i) : SV_Target {
     return float4(color.rgb, saturate(how.z + inside * how.x) * color.a);
 }
 
+float4 sphere(V i) : SV_Target {
+    float z=tDepth.Load(int3(i.p.xy,0));
+    float3 ray=normalize(ahead.xyz+right.xyz*i.at.x+up.xyz*i.at.y);
+    float t=dot(center.xyz,ray);
+    float disc=t*t-dot(center.xyz,center.xyz)+center.w*center.w;
+    if(disc<=0)discard;
+    float front=t-sqrt(disc);
+    if(front<=0)discard;
+    float limit=length(ahead.xyz+right.xyz*i.at.x+up.xyz*i.at.y)*how.y/max(z,1e-7);
+    if(front>limit)discard;
+    float rim=saturate(sqrt(disc)/center.w);
+    return float4(color.rgb*(.65+.35*rim),1);
+}
 float4 sight(V i, out float covers : SV_Depth) : SV_Target {
     float z = tDepth.Load(int3(i.p.xy, 0));
     float3 way = ahead.xyz + right.xyz * i.at.x + up.xyz * i.at.y;  // 1 cm ahead
@@ -41,13 +54,15 @@ float4 sight(V i, out float covers : SV_Depth) : SV_Target {
 
 BallPaint::BallPaint(ID3D11Device* d) {
     const auto right = [](HRESULT hr) { if (FAILED(hr)) throw std::runtime_error("Direct3D refused the paint of a ball"); };
-    P<ID3DBlob> v, p, q, e;
+    P<ID3DBlob> v, p, q, sphere, e;
     right(compileShader(kBallShader, sizeof kBallShader - 1, "vs", "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, &v, &e));
     right(compileShader(kBallShader, sizeof kBallShader - 1, "ps", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, &p, &e));
     right(compileShader(kBallShader, sizeof kBallShader - 1, "sight", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, &q, &e));
+    right(compileShader(kBallShader,sizeof kBallShader-1,"sphere","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,&sphere,&e));
     right(d->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &vs_));
     right(d->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, &ps_));
     right(d->CreatePixelShader(q->GetBufferPointer(), q->GetBufferSize(), nullptr, &psSight_));
+    right(d->CreatePixelShader(sphere->GetBufferPointer(),sphere->GetBufferSize(),nullptr,&psSphere_));
     const CD3D11_BUFFER_DESC b(96, D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
     right(d->CreateBuffer(&b, nullptr, &cb_));
     CD3D11_DEPTH_STENCIL_DESC zd(D3D11_DEFAULT);
@@ -77,6 +92,11 @@ void BallPaint::draw(Renderer& v, const Camera& cam, const Ball& ball) {
         ps_.Get(), ds_.Get());
 }
 
+void BallPaint::opaqueSphere(Renderer& v,const Camera& cam,Vec3 center,float radius,const Vec3& color){
+    if(radius<=1)return;
+    const Vec3 to=center-cam.eye;
+    paint(v,cam,{to.x,to.y,to.z,radius,color.x,color.y,color.z,1,0,kNearby,0,0},psSphere_.Get(),ds_.Get());
+}
 void BallPaint::draw(Renderer& v, const Camera& cam, const Sight& s) {
     paint(v, cam, {s.deep[0], s.deep[1], s.deep[2], s.fades, s.color[0], s.color[1], s.color[2], s.from, s.turns, kNearby, s.ends, 0},
         psSight_.Get(), dsSight_.Get());

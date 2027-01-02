@@ -14,6 +14,7 @@ public:
         float always = 0;  // of the color, whatever the place; with a negative edge it paints what is outside instead
     };
     void draw(Renderer& v, const Camera& cam, const Ball& ball);
+    void opaqueSphere(Renderer& v,const Camera& cam,Vec3 center,float radius,const Vec3& color);
 
     // What hides everything far from the eye: Nearsight_Dome_Fade and, where it ends, Nearsight_Occluder. What is drawn later does not
     // show beyond the end either.
@@ -27,7 +28,7 @@ private:
     void paint(Renderer& v, const Camera& cam, const float (&what)[12], ID3D11PixelShader* ps, ID3D11DepthStencilState* ds);
     template <class T> using P = Microsoft::WRL::ComPtr<T>;
     P<ID3D11VertexShader> vs_;
-    P<ID3D11PixelShader> ps_, psSight_;
+    P<ID3D11PixelShader> ps_, psSight_, psSphere_;
     P<ID3D11Buffer> cb_;
     P<ID3D11DepthStencilState> ds_, dsSight_;
     P<ID3D11RasterizerState> rs_;

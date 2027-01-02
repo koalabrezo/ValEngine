@@ -28,8 +28,14 @@ PracticeResult resolvePracticePulse(Bots& bots, const World& world, const Practi
             continue;
         }
         float damage = 0;
-        if (pulse.kind == PracticePulse::Shock && distance<=pulse.range && !world.raycast(pulse.at,target).found) {
-            const float fall = std::clamp((distance-150.f)/std::max(1.f,pulse.range-150.f),0.f,1.f);
+        if (pulse.kind == PracticePulse::Nearsight) {
+            const float along=dot(delta,pulse.direction); const Vec3 across=delta-pulse.direction*along;
+            if(along>=0&&along<=pulse.range&&dot(across,across)<320.f*320.f){b.nearsight=std::max(b.nearsight,pulse.reveal);result.revealed++;}
+            continue;
+        }
+        if ((pulse.kind == PracticePulse::Shock || pulse.kind == PracticePulse::Area || pulse.kind == PracticePulse::Seek) && distance<=pulse.range && !world.raycast(pulse.at,target).found) {
+            const float inner = pulse.kind==PracticePulse::Seek?pulse.range*.5f:150.f;
+            const float fall = std::clamp((distance-inner)/std::max(1.f,pulse.range-inner),0.f,1.f);
             damage = std::max(1.f,pulse.damage*(1-fall));
         } else if (pulse.kind == PracticePulse::Fury) {
             const float along = dot(delta,pulse.direction);

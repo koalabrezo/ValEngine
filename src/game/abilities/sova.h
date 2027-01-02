@@ -8,6 +8,7 @@ public:
     Sova() { refill(); }
     const char* file() const override { return ""; }
     bool practiceKit() const override { return true; }
+    const char* damageName(const PracticePulse& p) const override { return p.kind==PracticePulse::Shock?"Sova:Q":"Sova:X"; }
     const char* label(size_t k) const override;
     const char* timerLabel() const override;
     std::string hint() const override;

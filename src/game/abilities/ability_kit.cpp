@@ -1,6 +1,8 @@
 #include "game/abilities/ability_kit.h"
 #include "game/abilities/jett.h"
 #include "game/abilities/sova.h"
+#include "game/abilities/omen.h"
+#include "game/abilities/raze.h"
 #include <algorithm>
 
 namespace {
@@ -14,6 +16,7 @@ float curvePiece(float t, float t0, float v0, float s0, float t1, float v1, floa
 }
 
 float SmokeCloud::radius() const {
+    if(maxRadius>0)return maxRadius*std::clamp(age/.25f,0.f,1.f)*std::clamp((duration+.3f-age)/.3f,0.f,1.f);
     if (age >= kLasts) {
         const float t = (age - kLasts) / kCloses;
         return kRadius * (t < .7f ? 1.f : std::clamp((.78f - t) / .08f, 0.f, 1.f));
@@ -25,11 +28,13 @@ float SmokeCloud::radius() const {
     return kRadius * (t < .8f ? .2f : curvePiece(t, .8f, .2f, 0, 1, 1, 0));
 }
 
-float SmokeCloud::left() const { return std::max(0.f, kLasts - age); }
-bool SmokeCloud::gone() const { return age >= kLasts + kCloses; }
+float SmokeCloud::left() const { return std::max(0.f, (duration>0?duration:kLasts) - age); }
+bool SmokeCloud::gone() const { return age >= (duration>0?duration+.3f:kLasts+kCloses); }
 
 std::unique_ptr<AbilityKit> kitOf(const std::string& agent) {
     if (agent == "Wushu") return std::make_unique<Jett>();
     if (agent == "Hunter") return std::make_unique<Sova>();
+    if (agent == "Wraith") return std::make_unique<Omen>();
+    if (agent == "Clay") return std::make_unique<Raze>();
     return nullptr;
 }

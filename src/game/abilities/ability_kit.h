@@ -30,6 +30,7 @@ struct SmokeCloud {
     int id = 0;
     Vec3 center;
     float age = 0;
+    float maxRadius = 0, duration = 0;
     float radius() const;
     float left() const;  // seconds until it starts to vanish
     bool gone() const;
@@ -60,12 +61,13 @@ struct AbilityEvent {
 
 // Offline training effects for kits without agent-specific animation archives.
 struct PracticePulse {
-    enum Kind { Recon, Shock, Dart, Fury } kind;
+    enum Kind { Recon, Shock, Dart, Fury, Area, Nearsight, Seek } kind;
     Vec3 at, direction;
     float range = 0, damage = 0, reveal = 0;
+    const char* source = nullptr;
 };
 struct PracticeMarker {
-    enum Kind { ArrowRecon, ArrowShock, Beacon, Recon, Shock, Beam } kind;
+    enum Kind { ArrowRecon, ArrowShock, Beacon, Recon, Shock, Beam, Orb, Blast, Device, Target, Shadow } kind;
     Vec3 pos, to;
     float radius = 0, left = 0;
 };
@@ -89,6 +91,9 @@ public:
     virtual bool remote() const { return false; }
     virtual std::optional<Vec3> remoteEye() const { return {}; }
     virtual void hurtPlayer() {}
+    virtual std::optional<Vec3> takeTeleport() { return {}; }
+    virtual void observeBots(const std::vector<Vec3>&) {}
+    virtual const char* damageName(const PracticePulse&) const { return "Ability"; }
     virtual float weaponFactor() const { return 1; }  // of the speed, while it takes the hands
 
     bool endless = false;  // nothing is spent. In a match it always is, and only the round and the kills give it back

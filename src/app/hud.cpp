@@ -190,14 +190,14 @@ void App::hudPracticeEffects() {
             draw->AddCircle({screen.x*.5f,screen.y*.5f},screen.y*.12f,IM_COL32(65,185,255,int(160*opacity)),48,4.f);
             continue;
         }
-        if(!visible || !level.world().sees(camera.eye,m.pos))continue;
-        const ImU32 color=m.kind==PracticeMarker::ArrowShock||m.kind==PracticeMarker::Shock?IM_COL32(255,176,55,225):IM_COL32(45,190,255,240);
+        if(!visible || (m.kind!=PracticeMarker::Target&&!level.world().sees(camera.eye,m.pos)))continue;
+        const ImU32 color=(m.kind==PracticeMarker::ArrowShock||m.kind==PracticeMarker::Shock||m.kind==PracticeMarker::Blast||m.kind==PracticeMarker::Orb||m.kind==PracticeMarker::Device)?IM_COL32(255,176,55,225):(m.kind==PracticeMarker::Target||m.kind==PracticeMarker::Shadow)?IM_COL32(165,104,255,235):IM_COL32(45,190,255,240);
         float radius=8.f;
-        if(m.kind==PracticeMarker::Shock||m.kind==PracticeMarker::Recon)
+        if(m.kind==PracticeMarker::Shock||m.kind==PracticeMarker::Recon||m.kind==PracticeMarker::Blast||m.kind==PracticeMarker::Target||m.kind==PracticeMarker::Shadow)
             radius=std::clamp(m.radius*screen.y/(2*std::max(100.f,depth)),12.f,screen.y*.42f);
         draw->AddCircle(at,radius,color,48,2.5f);
         draw->AddCircleFilled(at,3.f,color,12);
-        if(m.kind==PracticeMarker::ArrowRecon||m.kind==PracticeMarker::ArrowShock){
+        if(m.kind==PracticeMarker::ArrowRecon||m.kind==PracticeMarker::ArrowShock||m.kind==PracticeMarker::Orb){
             ImVec2 tail;float d;if(project(m.to,tail,d))draw->AddLine(tail,at,color,2.f);
         }
     }

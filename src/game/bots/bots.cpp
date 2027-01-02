@@ -371,6 +371,7 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
     const Vec3 eye = player.pos + Vec3{0, 0, player.eye}, from = b.j.pos + Vec3{0, 0, head(b)};
     std::uniform_real_distribution<float> u(0, 1);
     b.tFlash += dt;
+    if (b.nearsight>0 && !b.seesPlayer) { b.tSees=0; b.shooting=false; b.guesses=0; return; }
     const bool blind = !b.seesPlayer && b.guesses > 0;
     if ((!b.seesPlayer && !blind) || !b.aware || !rules.shootBack || (b.holdsFire && (!rules.lifelike || isSniper(b.gun)))) {
         b.tSees = 0;
@@ -604,8 +605,10 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             }
         }
         b.revealed = std::max(0.f, b.revealed - dt);
+        b.nearsight = std::max(0.f, b.nearsight - dt);
         const bool looks = (step_ + n++) % 8 == 0;
-        if (looks) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
+        if (looks || b.nearsight>0) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
+        if (b.nearsight>0 && dot(eye-b.j.pos,eye-b.j.pos)>700.f*700.f) b.seesPlayer=false;
         b.ant = b.j;
         b.before = b.motion;
         suspect(b, m, player, dt);

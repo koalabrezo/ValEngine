@@ -43,6 +43,7 @@ std::vector<Vec3> walkablePoints(const World& m, Vec3 start, size_t maximum = 12
 struct Bot {
     Player j, ant;
     float yaw = 0, life = 0, side = 0, tSwap = 0, tDeath = 0, tFirst = -1;
+    float nearsight = 0;
     float revealed = 0; // temporary ability mark, reset on spawn
     bool alive = false, exists = false;
     BotMotion motion, before;  // of this step and of the previous one

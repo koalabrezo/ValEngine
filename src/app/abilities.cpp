@@ -27,6 +27,7 @@ bool App::abilityInHand() const { return usesAbilities() && abilities->takesHand
 void App::pollAbilities() {
     if (abilitiesOf != agentInUse) {
         abilitiesOf = agentInUse;
+        level.veils().clear();
         abilityView.quiet(hasSound ? &sound : nullptr);
         abilityView.forget();
         abilities = kitOf(agentInUse);
@@ -88,7 +89,16 @@ void App::stepAbilities(const Command& c) {
     in.moves = c;
     abilities->endless = settings.endlessAbilities > 0;
     const bool wasQuick = abilities->blocksWeapons();
+    if(abilities->practiceKit()) {
+        std::vector<Vec3> targets;
+        if(botsActive())for(const auto& b:bots.list)if(b.alive)targets.push_back(b.j.pos);
+        abilities->observeBots(targets);
+    }
     abilities->step(in, player, level.world(), kStep);
+    if(auto to=abilities->takeTeleport()) {
+        const bool occupied=std::any_of(bots.list.begin(),bots.list.end(),[&](const Bot& b){return b.alive&&std::abs(b.j.pos.z-to->z)<190.f&&std::hypot(b.j.pos.x-to->x,b.j.pos.y-to->y)<85.f;});
+        if(!occupied) { player.pos=*to; player.vel={}; player.smooth=player.smoothSpeed=0; player.onGround=true; player.groundZ=to->z; previousPlayer=player; }
+    }
     for (const SmokeCloud& s : abilities->clouds)
         if (s.left() > 0) level.veils().push_back({s.center, s.radius()});
     const bool takes = abilities->takesHands();
@@ -173,7 +183,7 @@ void App::practicePulse(const PracticePulse& pulse) {
             ++killed;
             Weapon::match.victim=botRenderer.agents.portrait(hit.agent);
             abilityKill=true; celebrateKill(weapon,false); abilityKill=false;
-            feedKill(hit,pulse.kind==PracticePulse::Shock?"Sova:Q":"Sova:X",false);
+            feedKill(hit,abilities->damageName(pulse),false);
             narrateKill(hit,false,0);
             abilities->killed(true);
         }

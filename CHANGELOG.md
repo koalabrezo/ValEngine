@@ -53,3 +53,8 @@
 - Added a tested practice-effects layer that resolves line-of-sight recon marks, radial shock damage and virtual beam hits against existing bot health, including wall occlusion rules and score/kill updates.
 - Added temporary HUD labels, flight markers, drone camera/controls, and cooldown and charge feedback. The original Jett kit remains unchanged.
 - Sova's first-person ability models, original sound animations, and bots attacking deployed utility are not yet implemented; this is a functional training implementation, not a complete 1:1 recreation of the live game.
+## Raze and Omen practice ability kits
+
+- Added Raze's deployable bot, blast-pack movement, cluster grenades, and Showstopper projectile, with virtual bot damage and signature recharge.
+- Added Omen's floor-checked aim-selected teleports, through-cover nearsight, and persistent Dark Cover which is opaque in the renderer and blocks bot sight.
+- Added unit tests for casts, charge consumption and recharge, teleport destination/cancellation, nearsight, Raze movement and burst effects. These are practice approximations; the original tactical-map UI, animation/audio archives and destructible utility are not included.
