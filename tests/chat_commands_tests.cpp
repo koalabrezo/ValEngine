@@ -51,6 +51,17 @@ int main() {
         check(byMod.size() == 2, "list filters by mod id");
     }
 
+    // Case-insensitive owner sorting must preserve strict weak ordering across mixed-case owner names.
+    {
+        ChatCommands mixed;
+        mixed.registerCommand("zeta", "m1", "Demo", "z");
+        mixed.registerCommand("alpha", "m2", "demo", "a");
+        mixed.registerCommand("beta", "m1", "Demo", "b");
+        const auto ordered = mixed.list();
+        check(ordered.size() == 3 && ordered[0].name == "alpha" && ordered[1].name == "beta" && ordered[2].name == "zeta",
+            "list sorts commands consistently when owner names differ only in case");
+    }
+
     {
         const auto both = cmds.matching(ChatCommands::parse("/hs on"));
         check(both.size() == 2, "unscoped match returns all handlers");

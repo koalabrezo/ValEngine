@@ -978,6 +978,7 @@ struct ModApi {
             if (c == '\\' && r.p + 1 < r.t.size()) c = r.t[++r.p], c = c == 'n' ? '\n' : c == 't' ? '\t' : c;
             s += c;
         }
+        if (r.p >= r.t.size()) luaL_error(l, "not a text of util.encode, at letter %d", int(r.p + 1));
         r.p++;
         return s;
     }
@@ -1797,8 +1798,15 @@ bool ModScript::runCommand(const std::string& name, const std::string& args) {
     if (!running_) return false;
     const auto it = commands_.find(name);
     if (it == commands_.end()) return false;
-    lua_rawgeti(l_, LUA_REGISTRYINDEX, it->second);
-    push(l_, ModValue{args});
+    struct Given { int fn; const std::string* args; } given{it->second, &args};
+    lua_pushcclosure(l_, [](lua_State* l) {
+        const Given& g = *static_cast<const Given*>(lua_touserdata(l, 1));
+        lua_rawgeti(l, LUA_REGISTRYINDEX, g.fn);
+        push(l, ModValue{*g.args});
+        lua_call(l, 1, 0);
+        return 0;
+    }, 0);
+    lua_pushlightuserdata(l_, &given);
     call(1);
     return true;
 }

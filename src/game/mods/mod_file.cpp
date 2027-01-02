@@ -150,7 +150,10 @@ std::vector<ModFile> listMods(const fs::path& folder) {
     std::error_code e;
     for (const auto& f : fs::directory_iterator(folder, e))
         if (f.is_directory(e)) r.push_back(readMod(f.path()));
-    std::sort(r.begin(), r.end(), [](const ModFile& a, const ModFile& b) { return a.name != b.name ? lower(a.name) < lower(b.name) : a.id < b.id; });
+    std::sort(r.begin(), r.end(), [](const ModFile& a, const ModFile& b) {
+        const std::string la = lower(a.name), lb = lower(b.name);
+        return la != lb ? la < lb : a.id < b.id;
+    });
     return r;
 }
 
