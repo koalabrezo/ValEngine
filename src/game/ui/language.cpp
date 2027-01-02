@@ -15,6 +15,9 @@ namespace {
     constexpr Translation kFrench[]{
 #include "game/ui/locales/fr.inc"
     };
+    constexpr Translation kTraditionalChinese[]{
+#include "game/ui/locales/zh-TW.inc"
+    };
 
     constexpr Locale locales[]{
         {"en-US", "English", {}},
@@ -22,6 +25,7 @@ namespace {
         {"pt-BR", "Português (Brasil)", kPortuguese},
         {"es", "Español", kSpanish},
         {"fr", "Français", kFrench},
+        {"zh-TW", "繁體中文", kTraditionalChinese},
     };
     static_assert(std::size(locales) == size_t(Language::Count));
 
@@ -42,6 +46,8 @@ Language languageFor(std::string_view tag) {
         if (c == '_') c = '-';
     }
     if (code == "zh-cn" || code == "zh-hans" || code == "zh-sg") return Language::Chinese;
+    if (code == "zh-tw" || code == "zh-hk" || code == "zh-mo" || code == "zh-hant" || code.starts_with("zh-hant-"))
+        return Language::TraditionalChinese;
     const std::string language = code.substr(0, code.find('-'));  // of any country
     if (language == "pt") return Language::Portuguese;
     if (language == "es") return Language::Spanish;
@@ -59,8 +65,9 @@ void setLanguage(Language choice) {
     for (const auto& [key, text] : entries) labels.emplace(key, text);
 }
 
+Language currentLanguage() { return active; }
 bool inEnglish() { return active == Language::English; }
-bool inChinese() { return active == Language::Chinese; }
+bool inChinese() { return active == Language::Chinese || active == Language::TraditionalChinese; }
 
 std::string trPlural(const char* singular, size_t n) {
     if (n == 1 || inChinese()) return tr(singular);

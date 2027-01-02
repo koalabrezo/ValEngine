@@ -15,6 +15,15 @@ Nobody has to translate everything. A text that a file does not have shows in En
 | Brazilian Portuguese | [`pt-BR.inc`](../src/game/ui/locales/pt-BR.inc) |
 | Spanish | [`es.inc`](../src/game/ui/locales/es.inc) |
 | French | [`fr.inc`](../src/game/ui/locales/fr.inc) |
+| 繁體中文（臺灣） | [`zh-TW.inc`](../src/game/ui/locales/zh-TW.inc) |
+
+繁體中文使用臺灣用語，遊戲名稱為《特戰英豪》。特務、武器與地圖名稱參考 Riot 官方的
+[特務](https://playvalorant.com/zh-tw/agents/)、[軍武](https://playvalorant.com/zh-tw/arsenal/)與
+[地圖](https://playvalorant.com/zh-tw/maps/)頁面，不直接沿用其他地區的譯名。
+軍武頁有兩把霰彈槍同名的誤植；Judge 採用[官方 7.09 更新公告](https://playvalorant.com/zh-tw/news/game-updates/valorant-patch-notes-7-09/)的「判官」。
+尚未在官方臺灣資料確認名稱的 Warden 暫時保留原名，避免臆造譯名。
+`zh-TW`、`zh-Hant`、`zh-Hant-*`、`zh-HK` 與 `zh-MO` 會選用繁體中文；設定儲存為 `zh-TW`。
+Windows 字型優先使用微軟正黑體，未安裝可用字型時仍遵循原有的英文回退機制。
 
 ## In the browser, without installing anything
 
