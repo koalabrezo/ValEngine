@@ -1,4 +1,5 @@
 #include "app/menu/menu_kit.h"
+#include "app/ime.h"
 #include "game/ui/language.h"
 #include "app/hud_style.h"
 #include <algorithm>
@@ -335,7 +336,9 @@ bool MenuKit::typing(char* text, size_t size, const char* empty, ImVec2 at, ImVe
     const float letters = art.letterHeight(HudArt::Regular, points) * art.unit(), in = looks ? 45.f : 10.f;
     static bool toEnd = false;
     const ImGuiIO& io = ImGui::GetIO();
-    if (takesKeys && !io.WantTextInput && !ImGui::IsAnyItemActive() && !io.KeyCtrl && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+    const bool autoSearch = takesKeys && !(ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled)
+        && !io.WantTextInput && !ImGui::IsAnyItemActive() && !io.KeyCtrl && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+    if (autoSearch) {
         bool came = false;
         size_t n = std::strlen(text);
         for (const ImWchar c : io.InputQueueCharacters) {
@@ -357,7 +360,12 @@ bool MenuKit::typing(char* text, size_t size, const char* empty, ImVec2 at, ImVe
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{0, std::max(0.f, (room.y * art.unit() - ImGui::GetFontSize()) / 2)});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
     ImGui::SetCursorScreenPos(pixels({at.x + in, at.y}));
-    ImGui::SetNextItemWidth((room.x - in - 8) * art.unit());
+    const float width = (room.x - in - 8) * art.unit();
+    if (autoSearch) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        imeCaret(p.x + std::min(width, ImGui::CalcTextSize(text).x), p.y + ImGui::GetStyle().FramePadding.y, ImGui::GetFontSize());
+    }
+    ImGui::SetNextItemWidth(width);
     ImGui::PushID(empty);
     const bool changed = ImGui::InputTextWithHint("##text", empty, text, size, ImGuiInputTextFlags_CallbackAlways, [](ImGuiInputTextCallbackData* d) {
         bool& f = *static_cast<bool*>(d->UserData);

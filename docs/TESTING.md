@@ -155,6 +155,15 @@ The UI falls back to English if the necessary Simplified Chinese font is missing
 The [Simplified Chinese catalog](../src/game/ui/locales/zh-CN.inc) uses the displayed English text as keys.
 [Translating](TRANSLATING.md) explains how to find what is missing, fill it in and add a language.
 
+### Windows IME
+
+The `ime` test uses a hidden game window. To check the candidate UI by hand, select Chinese Pinyin in
+Windows and leave it in Chinese mode. Hold D in a match, then open the buy menu and move again. Neither
+should start a composition. Open chat, type pinyin and choose a word. Check that the candidates follow
+the caret, the word appears once and Enter only sends after composition ends. Cancel a composition with
+Esc and try switching windows mid-word. Repeat in the collection search, including typing without a click
+and using a stretched resolution.
+
 ### Skin names
 
 The base `.skins` files keep the original names and resource paths. The optional `skin-text` reader uses the

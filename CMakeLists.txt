@@ -179,6 +179,7 @@ add_executable(ValEngine WIN32
   src/app/game_hud/round_hud.cpp
   src/app/hud.cpp
   src/app/hud_style.cpp
+  src/app/ime.cpp
   src/app/loadout.cpp
   src/app/menu/buy_menu.cpp
   src/app/menu/collection.cpp
@@ -214,7 +215,7 @@ add_executable(ValEngine WIN32
   src/app/mods.rc)
 file(GLOB MOD_TEXTS CONFIGURE_DEPENDS mods/*/*.txt mods/*/*.lua docs/MODS*.md)
 set_source_files_properties(src/app/mods.rc PROPERTIES OBJECT_DEPENDS "${MOD_TEXTS}")
-target_link_libraries(ValEngine PRIVATE val_game val_update val_install imgui winmm)
+target_link_libraries(ValEngine PRIVATE val_game val_update val_install imgui winmm imm32)
 
 # What the player opens, next to the folder of the game.
 add_executable(launcher WIN32 src/launcher/main.cpp src/app/app.rc)
@@ -238,6 +239,10 @@ add_executable(hud_text_tests tests/hud_text_tests.cpp src/app/hud_style.cpp)
 target_compile_definitions(hud_text_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(hud_text_tests PRIVATE val_rules imgui)
 add_test(NAME hud_text COMMAND hud_text_tests)
+
+add_executable(ime_tests tests/ime_tests.cpp src/app/ime.cpp src/app/window.cpp)
+target_link_libraries(ime_tests PRIVATE val_engine imgui imm32)
+add_test(NAME ime COMMAND ime_tests)
 
 add_executable(skin_text_tests tests/skin_text_tests.cpp)
 target_link_libraries(skin_text_tests PRIVATE val_game)
