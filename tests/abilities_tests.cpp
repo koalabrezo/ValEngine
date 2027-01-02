@@ -1,4 +1,5 @@
 #include "game/abilities/jett.h"
+#include "game/abilities/neon.h"
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -12,15 +13,16 @@ static void verifies(const char* name, float value, float lo, float hi) {
 }
 
 // A player with a kit in a place, moved as the application does.
-struct Match {
+template <class Kit> struct MatchOf {
     World world;
     MovementSettings a;
     Player p;
-    Jett kit;
+    Kit kit;
     AbilityInput in;
     float t = 0;
+    float weapon = -1;  // how heavy the weapon is, as the application tells the movement; -1: always as in the settings
 
-    explicit Match(std::initializer_list<Box> boxes) {
+    explicit MatchOf(std::initializer_list<Box> boxes) {
         for (const Box& b : boxes) world.add(b);
         world.prepare();
         p.pos.z = 1;
@@ -29,12 +31,14 @@ struct Match {
 
     void step() {
         Command c = in.moves;
+        if (weapon >= 0) a.weaponFactor = kit.takesHands() ? kit.weaponFactor() : weapon;
         kit.push(c, p, world, kStep);
         stepMovement(p, c, a, world);
         in.eye = p.pos + Vec3{0, 0, p.eye};
         world.veils.clear();
         kit.step(in, p, world, kStep);
         for (const SmokeCloud& s : kit.clouds) world.veils.push_back({s.center, s.radius()});
+        world.screens = kit.screens;
         in.clicked = {};
         in.moves.jump = false;
         t += kStep;
@@ -54,6 +58,7 @@ struct Match {
         return false;
     }
 };
+using Match = MatchOf<Jett>;
 
 static const Box kFloor{{-9000, -9000, -50}, {9000, 9000, 0}};
 
@@ -443,7 +448,467 @@ static void lookAhead() {
     verifies("two halves of a step are a step", std::fabs(half.pos.x - m.p.pos.x), 0, .5f);
 }
 
+// Neon. The times, speeds and rates are the game's; where a distance comes out of the movement, the test keeps what the rules give.
+// with a weapon as light as the knife, and nothing in the hands with the abilities, as the application does
+struct NeonMatch : MatchOf<Neon> {
+    explicit NeonMatch(std::initializer_list<Box> boxes) : MatchOf<Neon>(boxes) { weapon = 1; }
+};
+
+static bool isSprinting(const NeonMatch& m) { return m.kit.sprinting(); }
+
+static void highGear() {
+    NeonMatch m{{kFloor}};
+    verifies("Neon starts with a full tank", m.kit.fuel, 1, 1);
+    m.press(AbilityE);
+    m.step();
+    verifies("High Gear starts on the press", float(isSprinting(m)), 1, 1);
+    verifies("and empties the hands", float(m.kit.takesHands()), 1, 1);
+    verifies("without keeping the weapon keys", float(m.kit.blocksWeapons()), 0, 0);
+    m.in.moves.forward = 1;
+    m.run(2);
+    verifies("running with it, 675 x 1.35 (uu/s)", horizontalSpeed(m.p), 910, 912);
+    m.in.moves.walk = true;
+    m.run(1);
+    verifies("walking it does nothing (uu/s)", horizontalSpeed(m.p), 404, 406);
+    m.in.moves.walk = false;
+    m.run(1);
+    verifies("4 s of it spend a quarter of the fuel", m.kit.fuel, .745f, .755f);
+    m.press(AbilityE);
+    m.step();
+    verifies("E again stops it", float(isSprinting(m)) + float(m.kit.takesHands()), 0, 0);
+    verifies("and the weapon comes back fast", float(m.kit.draw(false) == WeaponDraw::Quick), 1, 1);
+    m.run(1);
+    verifies("the speed of the weapon again (uu/s)", horizontalSpeed(m.p), 674, 676);
+    m.run(5);
+    verifies("the fuel comes back at 1/60 per second", m.kit.fuel, .845f, .855f);
+    // the fire button and another weapon stop it too
+    m.press(AbilityE);
+    m.run(.1f);
+    m.in.fire = true;
+    m.step();
+    m.in.fire = false;
+    verifies("fire stops it", float(isSprinting(m)), 0, 0);
+    m.press(AbilityE);
+    m.run(.1f);
+    m.in.leaves = true;
+    m.step();
+    m.in.leaves = false;
+    verifies("another weapon stops it", float(isSprinting(m)), 0, 0);
+    verifies("and comes out as it always does", float(m.kit.draw(false) == WeaponDraw::Normal), 1, 1);
+    // to the end of the fuel
+    NeonMatch e{{kFloor}};
+    e.press(AbilityE);
+    e.run(15.9f);
+    verifies("16 s from full to empty", float(isSprinting(e)), 1, 1);
+    e.run(.2f);
+    verifies("and then it stops", float(isSprinting(e)) + float(e.kit.takesHands()), 0, 0);
+    verifies("saying so", float(e.heard("fuel.empty")), 1, 1);
+    e.run(1);
+    e.press(AbilityE);
+    e.step();
+    verifies("it does not start with less than 0.02", float(isSprinting(e)), 0, 0);
+    e.run(.3f);
+    e.press(AbilityE);
+    e.step();
+    verifies("and does after 1.2 s", float(isSprinting(e)), 1, 1);
+    // endless abilities keep the tank full
+    NeonMatch f{{kFloor}};
+    f.kit.endless = true;
+    f.press(AbilityE);
+    f.run(20);
+    verifies("endless: the fuel does not go down", f.kit.fuel, 1, 1);
+}
+
+// Sprints ahead for a second and asks for the slide; returns how far it went in the 0.6 s of the slide.
+static float slideFrom(float forward, float side, Vec3* end = nullptr, NeonMatch* out = nullptr) {
+    NeonMatch m{{kFloor}};
+    m.press(AbilityE);
+    m.in.moves.forward = 1;
+    m.run(1);
+    m.in.moves.forward = forward;
+    m.in.moves.side = side;
+    const Vec3 from = m.p.pos;
+    m.in.burst = true;
+    m.step();
+    m.in.burst = false;
+    m.run(Neon::kSlideLasts - kStep);
+    const Vec3 d = m.p.pos - from;
+    if (end) *end = d;
+    if (out) *out = m;
+    return std::hypot(d.x, d.y);
+}
+
+static void slide() {
+    NeonMatch m{{kFloor}};
+    Vec3 d;
+    const float ahead = slideFrom(1, 0, nullptr, &m);
+    verifies("slide in 0.6 s, as the rules give it (uu)", ahead, 600, 720);
+    verifies("it crouches", m.p.height, 155, 157);
+    verifies("the one charge is spent", float(m.kit.slots[AbilityE].charges), 0, 0);
+    verifies("and it is no longer sprinting", float(isSprinting(m)), 0, 0);
+    verifies("the weapon keys wait", float(m.kit.blocksWeapons()), 1, 1);
+    m.run(.19f);
+    verifies("until 0.2 s after it", float(m.kit.takesHands()), 1, 1);
+    m.run(.02f);
+    verifies("then the weapon is back", float(m.kit.takesHands()), 0, 0);
+    verifies("at once (Instant)", float(m.kit.draw(true) == WeaponDraw::Instant), 1, 1);
+    verifies("slide to the right (uu)", slideFrom(0, 1, &d), 450, 720);
+    verifies("and to the right", d.y, 450, 720);
+    verifies("without keys, ahead (uu)", slideFrom(0, 0, &d), 600, 720);
+    // what it needs
+    const auto slides = [](float sprintFor, float forward, bool sprint) {
+        NeonMatch n{{kFloor}};
+        if (sprint) n.press(AbilityE);
+        n.in.moves.forward = forward;
+        n.run(sprintFor);
+        n.in.burst = true;
+        n.step();
+        n.in.burst = false;
+        return n.kit.sliding();
+    };
+    verifies("not in the 0.6 s after the press", float(slides(.5f, 1, true)), 0, 0);
+    verifies("not without High Gear", float(slides(1, 1, false)), 0, 0);
+    verifies("not standing still", float(slides(1, 0, true)), 0, 0);
+    verifies("not going back", float(slides(1, -1, true)), 0, 0);
+    verifies("but going ahead", float(slides(1, 1, true)), 1, 1);
+    // asked in the air, it waits 0.1 s for the ground
+    for (const float early : {.05f, .3f}) {
+        NeonMatch a{{kFloor}};
+        a.press(AbilityE);
+        a.in.moves.forward = 1;
+        a.run(1);
+        a.in.moves.jump = true;
+        a.step();
+        float air = 0;
+        NeonMatch probe = a;
+        while (!probe.p.onGround && air < 2) {
+            probe.step();
+            air += kStep;
+        }
+        a.run(air - early);
+        a.in.burst = true;
+        a.step();
+        a.in.burst = false;
+        a.run(early + .02f);
+        verifies(early < .1f ? "asked in the air just before landing, it slides" : "asked too soon in the air, it does not",
+            float(a.kit.sliding()), early < .1f ? 1.f : 0.f, early < .1f ? 1.f : 0.f);
+    }
+    // one per round
+    NeonMatch o{{kFloor}};
+    o.press(AbilityE);
+    o.in.moves.forward = 1;
+    o.run(1);
+    o.in.burst = true;
+    o.step();
+    o.in.burst = false;
+    o.run(1.5f);
+    o.press(AbilityE);
+    o.run(1);
+    o.in.burst = true;
+    o.step();
+    o.in.burst = false;
+    verifies("no second slide in a round", float(o.kit.sliding()), 0, 0);
+    o.kit.refill();
+    verifies("the next round brings it back", float(o.kit.slots[AbilityE].charges), 1, 1);
+    // two halves of a step are a step, while it slides
+    NeonMatch h{{kFloor}};
+    h.press(AbilityE);
+    h.in.moves.forward = 1;
+    h.run(1);
+    h.in.burst = true;
+    h.step();
+    h.in.burst = false;
+    h.run(.2f);
+    Player half = h.p;
+    for (int k = 0; k < 2; k++) {
+        Command c = h.in.moves;
+        h.kit.push(c, half, h.world, kStep / 2);
+        stepMovement(half, c, h.a, h.world, kStep / 2);
+    }
+    h.step();
+    verifies("the slide in two halves of a step", std::fabs(half.pos.x - h.p.pos.x), 0, .5f);
+}
+
+static void fastLane() {
+    NeonMatch m{{kFloor}};
+    m.press(AbilityC);
+    m.step();
+    verifies("Fast Lane leaves at once", float(m.heard("lane.throw")), 1, 1);
+    verifies("and keeps the hands", float(m.kit.blocksWeapons()), 1, 1);
+    m.run(.3f);
+    verifies("nothing hides before it is up", float(m.kit.screens.size()), 0, 0);
+    m.run(.68f);
+    verifies("the hands for 1 s", float(m.kit.takesHands()), 1, 1);
+    m.run(.03f);
+    verifies("then the weapon, fast", float(m.kit.takesHands()) + float(m.kit.draw(true) != WeaponDraw::Quick), 0, 0);
+    m.run(.2f);
+    float most = 0, left = 0, right = 0;
+    for (const World::Screen& s : m.kit.screens) {
+        most = std::fmax(most, std::fmax(s.a.x, s.b.x));
+        left = std::fmax(left, s.a.y);
+        right = std::fmin(right, s.a.y);
+    }
+    verifies("up along its whole length (uu)", most, 4499, 4501);
+    verifies("one wall 175 to the left", left, 174, 176);
+    verifies("and one 175 to the right", right, -176, -174);
+    verifies("up 1.2 s after the throw", float(!m.kit.screens.empty()), 1, 1);
+    if (m.kit.screens.empty()) return;
+    verifies("on the floor", m.kit.screens[0].a.z, -.01f, .01f);
+    verifies("675 high", m.kit.screens[0].height, 675, 675);
+    verifies("the bots do not see through it", float(m.world.sees({1000, -600, 100}, {1000, 0, 100})), 0, 0);
+    verifies("nor over it below 675", float(m.world.sees({1000, -600, 600}, {1000, 0, 600})), 0, 0);
+    verifies("but over it", float(m.world.sees({1000, -600, 700}, {1000, 0, 700})), 1, 1);
+    verifies("and along the lane inside", float(m.world.sees({100, 0, 100}, {3000, 0, 100})), 1, 1);
+    verifies("bullets go through", float(m.world.raycast({1000, -600, 100}, {1000, 0, 100}).found), 0, 0);
+    verifies("it hurts who stands by it, 30 a second", m.kit.harm({1000, 150, 0}), 29.9f, 30.1f);
+    verifies("and not who is in the middle", m.kit.harm({1000, 0, 0}), 0, 0);
+    m.press(AbilityC);
+    m.run(.1f);
+    verifies("one charge", float(m.kit.takesHands()), 0, 0);
+    m.run(3.2f);
+    verifies("still up 4.4 s after the throw", float(!m.kit.screens.empty()), 1, 1);
+    m.run(.2f);
+    verifies("the damage goes on while it fades", m.kit.harm({1000, 150, 0}), 29.9f, 30.1f);
+    m.run(.4f);
+    verifies("the sight is back 0.55 s after it ends", float(m.kit.screens.size()), 0, 0);
+    verifies("and the damage stops when the floor mark is half gone (0.6 s)", m.kit.harm({1000, 150, 0}), 0, 0);
+    // a wall ahead stops it, and it stops a little before
+    NeonMatch w{{kFloor, {{2000, -3000, 0}, {2100, 3000, 900}}}};
+    w.press(AbilityC);
+    w.run(1.5f);
+    most = 0;
+    for (const World::Screen& s : w.kit.screens) most = std::fmax(most, std::fmax(s.a.x, s.b.x));
+    verifies("a wall ahead ends it 125 before (uu)", most, 1870, 1880);
+    // the damage begins 0.25 s after it is up
+    NeonMatch b{{kFloor}};
+    b.press(AbilityC);
+    b.run(.6f);
+    verifies("no damage 0.6 s after the throw", b.kit.harm({1000, 150, 0}), 0, 0);
+    b.run(.1f);
+    verifies("and after 0.65 s", b.kit.harm({1000, 150, 0}), 29.9f, 30.1f);
+}
+
+static void relayBolt() {
+    // in the open it flies too far to hit a second time: a wall ahead
+    NeonMatch m{{kFloor, {{1500, -3000, 0}, {1600, 3000, 3000}}}};
+    m.in.look = {std::cos(.7854f), 0, -std::sin(.7854f)};
+    m.press(AbilityQ);
+    m.step();
+    verifies("Relay Bolt leaves at once", float(m.kit.thrown.size()), 1, 1);
+    verifies("at 4125 uu/s aiming down", std::sqrt(dot(m.kit.thrown[0].vel, m.kit.thrown[0].vel)), 4110, 4130);
+    m.run(.68f);
+    verifies("the hands for 0.7 s", float(m.kit.takesHands()), 1, 1);
+    m.run(.03f);
+    verifies("then the weapon", float(m.kit.takesHands()), 0, 0);
+    int hits = 0;
+    for (const AbilityEvent& e : m.kit.events) hits += e.name == "bolt.hit";
+    verifies("it bounces once and hits twice", float(hits), 2, 2);
+    NeonMatch up{{kFloor}};
+    up.in.look = {std::cos(.7854f), 0, std::sin(.7854f)};
+    up.press(AbilityQ);
+    up.step();
+    verifies("aiming 45 up it is slower (uu/s)", std::sqrt(dot(up.kit.thrown[0].vel, up.kit.thrown[0].vel)), 4125 * (1 - .5f * 45 / 89.5f) - 10,
+        4125 * (1 - .5f * 45 / 89.5f) + 10);
+    // at the feet: the player is in it
+    NeonMatch f{{kFloor, {{-3000, -3000, 600}, {3000, 3000, 700}}}};
+    f.in.look = {0, 0, -1};
+    f.press(AbilityQ);
+    f.run(.9f);
+    verifies("nothing for the first second", float(f.heard("concussed")), 0, 0);
+    int blasts = 0;
+    f.run(1.2f, [&] { blasts += int(f.kit.blasts.size()); f.kit.blasts.clear(); });
+    verifies("two blasts, one at each hit", float(blasts), 2, 2);
+    verifies("the one who threw it is concussed", f.kit.concussed(), .5f, 2.5f);
+    // from a wall, to the floor below it
+    NeonMatch w{{kFloor, {{800, -3000, 0}, {900, 3000, 900}}}};
+    w.in.look = {1, 0, 0};
+    w.press(AbilityQ);
+    Vec3 first{};
+    bool found = false;
+    w.run(1, [&] {
+        for (const AbilityEvent& e : w.kit.events)
+            if (e.name == "bolt.sphere" && !found) first = e.at, found = true;
+    });
+    verifies("a bolt on a wall goes down to the floor", first.z, -.01f, .01f);
+    verifies("100 off the wall", first.x, 699, 701);
+    std::vector<AbilityBlast> all;
+    w.run(1.2f, [&] { for (const AbilityBlast& b : w.kit.blasts) all.push_back(b); w.kit.blasts.clear(); });
+    verifies("each blast concusses for 2.5 s", all.empty() ? 0 : all[0].dazes, 2.5f, 2.5f);
+    verifies("within 500", all.empty() ? 0 : all[0].radius, 500, 500);
+    verifies("and the player 700 away is out of it", w.kit.concussed(), 0, 0);
+    w.press(AbilityQ);
+    w.run(.1f);
+    verifies("one charge", float(w.kit.takesHands()), 0, 0);
+}
+
+static void overdrive() {
+    NeonMatch m{{kFloor}};
+    m.press(AbilityX);
+    m.in.fire = true;
+    m.run(.99f);
+    verifies("Overdrive needs 1 s before the first shot", float(m.kit.shots.size()), 0, 0);
+    verifies("its gun is sprinting", float(isSprinting(m)), 1, 1);
+    verifies("with a full tank", m.kit.fuel, .9f, .91f);
+    m.run(.05f);
+    verifies("then it fires", float(m.kit.shots.size()), 1, 1);
+    m.run(.95f);
+    verifies("20 a second", float(m.kit.shots.size()), 19, 21);
+    m.run(1.1f);
+    verifies("40 and it stops", float(m.kit.shots.size()), 40, 40);
+    verifies("hot", float(m.heard("beam.overheat")), 1, 1);
+    m.run(.9f);
+    verifies("for 1 s", float(m.kit.shots.size()), 40, 40);
+    m.in.fire = false;
+    m.run(1);
+    verifies("and fills again at 20 a second", float(m.kit.ammo), 17, 21);
+    const Damage d = m.kit.shotDamage();
+    verifies("18 up to 20 m", d.at(1999, 0), 18, 18);
+    verifies("14 at 32.5 m", d.at(3250, 0), 14, 14);
+    verifies("10 from 45 m", d.at(6000, 0), 10, 10);
+    verifies("54 on the head", d.at(1000, 1), 54, 54);
+    verifies("18 on the legs", d.at(1000, 2), 18, 18);
+    m.in.moves.forward = 1;
+    m.run(1);
+    verifies("running with it (uu/s)", horizontalSpeed(m.p), 910, 912);
+    m.in.moves.forward = 0;
+    m.press(AbilityE);
+    m.step();
+    verifies("E does nothing with it in the hands", float(m.heard("sprint.start")), 0, 0);
+    // a kill fills the tank
+    m.run(1);
+    const float before = m.kit.fuel;
+    m.kit.killed(true);
+    verifies("a kill fills the tank", m.kit.fuel - before, .001f, 1);
+    verifies("full", m.kit.fuel, 1, 1);
+    // put away and taken again
+    m.in.leaves = true;
+    m.step();
+    m.in.leaves = false;
+    verifies("another weapon puts it away", float(m.kit.takesHands()) + float(isSprinting(m)), 0, 0);
+    m.press(AbilityX);
+    m.in.fire = true;
+    m.kit.shots.clear();
+    m.run(.29f);
+    verifies("taken again it needs 0.3 s", float(m.kit.shots.size()), 0, 0);
+    m.run(.03f);
+    verifies("not 1 s", float(m.kit.shots.size()), 1, 1);
+    m.in.fire = false;
+    // to the end of the fuel
+    m.run(9.5f);
+    verifies("10 s of fuel", float(m.kit.ultimate.active), 1, 1);
+    m.run(.6f);
+    verifies("then it is over", float(m.kit.ultimate.active) + float(m.kit.takesHands()), 0, 0);
+    m.press(AbilityX);
+    m.run(.1f);
+    verifies("and needs its points again", float(m.kit.takesHands()), 0, 0);
+    for (int n = 0; n < 7; n++) m.kit.killed(false);
+    verifies("seven kills are not enough", float(m.kit.slots[AbilityX].ready), 0, 0);
+    m.kit.killed(false);
+    verifies("the eighth is", float(m.kit.slots[AbilityX].ready), 1, 1);
+    // it gives the slide back
+    NeonMatch s = NeonMatch{{kFloor}};
+    slideFrom(1, 0, nullptr, &s);
+    s.run(1);
+    s.press(AbilityX);
+    s.step();
+    verifies("Overdrive gives the slide back", float(s.kit.slots[AbilityE].charges), 1, 1);
+    s.in.moves.forward = 1;
+    s.run(1.5f);
+    s.in.burst = true;
+    s.step();
+    s.in.burst = false;
+    verifies("and it slides with the gun", float(s.kit.sliding()), 1, 1);
+    s.run(.85f);
+    verifies("back to the gun after the slide", float(s.kit.slots[AbilityX].held), 1, 1);
+}
+
+// Each ability right after each other, both ways, on the ground and in the air.
+static void neonPairs() {
+    const AbilityKey keys[] = {AbilityC, AbilityQ, AbilityE, AbilityX};
+    const char* said[] = {"lane.throw", "bolt.throw", "sprint.start", "beam.summon"};
+    const char* names[] = {"C", "Q", "E", "X"};
+    for (const bool air : {false, true})
+        for (const AbilityKey a : keys)
+            for (const AbilityKey b : keys) {
+                if (a == b) continue;
+                NeonMatch m{{kFloor}};
+                if (air) {
+                    m.in.moves.jump = true;
+                    m.run(.1f);
+                }
+                m.press(a);
+                m.step();
+                // the second key a little before the first lets the hands go: it waits for them
+                // the ultimate has no such wait: it is pressed when they are free
+                m.run(a == AbilityC ? b == AbilityX ? 1.05f : .85f : a == AbilityQ ? b == AbilityX ? .75f : .55f : .05f);
+                m.press(b);
+                m.run(1.2f);
+                const std::string what = std::string(names[a]) + " then " + names[b] + (air ? " in the air" : "");
+                // with the gun of the ultimate in the hands, E does nothing
+                const bool second = !(a == AbilityX && b == AbilityE);
+                verifies((what + ": both").c_str(), float(m.heard(said[a]) && m.heard(said[b]) == second), 1, 1);
+                // what is left in the hands
+                const bool sprint = a == AbilityE || b == AbilityE || a == AbilityX || b == AbilityX;
+                const bool beam = a == AbilityX || b == AbilityX;
+                verifies((what + ": sprinting after").c_str(), float(isSprinting(m)), sprint ? 1.f : 0.f, sprint ? 1.f : 0.f);
+                verifies((what + ": the gun after").c_str(), float(m.kit.slots[AbilityX].held), beam ? 1.f : 0.f, beam ? 1.f : 0.f);
+            }
+    // C and Q in the middle of a sprint: it goes on, and comes back to High Gear
+    NeonMatch s{{kFloor}};
+    s.press(AbilityE);
+    s.in.moves.forward = 1;
+    s.run(1);
+    s.press(AbilityC);
+    s.run(.5f);
+    verifies("the sprint goes on with Fast Lane in the hands (uu/s)", horizontalSpeed(s.p), 910, 912);
+    s.run(.55f);
+    verifies("and High Gear is back after it", float(s.kit.slots[AbilityE].held) * float(s.kit.takesHands()), 1, 1);
+    s.in.burst = true;
+    s.step();
+    s.in.burst = false;
+    verifies("with no wait before the slide", float(s.kit.sliding()), 1, 1);
+    // the sprint pressed while Fast Lane holds the hands, too soon: it is lost
+    NeonMatch l{{kFloor}};
+    l.press(AbilityC);
+    l.run(.2f);
+    l.press(AbilityE);
+    l.run(1.2f);
+    verifies("E too soon during Fast Lane is lost", float(isSprinting(l)), 0, 0);
+}
+
+// A death, another round and another weapon.
+static void neonRounds() {
+    NeonMatch m{{kFloor}};
+    m.press(AbilityE);
+    m.run(1);
+    m.press(AbilityX);
+    m.press(AbilityC);
+    m.run(.5f);
+    m.kit.drop();
+    verifies("dead: nothing in the hands", float(m.kit.takesHands()) + float(isSprinting(m)), 0, 0);
+    verifies("and the ultimate is lost", float(m.kit.ultimate.active), 0, 0);
+    m.run(1);
+    m.kit.refill();
+    verifies("a new round: everything back", float(m.kit.slots[AbilityC].charges + m.kit.slots[AbilityQ].charges + m.kit.slots[AbilityE].charges), 3, 3);
+    verifies("the tank full", m.kit.fuel, 1, 1);
+    verifies("the ultimate ready", float(m.kit.slots[AbilityX].ready), 1, 1);
+    verifies("and nothing left in the world", float(m.kit.screens.size() + m.kit.thrown.size()), 0, 0);
+    // another weapon asked while Fast Lane holds the hands does nothing
+    NeonMatch w{{kFloor}};
+    w.press(AbilityC);
+    w.run(.2f);
+    w.in.leaves = true;
+    w.step();
+    w.in.leaves = false;
+    verifies("the weapon cannot be asked during Fast Lane", float(w.kit.takesHands()), 1, 1);
+    // Jett's kit does not know any of this
+    Match j{{kFloor}};
+    verifies("Jett has no fuel", j.kit.fuel, -1, -1);
+    verifies("Jett's knives are as they were", j.kit.shotDamage().at(1000, 1), 150, 150);
+}
+
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     updraft();
     dash();
     smoke();
@@ -452,6 +917,13 @@ int main() {
     charges();
     combos();
     lookAhead();
+    highGear();
+    slide();
+    fastLane();
+    relayBolt();
+    overdrive();
+    neonPairs();
+    neonRounds();
     std::printf("%d failures\n", failures);
     return failures != 0;
 }
