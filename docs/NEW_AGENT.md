@@ -77,9 +77,12 @@ that one who smokes or moves costs much less than one who builds.
 
 - The strafe limit of High Gear (`ForceModule_Sprinter_E_StrafeReduction`) and the player's own push during the slide (x0.1) are left out.
 - The player's own concussion and the blindness inside Fast Lane (`FXC_Sprinter_4_Tunnel_Blind`) are only events: nothing on screen or aim.
-- Fast Lane hurts only the bots, the wall goes level at the height of the eyes whatever the pitch, and its effects in the world are
-  not drawn yet.
-- The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`) and no effects of its own besides the tracer.
+- Fast Lane hurts only the bots, the wall goes level at the height of the eyes whatever the pitch, and the wall uses the game's
+  `Sprinter_C_Dolorean` particle system at its start: the ground decals along the line and the telegraph are not read yet.
+- The first-person casts, the Relay Bolt projectile, windup and blast, the slide and the Overdrive effects come from the game's VFX
+  files; where each one sits is still to be checked by eye against the game.
+- The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`); its effects are the tracer and the `Sprinter_X_1P_*`
+  particles of the file.
 - The fuel uses the bar over the abilities: the game's fuel widget (`Widget_Sprinter_E_Energy_AbilityHUD_Fuel`) is not read yet.
 - Her voice lines (`Play_VO_Sprinter_E04_*`): the events are found, but the audio files they name are not in the installed game's
   `WwiseAudio/Media` folders nor in its banks (the same happens to Jett's lines), so the reader gets no audio from them.
