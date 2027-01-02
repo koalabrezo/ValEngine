@@ -54,6 +54,7 @@ void WorkshopPage::draw(MenuKit& kit, const Local& local, int& sub) {
 void WorkshopPage::refreshes(MenuKit& kit) {
     if (kit.side(view_.reading ? tr("READING...") : tr("REFRESH"), MenuKit::Look::Plain, !view_.reading)) library_->refresh();
     if (!view_.error.empty()) kit.sideText(tr(view_.error));
+    else if (!view_.reading && view_.asked) kit.sideText(tr("Read at ") + view_.readAt + ". " + tr("A drill that was just shared can take some 5 minutes to show here, even with REFRESH."));
 }
 
 void WorkshopPage::browse(MenuKit& kit, const Local& local) {

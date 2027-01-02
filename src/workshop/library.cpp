@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <mutex>
@@ -36,7 +37,7 @@ struct Library::Shared {
     std::vector<Item> items;
     std::vector<Entry> entries;
     bool updates = false, reading = false, asked = false;
-    std::string error;
+    std::string error, readAt;
 
     // The rest asks for the mutex to be held.
     Entry* find(const std::string& id) {
@@ -120,7 +121,7 @@ unsigned Library::revision() const { return s_->revision; }
 
 Library::View Library::view() const {
     const std::lock_guard lock(s_->mutex);
-    return {s_->items, s_->entries, s_->updates, s_->reading, s_->asked, s_->error};
+    return {s_->items, s_->entries, s_->updates, s_->reading, s_->asked, s_->error, s_->readAt};
 }
 
 void Library::refresh() {
@@ -148,6 +149,12 @@ void Library::refresh() {
         s->error = items ? "" : came ? trLater("The list could not be read. It may be of a newer version of the game.") : trLater("The list did not answer. See if there is internet, and try again.");
         if (items) {
             s->items = std::move(*items);
+            const std::time_t now = std::time(nullptr);
+            std::tm local{};
+            localtime_s(&local, &now);
+            char text[16];
+            std::strftime(text, sizeof text, "%H:%M:%S", &local);
+            s->readAt = text;
             s->compare();
         }
         s->save();

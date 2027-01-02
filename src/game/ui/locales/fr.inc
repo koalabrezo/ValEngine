@@ -673,6 +673,8 @@
 {"The list could not be read. It may be of a newer version of the game.", "La liste n'a pas pu être lue. Elle vient peut-être d'une version plus récente du jeu."},
 {"The list did not answer. See if there is internet, and try again.", "La liste n'a pas répondu. Vérifiez votre connexion internet et réessayez."},
 {"This drill is large, so its code was copied: press Ctrl+V in the field of the code, in the page that opened, and then Create.", "Ce drill est grand, alors son code a été copié : appuyez sur Ctrl+V dans le champ du code, dans la page ouverte, puis sur Create."},
+{"Read at ", "Lue à "},
+{"A drill that was just shared can take some 5 minutes to show here, even with REFRESH.", "Un drill qui vient d'être partagé peut mettre environ 5 minutes à s'afficher ici, même avec ACTUALISER."},
 {"YOUR DRILLS", "VOS DRILLS"},
 {"You are not subscribed to anything yet. What you choose in BROWSE goes with your drills, and its new versions show here.", "Vous n'êtes abonné à rien pour l'instant. Ce que vous choisissez dans PARCOURIR va avec vos drills, et ses nouvelles versions s'affichent ici."},
 {"Your browser opens its page in GitHub. Put a thumb up or down under the text, with your account, which is free: one vote for each. It counts here in about an hour.", "Votre navigateur ouvre sa page sur GitHub. Mettez un pouce en haut ou en bas sous le texte, avec votre compte, qui est gratuit : un vote pour chacun. Il compte ici en une heure environ."},

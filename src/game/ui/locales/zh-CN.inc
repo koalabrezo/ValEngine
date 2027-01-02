@@ -682,6 +682,8 @@
 {"The list could not be read. It may be of a newer version of the game.", "无法读取列表。它可能来自更新版本的游戏。"},
 {"The list did not answer. See if there is internet, and try again.", "列表没有响应。请检查网络后重试。"},
 {"This drill is large, so its code was copied: press Ctrl+V in the field of the code, in the page that opened, and then Create.", "这个训练较大，因此已复制它的代码：在打开的页面的代码栏中按 Ctrl+V，然后点击 Create。"},
+{"Read at ", "读取时间："},
+{"A drill that was just shared can take some 5 minutes to show here, even with REFRESH.", "刚分享的训练可能需要大约 5 分钟才会显示在这里，即使点击“刷新”也一样。"},
 {"YOUR DRILLS", "你的训练"},
 {"You are not subscribed to anything yet. What you choose in BROWSE goes with your drills, and its new versions show here.", "你还没有订阅任何内容。你在“浏览”中选择的内容会加入你的训练，新版本也会显示在这里。"},
 {"Your browser opens its page in GitHub. Put a thumb up or down under the text, with your account, which is free: one vote for each. It counts here in about an hour.", "浏览器会打开它在 GitHub 上的页面。用你的免费账号在文字下方点赞或点踩：每个训练一票。大约一小时后会计入这里。"},

@@ -24,6 +24,7 @@ public:
         bool updates = false;  // new versions are taken without asking
         bool reading = false, asked = false;  // asked: the list answered, or did not, at least once
         std::string error;
+        std::string readAt;  // the time of this computer when the list last came
     };
 
     // folder: for what is being downloaded. file: keeps what was chosen. address: of the list; isLocal: it is of this computer, for a test.
