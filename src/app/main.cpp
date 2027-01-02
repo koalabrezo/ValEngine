@@ -1,6 +1,8 @@
 #include "app/app.h"
+#include "app/workshop/drill_photos.h"
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    if (const auto result = takePhotos(instance)) return *result;
     Options options = readOptions();
     Program program;
     while (true) {

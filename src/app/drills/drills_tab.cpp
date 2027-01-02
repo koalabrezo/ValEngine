@@ -252,9 +252,16 @@ void App::planRows() {
 
 const std::vector<SavedDrill>& App::drillsOf(const std::string& map) {
     DrillList& list = drillLists[map];
-    if (time - list.read > 1 || list.read == 0) list = {savedDrills(drillsFolder(), map), time};
+    if (time - list.read < 1 && list.read != 0 && list.revision == library().revision()) return list.drills;
+    list = {savedDrills(drillsFolder(), map), {}, time, library().revision()};
+    for (const auto& e : library().view().entries)
+        if (DrillPlan plan; e.item.map == map && !e.drill.empty() && loadPlan(plan, drillsFolder() / e.drill)) list.origins.try_emplace(e.drill, Origin{isAsKept(e, plan), e.item.author});
     return list.drills;
 }
+
+std::string App::Origin::label() const { return !isExact ? tr("WORKSHOP, EDITED") : author.empty() ? tr("WORKSHOP") : std::string(tr("WORKSHOP")) + ", " + tr("by ") + author; }
+
+HudColor App::Origin::color() const { return isExact ? MenuKit::green() : MenuKit::amber(); }
 
 void App::drillsPage() {
     if (editor) {
@@ -307,7 +314,8 @@ void App::drillList(bool defense) {
         any = true;
         ImGui::PushID(textOf(d.file.filename()).c_str());
         const std::string detail = std::to_string(d.spots) + (defense ? trPlural(" path", d.spots) : trPlural(" place", d.spots));
-        const int button = kit.actions(d.name, detail, {tr("PLAY"), tr("EDIT"), tr("SHARE"), tr("DELETE")}, d.spots ? 0 : 5);
+        const Origin* const origin = originOf(textOf(level.name), d.file);
+        const int button = kit.actions(d.name, detail, {tr("PLAY"), tr("EDIT"), tr("SHARE"), tr("DELETE")}, d.spots ? 0 : 5, origin ? origin->label() : "", origin ? origin->color() : MenuKit::green());
         if (button == 0) plays = d.file;
         else if (button == 1) edits = d.file;
         else if (button == 2) shareDrill(d.file);

@@ -42,7 +42,7 @@ bool drawDrillPicture(HudArt& art, const DrillPlan& plan, ImVec2 at, ImVec2 size
     const ImVec2 first = seen({0, 0}), last = seen({1, 1});
     art.image(image, first, {last.x - first.x, last.y - first.y}, {.62f * light, .62f * light, .62f * light, 1});
 
-    const float mark = std::clamp(size.y * .026f, 4.5f, 11.f) * unit, line = std::max(mark * .28f, 1.f);
+    const float mark = std::clamp(size.y * .026f, 2.1f, 11.f) * unit, line = std::max(mark * .28f, 1.f);
     const ImU32 red = MenuKit::red().packed(), trail = MenuKit::red(.65f).packed(), edge = MenuKit::dark(.9f).packed(), green = MenuKit::green().packed();
     for (const DrillSpot& s : plan.spots) {  // under every mark
         ImVec2 p = onScreen(s.pos);

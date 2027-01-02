@@ -1,5 +1,6 @@
 #include "workshop/library.h"
 #include "engine/core/safe_file.h"
+#include "game/drills/drill_code.h"
 #include "game/ui/language.h"
 #include "update/download.h"
 #include "workshop/json.h"
@@ -193,6 +194,12 @@ void Library::updates(bool on) {
 void Library::keptDrill(const std::string& id, const std::string& file, bool own) {
     const std::lock_guard lock(s_->mutex);
     if (Entry* e = s_->find(id)) e->drill = file, e->own = own, e->has = e->item.code, s_->save();
+}
+
+bool isAsKept(const Library::Entry& entry, const DrillPlan& plan) {
+    DrillPlan kept;
+    std::string why;
+    return readDrillCode(entry.has, kept, why) && writeDrillCode(kept) == writeDrillCode(plan);
 }
 
 }

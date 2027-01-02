@@ -14,14 +14,18 @@ A drill whose code does not fit in a link has it copied, to be pasted in that pa
 
 ## Its picture
 
-Nobody sends a picture: the game draws it from the code of the drill. It is the part of the minimap where the drill happens, with an arrow where the player starts, a red point at each
-place where a bot may be, lines for where they go, and the spike. The minimaps are read from your own game.
+Nobody sends a picture: the game makes both from the code of the drill.
+
+- **The photo** is the map in the game, seen from where the player starts. `ValEngine.exe --photos` takes the ones on the screen and the next ones of the list, a map at a time, in a process of its own, unseen and behind
+  everything else, and keeps them in `local/photos`, 300 at most. Without the map, it is the picture of the map.
+- **The minimap** is the part of it where the drill happens, with an arrow where the player starts, a red point at each place where a bot may be, lines for where they go, and the spike.
+  The minimaps are read from your own game.
 
 ## Playing
 
 - **SUBSCRIBE** puts a drill with yours. **PLAY** opens it, in the map read from your own game.
 - When its author publishes another version, the game says so and waits for **UPDATE**. **UPDATES BY ITSELF**, in SUBSCRIBED, is off until you choose it.
-- If you change a drill that you subscribed to, its next version goes beside it.
+- In the maps and in the Esc menu, a drill that you subscribed to says **WORKSHOP** and its author. If you change it, it says **WORKSHOP, EDITED**, and its next version goes beside it.
 - **VOTE** opens its page of GitHub, where a thumb up or down is the vote. BROWSE shows first what is trending this week. The game only reads the numbers.
 
 ## How the list is made
@@ -53,7 +57,7 @@ up after a minute. The only pages it opens are the ones of that repository.
 ## The code and its tests
 
 - `src/workshop`: `source` reads the list and makes the link of PUBLISH, and `library` has what was chosen, which is in `local/workshop.json`.
-- `src/app/workshop`: the page, `drill_picture`, and what it needs of the application.
+- `src/app/workshop`: the page, `drill_photos` and `drill_picture`, and what it needs of the application.
 - `workshop_tests` has the rules, and with a server also what the library does with a list:
 
   ```powershell

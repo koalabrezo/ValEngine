@@ -126,6 +126,10 @@ void App::restartMatch() {
 void App::matchSide() {
     const std::string title = upperCase(drill || editor ? drillTitle : levelTitle());
     kit.sideTitle(editor ? tr("EDITING") : tr("PLAYING"), title);
+    if (const Origin* const origin = drillFile.empty() ? nullptr : originOf(textOf(level.name), drillFile)) {
+        kit.sideText(origin->label(), origin->color());
+        kit.sideText(origin->isExact ? tr("Exactly the version you subscribed to.") : tr("You changed it: it is not the version you subscribed to anymore."));
+    }
     if (!editor && kit.side(tr("RESTART"))) restartMatch();
     if (!options.preview && kit.side(tr("CHANGE MODE"))) go(L"Menu");
     if (kit.side(tr("QUIT GAME"))) kit.ask("quit");

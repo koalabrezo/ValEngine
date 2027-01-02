@@ -71,6 +71,7 @@ public:
     // The shape of what is seen of the world, which is not always the one of its pixels.
     float aspect() const { return stretchesWorld_ ? screenWidth() / std::max(screenHeight(), 1.f) : windowWidth() / std::max(windowHeight(), 1.f); }
     bool present(bool vsync = false);
+    std::vector<unsigned char> pixels(int& w, int& h);  // of what was drawn, blue first; none: it could not be read
     bool saveBmp(const std::wstring& file);
     ID3D11Device* dev() const { return dev_.Get(); }
     ID3D11DeviceContext* ctx() const { return ctx_.Get(); }
