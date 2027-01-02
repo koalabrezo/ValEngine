@@ -46,10 +46,6 @@ void WorkshopPage::draw(MenuKit& kit, const Local& local, int& sub) {
         seen_ = now;
         view_ = library_->view();
         plans_.clear();
-        std::vector<std::pair<std::string, std::string>> all;
-        for (const Entry& e : view_.entries) all.emplace_back(e.item.code, e.item.map);
-        for (const Item& i : view_.items) all.emplace_back(i.code, i.map);
-        photos_->others(std::move(all));
     }
     photos_->step();
     if (!open_.empty() && !itemOf(open_)) open_.clear();
@@ -110,13 +106,20 @@ void WorkshopPage::cards(MenuKit& kit, const Local& local, const std::vector<con
     // three of this week make a row of their own, larger
     const size_t large = best == 3 && items.size() > 3 && columns > 3 ? 3 : 0;
     const float acrossLarge = (wide - kGap * 2) / 3, tallLarge = acrossLarge * 9 / 16 + 84, under = large ? tallLarge + kGap : 0;
+    size_t shown = 0, after = 0;
     for (size_t k = 0; k < items.size(); k++) {
-        const int n = int(k - large);
+        const int n = int(k) - int(large);
         const ImVec2 at = k < large ? ImVec2{kListX + (acrossLarge + kGap) * float(k), kit.areaTop()}
             : ImVec2{kListX + (across + kGap) * float(n % columns), kit.areaTop() + under + (tall + kGap) * float(n / columns)};
         const ImVec2 size = k < large ? ImVec2{acrossLarge, tallLarge} : ImVec2{across, tall};
-        if (kit.shows(at.y, size.y)) card(kit, local, *items[k], at, size, k < best ? int(k) + 1 : 0);
+        if (!kit.shows(at.y, size.y)) continue;
+        card(kit, local, *items[k], at, size, k < best ? int(k) + 1 : 0);
+        shown++, after = k + 1;
     }
+    // the photos of what comes next in the list are ready when it is reached; the rest of it has none until then
+    std::vector<std::pair<std::string, std::string>> next;
+    for (size_t k = after; k < std::min(items.size(), after + shown); k++) next.emplace_back(items[k]->code, items[k]->map);
+    photos_->others(std::move(next));
     if (items.empty()) kit.paragraph(HudArt::Regular, 11.5f, {kListX, kit.areaTop() + 4}, wide, none, MenuKit::cream(.65f));
     kit.endArea(under + (tall + kGap) * float((int(items.size() - large) + columns - 1) / columns));
 }

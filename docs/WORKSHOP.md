@@ -16,7 +16,7 @@ A drill whose code does not fit in a link has it copied, to be pasted in that pa
 
 Nobody sends a picture: the game makes both from the code of the drill.
 
-- **The photo** is the map in the game, seen from where the player starts. `ValEngine.exe --photos` takes the ones of a map at a time, in a process of its own, unseen and behind
+- **The photo** is the map in the game, seen from where the player starts. `ValEngine.exe --photos` takes the ones on the screen and the next ones of the list, a map at a time, in a process of its own, unseen and behind
   everything else, and keeps them in `local/photos`, 300 at most. Without the map, it is the picture of the map.
 - **The minimap** is the part of it where the drill happens, with an arrow where the player starts, a red point at each place where a bot may be, lines for where they go, and the spike.
   The minimaps are read from your own game.

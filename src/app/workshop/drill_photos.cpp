@@ -16,7 +16,7 @@ namespace fs = std::filesystem;
 
 namespace {
     constexpr int kWide = 1120, kTall = 630;
-    constexpr size_t kInMemory = 48, kOnDisk = 300, kAtOnce = 200;
+    constexpr size_t kInMemory = 48, kOnDisk = 300, kAtOnce = 40;
     constexpr double kGathers = .3, kPatience = 180;  // seconds: for the others of the same page to be asked for; until it gives up
     constexpr float kRadian = .0174532925f;
     constexpr const char* kLook = "1";  // another one when the photos change, so that the old ones are not used
@@ -116,8 +116,16 @@ void DrillPhotos::step() {
         std::error_code e;
         for (const std::string& code : asked_)
             if (!fs::exists(fileOf(code), e)) wanted_.erase(code), failed_.insert(code);
+        dropOldest(folder_);
         return;
     }
+    // what the list went past is not taken: it is asked for again if it comes back
+    std::erase_if(wanted_, [&](const auto& w) {
+        Photo& p = photos_[w.first];
+        if (t - p.seen < 1) return false;
+        p.looked = false;
+        return true;
+    });
     if (!wanted_.empty() && t - wantedAt_ > kGathers) start();
 }
 
