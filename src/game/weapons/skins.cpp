@@ -10,7 +10,8 @@
 
 namespace fs = std::filesystem;
 
-GameReader::GameReader(fs::path cache, const wchar_t* log) : cache_(std::move(cache)), log_(cache_ / log) {
+GameReader::GameReader(fs::path cache, const wchar_t* log, bool keepAlive)
+    : cache_(std::move(cache)), log_(cache_ / log), keepAlive_(keepAlive) {
     wchar_t p[MAX_PATH];
     GetModuleFileNameW(nullptr, p, MAX_PATH);
     std::error_code e;
@@ -21,20 +22,114 @@ GameReader::GameReader(fs::path cache, const wchar_t* log) : cache_(std::move(ca
     }
 }
 
-GameReader::~GameReader() { stop(); }
+GameReader::~GameReader() { closeWorker(!active_); }
 
-// only the extractor this app started
-void GameReader::stop() {
+bool GameReader::startWorker() {
+    SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+    HANDLE inRead = nullptr, inWrite = nullptr, outRead = nullptr, outWrite = nullptr;
+    if (!CreatePipe(&inRead, &inWrite, &sa, 0)) return false;
+    if (!CreatePipe(&outRead, &outWrite, &sa, 0)) {
+        CloseHandle(inRead);
+        CloseHandle(inWrite);
+        return false;
+    }
+    SetHandleInformation(inWrite, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
+    std::wstring cmd = L"\"" + exe_.wstring() + L"\" skin-server " + std::to_wstring(GetCurrentProcessId());
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = inRead;
+    si.hStdOutput = si.hStdError = outWrite;
+    PROCESS_INFORMATION pi{};
+    const BOOL ok = CreateProcessW(exe_.c_str(), cmd.data(), nullptr, nullptr, TRUE,
+        CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi);
+    CloseHandle(inRead);
+    CloseHandle(outWrite);
+    if (!ok) {
+        CloseHandle(inWrite);
+        CloseHandle(outRead);
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    process_ = pi.hProcess;
+    inWrite_ = inWrite;
+    outRead_ = outRead;
+    pending_.clear();
+    return true;
+}
+
+void GameReader::closeWorker(bool graceful) {
+    if (logHandle_) {
+        CloseHandle(logHandle_);
+        logHandle_ = nullptr;
+    }
+    if (inWrite_) {
+        if (graceful && process_ && WaitForSingleObject(process_, 0) == WAIT_TIMEOUT) {
+            DWORD written = 0;
+            WriteFile(inWrite_, "QUIT\n", 5, &written, nullptr);
+            CloseHandle(inWrite_);
+            inWrite_ = nullptr;
+            WaitForSingleObject(process_, 500);
+        }
+        if (inWrite_) {
+            CloseHandle(inWrite_);
+            inWrite_ = nullptr;
+        }
+    }
+    if (outRead_) {
+        CloseHandle(outRead_);
+        outRead_ = nullptr;
+    }
     if (process_) {
-        TerminateProcess(process_, 1);
-        WaitForSingleObject(process_, 2000);  // until then it holds its files
+        if (WaitForSingleObject(process_, 0) == WAIT_TIMEOUT) {
+            TerminateProcess(process_, 1);
+            WaitForSingleObject(process_, 2000);  // until then it holds its files
+        }
         CloseHandle(process_);
         process_ = nullptr;
     }
+    pending_.clear();
+    active_ = false;
 }
 
+// only the extractor this app started
+void GameReader::stop() { closeWorker(!active_); }
+
 bool GameReader::init(const std::vector<std::string>& args) {
-    if (process_ || exe_.empty()) return false;
+    if (running() || exe_.empty()) return false;
+    auto canReuseWorker = [&] {
+        if (!keepAlive_ || args.size() != 4 || args[0] != "skin") return false;
+        for (const auto& a : args)
+            if (a.find_first_of("\"\t\r\n") != std::string::npos) return false;
+        return true;
+    };
+    if (canReuseWorker()) {
+        const std::string req = "skin\t" + args[1] + "\t" + args[2] + "\t" + args[3] + "\n";
+        for (int attempt = 0; attempt < 2; attempt++) {
+            const bool existed = process_ != nullptr && inWrite_ != nullptr && outRead_ != nullptr;
+            if (existed && WaitForSingleObject(process_, 0) != WAIT_TIMEOUT) closeWorker(false);
+            else if (existed) {
+                int ignored = 0;
+                drainPipe(ignored);
+                pending_.clear();
+            }
+            if (!process_ && !startWorker()) return false;
+            DWORD written = 0;
+            if (WriteFile(inWrite_, req.data(), DWORD(req.size()), &written, nullptr) && written == req.size()) {
+                if (logHandle_) CloseHandle(logHandle_);
+                HANDLE lf = CreateFileW(log_.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                logHandle_ = lf == INVALID_HANDLE_VALUE ? nullptr : lf;
+                lines_.clear();
+                result_ = 0;
+                active_ = true;
+                return true;
+            }
+            closeWorker(false);
+        }
+        return false;
+    }
+    if (process_) closeWorker(true);
     std::wstring cmd = L"\"" + exe_.wstring() + L"\"";
     for (const auto& a : args) {
         if (a.find('"') != std::string::npos) return false;
@@ -119,7 +214,56 @@ void GameReader::readLog() {
         if (!l.empty()) lines_.push_back(l);
 }
 
+void GameReader::drainPipe(int& doneCode) {
+    if (!outRead_) return;
+    char buf[4096];
+    for (;;) {
+        DWORD avail = 0;
+        if (!PeekNamedPipe(outRead_, nullptr, 0, nullptr, &avail, nullptr) || avail == 0) break;
+        DWORD got = 0;
+        if (!ReadFile(outRead_, buf, std::min<DWORD>(avail, sizeof buf), &got, nullptr) || got == 0) break;
+        pending_.append(buf, got);
+    }
+    for (size_t nl; (nl = pending_.find('\n')) != std::string::npos;) {
+        std::string line = pending_.substr(0, nl);
+        pending_.erase(0, nl + 1);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line == "READY") continue;
+        if (line.starts_with("DONE\t")) {
+            doneCode = line == "DONE\t0" ? 1 : 2;
+            return;
+        }
+        if (!line.empty()) {
+            lines_.push_back(line);
+            if (logHandle_) {
+                line.push_back('\n');
+                DWORD written = 0;
+                WriteFile(logHandle_, line.data(), DWORD(line.size()), &written, nullptr);
+            }
+        }
+    }
+}
+
 int GameReader::check() {
+    if (inWrite_) {
+        if (!active_) return -1;
+        int doneCode = 0;
+        drainPipe(doneCode);
+        if (doneCode) {
+            if (logHandle_) {
+                CloseHandle(logHandle_);
+                logHandle_ = nullptr;
+            }
+            active_ = false;
+            return result_ = doneCode;
+        }
+        if (WaitForSingleObject(process_, 0) != WAIT_TIMEOUT) {
+            drainPipe(doneCode);
+            closeWorker(false);
+            return result_ = doneCode ? doneCode : 2;
+        }
+        return 0;
+    }
     if (!process_) return -1;
     readLog();
     if (WaitForSingleObject(process_, 0) == WAIT_TIMEOUT) return 0;

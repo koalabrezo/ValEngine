@@ -27,9 +27,9 @@ private:
 class GameReader {
 public:
     ~GameReader();
-    explicit GameReader(std::filesystem::path cache, const wchar_t* log = L"read.log");
+    explicit GameReader(std::filesystem::path cache, const wchar_t* log = L"read.log", bool keepAlive = false);
     bool available() const { return !exe_.empty(); }
-    bool running() const { return process_ != nullptr; }
+    bool running() const { return process_ != nullptr && (!inWrite_ || active_); }
     bool init(const std::vector<std::string>& args);  // false if a read is already in progress or if it did not start
     void stop();  // ends the read; what was already saved stays
     int check();  // -1 nothing, 0 reading, 1 finished well, 2 failed
@@ -38,8 +38,17 @@ public:
     std::string failure() const;  // what the log says went wrong
 private:
     void readLog();
+    bool startWorker();
+    void closeWorker(bool graceful);
+    void drainPipe(int& doneCode);
     std::filesystem::path cache_, exe_, log_;
     void* process_ = nullptr;
+    void* inWrite_ = nullptr;
+    void* outRead_ = nullptr;
+    void* logHandle_ = nullptr;
+    bool keepAlive_ = false;
+    bool active_ = false;
+    std::string pending_;
     int result_ = 0;
     std::vector<std::string> lines_;
 };
