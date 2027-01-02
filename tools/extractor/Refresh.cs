@@ -60,6 +60,7 @@ static class Refresh {
             new Weapon(p, stem).Catalog(Path.ChangeExtension(file, ".skins"));
         } else if (name.EndsWith(".map")) new Map(p, stem).ConvertAsset(file);
         else if (name.EndsWith(".amb")) new Map(p, stem).SaveAmbience(file);
+        else if (name.EndsWith(".minimap")) MapPicture.Save(p, stem, file);
         else throw new InvalidDataException("nothing reads this file");
         return 0;
     }

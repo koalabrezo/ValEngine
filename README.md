@@ -89,7 +89,7 @@ have. It only reads the files of the game, and asks before replacing yours.
 The mouse wheel changes the weapon, as the game comes: up for the next one, down for the previous one, and it stops at the knife and at the primary
 weapon. **Controls → Equipment** has both keys and the option to go around. If your wheel already did something when you updated, it stays that way.
 
-On the maps of the game, the minimap shows the floor, what you see, the enemies in sight, where each one was last seen, the planted spike and the
+On the maps of the game, the minimap has the picture of your VALORANT (until it is read, the floor), what you see, the enemies in sight, where each one was last seen, the planted spike and the
 name of the region you are in. **General → Minimap** has its size and zoom, and whether it turns with you and keeps you in the middle.
 
 **Video → Stats → Shooting Error** shows how far from the crosshair each shot could go, as in the game: in numbers, in a graph with the part of the

@@ -56,6 +56,7 @@ add_library(val_rules STATIC
   src/game/drills/walker.cpp
   src/game/maps/callouts.cpp
   src/game/maps/floor_picture.cpp
+  src/game/maps/map_picture.cpp
   src/game/maps/map_parts.cpp
   src/game/maps/map_use.cpp
   src/game/maps/portals.cpp

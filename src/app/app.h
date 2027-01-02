@@ -52,6 +52,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 #include <imgui.h>
@@ -177,6 +178,7 @@ private:
     Spike* spikeHere();  // null without one
     SpikeView::Ear spikeEar() const;
     void pollSpike();
+    void pollMinimap();
     bool canDefuse();
     void holdDefuse(Command& c);
     void lookAhead(Command c, const MovementSettings& mov);
@@ -595,6 +597,9 @@ private:
     bool readingImpacts = false;
     GameReader skyReader;  // of the skins map
     bool readingSky = false, skyRead = false;
+    GameReader minimapReader;  // of the picture of the map being played
+    bool readingMinimap = false;
+    std::set<std::string> minimapsAsked;  // once each: without it, the minimap shows the floor
 
     // The spike of the drills that have one, and the player defusing it.
     SpikeView spikeView;

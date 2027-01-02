@@ -116,7 +116,8 @@ how a new version is found, downloaded and installed.
   the screen and the scoreboard (Tab); `HudArt` holds the images, sizes and curves of
   `Game.hud`, which `Hud.cs` reads from the widgets of the game. `App` only tells it what happened. Each mode fills the
   scores, the clock and the columns in `hudTop` and `hudBoard` (`hud.cpp`).
-- **Minimap:** `pictureOf` (`src/game/maps/floor_picture.h`) paints the points of `Ways` behind the loading, and `src/app/minimap.cpp` draws it
+- **Minimap:** its picture is the one of the game, in `<map>.minimap` (`MapPicture.cs`, `src/game/maps/map_picture.h`), read the first time a
+  map is opened (`pollMinimap`). Until then, or without it, `pictureOf` (`src/game/maps/floor_picture.h`) paints the points of `Ways`. `src/app/minimap.cpp` draws it
   with the player, the cone of sight and the enemies. The names of the regions are in `src/game/maps/callouts.inc`.
 - **Something to tell the player:** `chat.say(channel, text, time)`, from anywhere in `App`, in any mode; `chat.change` rewrites the
   line of something that goes on. `ChatLog` has the rules and the file (`data/chat.log`), `chat_hud.cpp` the look of the chat of the

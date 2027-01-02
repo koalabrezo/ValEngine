@@ -125,6 +125,20 @@ void App::hudGame() {
     gameHud.drawKills();
 }
 
+// The picture of the game is read from it the first time each map is opened, while the minimap shows the floor.
+void App::pollMinimap() {
+    if (static double checked = 0; readingMinimap && time - checked > .5) {
+        checked = time;
+        readingMinimap = !minimapReader.check();
+    }
+    if (settings.minimap <= 0 || readingMinimap || !minimap.wantsPicture()) return;
+    const std::string map = textOf(level.name);
+    const std::filesystem::path file = std::filesystem::path(level.file).replace_extension(L".minimap");
+    if (isCurrent(file, MapPicture::kVersion) && minimap.use(file)) return;
+    if (minimapsAsked.insert(map).second) readingMinimap = minimapReader.init({"minimap", map, textOf(file)});
+    if (!readingMinimap) minimap.goWithout();
+}
+
 void App::hudMinimap() {
     if (rhythm || !level.hasMap || level.isBackdrop) return;
     if (settings.minimap <= 0) return minimap.forget();

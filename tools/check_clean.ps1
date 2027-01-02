@@ -22,7 +22,7 @@ if ($key) {
     $bytes = [byte[]](0..31 | ForEach-Object { [Convert]::ToByte($key.Substring($_ * 2, 2), 16) })
     $forms = @($latin.GetString($bytes), [Convert]::ToBase64String($bytes).TrimEnd('='))
 }
-$fromGame = '\.(usmap|pak|ucas|utoc|sig|uasset|uexp|ubulk|umap|wem|bnk|pck|weapon|hands|agent|skins|icons|map|air|bot|fx|hud|spike|abilities|tex|sounds|voices|version|amb|dm)$'
+$fromGame = '\.(usmap|pak|ucas|utoc|sig|uasset|uexp|ubulk|umap|wem|bnk|pck|weapon|hands|agent|skins|icons|map|air|bot|fx|hud|spike|abilities|tex|sounds|voices|version|amb|minimap|dm)$'
 $found = @()
 # What is wrong with a file, by its name and what it has.
 function Find-Secrets([string]$f, [byte[]]$bytes, [string]$where) {
@@ -82,7 +82,7 @@ if ($Commits.Trim()) {
 }
 # what was deleted is still in the history, and goes along
 if (!$Folder) {
-    $old = @(git -C $root log --format=%h HEAD -- '*.usmap' '.env' '*/.env' 'tools/extractor/GameFiles' '*.pak' '*.ucas' '*.weapon' '*.map' '*.amb' '*.dm' 2>$null)
+    $old = @(git -C $root log --format=%h HEAD -- '*.usmap' '.env' '*/.env' 'tools/extractor/GameFiles' '*.pak' '*.ucas' '*.weapon' '*.map' '*.amb' '*.minimap' '*.dm' 2>$null)
     if ($old) { $found += "history: a file of the game or of this computer in $($old -join ', ')" }
 }
 [Console]::OutputEncoding = $before

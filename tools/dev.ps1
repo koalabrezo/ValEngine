@@ -222,7 +222,7 @@ function Publish-Build {
     foreach ($p in $mine.Keys) {
         if ($p -like '*.version' -or $p -match $ownedByPlayer -or $mine[$p] -eq $theirs[$p] -or $mine[$p] -eq $known[$p]) { continue }
         # the game reads an old map again by itself, when it is clicked
-        if ($p -match '^[^\\]+\.(map|air|amb)$') { continue }
+        if ($p -match '^[^\\]+\.(map|air|amb|minimap)$') { continue }
         # a skin the player deleted, or read again since, stays that way: the game reads the missing ones when they are chosen
         if ($p -like 'skins\*' -and (!$theirs[$p] -or [long]($theirs[$p] -split ' ')[1] -ge [long]($mine[$p] -split ' ')[1])) { continue }
         # the game has already read a newer one there

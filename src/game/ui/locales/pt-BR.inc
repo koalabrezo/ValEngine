@@ -719,6 +719,7 @@
 {"the weapon numbers", "os números das armas"},
 {"the sky", "o céu"},
 {"the spike", "a Spike"},
+{"the minimap", "o minimapa"},
 {"the abilities", "as habilidades"},
 {"the ", "a arma "},
 {"%d files could not be updated, and stay as they were: ", "%d arquivos não puderam ser atualizados e ficam como estavam: "},

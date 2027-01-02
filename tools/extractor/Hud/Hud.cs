@@ -72,6 +72,8 @@ static class Hud {
     static readonly (string Name, string File)[] Fonts = [("Regular", "DINNext_Regular"), ("Medium", "DINNext_Medium"), ("Bold", "DINNext_Bold"),
         ("Light", "DINNext_Light"), ("Title", "Tungsten-Bold")];
 
+    public static string NameOf(string map) => Maps.FirstOrDefault(m => m.File == map).Name ?? map;  // "Split", of "Bonsai"
+
     public static int Read(DefaultFileProvider game, string output) {
         var images = Drawings.ToList();
         foreach (var (file, name, loading) in Maps) {

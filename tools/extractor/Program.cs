@@ -22,6 +22,7 @@ if (args.Length < 1) {
           deathmatch <output.dm>                         where people start in it, and the health packs
           abilities <agent> <output.abilities>           what is seen and heard of the abilities of an agent
           map <map code> <output.map>                    a map
+          minimap <map code> <output.minimap>            the picture of a map in the minimap
           sky <output.map>                               the sky of Ascent and what is seen far away
           air <map code> <output.map>                    only the light in the air of a map
           kill-banners <data folder> [part of the name]  kill banners
@@ -57,6 +58,10 @@ if (args[0] == "sky") {
 }
 if (args[0] == "map") {
     new Map(p, args[1]).ConvertAsset(args[2]);
+    return Keep(args[2]);
+}
+if (args[0] == "minimap") {
+    MapPicture.Save(p, args[1], args[2]);
     return Keep(args[2]);
 }
 if (args[0] == "banner-list") {

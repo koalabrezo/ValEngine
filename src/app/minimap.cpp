@@ -24,8 +24,25 @@ void Minimap::close() {
     baking_ = {};
     floor_ = {};
     image_ = {};
+    picture_ = {};
+    drawing_ = {};
+    settled_ = false;
     marks_.clear();
     map_.clear();
+}
+
+bool Minimap::use(const std::filesystem::path& picture) {
+    try {
+        Bytes file;
+        if (!readWhole(picture, file)) return false;
+        MapPicture p = readMapPicture(std::move(file));
+        drawing_.view = createTextures(device_, {p.texture}).front();
+        p.texture = {};
+        picture_ = std::move(p);
+        return settled_ = true;
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 bool Minimap::ready() {
@@ -93,11 +110,12 @@ void Minimap::draw(HudArt& art, const World& world, const Settings& s, const Fra
     ImDrawList* d = art.list();
     constexpr int kSides = 64;
     if (!whole) d->AddCircleFilled(middle, edge, IM_COL32(10, 16, 24, 90), kSides);
-    d->PushTexture(ImTextureRef(ImTextureID(reinterpret_cast<intptr_t>(image_.view.Get()))));
+    const bool game = drawing_.view != nullptr;
+    d->PushTexture(ImTextureRef(ImTextureID(reinterpret_cast<intptr_t>((game ? drawing_ : image_).view.Get()))));
     d->PrimReserve(kSides * 3, kSides * 3);
     const auto corner = [&](ImVec2 q) {
         const Vec3 p = back(q);
-        d->PrimVtx(q, {std::clamp(floor_.u(p), 0.f, 1.f), std::clamp(floor_.v(p), 0.f, 1.f)}, IM_COL32(255, 255, 255, 235));
+        d->PrimVtx(q, {std::clamp(game ? picture_.u(p) : floor_.u(p), 0.f, 1.f), std::clamp(game ? picture_.v(p) : floor_.v(p), 0.f, 1.f)}, IM_COL32(255, 255, 255, 235));
     };
     const auto rim = [&](int k) { return ImVec2{middle.x + edge * std::cos(2 * kPi * float(k) / kSides), middle.y + edge * std::sin(2 * kPi * float(k) / kSides)}; };
     for (int k = 0; k < kSides; k++) corner(middle), corner(rim(k)), corner(rim(k + 1));

@@ -108,6 +108,7 @@ void App::chatReaders() {
     follow("stats", readingStats, statsReader, tr("the weapon numbers"));
     follow("sky", readingSky, skyReader, tr("the sky"));
     follow("spike", readingSpike, spikeReader, tr("the spike"));
+    follow("minimap", readingMinimap, minimapReader, tr("the minimap"));
     follow("abilities", readingAbilities, abilitiesReader, tr("the abilities"));
     const Skin* pending = request.color.empty() ? nullptr : findSkin(request.weapon, request.color);
     follow("skin", request.reading, reader, pending ? pending->displayName() + " (" + tr(request.weapon) + ")" : tr("the ") + tr(request.weapon));

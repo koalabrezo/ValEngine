@@ -35,6 +35,7 @@ play/
 *.map
 *.air
 *.amb
+*.minimap
 *.dm
 *.bot
 *.fx
