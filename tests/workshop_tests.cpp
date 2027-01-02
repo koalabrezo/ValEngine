@@ -79,6 +79,10 @@ static void addresses() {
     for (const char* bad : {"", "http://x.org/", "file:///c:/workshop.json", "https://a@x.org/", "https://x.org\\@y.org/", "\\\\evil\\share", "github.com/ana", "github.com/ana/..",
         "http://127.0.0.1:80/", "ftp://x.org/a.json", "https:///a.json"}) ok &= addressOf(bad).empty();
     verifies("what is not one", ok);
+    ok = true;
+    for (const char* bad : {"https://192.168.0.1/", "https://127.0.0.1:8443/a.json", "https://10.1/", "https://1.0x7f/", "https://192.168.0.1./", "https://localhost/", "https://a.localhost/",
+        "https://router.LAN/", "https://nas.local:5001/", "https://router.home.arpa/"}) ok &= addressOf(bad).empty() && !readLink("valengine://workshop?source=" + std::string(bad));
+    verifies("nor the devices of the house", ok && !addressOf("https://x.org:8443/").empty() && readList(listOf(song("s", "", "n.beatmap", "https://192.168.0.1/n.mp4")), kList)->items.empty());
     verifies("the same owner", sameOwner(kList, kList + "?v=1/2") && sameOwner("https://x.org/workshop.json", "https://x.org/workshop-2.json") && !sameOwner("https://x.org/a/workshop.json", "https://x.org/b/workshop.json")
         && !sameOwner(kList, "https://github.com/ana/other/releases/latest/download/workshop.json"));
     verifies("this computer, only for tests", addressOf("http://127.0.0.1:80/", true) == "http://127.0.0.1:80/workshop.json" && addressOf("http://x.org/", true).empty());
@@ -321,6 +325,8 @@ static void everything(const std::string& site, const fs::path& served, const fs
 
     l.subscribe(item("d"));
     l.keptDrill(key + "d", "somewhere.drill", true);
+    verifies("it asks before updating, unless told otherwise", !l.view().updates);
+    l.updates(true);
     lists('z', drillCode("New"));
     verifies("new versions come by themselves", refreshed() && waitFor([&] { return read(l.songOf(entry("a")).parent_path() / "video.mp4") == videoOf(5000, 'z'); }) && is("a", State::Ready)
         && entry("d").item.code == drillCode("New") && entry("d").has == drillCode());

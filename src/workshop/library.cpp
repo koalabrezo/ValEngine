@@ -12,6 +12,7 @@
 #include <chrono>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -22,6 +23,7 @@ namespace workshop {
 
 namespace {
     constexpr uint64_t kGiga = 1ull << 30;
+    constexpr auto kLongestWait = std::chrono::seconds(60);  // for a list or a picture, which are small
 
     std::string readAll(const fs::path& file) {
         std::ifstream in(file, std::ios::binary);
@@ -49,6 +51,13 @@ namespace {
         if (update::download({"", local && url.starts_with("http://")}, url, most, to, cancel, progress)) return true;
         fs::remove(to, e);
         return false;
+    }
+
+    // The same, for what is small: who sends it a letter at a time does not hold the others.
+    bool getSoon(const std::string& url, uint64_t most, const fs::path& to, bool local, const std::atomic<bool>& cancel) {
+        const auto start = std::chrono::steady_clock::now();
+        std::atomic<bool> halt = cancel.load();
+        return get(url, most, to, local, halt, [&](uint64_t) { if (cancel || std::chrono::steady_clock::now() - start > kLongestWait) halt = true; });
     }
 
     // The ending says nothing of what is inside: an MP4 starts with the size of its first box, and its name.
@@ -94,7 +103,7 @@ struct Library::Shared {
     std::vector<Read> read;
     std::vector<Entry> entries;
     uint64_t limit = 5 * kGiga;
-    bool updates = true;
+    bool updates = false;  // a new version is only downloaded when the player says so
     std::string page, playing;
     bool refreshes = false, again = false, works = false;
     std::string current;  // what is being downloaded
@@ -228,14 +237,14 @@ unsigned Library::revision() const { return s_->revision; }
 Library::View Library::view() const {
     const std::lock_guard lock(s_->mutex);
     View v{s_->sources, {}, s_->entries, s_->used(), s_->limit, s_->updates, s_->refreshes, s_->page};
-    std::set<std::string> seen;  // the same thing may come from its author and from a website that gathers many
+    std::map<std::string, size_t> seen;  // where each one is; the same thing may come from its author and from a website that gathers many
     for (const auto& r : s_->read)
         for (const Item& i : r.list.items)
-            if (i.kind == Kind::Other || seen.insert(i.content()).second) v.items.push_back(i);
-            else if (!i.vote.empty())
+            if (i.kind == Kind::Other) v.items.push_back(i);
+            else if (const auto [at, isNew] = seen.emplace(i.content(), v.items.size()); isNew) v.items.push_back(i);
+            else if (Item& o = v.items[at->second]; !i.vote.empty() && o.vote.empty() && o.kind == i.kind)
                 // its author's own list does not know the votes that a website has of it
-                for (Item& o : v.items)
-                    if (o.vote.empty() && o.kind == i.kind && o.content() == i.content()) o.vote = i.vote, o.votes = i.votes, o.against = i.against, o.week = i.week, o.updated = i.updated;
+                o.vote = i.vote, o.votes = i.votes, o.against = i.against, o.week = i.week, o.updated = i.updated;
     return v;
 }
 
@@ -275,7 +284,7 @@ void Library::refresh() {
         const auto readOne = [&](const std::string& address, int number, std::string& error) -> std::optional<List> {
             const fs::path to = s->folder / L"cache" / (L"list" + std::to_wstring(number) + L".part");
             std::error_code e;
-            if (!get(address, kLargestList, to, s->local, *s->cancels)) {
+            if (!getSoon(address, kLargestList, to, s->local, *s->cancels)) {
                 error = trLater("It did not answer, or has no workshop.json.");
                 return {};
             }
@@ -297,14 +306,19 @@ void Library::refresh() {
                 std::vector<Shared::Read> fresh;
                 std::string error;
                 auto list = readOne(address, 0, error);
-                size_t recommended = 0;
+                size_t recommended = 0, room = kMostItems;  // room: for what the recommended ones have, all together
                 if (list) {
                     // one level only: a list cannot send the game around the internet
                     for (const std::string& other : list->sources) {
                         if (extra == kMostSources || !done.insert(other).second) continue;
                         extra++;
                         std::string ignored;
-                        if (auto l = readOne(other, 1, ignored)) fresh.push_back({other, address, std::move(*l)}), recommended++;
+                        auto l = readOne(other, 1, ignored);
+                        if (!l) continue;
+                        if (l->items.size() > room) l->items.resize(room);
+                        room -= l->items.size();
+                        fresh.push_back({other, address, std::move(*l)});
+                        recommended++;
                     }
                 }
                 const std::lock_guard lock(s->mutex);
@@ -560,7 +574,7 @@ std::string Library::picture(const std::string& url) const {
         if (fs::file_time_type::clock::now() - fs::last_write_time(file, e) < std::chrono::hours(24)) return had;
     }
     const fs::path part = cache / (L"picture" + std::to_wstring(number++) + L".part");
-    if (!get(url, kLargestPicture, part, s_->local, *s_->cancels)) return readAll(file);
+    if (!getSoon(url, kLargestPicture, part, s_->local, *s_->cancels)) return readAll(file);
     settleFile(part, file);
     std::vector<std::pair<fs::file_time_type, fs::path>> all;
     uint64_t size = 0;

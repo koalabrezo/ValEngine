@@ -16,7 +16,7 @@ When you are done, press **IT IS DONE** in PUBLISH: from then on the game knows 
 
 For a new version, PUBLISH says what changed since you published it. Tick it and press **UPDATE**: the name, the description and the pictures stay, and
 **CHANGE ITS DETAILS** opens them as they are. Then **TO PUT ONLINE** lists the files that changed, and **OPEN THE FOLDER** has them selected. Edit your latest release,
-delete from it the files with those names and drop the new ones. Another release works too, with **all** the files: only the latest one is read. Who is subscribed gets it.
+delete from it the files with those names and drop the new ones. Another release works too, with **all** the files: only the latest one is read. Who is subscribed is told of it.
 What the game remembers of this is in `local/published.json`, never in the folder.
 
 Releases of GitHub are free, with up to 2 GB for each file and without a limit of downloads. Any other place with HTTPS works too. A video in H.264 at 720p is enough.
@@ -29,7 +29,8 @@ only reads the numbers, and never votes by itself. A list can say whatever it wa
 
 ## Playing
 
-- **SUBSCRIBE** downloads one thing and keeps it up to date, which can be turned off. Nothing else is downloaded, besides the lists and the pictures that are seen.
+- **SUBSCRIBE** downloads one thing. When its author publishes another version, the game says so and waits for **UPDATE**; **UPDATES BY ITSELF**, in SUBSCRIBED, is off
+  until you choose it. Nothing else is downloaded, besides the lists and the pictures that are seen.
 - A drill goes with yours. If you change it, its next version goes beside it. A song is in the rhythm mode, and EDIT A COPY makes one that is yours.
 - The songs go in `workshop`, with 5 GB at most unless you say another limit. When there is no more room, the videos played the longest ago are deleted first, except the ones
   with **KEEP** and the one that plays. The song stays in the list and its video comes back with a click. What you made is never touched.
@@ -64,7 +65,8 @@ It is next to the files it names. `github.com/name/repository` means `https://gi
 
 ## What the game does not trust
 
-Only HTTPS. A list has 2 MB at most, a picture 1 MB, a beatmap 1 MB and a video 500 MB. A song is only kept if its size and SHA-256 are the ones of the list, and its video is an MP4.
+Only HTTPS, and only names of the internet: no numbers and no names of a local network, such as the router. A list or a picture that takes more than a minute is given up.
+The lists that one recommends have 2000 things at most, all together. A list has 2 MB at most, a picture 1 MB, a beatmap 1 MB and a video 500 MB. A song is only kept if its size and SHA-256 are the ones of the list, and its video is an MP4.
 Files get names made by the game, and a beatmap loses any path it had. Nothing that comes is ever run. Who has a link sees the address of who reads it, as any website,
 and the page says so.
 

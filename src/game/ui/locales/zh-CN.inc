@@ -696,7 +696,7 @@
 {"FREE SPACE", "释放空间"},
 {"When there is no more space, the videos you played the longest ago are deleted first. Their songs stay here, and the video comes back with a click. What you made yourself is never touched.", "空间不足时，会先删除最久未玩的视频。对应的歌曲会保留，点击即可重新下载视频。你自己制作的内容绝不会被改动。"},
 {"Delete the videos of every song, except the ones you keep? The songs stay in the list, and a click downloads them again.", "删除所有歌曲的视频（已保留的除外）？歌曲仍在列表中，点击即可重新下载。"},
-{"You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and kept up to date here.", "你还没有订阅任何内容。在“浏览”中选择的内容会下载到这里并保持更新。"},
+{"You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and its new versions show here.", "你还没有订阅任何内容。在“浏览”中选择的内容会下载到这里，新版本也会在这里显示。"},
 {" THIS WEEK", " 本周"},
 {"vote", "票"},
 {"votes", "票"},

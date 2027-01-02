@@ -35,7 +35,7 @@ public:
         std::vector<Item> items;  // of every list, without the ones that are the same
         std::vector<Entry> entries;
         uint64_t used = 0, limit = 0;  // bytes; limit 0: none
-        bool updates = true, reading = false;
+        bool updates = false, reading = false;
         std::string page;  // the repository where the player publishes
     };
 

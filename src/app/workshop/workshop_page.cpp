@@ -252,7 +252,7 @@ void WorkshopPage::followed(MenuKit& kit, const Local& local) {
         library_->freeSpace();
     std::vector<const Item*> items;
     for (const Entry& e : view_.entries) items.push_back(&e.item);
-    cards(kit, local, items, tr("You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and kept up to date here."));
+    cards(kit, local, items, tr("You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and its new versions show here."));
 }
 
 void WorkshopPage::cards(MenuKit& kit, const Local& local, const std::vector<const Item*>& items, const std::string& none, size_t best) {
@@ -375,7 +375,8 @@ void WorkshopPage::detail(MenuKit& kit, const Local& local) {
     else if (e.hasNew) told = tr("Its author published another version.");
     else told = cannot;
     constexpr float kStep = 62;
-    const int rows = (!found ? 1 : song ? 3 : 2) + !i.vote.empty();
+    const bool older = ready && e.hasNew;  // the one that is here can be played too
+    const int rows = (!found ? 1 : song ? 3 : 2) + older + !i.vote.empty();
     const float first = kBottom - 54 - kStep * float(rows - 1), notice = first - 70;
     kit.beginArea("about", {infoX, y}, {infoWide, notice - y - kGap / 2});
     kit.endArea(kit.paragraph(HudArt::Regular, 11.5f, {infoX, kit.areaTop()}, infoWide - 8, i.about.empty() ? tr("No description.") : i.about, MenuKit::cream(.85f)) + 4);
@@ -394,10 +395,13 @@ void WorkshopPage::detail(MenuKit& kit, const Local& local) {
         if (kit.button(tr("CANCEL"), {infoX, first}, button)) library_->cancel(open_);
         art.rect({infoX, first - 8}, {infoWide, 4}, MenuKit::cream(.15f));
         art.rect({infoX, first - 8}, {infoWide * std::min(1.f, float(e.done) / float(std::max<uint64_t>(1, i.size()))), 4}, MenuKit::green());
-    } else if (!ready || e.hasNew) {
+    } else if (older) {
+        if (kit.button(tr("PLAY"), {infoX, first}, button, MenuKit::Look::Green, cannot.empty())) return local.play(e);
+        if (kit.button(tr("UPDATE"), {infoX, first + kStep}, button)) library_->download(open_);
+    } else if (!ready) {
         if (kit.button(e.hasNew ? tr("UPDATE") : tr("DOWNLOAD"), {infoX, first}, button, MenuKit::Look::Green)) library_->download(open_);
     } else if (kit.button(tr("PLAY"), {infoX, first}, button, MenuKit::Look::Green, cannot.empty())) return local.play(e);
-    if (song && kit.lit(e.keep ? tr("KEPT: ITS VIDEO IS NEVER DELETED") : tr("KEEP ITS VIDEO"), {infoX, first + kStep}, button, e.keep)) library_->keep(open_, !e.keep);
+    if (song && kit.lit(e.keep ? tr("KEPT: ITS VIDEO IS NEVER DELETED") : tr("KEEP ITS VIDEO"), {infoX, first + kStep * float(1 + older)}, button, e.keep)) library_->keep(open_, !e.keep);
     if (kit.button(tr("UNSUBSCRIBE"), {infoX, kBottom - 54}, button)) kit.ask("unsubscribe");
     if (kit.confirm("unsubscribe", tr("UNSUBSCRIBE"), song ? tr("Delete \"") + i.title + tr("\" from this computer? It can be downloaded again while its author publishes it.")
         : tr("Stop following \"") + i.title + tr("\"? The drill stays in its map, and is yours now."), tr("UNSUBSCRIBE"))) library_->unsubscribe(open_);

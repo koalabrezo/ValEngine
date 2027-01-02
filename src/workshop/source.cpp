@@ -14,6 +14,19 @@ namespace {
         return std::all_of(s.begin(), s.end(), [&](char c) { return isPlain(static_cast<unsigned char>(c)) || std::string(others).find(c) != std::string::npos; });
     }
 
+    // A name of the internet: not a number, which may be the router or another device of the house, nor the names that networks give to their own.
+    // A name that leads to one of them gets nothing either: it would need a certificate for that name.
+    bool isPublic(std::string host) {
+        host = host.substr(0, host.find(':'));
+        std::transform(host.begin(), host.end(), host.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        const size_t dot = host.find_last_of('.');
+        if (dot == std::string::npos || dot + 1 == host.size() || !std::isalpha(static_cast<unsigned char>(host[dot + 1]))) return false;
+        const std::string last = host.substr(dot + 1);
+        for (const char* own : {"localhost", "local", "localdomain", "lan", "home", "internal", "intranet", "corp", "private", "arpa"})
+            if (last == own) return false;
+        return true;
+    }
+
     // https://host[:port]/path, with nothing that could be read in two ways: no user, no control characters, no backslash.
     bool isAddress(const std::string& url, bool local) {
         size_t at = 0;
@@ -24,7 +37,7 @@ namespace {
         const size_t end = url.find('/', at);
         if (end == std::string::npos || end == at) return false;
         const std::string host = url.substr(at, end - at);
-        return host.find('.') != std::string::npos && onlyHas(host, ".-:") && onlyHas(url.substr(end), "/._~%-+=&?,;:@!$'()*");
+        return (at == 7 || isPublic(host)) && onlyHas(host, ".-:") && onlyHas(url.substr(end), "/._~%-+=&?,;:@!$'()*");
     }
 
     // Beside the list, or anywhere else when it is whole.

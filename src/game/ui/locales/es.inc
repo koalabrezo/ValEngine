@@ -686,7 +686,7 @@
 {"FREE SPACE", "LIBERAR ESPACIO"},
 {"When there is no more space, the videos you played the longest ago are deleted first. Their songs stay here, and the video comes back with a click. What you made yourself is never touched.", "Cuando no queda espacio, se eliminan primero los vídeos que jugaste hace más tiempo. Sus canciones se quedan aquí, y el vídeo vuelve con un clic. Lo que hiciste tú nunca se toca."},
 {"Delete the videos of every song, except the ones you keep? The songs stay in the list, and a click downloads them again.", "¿Eliminar los vídeos de todas las canciones, menos los que guardas? Las canciones se quedan en la lista, y un clic los descarga otra vez."},
-{"You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and kept up to date here.", "Aún no te has suscrito a nada. Lo que elijas en EXPLORAR se descarga y se mantiene al día aquí."},
+{"You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and its new versions show here.", "Aún no te has suscrito a nada. Lo que elijas en EXPLORAR se descarga, y sus versiones nuevas aparecen aquí."},
 {" THIS WEEK", " ESTA SEMANA"},
 {"vote", "voto"},
 {"votes", "votos"},
