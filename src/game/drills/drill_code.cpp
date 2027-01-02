@@ -95,7 +95,12 @@ namespace {
         p.site = r.text(kLongestMap);
         p.title = r.text(kLongestTitle);
         // they go to a file where each line is a thing
-        if (!std::all_of(p.map.begin(), p.map.end(), [](unsigned char c) { return c < 128 && std::isalnum(c); })) throw std::runtime_error("bad map");
+        // Custom map names can contain spaces, but must stay a single, unambiguous file name.
+        const auto mapChar = [](unsigned char c) {
+            return (c < 128 && std::isalnum(c)) || c == ' ' || c == '_' || c == '-';
+        };
+        if (p.map.empty() || p.map.front() == ' ' || p.map.back() == ' ' || !std::all_of(p.map.begin(), p.map.end(), mapChar))
+            throw std::runtime_error("bad map");
         std::erase_if(p.title, [](unsigned char c) { return c < 32 || c == 127; });
         p.seconds = int(r.count(10000));
         p.few = int(r.count(100));

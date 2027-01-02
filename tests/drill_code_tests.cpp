@@ -95,6 +95,16 @@ int main(int argc, char** argv) {
     verifies("a title has a single line", readDrillCode(writeDrillCode(hostile), q, why) && q.title == "twomap Other");
     hostile.map = "..\\Triad";
     verifies("a map is only a name", refused(writeDrillCode(hostile)));
+    for (const char* name : {"My Map", "Ascent_v2", "Range-2"}) {
+        DrillPlan custom = p;
+        custom.map = name;
+        custom.site.clear();
+        verifies(name, readDrillCode(writeDrillCode(custom), q, why) && same(custom, q));
+    }
+    for (const char* name : {"../Other", "A/B", "C:Map", " Map", "Map ", "Map\nsite A"}) {
+        hostile.map = name;
+        verifies("reject unsafe or ambiguous map names", refused(writeDrillCode(hostile)));
+    }
 
     using Names = std::vector<std::string>;
     verifies("the regions of each map", regionsOf("Ascent") == Names{"A", "B", "Mid"} && regionsOf("Triad") == Names{"A", "B", "C", "Mid"} && regionsOf("Jam") == Names{"A", "B", "C"}
