@@ -224,6 +224,7 @@ bool App::loadLevel() {
             startFromMap(level);
             ambience.open(std::filesystem::path(level.file).replace_extension(L".amb").wstring());
             findWays();
+            minimap.open(renderer.dev(), textOf(level.name), ways);
             parts.init(level.map);
             portals.init(level.map);
             mapUse.init(&level.map, &parts);

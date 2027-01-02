@@ -23,6 +23,7 @@
 #include "game/audio/ambience.h"
 #include "game/audio/surface_sounds.h"
 #include "game/bots/bot_renderer.h"
+#include "app/minimap.h"
 #include "game/deathmatch/deathmatch_view.h"
 #include "game/drills/drill.h"
 #include "game/modes/scoreboard.h"
@@ -246,6 +247,7 @@ private:
     void drawHud();
     float squeeze() const;
     void hudCrosshair();
+    void hudMinimap();
     void hudHitboxes();
     void loadHud();
     void roundSounds();
@@ -477,6 +479,8 @@ private:
     Portals portals;
     MapUse mapUse;  // of the bots
     Sign sign;
+    Minimap minimap;
+    double minimapAt = 0;  // the last frame that had it
     Glass glass;
     std::unique_ptr<RhythmStage> rhythm;  // only in the rhythm room
     std::unique_ptr<Drill> drill;  // only in a drill of a map

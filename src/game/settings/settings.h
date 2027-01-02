@@ -51,6 +51,7 @@ struct Settings {
     float botsRank = 3;  // see kRanks
     float deathmatchGoal = 40;  // kills that win it
     float drillAmmo = 1;  // in drills: 0 the magazine never empties, 1 only the reserve, 2 as in a match
+    float minimap = 1, minimapRotates = 1, minimapCentered = 1, minimapNames = 1, minimapSize = 1, minimapZoom = 1;
     float healOnKill = 0;  // 0 by mode (defense heals, attack does not), 1 always heal to full, 2 never heal
     float outline = 1, outlineColor = 0;  // see BotHighlight
     // only for the tests: bots that appear around the player on an open map; see BotsMode
