@@ -99,6 +99,7 @@ namespace {
         t.wheelTakes = isOn("VAL_WHEEL");
         t.update = isOn("VAL_UPDATE");
         t.updateFrom = env("VAL_UPDATE_FROM");
+        t.workshop = env("VAL_WORKSHOP");
         t.refresh = isOn("VAL_REFRESH");
         t.shotAt = number("VAL_SHOT", 2.8);
         t.dieAt = number("VAL_DIE");

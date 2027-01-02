@@ -152,6 +152,11 @@ foreach(name val_update val_install)
 endforeach()
 target_link_libraries(val_update PUBLIC winhttp bcrypt)
 
+# The drills that people share: the list of them, and what the player chose of it.
+add_library(val_workshop STATIC src/workshop/json.cpp src/workshop/library.cpp src/workshop/source.cpp)
+target_compile_definitions(val_workshop PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(val_workshop PUBLIC val_rules val_update)
+
 add_executable(ValEngine WIN32
   src/app/abilities.cpp
   src/app/app.cpp
@@ -211,11 +216,14 @@ add_executable(ValEngine WIN32
   src/app/test_run.cpp
   src/app/updates.cpp
   src/app/window.cpp
+  src/app/workshop/drill_picture.cpp
+  src/app/workshop/workshop_page.cpp
+  src/app/workshop/workshop_tab.cpp
   src/app/app.rc
   src/app/mods.rc)
 file(GLOB MOD_TEXTS CONFIGURE_DEPENDS mods/*/*.txt mods/*/*.lua docs/MODS*.md)
 set_source_files_properties(src/app/mods.rc PROPERTIES OBJECT_DEPENDS "${MOD_TEXTS}")
-target_link_libraries(ValEngine PRIVATE val_game val_update val_install imgui winmm)
+target_link_libraries(ValEngine PRIVATE val_game val_update val_install val_workshop imgui winmm)
 
 # What the player opens, next to the folder of the game.
 add_executable(launcher WIN32 src/launcher/main.cpp src/app/app.rc)
@@ -264,6 +272,9 @@ set_tests_properties(reader PROPERTIES TIMEOUT 30)
 add_executable(kill_banner_tests tests/kill_banner_tests.cpp)
 target_link_libraries(kill_banner_tests PRIVATE val_game)
 add_test(NAME kill_banner COMMAND kill_banner_tests ${CMAKE_BINARY_DIR}/data/banners -)
+add_executable(workshop_tests tests/workshop_tests.cpp)
+target_link_libraries(workshop_tests PRIVATE val_workshop)
+add_test(NAME workshop COMMAND workshop_tests)
 add_executable(fake_game WIN32 tests/fake_game.cpp)
 add_executable(update_tests tests/update_tests.cpp)
 foreach(name fake_game update_tests)
