@@ -10,7 +10,7 @@ $list = "$root\data_versions.txt"
 
 # The code of the extractor in 16 digits: another code, another number. Study only looks, and writes nothing the game uses.
 function Get-Fingerprint {
-    $paths = @(git -C $root -c core.quotepath=off ls-files --cached --others --exclude-standard -- tools/extractor third_party/cue4parse.patch) |
+    $paths = @(git -C $root -c core.quotepath=off ls-files --cached --others --exclude-standard -- tools/extractor third_party/cue4parse.patch third_party/cue4parse-imports.patch) |
         Where-Object { $_ -notlike 'tools/extractor/Study/*' -and (Test-Path "$root\$_" -PathType Leaf) } | Select-Object -Unique
     if (!$paths) { throw 'The code of the extractor was not found.' }
     $paths = [string[]]@($paths)

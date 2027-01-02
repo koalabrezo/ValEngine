@@ -675,9 +675,9 @@ sealed class Effects(DefaultFileProvider game, int variant = 0) {
         b.Flush();
         bm.Flush();
         w.Write(nm);
-        w.Write(mm.ToArray());
+        mm.WriteTo(w.BaseStream);
         w.Write(systems.Count);
-        w.Write(body.ToArray());
+        body.WriteTo(w.BaseStream);
         w.Write(Places.Count);
         foreach (var x in Places) {
             text(w, x.Action);

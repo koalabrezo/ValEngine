@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Assets.Exports.Texture;
 
@@ -10,9 +11,13 @@ static class Icons {
 
     public static int Everything(DefaultFileProvider game, string data, string? filter) {
         var folder = Directory.CreateDirectory(Path.Combine(data, "icons")).FullName;
-        var names = Weapon.All.Select(w => w.Name).Append("Knife").Append(Behind).Where(n => filter == null || n.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+        // The wallpaper file needs every weapon. Start it alongside the
+        // largest individual collections instead of leaving it until last.
+        var names = Weapon.All.Select(w => w.Name).Prepend("Knife").Prepend(Behind)
+            .Where(n => filter == null || n.Contains(filter, StringComparison.OrdinalIgnoreCase));
         var failures = 0;
-        Parallel.ForEach(names, new ParallelOptions { MaxDegreeOfParallelism = 3 }, name => {
+        Parallel.ForEach(Partitioner.Create(names, EnumerablePartitionerOptions.NoBuffering),
+            new ParallelOptions { MaxDegreeOfParallelism = 3 }, name => {
             try {
                 var output = Path.Combine(folder, name + ".icons");
                 if (name == Behind) ReadWallpapers(game, output);
@@ -27,7 +32,8 @@ static class Icons {
     }
 
     static void Read(DefaultFileProvider game, string weapon, string output) {
-        var mats = new Materials(game) { OfWeapon = true };
+        const int width = 1024;
+        var mats = new Materials(game) { OfWeapon = true, PreviewWidth = width };
         var list = new List<(string Name, int Texture)>();
         var lost = 0;
         // of a color: what its own data says, or the skin it belongs to
@@ -37,6 +43,7 @@ static class Icons {
                 var ui = Stats.Inheritance(Stats.Standard(game, file));
                 icon ??= Stats.Package(Stats.Value(ui, "FullRender")) ?? Stats.Package(Stats.Value(ui, "DisplayIcon"));
                 swatch ??= Stats.Package(Stats.Value(ui, "Swatch"));
+                if (icon != null && swatch != null) break;
             }
             foreach (var (key, file) in new[] { (name, icon), ("#" + name, swatch) })
                 if (file != null && game.TryLoadPackageObject<UTexture2D>(file, out var t) && mats.Tex(t) is >= 0 and var i) list.Add((key, i));
@@ -47,7 +54,7 @@ static class Icons {
         foreach (var (color, level) in skins) {
             Add(color, color.Replace("_Chroma", "_UIData"), level.Replace("_Skin", "_UIData"), OfSkin(level) + "_UIData");
         }
-        Save(output, mats, list, 1024);
+        Save(output, mats, list, width);
         Log.Step("Pictures of the skins ready", $"{weapon}: {list.Count}{(lost > 0 ? $", {lost} without one" : "")}");
     }
 
@@ -58,7 +65,8 @@ static class Icons {
     }
 
     static void ReadWallpapers(DefaultFileProvider game, string output) {
-        var mats = new Materials(game) { OfWeapon = true };
+        const int width = 1920;
+        var mats = new Materials(game) { OfWeapon = true, PreviewWidth = width };
         var list = new List<(string Name, int Texture)>();
         var ofSkin = new Dictionary<string, int>();
         foreach (var weapon in Weapon.All.Select(w => w.Name).Append("Knife"))
@@ -70,7 +78,7 @@ static class Icons {
                         && game.TryLoadPackageObject<UTexture2D>(picture, out var t) ? mats.Tex(t) : -1;
                 if (i >= 0) list.Add((color, i));
             }
-        Save(output, mats, list, 1920);
+        Save(output, mats, list, width);
         Log.Step("What is behind the skins ready", $"{list.Count} colors, {list.Select(x => x.Texture).Distinct().Count()} pictures");
     }
 
@@ -91,7 +99,7 @@ static class Icons {
             starts[t] = end;
             end += Shown(t, out _, out _).Length;
         }
-        using (var w = new BinaryWriter(File.Create(output + ".partial"))) {
+        using (var w = new BinaryWriter(File.Create(output + ".partial", 1 << 20, FileOptions.SequentialScan))) {
             w.Write(System.Text.Encoding.ASCII.GetBytes(Tag));
             w.Write(list.Count);
             foreach (var (name, i) in list) {

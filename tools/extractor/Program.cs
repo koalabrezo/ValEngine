@@ -7,6 +7,7 @@ if (args.Length < 1) {
           refresh <data folder> <file>...                files that are already there, again
           weapons <data folder> <weapon>...              weapons and their skin lists
           skin <output.weapon> <chroma> <level>          one skin
+          skin-session <data folder>                     Collection worker, until the input pipe closes
           skins <output.skins> <weapon>                  skin list of a weapon
           skin-text <data folder> <first weapon>         optional local Chinese labels and pinyin
           table <output.txt>                             stats of the weapons
@@ -31,12 +32,23 @@ if (args.Length < 1) {
         """);
     return 2;
 }
+if (args[0] == "skin-session") Console.SetOut(Console.Error);  // stdout is the private reply pipe
 CUE4Parse.FileProvider.DefaultFileProvider p;
 try {
     p = Game.Open();
 } catch (SettingsException e) {
     Log.Step("Check the .env file", e.Message);
     return 3;
+}
+if (args[0] == "skin-session") return SkinSession.Run(p, args[1]);
+// Build read-only directories alongside geometry and UI work. Lazy publication
+// lets the first audio or material request join the same job if it is still busy.
+if (args[0] is "skin" or "weapons" or "worker" or "map" or "hud" or "bot" or "spike"
+    or "deathmatch" or "abilities" or "kill-banners" or "surfaces" or "voices" or "setup")
+    _ = Task.Run(() => AudioBanks.For(p));
+if (args[0] is "skin" or "weapons" or "worker" or "agents" or "hands") {
+    p.ReadShaderMaps = true;
+    _ = Task.Run(() => Paints.Prepare(p));
 }
 if (args[0] == "all")
     return Extract.Everything(p, args[1], args.ElementAtOrDefault(2));  // all skins at once: all <data folder> [part of the name]

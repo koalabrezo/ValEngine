@@ -122,7 +122,7 @@ static class Hud {
         using (var s = new BinaryWriter(File.Create(output + ".partial"))) {
             s.Write("TRUl"u8);
             s.Write(good);
-            s.Write(body.ToArray());
+            body.WriteTo(s.BaseStream);
             s.Write(Fonts.Length);
             foreach (var (name, f) in Fonts) {
                 var data = game.LoadPackageObject<UFontFace>("/Game/UI/Fonts/FinalFonts/" + f).FontFaceData?.Data

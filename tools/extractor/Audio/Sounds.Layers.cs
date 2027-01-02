@@ -17,7 +17,7 @@ sealed partial class Sounds {
 
     // varies: every recording a random container may choose, not only the first one
     public List<Voice> Layers(string evt, bool varies = false) {
-        Event(evt);
+        banks.Event(evt, false);
         var r = new List<Voice>();
         // returns how long it lasts, in seconds
         float Walk(uint id, float at, float db) {
