@@ -154,8 +154,9 @@ void App::leaveDrill() {
 
 // The keys of the drills made here: from playing one to changing it and back.
 void App::drillKeys() {
-    const bool changes = pressed[VK_F6] && !std::exchange(drillKeyDown, pressed[VK_F6]);
-    drillKeyDown = pressed[VK_F6];
+    const bool down = pressed[VK_F6] && !typed[VK_F6];  // not while somebody writes in the chat
+    const bool changes = down && !std::exchange(drillKeyDown, down);
+    drillKeyDown = down;
     if (drillFile.empty() || ui.shopOpen) return;
     if (editor && (changes || clicked[ActRestart])) playDrill(drillFile);
     else if (!editor && changes) editDrill(drillFile);
