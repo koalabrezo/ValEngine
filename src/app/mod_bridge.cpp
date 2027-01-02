@@ -22,10 +22,12 @@ namespace {
 
     // A WAV of 16 bits, of one or two channels.
     bool readWave(const std::filesystem::path& file, Variation& to) {
-        std::ifstream f(file, std::ios::binary);
         std::error_code e;
-        if (!f || std::filesystem::file_size(file, e) > 50'000'000 || e) return false;
-        const std::vector<char> all{std::istreambuf_iterator<char>(f), {}};
+        const auto bytes = std::filesystem::file_size(file, e);
+        std::ifstream f(file, std::ios::binary);
+        if (e || !f || bytes < 44 || bytes > 50'000'000) return false;
+        std::vector<char> all(static_cast<size_t>(bytes));
+        if (!f.read(all.data(), std::streamsize(bytes))) return false;
         const auto number = [&](size_t at, size_t size) {
             unsigned v = 0;
             std::memcpy(&v, all.data() + at, size);
@@ -254,8 +256,10 @@ void ModBridge::mouse(float& x, float& y, int& wheel) {
 
 // Read once, and kept until the mod goes; null when it cannot be played.
 SoundEvent* ModBridge::soundOf(const ModFile& who, const std::filesystem::path& file) {
-    const std::string key = "mod:" + who.id + ':' + file.string();
+    const std::string prefix = "mod:" + who.id + ':';
+    const std::string key = prefix + file.string();
     if (const auto known = sounds_.find(key); known != sounds_.end()) return known->second.get();
+    if (std::count_if(sounds_.begin(), sounds_.end(), [&](const auto& s) { return s.first.starts_with(prefix); }) >= 64) return nullptr;
     SoundVoice v;
     v.variations.resize(1);
     if (!readWave(file, v.variations[0])) return nullptr;
@@ -419,7 +423,7 @@ int ModBridge::block(const ModFile& who, int id, const Block& b) {
     if (!id) {
         if (blocks_.size() >= size_t(kBlocks)) return 0;
         id = nextBlock_++;
-    }
+    } else if (!blockOf(who, id)) return 0;
     blocks_[id] = {who.id, b};
     World& w = app.level.solids();
     if (b.stops == b.Nothing) return w.dropLoose(id), id;
@@ -496,9 +500,11 @@ float ModBridge::between() { return float(app.stepTime / kStep); }
 void ModBridge::pose(const Matrix& place, const ModPose& p) { posed = {place, p}; }
 
 std::string ModBridge::mesh(const ModFile& who, const std::string& name, const std::filesystem::path& file, const Matrix& place, const ModLook& look) {
-    const std::string key = "mod:" + who.id + ':' + name;
+    const std::string prefix = "mod:" + who.id + ':';
+    const std::string key = prefix + name;
     auto known = models_.find(key);
     if (known == models_.end()) {
+        if (std::count_if(models_.begin(), models_.end(), [&](const auto& m) { return m.first.starts_with(prefix); }) >= 64) return "a mod can load up to 64 models";
         known = models_.emplace(key, Model{}).first;
         known->second.reading = std::async(std::launch::async, [file, folder = who.folder] {
             Read r;

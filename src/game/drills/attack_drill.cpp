@@ -95,6 +95,7 @@ void AttackDrill::begin() {
     if (plan_.spike) spike_.emplace(*plan_.spike, true);
     drawn_.clear();
     actors_.clear();
+    away_.clear();
     std::vector<size_t> all(plan_.spots.size());
     for (size_t i = 0; i < all.size(); i++) all[i] = i;
     std::shuffle(all.begin(), all.end(), rng_);
@@ -263,7 +264,7 @@ bool AttackDrill::takePost(Actor& a, const Bot& b) {
 bool AttackDrill::isNearest(const Actor& a, size_t which) const {
     for (size_t i = 0; i < actors_.size() && i < away_.size(); i++) {
         const Actor& q = actors_[i];
-        if (&q != &a && q.came && !q.dead && q.turn == Actor::Holds && away_[i] < away_[which]) return false;
+        if (&q != &a && q.came && !q.dead && q.turn == Actor::Holds && away_[i] >= 0 && away_[i] < away_[which]) return false;
     }
     return true;
 }
@@ -315,8 +316,8 @@ bool AttackDrill::goDefuse(size_t which, Actor& a, Bot& b, bool sees, float dt) 
     }
     const float far = looks ? routes_.length(b.j.pos) : 0, spare = spike_->left() - needs - far / SpikeRun::kSpeed;
     if (a.turn == Actor::Holds) {
-        away_.resize(actors_.size());
-        if (looks) away_[which] = far;
+        away_.resize(actors_.size(), 1e9f);
+        if (looks) away_[which] = far >= 0 ? far : 1e9f;
         if (!fights && !somebodyGoes(a)) a.patience -= dt;
         if (hold(a, b) || fights || !looks || !b.j.onGround || far < 0 || spare < 0 || !isNearest(a, which)) return true;
         if (!a.run.begin(routes_, b.j.pos)) return true;

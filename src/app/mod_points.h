@@ -43,6 +43,7 @@ private:
     Weapon weapon_;  // the last one read, with the skin it has in the loadout
     bool opened_ = false;
     std::string reads_;
+    int readStall_ = 0;
     struct Sun { Vec3 from{1e9f, 0, 0}; float seen = 1, now = 1; };
     std::vector<Sun> suns_;  // of each call, in order
 };

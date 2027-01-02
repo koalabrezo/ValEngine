@@ -154,17 +154,21 @@ std::vector<ModFile> listMods(const fs::path& folder) {
 }
 
 fs::path modPath(const fs::path& folder, const std::string& name) {
-    if (name.empty() || name.size() > 200 || name.find_first_of("\\:*?\"<>|") != name.npos || name[0] == '/') return {};
+    if (name.empty() || name.size() > 200 || name.find_first_of("\\:*?\"<>|") != name.npos || name[0] == '/' || name.back() == '/') return {};
     for (const char c : name)
         if (static_cast<unsigned char>(c) < 32) return {};
-    for (const std::string& part : split(name, '/'))
-        if (part.empty() || part.back() == '.' || part[0] == '.') return {};
-    std::error_code e;
+    static constexpr const char* kDevices[]{"con", "prn", "aux", "nul", "com", "lpt"};
+    for (const std::string& part : split(name, '/')) {
+        if (part.empty() || part.back() == '.' || part[0] == '.' || part.back() == ' ' || part[0] == ' ') return {};
+        const std::string l = lower(part), stem = l.substr(0, l.find('.'));
+        for (const std::string d : kDevices)
+            if (stem == d || (d.size() == 3 && stem.size() == 4 && (d == "com" || d == "lpt") && stem.starts_with(d) && std::isdigit(static_cast<unsigned char>(stem[3])))) return {};
+    }
+    std::error_code e1, e2;
     const fs::path file = folder / fs::path(std::u8string(name.begin(), name.end()));
-    // a link inside the folder could still lead out of it
-    const fs::path home = fs::weakly_canonical(folder, e), real = fs::weakly_canonical(file, e);
+    const fs::path home = fs::weakly_canonical(folder, e1), real = fs::weakly_canonical(file, e2);
     const fs::path way = real.lexically_relative(home);
-    return e || way.empty() || *way.begin() == ".." ? fs::path{} : file;
+    return e1 || e2 || way.empty() || way == "." || way.is_absolute() || *way.begin() == ".." ? fs::path{} : real;
 }
 
 fs::path newModFolder(const fs::path& folder, const std::string& name) {
@@ -187,7 +191,7 @@ float ModChoices::value(const ModFile& m, const ModOption& o) const {
     const auto one = mods.find(m.id);
     if (one == mods.end()) return o.standard;
     const auto v = one->second.options.find(o.id);
-    if (v == one->second.options.end()) return o.standard;
+    if (v == one->second.options.end() || !std::isfinite(v->second)) return o.standard;
     if (o.kind == ModOption::Key) return std::clamp(std::floor(v->second), 0.f, float(kKeyCount - 1));
     if (o.kind == ModOption::Switch) return v->second > 0 ? 1.f : 0.f;
     return std::clamp(o.kind == ModOption::Choice ? std::floor(v->second) : v->second, o.least, o.most);
@@ -211,7 +215,11 @@ bool ModChoices::read(const fs::path& file) {
             ModValue& to = mods[p[1]].saved[p[2]];
             if (p[3] == "text") to = p[4];
             else if (p[3] == "is") to = p[4] == "true";
-            else to = std::strtod(p[4].c_str(), nullptr);
+            else {
+                char* end = nullptr;
+                const double d = std::strtod(p[4].c_str(), &end);
+                to = end != p[4].c_str() && !*end && std::isfinite(d) ? d : 0.;
+            }
         }
     }
     return true;

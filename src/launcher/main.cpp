@@ -52,20 +52,27 @@ static bool opens(HANDLE game, const fs::path& root) {
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     wchar_t self[32768];
-    GetModuleFileNameW(nullptr, self, 32768);
+    const DWORD got = GetModuleFileNameW(nullptr, self, 32768);
+    if (!got || got >= 32768) return 1;
     fs::path root = fs::path(self).parent_path();
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    const std::wstring map = argc > 1 ? argv[1] : L"Menu";  // no map: the main menu
+    std::wstring map = argc > 1 ? argv[1] : L"Menu";
     const bool wait = argc > 2 && std::wstring(argv[2]) == L"wait";
     LocalFree(argv);
+    if (map.empty() || map.size() > 100) map = L"Menu";
+    for (const wchar_t c : map)
+        if (!((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L' ' || c == L'_' || c == L'-')) {
+            map = L"Menu";
+            break;
+        }
 
-    // in the project folder, local/play-folder.txt says where the game is played: this one only opens that one
     std::error_code e;
     std::string player;
     std::getline(std::ifstream(root / L"local" / L"play-folder.txt"), player);
-    while (!player.empty() && strchr(" \t\r", player.back())) player.pop_back();
-    if (!player.empty() && fs::exists(fs::path(player) / L"play", e)) root = player;
+    while (!player.empty() && (player.back() == ' ' || player.back() == '\t' || player.back() == '\r')) player.pop_back();
+    const fs::path target(std::u8string(player.begin(), player.end()));
+    if (!player.empty() && fs::exists(target / L"play", e)) root = target;
 
     installNext(root, wait);
     fs::path game = root / L"play" / L"ValEngine.exe";

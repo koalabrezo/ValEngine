@@ -169,6 +169,11 @@ void Updater::State::prepare() {
         if (!placeOf(entry)) throw std::runtime_error(bad);
     }
     list.close();
+    if (!runTar(folder, L"-tvf package.zip", L"modes.txt")) throw std::runtime_error(bad);
+    std::ifstream modes(folder / L"modes.txt");
+    for (std::string entry; std::getline(modes, entry);)
+        if (!entry.empty() && entry[0] != '-' && entry[0] != 'd') throw std::runtime_error(bad);
+    modes.close();
     stop();
     if (!runTar(folder, L"-xf package.zip -C opened", L"log.txt")) throw std::runtime_error(trLater("The package could not be opened. Is there space on the disk?"));
     const fs::path opened = folder / L"opened", ready = folder / L"ready";
