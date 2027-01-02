@@ -141,6 +141,7 @@ void App::collectionReading(ImVec2 at, float wide) {
         art.text(HudArt::Regular, 9, {at.x, at.y + 36}, kit.shortened(HudArt::Regular, 9, extraction.name, wide), MenuKit::cream(.5f));
     } else {
         if (kit.button(tr("READ ALL SKINS"), at, size) || std::exchange(test.download, false)) {
+            if (!request.reading) reader.stop();
             extraction = {};
             extracting = extractor.init({"all", textOf(dataFolder)}) ? 0 : 2;
         }
@@ -199,6 +200,7 @@ void App::collectionSquare(ImVec2 at, const std::string& weaponName, const Skin*
 }
 
 void App::deleteAllSkins() {
+    reader.stop();
     if (extracting == 0) extractor.stop();
     const auto [gone, failed] = deleteSkins(dataFolder);
     // what is in hand was read before: back to the common look, or an old skin would go on being shown
