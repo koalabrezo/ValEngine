@@ -11,6 +11,7 @@ struct CrosshairLines {
     float offset = 3, opacity = .8f;  // separate: own vertical length
     bool movement = false, shot = true;
     float movementScale = 1, firingScale = 1;  // error that spreads the lines, and how much of it shows
+    bool operator==(const CrosshairLines&) const = default;
 };
 
 struct CrosshairLayer {
@@ -24,6 +25,7 @@ struct CrosshairLayer {
     bool noMinError = false;  // "Override Firing Error Offset With Crosshair Offset"
     CrosshairLines inside, outside{true, 2, 2, 2, false, 10, .35f, true, true, 1, 1};
     unsigned finalColor() const;  // 0xRRGGBB
+    bool operator==(const CrosshairLayer&) const = default;
 };
 
 struct ScopeCrosshair {
@@ -41,6 +43,7 @@ struct Crosshair {
     ScopeCrosshair scope;
     std::vector<std::pair<std::string, std::string>> others;  // keys we do not know: "P:x" and the value, returned on export
     const CrosshairLayer& layerFor(bool aiming) const { return aiming && !primaryWhenAiming ? sight : primary; }
+    void copyPrimary(bool copies);  // turned off for the first time, the one of aiming starts as the primary one
 };
 
 extern const unsigned kCrosshairColors[8];

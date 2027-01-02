@@ -16,6 +16,11 @@ static unsigned colorOf(int color, bool own, unsigned rgba) {
 unsigned CrosshairLayer::finalColor() const { return colorOf(color, customColor, rgba); }
 unsigned ScopeCrosshair::finalColor() const { return colorOf(color, customColor, rgba); }
 
+void Crosshair::copyPrimary(bool copies) {
+    primaryWhenAiming = copies;
+    if (!copies && sight == CrosshairLayer{}) sight = primary;  // nobody changed it yet
+}
+
 namespace {
     // One visit per key, in the order the game exports. The same list is used for reading and writing.
     struct Num {

@@ -111,10 +111,7 @@ void App::crosshairPage() {
             if (kit.onOff(tr("Disable Crosshair"), off)) settings.showCrosshair = off ? 0.f : 1.f;
             kit.onOff(tr("Use Advanced Options"), now.advanced);
             kit.onOff(tr("Override All Primary Crosshairs With My Primary Crosshair"), now.primaryForAll);
-            if (bool copies = now.primaryWhenAiming; kit.onOff(tr("Copy Primary Crosshair for Aim Down Sights"), copies)) {
-                now.primaryWhenAiming = copies;
-                if (!copies && now.sight.color == 0) now.sight = now.primary;
-            }
+            if (bool copies = now.primaryWhenAiming; kit.onOff(tr("Copy Primary Crosshair for Aim Down Sights"), copies)) now.copyPrimary(copies);
             break;
         }
         case 1:
