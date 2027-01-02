@@ -43,6 +43,6 @@ inline std::vector<Matrix> placed(const Model& m, const std::vector<Bone>& pose)
 }
 
 inline Matrix eyeOf(const Camera& c) {
-    const float cy = std::cos(c.yaw), sy = std::sin(c.yaw), cp = std::cos(c.tilt), sp = std::sin(c.tilt);
-    return {cy * cp, sy * cp, sp, 0, -sy, cy, 0, 0, -cy * sp, -sy * sp, cp, 0, c.eye.x, c.eye.y, c.eye.z, 1};
+    const auto [f, r, u] = c.axes();
+    return {f.x, f.y, f.z, 0, r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, c.eye.x, c.eye.y, c.eye.z, 1};
 }

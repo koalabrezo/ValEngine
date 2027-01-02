@@ -290,9 +290,9 @@ void paintCamera(const PaintFrame& q, float v[256][4]) {
         v[i][3] = e;
     };
     auto vector = [&](int i, const Vec3& a, float e) { line(i, a.x, a.y, a.z, e); };
-    const float cy = std::cos(q.cam.yaw), sy = std::sin(q.cam.yaw), cp = std::cos(q.cam.tilt), sp = std::sin(q.cam.tilt),
-        ty = std::tan((q.fov > 0 ? q.fov : q.cam.fovH) * .00872664626f) * 9 / 16, tx = ty * q.aspect;
-    const Vec3 f{cy * cp, sy * cp, sp}, r{-sy, cy, 0}, u{-cy * sp, -sy * sp, cp}, o = q.cam.eye;
+    const float ty = std::tan((q.fov > 0 ? q.fov : q.cam.fovH) * .00872664626f) * 9 / 16, tx = ty * q.aspect;
+    const auto [f, r, u] = q.cam.axes();
+    const Vec3 o = q.cam.eye;
     const float ff[3] = {f.x, f.y, f.z}, rr[3] = {r.x, r.y, r.z}, uu[3] = {u.x, u.y, u.z};
     // World seen from the camera to the screen, in the three copies the programs read; then the way back from the pixel.
     for (int b : {0, 4, 8}) {

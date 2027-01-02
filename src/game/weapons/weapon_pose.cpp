@@ -495,6 +495,44 @@ std::vector<Bone> Weapon::sample(const Anim& a, float t, bool repeats) const {
     return r;
 }
 
+// Evaluate only the camera track. Locomotion and firing already have their own view motion.
+Camera Weapon::animatedView(Camera base) const {
+    if (!item_ || away_ || leaving_ || display_ || action_.empty() || view_ >= 1) return base;
+    const Anim* a = anim(action_, 0);
+    const Anim* idle = anim(names::kIdle, 0);
+    if (!a || !idle || a->additive || idle->additive || a->q.empty() || idle->q.empty() || a->dur <= 0) return base;
+    const size_t index = size_t(model(0).bone("Camera"));
+    if (index >= idle->q.front().size() || index >= a->q.front().size()) return base;
+    const float t = inLoop(*a, time(*a));
+    const float fadeIn = phase_ > 0 ? 1.f : std::clamp(tAction_ / std::max(.05f, a->enters), 0.f, 1.f);
+    const float weight = std::min(fadeIn, a->left(t, .05f)) * (1 - view_);
+    if (weight <= 0) return base;
+
+    const float frame = std::clamp(t / a->dur, 0.f, 1.f) * float(a->q.size() - 1);
+    const size_t i = size_t(frame), j = std::min(i + 1, a->q.size() - 1);
+    const Bone& rest = idle->q.front()[index];
+    const Bone key = mix(a->q[i][index], a->q[j][index], frame - float(i));
+    Vec3 offset = (key.t - rest.t) * weight;
+    Quat delta = mix(Quat{}, key.r * inverse(rest.r), weight);
+    if (leftHanded) {
+        offset.y = -offset.y;
+        delta.x = -delta.x;
+        delta.z = -delta.z;
+    }
+    const auto [f, r, u] = base.axes();
+    const auto world = [&](Vec3 v) { return f * v.x + r * v.y + u * v.z; };
+    const Matrix rotation = matrix({delta, {}, {1, 1, 1}});
+    const Vec3 ahead = world({rotation[0], rotation[1], rotation[2]});
+    const Vec3 side = world({rotation[4], rotation[5], rotation[6]});
+    base.eye = base.eye + world(offset);
+    base.yaw = std::atan2(ahead.y, ahead.x);
+    base.tilt = std::atan2(ahead.z, std::hypot(ahead.x, ahead.y));
+    base.roll = 0;
+    const auto level = base.axes();
+    base.roll = std::atan2(dot(side, level.up), dot(side, level.right));
+    return base;
+}
+
 // Pose of a model. In layered skins the weapon comes from two poses: the common weapon's and the attachments', joined bone by
 // bone using the weight the skin declares.
 std::vector<Bone> Weapon::pose(int im, bool noShot) const {

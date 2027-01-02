@@ -18,7 +18,16 @@ struct Block {
 
 struct Camera {
     Vec3 eye;
-    float yaw = 0, tilt = 0, fovH = 103;
+    float yaw = 0, tilt = 0, fovH = 103, roll = 0;
+
+    struct Axes { Vec3 forward, right, up; };
+    Axes axes() const {
+        const float cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(tilt), sp = std::sin(tilt);
+        const Vec3 f{cy * cp, sy * cp, sp}, r{-sy, cy, 0}, u{-cy * sp, -sy * sp, cp};
+        if (!roll) return {f, r, u};
+        const float c = std::cos(roll), s = std::sin(roll);
+        return {f, r * c + u * s, u * c - r * s};
+    }
 };
 
 // The numbers that repeat the light of the game. Nobody changes them: they are not in the settings.
