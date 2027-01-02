@@ -204,6 +204,7 @@ private:
     // abilities.cpp
     bool usesAbilities() const;
     bool abilityInHand() const;  // the weapon is away
+    bool concussed() const;      // by the player's own ability (AbilitySight)
     bool returnsToUltimate() const;  // what Equip Last Used Weapon does now
     void noteHands();
     void pollAbilities();
@@ -212,7 +213,8 @@ private:
     void pushAbilities(Command& c, float step) const;
     void stepAbilities(const Command& c);
     void playAbilities();
-    void throwKnives(const AbilityShot& shot);
+    void abilityShot(const AbilityShot& shot);
+    void harmBots();
     void hudAbilities();
 
     // map_parts.cpp: doors, glass and plates

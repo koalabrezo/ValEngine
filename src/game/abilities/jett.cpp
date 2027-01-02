@@ -39,6 +39,14 @@ namespace {
     }
 }
 
+// Ability_Wushu_X_Dagger_Production: the same at any distance
+Damage Jett::shotDamage() const {
+    Damage d;
+    d.distance = {1, 0, 50, 0, 0};
+    d.regions = {1, 3, .85f};
+    return d;
+}
+
 void Jett::refill() {
     hands_ = back_ = Weapon;
     t_ = 0;
@@ -133,7 +141,7 @@ void Jett::answer(const AbilityInput& in, const Player& p) {
         jumpZ_ = p.onGround ? 0 : std::max(0.f, p.pos.z + p.height / 2 - p.output);
         take(Updraft);
         rise_ = 0;
-        say("updraft");
+        say("updraft", 0, {}, 1, true);
         return;
     }
     if (blocksWeapons()) return;
@@ -289,7 +297,8 @@ void Jett::beginDash(const AbilityInput& in, const Player&) {
     else dash_ = {std::cos(c.yaw), std::sin(c.yaw), 0};
     const float ahead = dash_.x * std::cos(c.yaw) + dash_.y * std::sin(c.yaw), left = dash_.x * -std::sin(c.yaw) + dash_.y * std::cos(c.yaw);
     // diagonals go with the side they are closest to; halfway, forward and back win
-    say(std::fabs(ahead) >= std::fabs(left) - .001f ? ahead > 0 ? "dash.forward" : "dash.reverse" : left > 0 ? "dash.left" : "dash.right");
+    say(std::fabs(ahead) >= std::fabs(left) - .001f ? ahead > 0 ? "dash.forward" : "dash.reverse" : left > 0 ? "dash.left" : "dash.right", 0, {}, 1,
+        true);
 }
 
 void Jett::knives(const AbilityInput& in, float dt) {

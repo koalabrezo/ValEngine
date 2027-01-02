@@ -114,6 +114,9 @@ public:
     // What hides without stopping anything: smoke. Whoever is inside one, or looks into it, sees only a little way.
     struct Veil { Vec3 center; float radius = 0; };
     std::vector<Veil> veils;
+    // And what hides as a wall does, between the feet a and b and as high as height over them: Neon's Fast Lane.
+    struct Screen { Vec3 a, b; float height = 0; };
+    std::vector<Screen> screens;
     bool sees(Vec3 from, Vec3 until) const;
     bool isOpen(Vec3 from, Vec3 until) const;  // the same without the smoke: no wall between, and the glass of one window is not one; two leave too little light
     // Lets the sight through the triangles that are this glass; raycast and through still find them. Returns how many they are.

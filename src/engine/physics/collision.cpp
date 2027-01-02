@@ -470,6 +470,16 @@ bool World::sees(Vec3 from, Vec3 until) const {
         const float b = dot(o, d) / away, h = b * b - c;
         if (h > 0 && b < 0 && -b - std::sqrt(h) < away) return false;
     }
+    for (const Screen& s : screens) {
+        // where the two lines cross seen from above, and then how high the sight is there
+        const Vec3 e = s.b - s.a, o = s.a - from;
+        const float den = d.x * e.y - d.y * e.x;
+        if (std::fabs(den) < 1e-6f) continue;
+        const float u = (o.x * e.y - o.y * e.x) / den, w = (o.x * d.y - o.y * d.x) / den;
+        if (u < 0 || u > 1 || w < 0 || w > 1) continue;
+        const float z = from.z + d.z * u, base = s.a.z + e.z * w;
+        if (z >= base && z <= base + s.height) return false;
+    }
     return isOpen(from, until);
 }
 

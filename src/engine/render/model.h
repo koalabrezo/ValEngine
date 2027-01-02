@@ -25,6 +25,13 @@ struct Model {
 struct ModelFrame { float vp[16], eye[4], sun[4], light[4], mark[128][4]; };
 
 Model readModel(FileReader& l, ID3D11Device* d, size_t materials);
+// A boneless model made while playing, drawn with the programs of the game for static meshes. uv: the four sets they read.
+struct MeshVertex {
+    Vec3 pos, normal, tangent;
+    float uv[4][2]{};
+};
+Model bonelessModel(ID3D11Device* d, const std::vector<MeshVertex>& v, const std::vector<uint32_t>& indices,
+    const std::vector<SectionCpu>& sections);
 SoundEvent readEvent(FileReader& l);
 std::vector<SoundEvent> readEvents(FileReader& l);
 std::vector<P<ID3D11ShaderResourceView>> createTextures(ID3D11Device* d, const std::vector<TextureCpu>& ts);

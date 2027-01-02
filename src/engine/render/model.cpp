@@ -18,6 +18,76 @@ int Model::bone(const char* n) const {
 
 static void c(HRESULT hr) { if (FAILED(hr)) throw std::runtime_error("Direct3D refused a model resource"); }
 
+// Boneless piece: uv, tangents and color also in buffers the rigid mesh program fetches. extra: the 64 bytes of each vertex.
+static void searches(ID3D11Device* d, const char* extra, int nv, Model& m) {
+    std::vector<float> uv, tg;
+    std::vector<UINT> color;
+    for (int i = 0; i < nv; i++) {
+        float f[16];
+        std::memcpy(f, extra + size_t(i) * 64, 64);
+        uv.insert(uv.end(), f + 7, f + 15);
+        tg.insert(tg.end(), {f[0], f[1], f[2], 0, f[3], f[4], f[5], f[6]});
+        UINT q;
+        std::memcpy(&q, f + 15, 4);
+        color.push_back(q);
+    }
+    const std::tuple<const void*, size_t, DXGI_FORMAT, UINT> qs[] = {{uv.data(), uv.size() * 4, DXGI_FORMAT_R32G32_FLOAT, 4},
+        {tg.data(), tg.size() * 4, DXGI_FORMAT_R32G32B32A32_FLOAT, 2},
+        {color.data(), color.size() * 4, DXGI_FORMAT_R8G8B8A8_UNORM, 1}};
+    for (int k = 0; k < 3 && nv > 0; k++) {
+        const auto& [data, tam, fmt, each] = qs[k];
+        const CD3D11_BUFFER_DESC bd(UINT(tam), D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_IMMUTABLE);
+        const D3D11_SUBRESOURCE_DATA sd{data, 0, 0};
+        P<ID3D11Buffer> b;
+        c(d->CreateBuffer(&bd, &sd, &b));
+        const CD3D11_SHADER_RESOURCE_VIEW_DESC vd(b.Get(), fmt, 0, UINT(nv) * each);
+        c(d->CreateShaderResourceView(b.Get(), &vd, &m.search[k]));
+    }
+}
+
+Model bonelessModel(ID3D11Device* d, const std::vector<MeshVertex>& v, const std::vector<uint32_t>& indices,
+    const std::vector<SectionCpu>& sections) {
+    Model m;
+    if (v.empty() || indices.empty()) return m;
+    m.names = {"Root"};
+    m.parents = {-1};
+    m.base = {Bone{}};
+    m.inverse = {Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+    std::vector<char> first(v.size() * 52), extra(v.size() * 64);
+    m.smallest = {1e9f, 1e9f, 1e9f};
+    m.largest = m.smallest * -1;
+    for (size_t i = 0; i < v.size(); i++) {
+        const MeshVertex& q = v[i];
+        const float a[] = {q.pos.x, q.pos.y, q.pos.z, q.normal.x, q.normal.y, q.normal.z, q.uv[0][0], q.uv[0][1]};
+        const unsigned char bones[4]{};
+        const float weights[] = {1, 0, 0, 0};
+        std::memcpy(first.data() + i * 52, a, 32);
+        std::memcpy(first.data() + i * 52 + 32, bones, 4);
+        std::memcpy(first.data() + i * 52 + 36, weights, 16);
+        float b[16] = {q.tangent.x, q.tangent.y, q.tangent.z, q.normal.x, q.normal.y, q.normal.z, 1};
+        std::memcpy(b + 7, q.uv, 32);
+        const UINT white = 0xFFFFFFFF;
+        std::memcpy(b + 15, &white, 4);
+        std::memcpy(extra.data() + i * 64, b, 64);
+        m.smallest = {std::min(m.smallest.x, q.pos.x), std::min(m.smallest.y, q.pos.y), std::min(m.smallest.z, q.pos.z)};
+        m.largest = {std::max(m.largest.x, q.pos.x), std::max(m.largest.y, q.pos.y), std::max(m.largest.z, q.pos.z)};
+    }
+    const UINT nv = UINT(v.size()), ni = UINT(indices.size());
+    const CD3D11_BUFFER_DESC vb(nv * 52, D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE),
+        vb2(nv * 64, D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE), ib(ni * 4, D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_IMMUTABLE);
+    D3D11_SUBRESOURCE_DATA s{first.data(), 0, 0};
+    c(d->CreateBuffer(&vb, &s, &m.vb));
+    s.pSysMem = extra.data();
+    c(d->CreateBuffer(&vb2, &s, &m.vb2));
+    s.pSysMem = indices.data();
+    c(d->CreateBuffer(&ib, &s, &m.ib));
+    searches(d, extra.data(), int(nv), m);
+    m.boxes.assign(1, {m.smallest, m.largest});
+    for (const SectionCpu& q : sections)
+        if (q.material >= 0 && q.start >= 0 && q.total > 0 && size_t(q.start) + size_t(q.total) <= indices.size()) m.sections.push_back(q);
+    return m;
+}
+
 Model readModel(FileReader& l, ID3D11Device* d, size_t materials) {
     Model m;
     auto bone = [&] {
@@ -66,32 +136,7 @@ Model readModel(FileReader& l, ID3D11Device* d, size_t materials) {
     l.p += size_t(nv) * 52;
     s.pSysMem = l.b.data() + l.p;
     c(d->CreateBuffer(&seesPlayer, &s, &m.vb2));
-    if (m.names.size() == 1) {
-        // boneless piece: uv, tangents and color also in buffers the rigid mesh program fetches
-        std::vector<float> uv, tg;
-        std::vector<UINT> color;
-        for (int i = 0; i < nv; i++) {
-            float f[16];
-            std::memcpy(f, l.b.data() + l.p + size_t(i) * 64, 64);
-            uv.insert(uv.end(), f + 7, f + 15);
-            tg.insert(tg.end(), {f[0], f[1], f[2], 0, f[3], f[4], f[5], f[6]});
-            UINT q;
-            std::memcpy(&q, f + 15, 4);
-            color.push_back(q);
-        }
-        const std::tuple<const void*, size_t, DXGI_FORMAT, UINT> qs[] = {{uv.data(), uv.size() * 4, DXGI_FORMAT_R32G32_FLOAT, 4},
-            {tg.data(), tg.size() * 4, DXGI_FORMAT_R32G32B32A32_FLOAT, 2},
-            {color.data(), color.size() * 4, DXGI_FORMAT_R8G8B8A8_UNORM, 1}};
-        for (int k = 0; k < 3 && nv > 0; k++) {
-            const auto& [data, tam, fmt, each] = qs[k];
-            const CD3D11_BUFFER_DESC bd(UINT(tam), D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_IMMUTABLE);
-            const D3D11_SUBRESOURCE_DATA sd{data, 0, 0};
-            P<ID3D11Buffer> b;
-            c(d->CreateBuffer(&bd, &sd, &b));
-            const CD3D11_SHADER_RESOURCE_VIEW_DESC vd(b.Get(), fmt, 0, UINT(nv) * each);
-            c(d->CreateShaderResourceView(b.Get(), &vd, &m.search[k]));
-        }
-    }
+    if (m.names.size() == 1) searches(d, l.b.data() + l.p, nv, m);
     l.p += size_t(nv) * 64;
     s.pSysMem = l.b.data() + l.p;
     c(d->CreateBuffer(&ib, &s, &m.ib));

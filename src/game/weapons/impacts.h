@@ -9,6 +9,8 @@
 
 class Impacts {
 public:
+    using Curve = std::vector<std::pair<float, float>>;  // (x, value), in order
+    static float at(const Curve& c, float x);  // straight between the points, flat beyond them
     bool init(Renderer& v, const std::wstring& file, std::string& error);
     bool isReady() const { return bool(data_); }
 
@@ -70,8 +72,6 @@ private:
     P<ID3D11ComputeShader> cs_;
     P<ID3D11Buffer> cbMede_, output_, recovery_;
     P<ID3D11UnorderedAccessView> uav_;
-    using Curve = std::vector<std::pair<float, float>>;
-    static float at(const Curve& c, float x);
 
     struct Line {
         Curve scale, markScale;

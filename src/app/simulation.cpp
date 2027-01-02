@@ -1,5 +1,6 @@
 // Keys, player movement and weapon, once per frame.
 #include "app/app.h"
+#include "game/abilities/concussion.h"
 #include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
@@ -216,6 +217,7 @@ void App::simulate() {
     else if (hand == 2) mov.weaponFactor = knife.ready() ? knife.speed() : 1;
     else if (weapon.ready())
         mov.weaponFactor = weapon.speed();
+    if (concussed()) mov.weaponFactor *= concussion::speed(abilities->sight.concuss);
     const double before = now();
     const World& world = level.world();
     int steps = 0;
@@ -354,6 +356,13 @@ void App::placeCamera() {
     camera.yaw = yaw + recoil.lateral * .0174532925f;
     camera.tilt = std::min(pitch + recoil.vertical * .0174532925f, 1.553f);
     camera.fovH = zoomedFov();
+    if (concussed()) {
+        // CameraShake_Global_Concussed turns what is seen, not the aim. Its roll is not applied: the camera has none. The yaw of UE
+        // goes to the right, ours to the left.
+        const concussion::Shake s = concussion::shake(abilities->sight.concuss, abilities->sight.concussFor);
+        camera.yaw -= s.yaw * .0174532925f;
+        camera.tilt = std::clamp(camera.tilt + s.pitch * .0174532925f, -1.553f, 1.553f);
+    }
     if (bots.fallen) leaveBody();
     modCamera();
 }
@@ -397,6 +406,7 @@ WeaponButtons App::handsButtons(bool fire) const {
     b.reload = valid[ActReload];
     b.inspect = valid[ActInspect];
     b.aim = !ui.shopOpen && valid[ActAim];
+    if (concussed()) b.aim = b.toggleAim = false;  // ZoomDisabled of Buff_Global_Concuss: held or toggled, the zoom goes
     return b;
 }
 
@@ -429,7 +439,7 @@ void App::updateWeapons() {
     playAbilities();
     const bool free = defuse.since < 0 && !abilityInHand();
     const Aim from = aim();
-    weapon.rates = mods.rules[RuleFireRate];
+    weapon.rates = mods.rules[RuleFireRate] * (concussed() ? concussion::fireRate(abilities->sight.concuss) : 1.f);
     weapon.recoils = mods.rules[RuleRecoil];
     weapon.spreads = mods.rules[RuleSpread];
     weapon.reloads = mods.rules[RuleReload];

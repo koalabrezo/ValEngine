@@ -47,6 +47,16 @@ public:
     enum class Finish { Game, Raw, Soft };  // tone curve: of the game, none (studies) or the long one of the rhythm mode
     // the tone curve and copy to the window; after this, only the interface
     void close(float exposure, Finish finish = Finish::Game, float glow = 0);
+    // A post process material of the game that is blended after the tone curve (its BlendableLocation is the default), over the
+    // picture that close left, before the interface. Only one is known, Concuss_Post, whose program this repeats: the picture is
+    // pulled toward the middle twice, by Warp and by Warp2 times the amount and by the red of its glow texture, the two and the
+    // picture itself are mixed (half of each pull, then 30% of the picture), and it loses its color by the amount, and in the glow
+    // by 0.45 times it.
+    struct Post {
+        ID3D11ShaderResourceView* glow = nullptr;
+        float amount = 0, warp = 0, warp2 = 0;
+    };
+    void post(const Post& p);
     // Between these two, what is drawn shows its own color on the screen, cut at white: the tone curve does not touch it and it
     // has no halo. Whatever comes later still goes over it.
     void beginScreenColors(float exposure);
@@ -90,7 +100,9 @@ private:
         P<ID3D11ShaderResourceView> reads;
     } flash_[kFlashes][3];
 
-    P<ID3D11PixelShader> psDownscale_, psBlur_;
+    P<ID3D11PixelShader> psDownscale_, psBlur_, psPost_;
+    P<ID3D11Texture2D> postCopy_;  // the screen after close, read by post
+    P<ID3D11ShaderResourceView> srvPostCopy_;
     P<ID3D11SamplerState> saC_;
     bool failed(HRESULT hr, const char* stage);
     P<ID3D11Device> dev_;
