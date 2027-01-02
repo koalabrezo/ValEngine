@@ -30,6 +30,10 @@ function Find-Tool([string]$name) {
 
 # Everything here is for Visual Studio, and the CMake of MinGW and of others builds with Ninja unless told otherwise.
 function Use-VisualStudio {
+    # what an earlier try with another generator left would be used again
+    foreach ($cache in "$build\CMakeCache.txt", "$root\third_party\CUE4Parse\CUE4Parse-Natives\builddir\CMakeCache.txt") {
+        if ((Test-Path $cache) -and !(Select-String $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=Visual Studio' -Quiet)) { Remove-Item $cache }
+    }
     $known = @(& (Find-Tool cmake) --help)
     if ($env:CMAKE_GENERATOR -like 'Visual Studio*' -or (!$env:CMAKE_GENERATOR -and $known -match '^\* Visual Studio')) { return }
     $version = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
