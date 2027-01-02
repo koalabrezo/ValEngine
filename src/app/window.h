@@ -1,5 +1,6 @@
 // The game window and what the person does to it. Windows calls windowProc, so its state is a single global: ui.
 #pragma once
+#include "app/ime.h"
 #include "engine/core/raw_mouse.h"
 #include <windows.h>
 #include <string>
@@ -13,6 +14,8 @@ struct UiState {
     bool quit = false, menuOpen = false, shopOpen = false,  // shopOpen: the buy menu
         chatTyping = false, focused = true, ready = false;
     RawMouse mouse;
+    WindowIme ime;
+    bool hanInput = false;
     long wheel[2]{};  // turns up and down since the last frame
     std::string chatChars;
     int chatWaits = 0;  // the key that opened the chat, until it is released: its message may come after the chat is already open

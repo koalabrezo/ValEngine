@@ -146,10 +146,11 @@ int App::run(HINSTANCE instance) {
             if (gameHud.art.ready()) gameHud.art.loadFonts();
             chineseInput = inChinese();
         }
-        // In English only the search field needs Chinese glyphs, and only after Han input.
-        if (!chineseInput && filter[0] && gameHud.art.ready()
-            && std::string_view(filter).find_first_of("\xe3\xe4\xe5\xe6\xe7\xe8\xe9") != std::string_view::npos) {
-            hud::mergeChinese(32, false, gameHud.art.font(HudArt::Regular));
+        // In English, load the extra glyphs only after typing Han or pasting a Chinese search.
+        if (!chineseInput && (ui.hanInput
+            || std::string_view(filter).find_first_of("\xe3\xe4\xe5\xe6\xe7\xe8\xe9") != std::string_view::npos)) {
+            hud::mergeChinese(16, false, ImGui::GetIO().Fonts->Fonts[0]);
+            if (gameHud.art.ready()) hud::mergeChinese(32, false, gameHud.art.font(HudArt::Regular));
             chineseInput = true;
         }
     }
@@ -183,6 +184,7 @@ bool App::openWindow(HINSTANCE instance) {
     MenuKit::style(dpi);
     hud::loadFonts();
     ImGui_ImplWin32_Init(window);
+    ui.ime.open(ui.unattended ? nullptr : window);
     ImGui_ImplDX11_Init(renderer.dev(), renderer.ctx());
     if (ui.unattended) {
         static std::string ours;  // the one of the computer stays as it is
@@ -440,6 +442,7 @@ bool App::frame() {
     leaveLoading();
     if (rhythm) rhythm->buildCanvas();
     ImGui::Render();
+    ui.ime.update(ui.focused && ui.captureAction < 0 && (ui.menuOpen || ui.shopOpen || ui.chatTyping));
     const double drawStart = now();
     gpuTimer.begin(renderer.dev(), renderer.ctx());
     renderWorld(isPlaying);
@@ -479,6 +482,7 @@ void App::close() {
     const bool saved = test.on || settingsFile.empty() || saveSettings(settings, settingsFile);
     if (!saved) message(tr("Could not save the settings."), "ValEngine", MB_ICONWARNING);
     ui.ready = false;
+    ui.ime.close();
     rhythm.reset();  // its canvas uses the interface
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();

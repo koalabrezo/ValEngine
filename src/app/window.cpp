@@ -22,6 +22,9 @@ std::wstring windowText(const std::string& text) {
 }
 
 static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (ui.ready && ui.ime.consumes(m, w)) return 0;
+    // Let Windows commit through WM_CHAR once, for both ImGui and the chat.
+    if (m == WM_IME_COMPOSITION || m == WM_IME_CHAR) return DefWindowProcW(h, m, w, l);
     // Releasing a key or button always goes to the interface: if the window closed before that (Esc, click on the weapon), it
     // thought the key was still down and the search erased or swallowed what was typed.
     const bool released = m == WM_KEYUP || m == WM_SYSKEYUP || m == WM_LBUTTONUP || m == WM_RBUTTONUP || m == WM_MBUTTONUP
@@ -39,6 +42,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             ui.mouse.read(l);  // what the buffer did not take
             break;
         case WM_CHAR:
+            if ((ui.chatTyping || ui.menuOpen || ui.shopOpen) && w >= 0x3400 && w <= 0x9fff) ui.hanInput = true;
             if (ui.chatTyping && ui.chatWaits && (ui.chatWaits != VK_RETURN || (l & (1 << 30)))) return 0;
             if (ui.chatTyping && w >= 32 && w != 127) {
                 // what is past the first 65536, as an emoji, comes in two halves
@@ -89,6 +93,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_KILLFOCUS:
             ui.focused = false;
+            ui.ime.blur();
             ui.menuOpen = true;
             ui.shopOpen = ui.holdsEscape = false;
             return 0;

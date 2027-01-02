@@ -1,6 +1,7 @@
 // The chat of the game: InGameChatScreen, SharedThreadedChatWidgetV3 and ChatMessageV2, with the colors of ChatMessageStyles. Closed, it
 // shows what just came, which fades; open, everything there is and, below, the bar where one types in the game.
 #include "app/game_hud/game_hud.h"
+#include "app/ime.h"
 #include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
@@ -137,18 +138,19 @@ void GameHud::drawChat(const ChatLog& chat, bool open, bool popups, const std::s
     art.text(HudArt::Regular, 12, {kLeft + kBefore, bar + (kBar - size.y) / 2}, name, colorOf(ChatLog::Channel::System));
     const float fieldLeft = kLeft + kBefore + 10 + size.x, fieldRight = kLeft + kWidth - 32;
     const float textY = bar + (kBar - size.y) / 2;
-    const bool blink = std::fmod(now_, 1.0) < 0.55;
+    float caret = fieldLeft;
     list->PushClipRect({fieldLeft * unit, bar * unit}, {fieldRight * unit, (bar + kBar) * unit}, true);
     if (draft.empty()) {
         art.text(HudArt::Regular, 12, {fieldLeft, textY}, hint, kHint);
-        if (blink) art.rect({fieldLeft, bar + 7}, {1.5f, kBar - 14}, kWords);
     } else {
         const float w = art.measure(HudArt::Regular, 12, draft).x;
         const float avail = std::max(10.f, fieldRight - fieldLeft - 4);
         const float shift = std::max(0.f, w - avail);
         art.text(HudArt::Regular, 12, {fieldLeft - shift, textY}, draft, kWords);
-        if (blink) art.rect({fieldLeft - shift + w + 1, bar + 7}, {1.5f, kBar - 14}, kWords);
+        caret = fieldLeft - shift + w + 1;
     }
+    imeCaret(caret * unit, (bar + 7) * unit, (kBar - 14) * unit);
+    if (std::fmod(now_, 1.0) < 0.55) art.rect({caret, bar + 7}, {1.5f, kBar - 14}, kWords);
     list->PopClipRect();
     art.image(art.find("chat_arrow"), {kLeft + kWidth - 27, bar + 4}, {24, 24}, {}, true, true);  // upside down while open
 }
