@@ -12,8 +12,11 @@ public:
     bool init(Renderer& v, const std::wstring& file, std::string& error);
     bool isReady() const { return bool(data_); }
 
+    void putSpray(Vec3 point, Vec3 normal, ID3D11ShaderResourceView* image);
+
     void clear() {
         marks_.clear();
+        sprays_.clear();
         darts_.clear();
         fresh_.clear();
         measuring_.clear();
@@ -126,6 +129,12 @@ private:
     };
 
     std::shared_ptr<Data> data_;
+    struct WallSpray {
+        Vec3 point, normal, right;
+        P<ID3D11ShaderResourceView> image;
+        float age = 0;
+    };
+    std::vector<WallSpray> sprays_;
     std::vector<Mark> marks_;
     std::vector<Dart> darts_;
     Particles fx_, sparks_;  // sparks_: what replaces the blood, drawn in the colors of the screen, as the game shows it

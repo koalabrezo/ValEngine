@@ -328,6 +328,7 @@ private:
     void collectionSlot(const std::string& weaponName, ImVec2 at, ImVec2 size);
     void collectionSkins();
     void collectionAgents();
+    void collectionSprays();
     void collectionReading(ImVec2 at, float wide);
     void collectionCard(ImVec2 at, ImVec2 size, const std::string& name);
     void collectionSquare(ImVec2 at, const std::string& weaponName, const Skin* look, bool isOpen, bool isWorn);
@@ -724,17 +725,35 @@ private:
     SkinPictures pictures;
     int page = MatchPage;
     std::array<int, kPages> subpage{};
+    // Spray catalogue
+    struct SprayEntry {
+        std::string uuid;
+        std::string name;
+        bool animated = false;
+    };
+
+    std::vector<SprayEntry> sprayCatalog;
+    std::string equippedSpray;
+    // Persistent spray wheel
+    std::array<std::string, 4> spraySlots{};
+    int activeSlot = 0;
+    std::string selectedSpray;
+    bool sprayCatalogLoaded = false;
+    char sprayFilter[192]{};
+
+    void loadSprayCatalog();
     struct Shelf {
         std::string weapon, color;  // open in the Collection, and the skin being looked at
         bool agents = false;
         std::string agent;
+        bool sprays = false;
     } shelf;
     // What the menu shows. When something else is chosen, this one goes away before the other comes.
     struct View {
         int page = 0;
         std::array<int, kPages> subpage{};
         Shelf shelf;
-        std::string whole() const { return std::to_string(page) + '/' + shelf.weapon + (shelf.agents ? "/agents" : ""); }
+        std::string whole() const { return std::to_string(page) + '/' + shelf.weapon + (shelf.sprays ? "/sprays" : shelf.agents ? "/agents" : ""); }
         std::string key() const { return whole() + '/' + std::to_string(subpage[size_t(page)]); }
     } seen;
     double seenAt = -9, leftAt = -1;  // the last frame of the menu; since when it goes away, -1: it does not
