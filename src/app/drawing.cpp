@@ -21,7 +21,12 @@ void App::standBody(float since) {
 }
 
 void App::renderWorld(bool advance) {
-    const Light light;
+    Light light;
+    // Live Material Quality + Cast Shadows adjustments (instant visual feedback, no restart needed)
+    const int matQ = int(settings.materialQuality);
+    if (matQ == 1) { light.sun = 1.12f; light.ambient = 1.05f; light.exposure = 1.04f; }
+    else if (matQ >= 2) { light.sun = 1.28f; light.ambient = 1.10f; light.exposure = 1.08f; }
+    if (settings.castShadows <= 0) { light.open = 1.85f; light.sun *= 0.85f; }
     const Camera& view = viewCamera();
     weapon.drawn.reset();
     knife.drawn.reset();
@@ -96,9 +101,15 @@ void App::renderWorld(bool advance) {
     if (usesAbilities() && !bots.fallen) abilityView.drawOver(renderer, spikeFrame);
     renderShowcase(light.exposure);
     const bool raw = Scene::study() > 0 && Scene::study() < 10;
-    // Bloom is off, as on VALORANT's low graphics. Only the space of the rhythm mode, which is ours, has it, and not in front of the video.
-    const float bloom = rhythm && !rhythm->showsVideo() ? light.bloom : 0.f;
-    const auto finish = raw ? Renderer::Finish::Raw : rhythm && !ui.menuOpen ? Renderer::Finish::Soft : Renderer::Finish::Game;
-    renderer.close(light.exposure, finish, test.on && test.bloom >= 0 ? test.bloom : bloom);
+    const int quality = int(settings.graphicsQuality);
+    float bloom = 0.f;
+    if (rhythm && !rhythm->showsVideo()) bloom = light.bloom;
+    else if (settings.bloom > 0) bloom = (quality >= 2) ? light.bloom * 1.15f : light.bloom * 0.70f;
+    const auto finish = raw ? Renderer::Finish::Raw
+        : ((rhythm && !ui.menuOpen) || settings.bloom > 0 || settings.materialQuality >= 1) ? Renderer::Finish::Soft
+        : Renderer::Finish::Game;
+    const float sharpness = (int(settings.textureQuality) == 0) ? -0.35f : (int(settings.textureQuality) >= 2 ? 0.85f : 0.0f);
+    renderer.close(light.exposure, finish, test.on && test.bloom >= 0 ? test.bloom : bloom,
+        settings.improveClarity, settings.vignette, sharpness);
     if (!editor && !level.isMenu && showsBanner()) banner.draw(renderer.ctx(), renderer.screenWidth(), renderer.screenHeight(), now());
 }

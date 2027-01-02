@@ -175,7 +175,32 @@ void App::videoPage() {
     int scale = int(settings.renderScale);
     if (kit.slider(tr("Render Scale"), scale, 50, 200, tr("Of the world only. Below 100: more FPS and less detail. Above it: smoother edges and fewer FPS."), nullptr, "%"))
         settings.renderScale = float(scale);
+    kit.section(tr("GRAPHICS QUALITY"));
+    int quality = int(settings.graphicsQuality);
+    if (kit.dropdown(tr("Quality Preset"), quality, {tr("Low"), tr("Medium"), tr("High"), tr("Custom")},
+        tr("Quickly sets all VALORANT graphics options below."))) {
+        settings.graphicsQuality = float(quality);
+        if (quality == 0) { settings.materialQuality = 0; settings.textureQuality = 0; settings.detailQuality = 0; settings.uiQuality = 0; settings.bloom = 0; settings.vignette = 0; settings.improveClarity = 0; settings.castShadows = 1; }
+        else if (quality == 1) { settings.materialQuality = 1; settings.textureQuality = 1; settings.detailQuality = 1; settings.uiQuality = 1; settings.bloom = 1; settings.vignette = 0; settings.improveClarity = 1; settings.castShadows = 1; }
+        else if (quality == 2) { settings.materialQuality = 2; settings.textureQuality = 2; settings.detailQuality = 2; settings.uiQuality = 2; settings.bloom = 1; settings.vignette = 1; settings.improveClarity = 1; settings.castShadows = 1; }
+    }
+    auto markCustom = [&] { settings.graphicsQuality = 3; };
+    int matQ = int(settings.materialQuality);
+    if (kit.dropdown(tr("Material Quality"), matQ, {tr("Low"), tr("Medium"), tr("High")}, tr("Sunlight, ambient fill, and exposure richness."))) { settings.materialQuality = float(matQ); markCustom(); }
+    int texQ = int(settings.textureQuality);
+    if (kit.dropdown(tr("Texture Quality"), texQ, {tr("Low"), tr("Medium"), tr("High")}, tr("Live sharpening and edge crispness on walls, floors, and skins."))) { settings.textureQuality = float(texQ); markCustom(); }
+    int detQ = int(settings.detailQuality);
+    if (kit.dropdown(tr("Detail Quality"), detQ, {tr("Low"), tr("Medium"), tr("High")}, tr("Stored for map extraction (VAL_DETAIL_QUALITY)."))) { settings.detailQuality = float(detQ); markCustom(); }
+    int uiQ = int(settings.uiQuality);
+    if (kit.dropdown(tr("UI Quality"), uiQ, {tr("Low"), tr("Medium"), tr("High")}, tr("Interface clarity tier."))) { settings.uiQuality = float(uiQ); markCustom(); }
+    if (kit.onOff(tr("Vignette"), settings.vignette, tr("Subtle dark edge framing like VALORANT."))) markCustom();
     kit.onOff(tr("VSync"), settings.vsync, tr("Locks presentation to your monitor refresh rate to eliminate tearing and smooth frame pacing."));
+    int aniso = int(settings.aniso);
+    kit.dropdown(tr("Anisotropic Filtering"), aniso, {"1x", "2x", "4x", "8x", "16x"}, tr("Texture clarity at shallow angles (16x active by default)."));
+    settings.aniso = float(aniso);
+    if (kit.onOff(tr("Improve Clarity"), settings.improveClarity, tr("Boosts contrast and vibrance for sharper enemy visibility."))) markCustom();
+    if (kit.onOff(tr("Bloom"), settings.bloom, tr("Adds soft glow around bright sunlit edges and weapon effects."))) markCustom();
+    if (kit.onOff(tr("Cast Shadows"), settings.castShadows, tr("Off lifts dark baked shadows for brighter visibility."))) markCustom();
     kit.section(tr("LIMIT FPS"));
     fps(tr("Max FPS in Game"), settings.gameFps);
     fps(tr("Max FPS in Menus"), settings.menuFps);

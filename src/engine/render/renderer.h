@@ -46,7 +46,7 @@ public:
     bool targets();  // clears and binds the work image, in linear light
     enum class Finish { Game, Raw, Soft };  // tone curve: of the game, none (studies) or the long one of the rhythm mode
     // the tone curve and copy to the window; after this, only the interface
-    void close(float exposure, Finish finish = Finish::Game, float glow = 0);
+    void close(float exposure, Finish finish = Finish::Game, float glow = 0, float clarity = 0, float vignette = 0, float sharpness = 0);
     // Between these two, what is drawn shows its own color on the screen, cut at white: the tone curve does not touch it and it
     // has no halo. Whatever comes later still goes over it.
     void beginScreenColors(float exposure);

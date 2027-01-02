@@ -147,15 +147,45 @@ float3 finished(int2 at, float3 halo) {
 }
 
 // bmin: 1 / size of the screen; bmax: size of the image of the world, and whether it is another one
+// color: x = improveClarity (0..1), y = vignette (0..1), z = sharpness (-1..1)
 float4 psF(float4 p : SV_Position) : SV_Target {
     float3 halo = light.y > 0 ? tFlash.SampleLevel(sFlash, p.xy * bmin.xy, 0).rgb * light.y : 0;
-    if (bmax.z == 0) return float4(finished(int2(p.xy), halo), 1);
-    // each point in its final color before they are mixed: a bright one would keep its edge jagged
-    float2 at = p.xy * bmin.xy * bmax.xy - .5, f = frac(at);
-    int2 a = int2(floor(at)), last = int2(bmax.xy) - 1;
-    float3 c[4];
-    for (int k = 0; k < 4; k++) c[k] = finished(clamp(a + int2(k & 1, k >> 1), 0, last), halo);
-    return float4(lerp(lerp(c[0], c[1], f.x), lerp(c[2], c[3], f.x), f.y), 1);
+    float3 outColor;
+    if (bmax.z == 0) outColor = finished(int2(p.xy), halo);
+    else {
+        // each point in its final color before they are mixed: a bright one would keep its edge jagged
+        float2 at = p.xy * bmin.xy * bmax.xy - .5, f = frac(at);
+        int2 a = int2(floor(at)), last = int2(bmax.xy) - 1;
+        float3 c[4];
+        for (int k = 0; k < 4; k++) c[k] = finished(clamp(a + int2(k & 1, k >> 1), 0, last), halo);
+        outColor = lerp(lerp(c[0], c[1], f.x), lerp(c[2], c[3], f.x), f.y);
+    }
+    // Live Texture Quality sharpening (subtle unsharp mask) when z != 0
+    if (abs(color.z) > 0.01 && bmax.z == 0) {
+        int2 ip = int2(p.xy);
+        int2 last = int2(1.0 / bmin.xy) - 1;
+        float3 nbr = (
+            tImg.Load(int3(clamp(ip + int2(1, 0), 0, last), 0)).rgb +
+            tImg.Load(int3(clamp(ip - int2(1, 0), 0, last), 0)).rgb +
+            tImg.Load(int3(clamp(ip + int2(0, 1), 0, last), 0)).rgb +
+            tImg.Load(int3(clamp(ip - int2(0, 1), 0, last), 0)).rgb) * 0.25;
+        float3 center = tImg.Load(int3(ip, 0)).rgb;
+        outColor = saturate(outColor + (center - nbr) * (color.z * 0.55));
+    }
+    // VALORANT Improve Clarity: crisp S-curve contrast + subtle vibrance boost
+    if (color.x > 0.01) {
+        float3 s = outColor * outColor * (3.0 - 2.0 * outColor);
+        outColor = lerp(outColor, s, 0.38 * color.x);
+        float lum = dot(outColor, float3(0.299, 0.587, 0.114));
+        outColor = saturate(lerp(lum.xxx, outColor, 1.0 + 0.18 * color.x));
+    }
+    // VALORANT Vignette: smooth screen-edge darkening
+    if (color.y > 0.01) {
+        float2 uv = p.xy * bmin.xy - 0.5;
+        float d = dot(uv, uv) * 2.2;
+        outColor *= lerp(1.0, saturate(1.0 - d * 0.55), color.y);
+    }
+    return float4(outColor, 1);
 }
 
 // The screen on the window, whatever the shape of each one. bmin: 1 / size of the window

@@ -466,10 +466,14 @@ sealed partial class Map(DefaultFileProvider game, string code) {
                 Ignore("outline of the targeting view");
                 continue;
             }
-            // "Detail Quality" on Low draws neither the medium nor the high ones: grass, papers, flowers, smoke. They still collide.
+            // "Detail Quality": default Low drops DM_Medium/DM_High props (grass, papers, flowers, smoke). Set VAL_DETAIL_QUALITY=medium or high to keep them.
             if (c.GetOrDefault<FName>("DetailMode").Text is {} detail && detail.Contains("::DM_") && !detail.EndsWith("DM_Low")) {
-                Ignore("not drawn on low detail");
-                continue;
+                var tier = Environment.GetEnvironmentVariable("VAL_DETAIL_QUALITY")?.ToLowerInvariant();
+                bool keep = (tier == "high") || (tier == "medium" && detail.EndsWith("DM_Medium"));
+                if (!keep) {
+                    Ignore("not drawn on low detail");
+                    continue;
+                }
             }
             if (StartsHidden(owner, c)) {
                 Ignore("hidden until its sequence plays");

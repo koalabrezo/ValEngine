@@ -22,6 +22,16 @@ struct Settings {
     float resolutionWidth = 0, resolutionHeight = 0;  // stretched to the window; 0: the one of the monitor
     float trueStretch = 0;  // the world is stretched too, and not only the interface
     float renderScale = 100;  // of the world, in %
+    float graphicsQuality = 0;  // preset: 0 Low, 1 Medium, 2 High, 3 Custom
+    float materialQuality = 0;  // 0 Low, 1 Medium, 2 High
+    float textureQuality = 2;   // 0 Low, 1 Medium, 2 High (crispness / sharpening)
+    float detailQuality = 0;    // 0 Low, 1 Medium, 2 High
+    float uiQuality = 2;        // 0 Low, 1 Medium, 2 High
+    float vignette = 0;         // 0 Off, 1 On
+    float bloom = 0;            // 0 Off, 1 On
+    float improveClarity = 0;   // 0 Off, 1 On
+    float castShadows = 1;      // 0 Off, 1 On
+    float aniso = 4;            // 0=1x, 1=2x, 2=4x, 3=8x, 4=16x
     float vsync = 0;  // 1: lock presentation to monitor refresh rate (eliminates tearing)
     float showHud = 1;  // off: only the crosshair and the kill banner stay
     float showChat = 1;  // off: no message comes up; its key still opens the chat, also without the HUD

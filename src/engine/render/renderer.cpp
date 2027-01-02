@@ -307,10 +307,10 @@ void Renderer::flash(float exposure) {
     ctx_->PSSetShaderResources(0, 2, nothing);
 }
 
-void Renderer::close(float exposure, Finish finish, float glow) {
+void Renderer::close(float exposure, Finish finish, float glow, float clarity, float vignette, float sharpness) {
     if (!rtvJ_) return;
     Constants c{};
-    if (finish == Finish::Raw) glow = 0;
+    if (finish == Finish::Raw) { glow = 0; clarity = 0; vignette = 0; sharpness = 0; }
     if (glow > 0) {
         ctx_->OMSetRenderTargets(0, nullptr, nullptr);
         flash(exposure);
@@ -323,6 +323,9 @@ void Renderer::close(float exposure, Finish finish, float glow) {
     c.bmax[2] = w_ != screenW_ || h_ != screenH_ ? 1.f : 0.f;
     c.light[2] = exposure;
     c.light[3] = float(finish);
+    c.color[0] = clarity;
+    c.color[1] = vignette;
+    c.color[2] = sharpness;
     D3D11_MAPPED_SUBRESOURCE map;
     if (FAILED(ctx_->Map(cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) return;
     std::memcpy(map.pData, &c, sizeof c);

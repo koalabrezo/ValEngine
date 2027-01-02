@@ -23,6 +23,16 @@ template <class F> static void fields(Settings& a, F f) {
     f("resolution_height", a.resolutionHeight, 0.f, 16384.f);
     f("true_stretch", a.trueStretch, 0.f, 1.f);
     f("render_scale", a.renderScale, 50.f, 200.f);
+    f("graphics_quality", a.graphicsQuality, 0.f, 3.f);
+    f("material_quality", a.materialQuality, 0.f, 2.f);
+    f("texture_quality", a.textureQuality, 0.f, 2.f);
+    f("detail_quality", a.detailQuality, 0.f, 2.f);
+    f("ui_quality", a.uiQuality, 0.f, 2.f);
+    f("vignette", a.vignette, 0.f, 1.f);
+    f("bloom", a.bloom, 0.f, 1.f);
+    f("improve_clarity", a.improveClarity, 0.f, 1.f);
+    f("cast_shadows", a.castShadows, 0.f, 1.f);
+    f("anisotropic_filtering", a.aniso, 0.f, 4.f);
     f("vsync", a.vsync, 0.f, 1.f);
     f("toggle_aim", a.toggleAim, 0.f, 1.f);
     f("toggle_scope", a.toggleScope, 0.f, 1.f);
