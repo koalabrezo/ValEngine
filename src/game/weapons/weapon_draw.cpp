@@ -1,5 +1,6 @@
 // Loose magazine, casings and the drawing of the weapon on screen.
 #include "game/weapons/weapon_internal.h"
+#include "game/ui/stray_shot.h"
 #include "engine/render/model_points.h"
 #include <random>
 
@@ -267,6 +268,54 @@ void Weapon::drawAir(Renderer& v, const Camera& cam, const Light& light, const V
     pi_.originals.depth(z, mk);
     flying_.draw(v, pi_.originals, cam);
     pi_.originals.depth(nullptr, nullptr);
+}
+
+void Weapon::drawStrayShot(Renderer& v, const Camera& cam, const StrayShot& shot, unsigned rgba) {
+    if (!vsStray_ || !psStray_) return;
+    ModelFrame q{};
+    cameraMatrix(cam, v.aspect(), q.vp);
+    const Vec3 front{q.vp[12], q.vp[13], q.vp[14]}, to = shot.landed - cam.eye;
+    const float depth = dot(front, to);
+    if (depth < 5 || dot(front, shot.aimed - cam.eye) < 5) return;
+    const bool wall = dot(shot.normal, shot.normal) > 0;
+    const Vec3 n = wall ? normalize(shot.normal) : normalize(to * -1);
+    if (dot(n, to) >= 0) return;
+    // World units, with a floor for long duels and a cap at point-blank range.
+    const float halfHeight = depth * std::tan(cam.fovH * .00872664626f) * 9 / 16;
+    const float radius = wall ? std::clamp(38.f, halfHeight * .064f, halfHeight * .09f) : halfHeight * .052f;
+    const auto set = [&](int i, Vec3 p, float w) {
+        q.mark[i][0] = p.x, q.mark[i][1] = p.y, q.mark[i][2] = p.z, q.mark[i][3] = w;
+    };
+    set(0, shot.landed, radius);
+    set(1, n, shot.opacity() * (float(rgba & 255) / 255));
+    const auto linear = [](unsigned byte) {
+        const float c = float(byte & 255) / 255;
+        return c <= .04045f ? c / 12.92f : std::pow((c + .055f) / 1.055f, 2.4f);
+    };
+    set(3, {linear(rgba >> 24), linear(rgba >> 16), linear(rgba >> 8)}, 0);
+    q.light[0] = wall ? 1.f : 0.f;
+    if (wall) {
+        // A short streak towards the intersection of the aim ray with the hit plane.
+        const Vec3 aim = normalize(shot.aimed - shot.from), d = shot.landed - shot.from;
+        const Vec3 along = aim * -dot(d, n) + d * dot(aim, n);
+        const float length = std::sqrt(dot(along, along)) / std::max(.01f, -dot(aim, n));
+        if (length > 1) set(2, normalize(along), std::min(3.f, length / radius));
+    }
+    ID3D11DeviceContext* x = v.ctx();
+    pi_.climb(x, pi_.cb.Get(), &q, sizeof q);
+    pi_.bind(x);
+    x->OMSetDepthStencilState(dsM_.Get(), 0);
+    x->OMSetBlendState(bl_.Get(), nullptr, ~0u);
+    x->IASetInputLayout(nullptr);
+    x->VSSetShader(vsStray_.Get(), nullptr, 0);
+    x->PSSetShader(psStray_.Get(), nullptr, 0);
+    ID3D11ShaderResourceView* z = v.readDepth(true);
+    x->PSSetShaderResources(0, 1, &z);
+    x->Draw(6, 0);
+    z = nullptr;
+    x->PSSetShaderResources(0, 1, &z);
+    v.readDepth(false);
+    x->OMSetBlendState(nullptr, nullptr, ~0u);
 }
 
 void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun) {

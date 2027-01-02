@@ -73,6 +73,9 @@ void App::renderWorld(bool advance) {
         if (level.sign) sign.draw(renderer, view, light.exposure, float(time));
     }
     impacts.draw(renderer, view, light, air, sunVisible, sun, reflection, advance ? dt : 0.f);
+    if (const StrayShot* shot = strayShot.shown(); shot && !rhythm && !editor && !level.isMenu && !ui.menuOpen
+        && settings.strayShot > 0 && settings.showHud > 0 && !(mods.rules[RuleNoHud] > 0))
+        weapon.drawStrayShot(renderer, view, *shot, settings.strayShotColor);
     const SpikeView::Frame inHands{camera, light, air, sunVisible, sun, reflection, advance ? dt : 0.f, settings.leftHanded > 0};
     spikeView.draw(renderer, spikeFrame);
     if (deathmatch()) deathmatchView.draw(renderer, spikeFrame);

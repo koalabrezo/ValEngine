@@ -185,6 +185,13 @@ void App::videoPage() {
     if (kit.dropdown(tr("Shooting Error"), error, {tr("Off"), tr("Text Only"), tr("Graph Only"), tr("Both Text and Graph")},
         tr("The firing error (yellow) and movement error (blue) of the last five seconds of shots, at the top right.")))
         settings.shootingError = float(error);
+    kit.onOff(tr("Stray Shot"), settings.strayShot,
+        tr("A flash on impact means you were still moving on your first shot. Stop before firing."));
+    if (settings.strayShot > 0) {
+        kit.inside(true);
+        kit.color(tr("Stray Shot Color"), settings.strayShotColor);
+        kit.inside(false);
+    }
     kit.endList();
 }
 
