@@ -611,7 +611,7 @@ void WorkshopPage::choosing(MenuKit& kit, const Local& local) {
     if (kit.side(tr("OPEN THE FOLDER"), MenuKit::Look::Plain, !published_.items.empty())) local.explorer(local.folder, sends);
     if (kit.side(!knows ? tr("CREATE A REPOSITORY") : isOnline ? tr("OPEN THE RELEASE") : tr("NEW RELEASE ON GITHUB"))) {
         if (knows) library_->page(page_);
-        local.browser(!knows ? "https://github.com/new" : list.substr(0, cut) + (isOnline ? "/releases/latest" : "/releases/new"));
+        local.browser(!knows ? "https://github.com/new" : list.substr(0, cut) + (isOnline ? "/releases/latest" : "/releases/new?tag=v1&title=Workshop"));
     }
     if (!publishNotice_.empty()) kit.sideText(publishNotice_);
     kit.sideText(tr("The game sends nothing by itself: you choose where the folder goes."));
@@ -627,7 +627,7 @@ void WorkshopPage::choosing(MenuKit& kit, const Local& local) {
         if (!sends.empty()) kit.note(many(sends.size(), tr(sends.size() == 1 ? "file" : "files")) + ": " + names(sends) + ".");
         if (isOnline && !leaves.empty()) kit.note(tr("Not needed there any more: ") + names(leaves) + ".");
         kit.note(isOnline ? tr("Edit your latest release, delete from it the files with these names, and drop the new ones. OPEN THE FOLDER has them selected.")
-            : tr("Make a release in your repository and drop all of them. OPEN THE FOLDER has them selected."));
+            : tr("Make a release in your repository, with a tag such as v1, and drop all of them. OPEN THE FOLDER has them selected."));
         if (kit.actions(tr("When you are done, the game will only ask for what changes"), "", {tr("IT IS DONE")}) == 0) {
             memory_.online = files_;
             publishNotice_ = workshop::remember(local.memory, memory_) ? "" : tr("It could not be saved.");
@@ -658,7 +658,7 @@ void WorkshopPage::choosing(MenuKit& kit, const Local& local) {
     kit.section(tr("YOUR REPOSITORY"));
     kit.text(tr("Link"), page_, sizeof page_, "github.com/name/repository");
     if (kit.settled() && knows) library_->page(page_);
-    kit.note(tr("It is free: a public repository of GitHub, and in it a release with every file of the folder. This link is your workshop, whatever you add to it later."));
+    kit.note(tr("It is free: a public repository of GitHub with a README, since an empty one cannot have releases, and in it a release with every file of the folder. This link is your workshop, whatever you add to it later."));
     kit.section(tr("IN THE FOLDER"));
     if (published_.items.empty()) kit.note(tr("Nothing yet."));
     for (const Item& i : published_.items) {

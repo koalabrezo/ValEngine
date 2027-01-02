@@ -9,8 +9,8 @@ Everybody keeps theirs in a repository of GitHub, and the player adds the links.
 1. In **WORKSHOP > PUBLISH**, tick one or several drills, press **CONTINUE** and press **PUT IN THE FOLDER**. Several at a time share the
    author and the description, and each one can have its own later. It all goes to `my workshop`,
    beside the game.
-2. Create a public repository of GitHub, with your usual account.
-3. In it, make a release and put **every file** of the folder in it.
+2. Create a public repository of GitHub, with your usual account and with a README: an empty one cannot have releases.
+3. In it, make a release, with a tag such as `v1` and not as a pre-release, and put **every file** of the folder in it.
 4. Your link is `github.com/name/repository`. Whoever adds it in **WORKSHOP > LINKS** sees what you publish.
 
 When you are done, press **IT IS DONE** in PUBLISH: from then on the game knows what is online.
