@@ -209,5 +209,6 @@ void App::hudAbilities() {
     h.killsNeeded = a.recharge.needed;
     // our choice: the fuel shows on the same bar, until the fuel widget of the game is read
     h.left = a.timer.whole > 0 ? a.timer.left / a.timer.whole : a.fuel >= 0 ? a.fuel : -1;
+    h.fuel = a.timer.whole <= 0 && a.fuel >= 0;
     gameHud.drawAbilities(h);
 }

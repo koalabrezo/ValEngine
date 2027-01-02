@@ -15,9 +15,9 @@ namespace {
     constexpr BallPaint::Sight kInSmoke{250, 100, 400, 175, {.116971f, .212231f, .296138f}, {.171441f, .250158f, .300544f}};
 
     // The bones of a model without its mesh.
-    void readBones(FileReader& l, Model& m) {
+    void readBones(FileReader& l, Model& m, bool mayBeNone = false) {
         const size_t bones = l.count(8);
-        if (!bones || bones > kMaxBones) throw std::runtime_error("bad bones");
+        if ((!bones && !mayBeNone) || bones > kMaxBones) throw std::runtime_error("bad bones");
         for (size_t i = 0; i < bones; i++) {
             m.names.push_back(l.text());
             m.parents.push_back(l.one<int>());
@@ -79,7 +79,7 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
     readMaterials(l, ts, o->mat);
     readPaints(l, pt, o->mat.size(), ts.size());
     readBones(l, o->arms);
-    readBones(l, o->held);
+    readBones(l, o->held, true);  // Neon holds nothing besides the arms
     o->many = l.one<int>();
     if (l.one<int>()) o->thing = readModel(l, d, o->mat.size());
     for (size_t left = l.count(36); left > 0; left--) {

@@ -115,6 +115,7 @@ public:
         int points = 0, pointsMost = 0;
         int kills = -1, killsNeeded = 0;  // of the third one; below 0: it does not need any now
         float left = -1;  // of the bar over them, from 0 to 1; below 0: none
+        bool fuel = false;  // the bar is of the fuel, not of the dash that waits for the key
     };
     void drawAbilities(const Abilities& a);
     void drawKills();

@@ -87,5 +87,5 @@ void GameHud::drawAbilities(const Abilities& a) {
     for (const float x : {at.x, at.x + kWide - 1}) art.rect({x, at.y}, {1, kHigh}, {});
     art.rect({at.x + kInside, at.y + kInside}, {kWide - 2 * kInside, kHigh - 2 * kInside}, {1, 1, 1, .2f});
     art.rect({at.x + kInside, at.y + kInside}, {(kWide - 2 * kInside) * a.left, kHigh - 2 * kInside}, kTime);
-    art.centered(HudArt::Regular, 8, {at.x + kWide / 2, at.y + kHigh + 10}, tr("[ PRESS AGAIN TO DASH ]"), HudColor{1, 1, 1, .5f});
+    if (!a.fuel) art.centered(HudArt::Regular, 8, {at.x + kWide / 2, at.y + kHigh + 10}, tr("[ PRESS AGAIN TO DASH ]"), HudColor{1, 1, 1, .5f});
 }
