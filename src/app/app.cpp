@@ -405,8 +405,10 @@ bool App::frame() {
     else if (isPlaying) simulate();
     else jumpRequested = false;
     placeCamera();
-    if (isPlaying && !editor) updateWeapons();
-    else triggerReleased = false;  // the click on "Resume" does not become a shot
+    if (isPlaying && !editor) {
+        updateWeapons();
+        deliverPendingShots();
+    } else triggerReleased = false;  // the click on "Resume" does not become a shot
     if (isPlaying) stepDeathmatch();
     seeSpike(isPlaying && drill && drill->wait() <= 0);
     if (rhythm) rhythmKills();

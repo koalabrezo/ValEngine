@@ -1137,8 +1137,8 @@ Hit Bots::strike(const Vec3& from, const Vec3& dir, const KnifeSwing& g, const W
     return a;
 }
 
-Hit Bots::shoot(const Vec3& from, const Vec3& dir, float until, const Damage& damage, float k, const BulletPath* walls,
-    bool pellet) {
+Hit Bots::checkShot(const Vec3& from, const Vec3& dir, float until, const Damage& damage, float k, const BulletPath* walls,
+    bool pellet, Tag* outTag) {
     constexpr float kHeard = 2500;
     if (pilot) pilot->heard(from);
     if (rules.shootBack && rules.hears)
@@ -1147,17 +1147,34 @@ Hit Bots::shoot(const Vec3& from, const Vec3& dir, float until, const Damage& da
     size_t which = 0;
     Hit a = aimAt(from, dir, until, k, &which);
     if (!a.found) return a;
+    a.agent = list[which].agent;
+    a.who = int(which);
     if (rules.headshotOnly && a.region != Head) {
         a.damage = 0;
-        a.agent = list[which].agent;
-        a.who = int(which);
         return a;
     }
     a.damage = damage.at(a.dist, a.region);
     if (walls) a.damage *= walls->left(a.dist);
     constexpr float kFar = 1000;  // from here on a pellet slows less
-    const bool slowed = walls && walls->left(a.dist) < 1, little = pellet && a.dist > kFar;
-    hurt(list[which], a, dir);
-    if (a.found) list[which].j.tag(slowed ? Tag::ThroughWall : little ? Tag::FarPellet : Tag::Bullet);
+    if (outTag) *outTag = walls && walls->left(a.dist) < 1 ? Tag::ThroughWall : pellet && a.dist > kFar ? Tag::FarPellet : Tag::Bullet;
     return a;
+}
+
+Hit Bots::applyShot(const Hit& planned, const Vec3& dir, Tag tag) {
+    if (!planned.found || planned.who < 0 || size_t(planned.who) >= list.size()) return {};
+    Bot& target = list[size_t(planned.who)];
+    if (!target.alive || target.agent != planned.agent) return {};
+    Hit a = planned;
+    if (a.damage > 0) {
+        hurt(target, a, dir);
+        if (a.found) target.j.tag(tag);
+    }
+    return a;
+}
+
+Hit Bots::shoot(const Vec3& from, const Vec3& dir, float until, const Damage& damage, float k, const BulletPath* walls,
+    bool pellet) {
+    Tag tag = Tag::Bullet;
+    const Hit planned = checkShot(from, dir, until, damage, k, walls, pellet, &tag);
+    return applyShot(planned, dir, tag);
 }

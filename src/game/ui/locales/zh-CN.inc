@@ -38,6 +38,8 @@
 {"Armor", "护甲"},
 {"Headshot Only", "仅限爆头"},
 {"Only headshots deal damage to bots.", "仅爆头对机器人造成伤害。"},
+{"Simulated Ping (RTT)", "模拟延迟 (RTT)"},
+{"Delays hit confirmation by RTT and bot sight of you by RTT/2 to match online VALORANT.", "按 RTT 延迟命中确认，并让机器人看到半个 RTT 前的位置，以模拟联机《无畏契约》的手感。"},
 {"Show Hitboxes", "显示命中判定框"},
 {"KILLS", "击杀"},
 {"Loop Kills From 1 to 5", "循环播放一至五杀特效"},
@@ -669,6 +671,7 @@
 {"GPU Render Time", "GPU 渲染耗时"},
 {"Used Physical Memory", "物理内存占用"},
 {"Speed", "移动速度"},
+{"Network RTT", "网络延迟"},
 {"New version", "新版本"},
 
 // match hud
