@@ -66,6 +66,19 @@ int main() {
     }
 
     {
+        const auto all = cmds.suggest("/");
+        check(all.size() == 5 && all[0].token == "help" && all[0].ownerName.empty(), "suggest('/') lists all commands with built-ins first");
+        const auto byPrefix = cmds.suggest("/h");
+        check(byPrefix.size() == 4 && byPrefix[0].token == "help", "suggest('/h') prioritizes prefix matches");
+        const auto byDesc = cmds.suggest("/head");
+        check(byDesc.size() == 2 && byDesc[0].token.find("hs") != std::string::npos, "suggest matches descriptions too");
+        const auto scoped = cmds.suggest("/aimcoach:");
+        check(scoped.size() == 2 && scoped[0].token == "aimcoach:hs", "suggest supports mod:cmd prefix");
+        check(cmds.suggest("/hs on").empty(), "suggest hides once arguments begin");
+        check(cmds.suggest("hello").empty(), "suggest hides for normal chat text");
+    }
+
+    {
         cmds.forgetOwner("other");
         check(cmds.matching(ChatCommands::parse("/hs")).size() == 1, "forgetOwner removes only that mod's commands");
         check(cmds.unregisterCommand("hud", "aimcoach"), "unregisterCommand removes single command");

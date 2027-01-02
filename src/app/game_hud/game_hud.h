@@ -3,6 +3,7 @@
 #pragma once
 #include "app/game_hud/hud_art.h"
 #include "engine/physics/collision.h"
+#include "game/ui/chat_commands.h"
 #include "game/ui/chat_log.h"
 #include "game/ui/shooting_error.h"
 #include <array>
@@ -127,7 +128,8 @@ public:
     void drawCards(const std::vector<Card>& cards, int goal, double clock);  // the best first
     void drawAnnouncement(const Announcement& a);
     void drawStreak(const Streak& s);
-    void drawChat(const ChatLog& chat, bool open, bool popups, const std::string& hint, const std::string& draft = "");  // popups: what comes while closed; hint/draft: in the bar
+    void drawChat(const ChatLog& chat, bool open, bool popups, const std::string& hint, const std::string& draft = "",
+        const std::vector<ChatSuggestion>& suggestions = {}, int selectedSuggestion = 0);  // popups: what comes while closed; hint/draft: in the bar
     void scrollChat(float notches);  // up, to what is older
     void drawVersion(const std::string& version);  // in the corner; it can be empty
     void drawOutcome(const Outcome& outcome);

@@ -90,11 +90,25 @@ namespace {
         }
         return rows;
     }
+    std::string fitText(const HudArt& art, HudArt::Face face, float points, const std::string& s, float maxW) {
+        if (maxW <= 8 || s.empty()) return "";
+        if (art.measure(face, points, s).x <= maxW) return s;
+        const float dots = art.measure(face, points, "..").x;
+        std::string out;
+        for (size_t k = 0, next; k < s.size(); k = next) {
+            next = Pen::after(s, k);
+            const std::string tryOut = out + s.substr(k, next - k);
+            if (art.measure(face, points, tryOut).x + dots > maxW) break;
+            out = tryOut;
+        }
+        return out.empty() ? "" : out + "..";
+    }
 }
 
 void GameHud::scrollChat(float notches) { chatScroll_ = std::max(0.f, chatScroll_ + notches * 40); }
 
-void GameHud::drawChat(const ChatLog& chat, bool open, bool popups, const std::string& hint, const std::string& draft) {
+void GameHud::drawChat(const ChatLog& chat, bool open, bool popups, const std::string& hint, const std::string& draft,
+    const std::vector<ChatSuggestion>& suggestions, int selectedSuggestion) {
     // on a screen that is not 16:9 the life comes closer to the corner: the chat goes over it
     const float up = kLeft + kWidth > art.width() / 2 - kLifeLeft ? kLifeTall : 0, top = kTop - up, bottom = kBottom - up;
     const float end = bottom - kBar - (open ? kFooter : 0);  // the place of the bar stays empty while closed: the messages never jump
@@ -151,4 +165,69 @@ void GameHud::drawChat(const ChatLog& chat, bool open, bool popups, const std::s
     }
     list->PopClipRect();
     art.image(art.find("chat_arrow"), {kLeft + kWidth - 27, bar + 4}, {24, 24}, {}, true, true);  // upside down while open
+
+    // Code-editor style command autocomplete popup right above the input bar.
+    if (suggestions.empty()) return;
+    constexpr int kMaxVisible = 7;
+    constexpr float kItemH = 24, kFootH = 18, kPadY = 4;
+    const int total = int(suggestions.size());
+    const int sel = std::clamp(selectedSuggestion, 0, total - 1);
+    const int shown = std::min(total, kMaxVisible);
+    int first = 0;
+    if (total > kMaxVisible) first = std::clamp(sel - kMaxVisible / 2, 0, total - kMaxVisible);
+
+    const float panelH = kPadY + float(shown) * kItemH + kFootH + 2;
+    const float panelY = bar - panelH - 4;
+    constexpr HudColor kPopBg{0.03f, 0.05f, 0.08f, 0.94f};
+    constexpr HudColor kPopAccent{0.18f, 0.84f, 0.78f, 0.95f};
+    constexpr HudColor kPopSelBg{0.18f, 0.84f, 0.78f, 0.20f};
+    constexpr HudColor kPopBorder{1, 1, 1, 0.12f};
+    constexpr HudColor kPopDesc{0.70f, 0.76f, 0.82f, 0.95f};
+    constexpr HudColor kPopOwner{0.42f, 0.78f, 0.76f, 0.85f};
+    constexpr HudColor kPopFoot{0.52f, 0.58f, 0.65f, 0.90f};
+
+    art.rect({kLeft, panelY}, {kWidth, panelH}, kPopBg);
+    art.rect({kLeft, panelY}, {kWidth, 2}, kPopAccent);
+    art.rect({kLeft, panelY + panelH - 1}, {kWidth, 1}, kPopBorder);
+
+    for (int i = 0; i < shown; i++) {
+        const int idx = first + i;
+        const ChatSuggestion& s = suggestions[size_t(idx)];
+        const bool isSel = idx == sel;
+        const float ry = panelY + kPadY + float(i) * kItemH;
+        if (isSel) {
+            art.rect({kLeft, ry}, {kWidth, kItemH}, kPopSelBg);
+            art.rect({kLeft, ry}, {3, kItemH}, kPopAccent);
+        }
+        const std::string cmdText = "/" + s.token;
+        const ImVec2 cmdSize = art.measure(HudArt::Medium, 11, cmdText);
+        const float textY = ry + (kItemH - cmdSize.y) / 2;
+        art.text(HudArt::Medium, 11, {kLeft + 10, textY}, cmdText, isSel ? kPopAccent : kWords);
+
+        float rightEdge = kLeft + kWidth - 10;
+        if (!s.ownerName.empty()) {
+            const std::string tag = "[" + s.ownerName + "]";
+            const ImVec2 tagSize = art.measure(HudArt::Regular, 9.5f, tag);
+            rightEdge -= tagSize.x;
+            art.text(HudArt::Regular, 9.5f, {rightEdge, ry + (kItemH - tagSize.y) / 2}, tag, kPopOwner);
+            rightEdge -= 8;
+        }
+        const float descX = kLeft + 10 + std::max(cmdSize.x + 10, 92.f);
+        if (!s.about.empty() && rightEdge > descX + 20) {
+            const std::string desc = fitText(art, HudArt::Regular, 10, s.about, rightEdge - descX);
+            if (!desc.empty()) {
+                const ImVec2 dSize = art.measure(HudArt::Regular, 10, desc);
+                art.text(HudArt::Regular, 10, {descX, ry + (kItemH - dSize.y) / 2}, desc, isSel ? kWords : kPopDesc);
+            }
+        }
+    }
+
+    const float footY = panelY + kPadY + float(shown) * kItemH + 1;
+    art.rect({kLeft + 8, footY}, {kWidth - 16, 1}, kPopBorder);
+    const std::string navHint = tr("Up/Down: select  |  Tab: complete  |  Enter: run");
+    const ImVec2 navSize = art.measure(HudArt::Regular, 9, navHint);
+    art.text(HudArt::Regular, 9, {kLeft + 10, footY + (kFootH - navSize.y) / 2}, navHint, kPopFoot);
+    const std::string counter = std::to_string(sel + 1) + "/" + std::to_string(total);
+    const ImVec2 cntSize = art.measure(HudArt::Medium, 9, counter);
+    art.text(HudArt::Medium, 9, {kLeft + kWidth - 10 - cntSize.x, footY + (kFootH - cntSize.y) / 2}, counter, kPopAccent);
 }

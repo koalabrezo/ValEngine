@@ -12,6 +12,12 @@ struct ChatCommand {
     std::string about;      // short description shown in /help
 };
 
+struct ChatSuggestion {
+    std::string token;      // command token without leading '/' (e.g. "hs" or "aimcoach:hs")
+    std::string ownerName;  // display name of owner (empty for built-in)
+    std::string about;      // short description
+};
+
 struct ParsedCommand {
     std::string modPrefix;  // optional owner id in "/mod:cmd"
     std::string name;       // normalized command name without '/'
@@ -37,6 +43,7 @@ public:
 
     std::vector<ChatCommand> list(const std::string& filter = "") const;
     std::vector<ChatCommand> matching(const ParsedCommand& parsed) const;
+    std::vector<ChatSuggestion> suggest(const std::string& draft) const;
     std::vector<std::string> candidates(const std::string& draft) const;
     std::string complete(const std::string& draft) const;
 
