@@ -174,8 +174,6 @@ sealed partial class Weapon {
             new("beam.summon", ParticleNamed("Sprinter_X_Equip_1P_LHand01"), "Held"),
             new("beam.summon", ParticleNamed("Sprinter_X_Equip_1P_RHand01"), "Held"),
             new("beam.summon", ParticleNamed("Sprinter_X_1P_Equip_HUD01"), "Camera"),
-            new("beam.start", ParticleNamed("Sprinter_X_1P_MuzzleFlash01"), "Camera"),
-            new("beam.start", ParticleNamed("Sprinter_X_1P_Beam01"), "Camera"),
             new("beam.overheat", ParticleNamed("Sprinter_X_OutOfAmmo_1P_LHand01"), "Held"),
         ],
         [("held", root + "Ability_X/Gun_Sprinter_X_HeavyLightningGun_Production"), ("sprint", root + "Ability_E/Ability_Sprinter_E_Sprint_Production")],
