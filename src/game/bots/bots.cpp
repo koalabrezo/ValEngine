@@ -545,7 +545,14 @@ void Bots::spot(Bot& b, const World& m, const Player& player) const {
         return;
     }
     // some of it is in sight of the player, its eyes are not: whoever holds the corner knows
-    const bool part = !b.seesPlayer && turned < kCorner && shows(b, m, eye);
+    // Behind a wall, where most of them are, every ray of shows is for nothing: there it only looks again after a moment.
+    constexpr float kAgain = 4 * kLooks;
+    b.showsIn = std::max(0.f, b.showsIn - kLooks);
+    bool part = false;
+    if (!b.seesPlayer && turned < kCorner && b.showsIn <= 0) {
+        part = shows(b, m, eye);
+        if (!part) b.showsIn = kAgain;
+    }
     // out of where it looks it takes longer to notice, and nothing is noticed behind it
     if (turned >= kView && turned < kCorner && (b.seesPlayer || part) && (turned < kSide || away < kCornerFar)) {
         b.aside += kLooks;

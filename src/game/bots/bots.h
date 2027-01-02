@@ -73,6 +73,7 @@ struct Bot {
     float aside = 0;  // lifelike: seconds with the player in sight, or seeing some of it, out of where it looks
     float lowers = 0;  // seconds it stays low, to see under what covers its eyes
     float leans = 0, shown = 0;  // lifelike: the side to step to, when a part of it is out of a corner that its eyes do not clear; seconds like that
+    float showsIn = 0;  // seconds until it asks again whether a part of it shows
     bool headHidden = false;  // sees the player, but not their eyes
     Vec3 sight;  // then, what it sees of them, from their feet
     bool seesPlayer = false, aimsAtHead = false, blocked = false, shooting = false;
