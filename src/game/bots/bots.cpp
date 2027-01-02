@@ -141,7 +141,7 @@ bool Bots::hideout(Bot& b, const World& m, const Vec3& eye, const Vec3& p) {
     for (float w : {150.f, 250.f})
         for (float s : {1.f, -1.f}) {
             const Vec3 q = p + side * (w * s);
-            if (!m.raycast(eye, q + high).found || !m.raycast(eye, q + middle).found) continue;
+            if (m.isOpen(eye, q + high) || m.isOpen(eye, q + middle)) continue;
             if (m.raycast(p + middle, q + middle, true).found || !m.raycast(q + Vec3{0, 0, 60}, q - Vec3{0, 0, 70}, true).found
                 || m.deeper(q + Vec3{0, 0, 60}, 42, 150).background > 1)
                 continue;
@@ -280,7 +280,10 @@ void Bots::chooseFoe(Bot& b, const World& m, const Player& player) {
     const Vec3 from = b.j.pos + Vec3{0, 0, head(b)};
     const auto seen = [&](int who) {
         const Player j = bodyOf(who, player);
-        return m.sees(from, j.pos + Vec3{0, 0, j.eye});
+        const Vec3 eye = j.pos + Vec3{0, 0, j.eye}, d = eye - from;
+        const float away = norm(d);
+        // nobody to fight behind a glass that stops the bullets
+        return m.sees(from, eye) && (away < 1 || reaches(m, from, d * (1 / away), away, b.gun));
     };
     if (mayFight(b, b.foe, player) && seen(b.foe)) {
         b.seesPlayer = true;
@@ -529,7 +532,7 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
     b.tFlash += dt;
     if (b.sprays) return spray(b, m, dt);
     const bool blind = !b.seesPlayer && b.guesses > 0;
-    if ((!b.seesPlayer && !blind) || b.stares > 0 || !b.aware || !rules.shootBack || (b.holdsFire && (!rules.lifelike || isSniper(b.gun)))) {
+    if (((!b.seesPlayer || b.barred) && !blind) || b.stares > 0 || !b.aware || !rules.shootBack || (b.holdsFire && (!rules.lifelike || isSniper(b.gun)))) {
         b.tSees = 0;
         b.shooting = false;
         b.error = rules.error;
@@ -733,7 +736,7 @@ void Bots::walk(Bot& b, const World& m, const Vec3& eye, bool looks, float dt, C
     if (looks)
         b.blocked = m.raycast(b.j.pos + Vec3{0, 0, 100}, ahead + Vec3{0, 0, 100}, true).found
             || !m.raycast(ahead + Vec3{0, 0, 60}, ahead - Vec3{0, 0, 70}, true).found
-            || (b.mode != Peeking && m.raycast(eye, b.j.pos + dir * 100 + Vec3{0, 0, 150}).found);
+            || (b.mode != Peeking && !m.isOpen(eye, b.j.pos + dir * 100 + Vec3{0, 0, 150}));
     if (b.blocked) {
         b.blocked = false;
         if (b.mode == MoveAfterShooting) b.side = -b.side;
@@ -835,7 +838,12 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         } else {
             if (overlooks) wonder(b, m, eye, dt);
             else b.doubts = b.stares = b.trusts = 0;
-            if (looks) b.seesPlayer = (!overlooks || b.doubts > 0) && m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
+            if (looks) {
+                const Vec3 from = b.j.pos + Vec3{0, 0, head(b)}, d = eye - from;
+                const float away = norm(d);
+                b.seesPlayer = (!overlooks || b.doubts > 0) && m.sees(from, eye);
+                b.barred = b.seesPlayer && away > 1 && !reaches(m, from, d * (1 / away), away, b.gun);
+            }
             if (overlooks && b.doubts <= 0) b.seesPlayer = b.aware = false;
         }
         const Player foe = bodyOf(b.foe, player);
@@ -894,7 +902,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         }
         b.feet.pace = pace;
         b.feet.landing = landing;
-        if (const Foot foot = b.feet.step(b.ant, b.j, mov, dt); foot != Foot::None) steps.push_back({b.j.pos, foot, b.agent});
+        if (const Foot foot = b.feet.step(b.ant, b.j, c, mov, dt); foot != Foot::None) steps.push_back({b.j.pos, foot, b.agent});
         animate(b, dt);
         if (pilot && b.alive && pilot->arrived(which, b)) {
             b.alive = b.exists = false;
@@ -1139,6 +1147,12 @@ Hit Bots::shoot(const Vec3& from, const Vec3& dir, float until, const Damage& da
     size_t which = 0;
     Hit a = aimAt(from, dir, until, k, &which);
     if (!a.found) return a;
+    if (rules.headshotOnly && a.region != Head) {
+        a.damage = 0;
+        a.agent = list[which].agent;
+        a.who = int(which);
+        return a;
+    }
     a.damage = damage.at(a.dist, a.region);
     if (walls) a.damage *= walls->left(a.dist);
     constexpr float kFar = 1000;  // from here on a pellet slows less

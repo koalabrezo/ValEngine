@@ -22,6 +22,7 @@ struct FakeClick {
 // --test <folder> <fps> <menu 0|1> [map] [x y z yaw]: walks by itself for 3 s, measures the FPS, saves the image and closes.
 // The VAL_* variables below change what the test does; docs/TESTING.md lists them.
 struct TestOptions {
+    static constexpr double kHearFrom = 4, kHearEvery = 1.5;  // seconds, of VAL_HEAR
     bool on = false;
     std::filesystem::path folder;  // where the results go
     float fps = 0;
@@ -56,12 +57,16 @@ struct TestOptions {
     int tab = -1, subtab = 0;
     std::string collection;  // weapon to open in the Collection, or "Agent"
     std::wstring skinSearch;  // VAL_SKIN_SEARCH can include text outside the system code page
-    bool toggle = false;
+    bool toggle = false, wheelTakes = false;
     bool refresh = false;  // reads again what is of an older version
     std::string updateFrom;  // where the new versions are, instead of GitHub: http://127.0.0.1:<port>
     bool update = false;  // presses the update button at 2 s
     double shotAt = 2.8;
+    double dieAt = 0;  // VAL_DIE: the player falls at this second, and stays there
+    std::vector<std::string> hear;  // where the steps come from, one after the other
+    std::string hrtf, speakers, volumes;
     bool noEffects = false, download = false;
+    int shootingError = 0;  // as the setting of the same name
     float bloom = -1;
     std::vector<std::pair<std::string, float>> sequence;  // VAL_THEN="inspect 1.5 reload 6"
     std::string strip;  // VAL_STRIP="equip 0.1 0.3 0.5"

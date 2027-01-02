@@ -20,7 +20,7 @@ void App::portalSound(size_t which, const Vec3& at, bool own) {
     if (!hasSound) return;
     const Vec3 d = at - camera.eye;
     if (own) sound.play(s.event);
-    else sound.playDistant(s.event, s.curves, std::sqrt(dot(d, d)), sideOf(at, camera.eye));
+    else sound.playDistant(s.event, s.curves, std::sqrt(dot(d, d)), directionOf(at, camera.eye));
 }
 
 // In each step of the movement, after it.

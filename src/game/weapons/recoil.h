@@ -21,8 +21,8 @@ public:
     void reset(unsigned seed);
     void step(float dt, const ShotState& e);
     // Deviation of each bullet of the shot relative to the aim; then adds the shot to the burst. alt: alternate fire.
-    // lag: how long ago, within the frame, the shot was fired
-    std::vector<Deviation> fire(const ShotState& e, bool alt = false, float lag = 0);
+    // lag: how long ago, within the frame, the shot was fired. shotError: its firing, movement and total error, in degrees.
+    std::vector<Deviation> fire(const ShotState& e, bool alt = false, float lag = 0, std::array<float, 3>* shotError = nullptr);
     float error(const ShotState& e, bool alt = false) const;  // current maximum opening of the cone
     float errorShare(const ShotState& e, bool alt = false) const;  // 0 to 1, up to the largest opening of the burst
     std::array<float, 3> errors(const ShotState& e, bool alt = false) const;  // from shots only, from movement only and total

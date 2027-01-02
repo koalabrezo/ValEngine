@@ -84,7 +84,7 @@ void App::generalPage() {
 void App::keyRow(Action a) {
     auto& slots = settings.keys.t[size_t(a)];
     const int box = kit.keys(tr(kActionInfos[size_t(a)].name), tr(keyName(slots[0])), tr(keyName(slots[1])), ui.captureAction == a ? ui.captureSlot : -1);
-    if (box < 0 || ui.captureAction >= 0) return;
+    if (box < 0 || ui.captureAction >= 0 || ui.captureRest) return;
     if (box >= 2) slots[size_t(box - 2)] = 0;
     else {
         ui.captureAction = a;
@@ -121,7 +121,8 @@ void App::controlsPage() {
             kit.pair(tr("Sniper Rifle Aim"), settings.toggleScope, tr("Hold"), tr("Toggle"));
             for (const Action a : {ActReload, ActInspect}) keyRow(a);
             kit.section(tr("EQUIP"));
-            for (const Action a : {ActPrimary, ActSecondary, ActMelee, ActLastWeapon}) keyRow(a);
+            for (const Action a : {ActPrimary, ActSecondary, ActMelee, ActLastWeapon, ActNextWeapon, ActPreviousWeapon}) keyRow(a);
+            kit.onOff(tr("Cycle to Next/Prev Weapon Wraps Inventory"), settings.cycleWraps, tr("After the knife comes the primary weapon again."));
             kit.pair(tr("Auto-Equip Prioritizes"), settings.autoEquip, tr("Most Recent"), tr("Strongest"), tr("Which weapon comes back after an ability or the spike."));
             break;
         default:
@@ -180,18 +181,35 @@ void App::videoPage() {
     fps(tr("Max FPS in Menus"), settings.menuFps);
     kit.section(tr("STATS"));
     kit.onOff(tr("Show FPS and Speed"), settings.showInfo);
+    int error = int(settings.shootingError);
+    if (kit.dropdown(tr("Shooting Error"), error, {tr("Off"), tr("Text Only"), tr("Graph Only"), tr("Both Text and Graph")},
+        tr("The firing error (yellow) and movement error (blue) of the last five seconds of shots, at the top right.")))
+        settings.shootingError = float(error);
     kit.endList();
 }
 
 void App::audioPage() {
     kit.beginList("audio", MenuKit::kTop);
     kit.section(tr("GAME"));
-    const auto volume = [&](const char* name, float& v) {
+    const auto volume = [&](const char* name, float& v, const char* hint = nullptr) {
         float hundred = v * 100;
-        if (kit.slider(name, hundred, 0, 100, 0)) v = hundred / 100;
+        if (kit.slider(name, hundred, 0, 100, 0, hint)) v = hundred / 100;
     };
     volume(tr("Overall Volume"), settings.volume);
+    volume(tr("Sound Effects Volume"), settings.effectsVolume, tr("Weapons, footsteps, abilities, the spike and the menus."));
+    volume(tr("Voice-over Volume"), settings.speechVolume, tr("The announcer, the agents and the skins that speak."));
     kit.onOff(tr("Announcer and Agent Voices"), settings.narration);
+    int speakers = settings.mono();
+    if (kit.dropdown(tr("Speaker Configuration"), speakers, {tr("Stereo"), tr("Mono")}, tr("Mono: both sides play the same. The music of the rhythm mode stays as it is.")))
+        settings.speakers = float(speakers);
+    const bool can = sound.canHrtf();
+    bool around = can && settings.usesHrtf();
+    kit.enabled(can && !settings.mono());
+    if (kit.onOff(tr("Simulate Surround Sound (HRTF)"), around, !can ? tr("It could not be started.")
+            : settings.mono() ? tr("Needs the stereo configuration.")
+            : tr("As in the game, the footsteps of the others are heard all around the head: ahead or behind, above or below. Only for stereo headphones, with any other 3D sound off.")))
+        settings.hrtf = around ? 1.f : 0.f;
+    kit.enabled(true);
     if (!hasSound) kit.note(soundError);
     kit.section(tr("RHYTHM"));
     volume(tr("Music Volume"), settings.musicVolume);

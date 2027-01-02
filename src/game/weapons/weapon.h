@@ -5,6 +5,7 @@
 #include <ostream>
 #include "engine/render/model.h"
 #include "game/weapons/hands.h"
+#include "game/weapons/held_gun.h"
 #include "game/weapons/look_spring.h"
 #include "game/weapons/penetration.h"
 #include "game/weapons/recoil.h"
@@ -146,6 +147,8 @@ public:
     ID3D11ShaderResourceView* reflection() const { return item_ ? item_->base->reflection.Get() : nullptr; }
     // Called on every shot with all its bullets. The receiver marks those that hit someone. false: fragments of the same shot.
     std::function<void(std::vector<Bullet>&, const Damage&, bool isNew)> onShoot;
+    // Called on every shot with its firing and movement error, in degrees, as the Shooting Error graph shows them.
+    std::function<void(float firing, float movement)> onShotError;
     // The faces each bullet crossed before stopping or hitting someone; when connected, the simple mark is not used.
     std::function<void(const Bullet&, const Touch&)> onImpact;
     // How the weapon in hand goes through walls; without it the first one stops the bullet.
@@ -171,6 +174,9 @@ public:
     std::function<void(std::shared_ptr<SoundEvent> line, int priority)> onSpeak;  // the skin has something to say; see VoiceLine
     const WeaponEffects* skinEffects() const { return item_ && item_->skinPack ? &item_->skinPack->fx : nullptr; }
     std::string skinColor() const;  // skinColor: name of the color in use; empty, common weapon
+    // The one in use, or one used before, as a body holds it. Without parts when it has no skin or that skin (color, as in
+    // skinColor) is not loaded. side: see ask; only for one used before
+    HeldGun asSeen(const std::string& name, const std::string& color, unsigned side) const;
     bool speaks() const { return item_ && item_->skinPack && !item_->skinPack->voice.empty(); }  // the skin says its own lines on a kill
     void silentKill();  // only the counter and the effects of the skin: no sound, voice or banner
     // one sound per consecutive kill, the skin's if it has one. plain: something else killed, and it is the common one
@@ -408,6 +414,7 @@ private:
         bool turned = false;  // same model: only the action still belongs to the old form, and they trade when it ends
     };
 
+    static std::string colorOf(const std::wstring& skin);  // of a skin file
     void putOut();  // nothing the weapon had lit crosses the time it spent out of the hand
     void changeForm();
     void settleForm();

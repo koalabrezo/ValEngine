@@ -27,8 +27,11 @@ private:
         Did last;
         int seeks = -1;  // the part whose switch it walks to
         float sought = 0;  // for how long, seconds
+        Vec3 leaves, hangsAt;  // where it gets off the rope, and the last place it got to on it
+        float hangs = 0;  // for how long it is at hangsAt, seconds
+        float noRope = 0;  // seconds until it takes another
     };
-    void climb(Player& j, Command& c, const World& world) const;
+    void climb(User& u, Player& j, Command& c, const World& world, float dt) const;
     Did door(User& u, const Player& j, const Vec3& to, const World& world);
     Did toSwitch(User& u, const Player& j);
     const MapCpu* map_ = nullptr;

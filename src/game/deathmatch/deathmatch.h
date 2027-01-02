@@ -20,7 +20,8 @@ class Deathmatch : public Drill {
 public:
     static constexpr int kBots = 13, kFighters = kBots + 1;  // the player is the first fighter, and the bot k is the fighter k + 1
     static constexpr int kGoal = 40, kLeastGoal = 5, kMostGoal = 100;
-    static constexpr float kStarts = 5, kRound = 540, kRespawn = 1.5f, kSafe = 5, kShown = 3;  // seconds; the last one, until the next match, is ours
+    static constexpr float kStarts = 5, kRound = 540, kRespawn = 1.5f, kSafe = 5, kPrepares = 1.5f, kShown = 3;  // seconds; the last two are ours: a bot that comes
+        // back stays where it is, protected, so that its sound and its look come before it; and until the next match
     static constexpr int kAmmo = 30;  // bullets of a kill, in the magazine and in the reserve
     static constexpr float kAmmoAfter = .1f;  // seconds after it
 
@@ -103,6 +104,7 @@ private:
         BotGun gun = BotGun::Vandal;
         Instincts instincts;
         std::optional<SpikeRun> run;
+        float prepares = 0;  // seconds until it moves, sees or shoots in this life
         float rests = 0, lost = 9, swings = 0;  // seconds: it stays where it is, without fighting, and until it stops to shoot
         float looks = 0, pitch = 0, life = 0;
         Senses senses;

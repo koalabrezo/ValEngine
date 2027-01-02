@@ -11,6 +11,8 @@ ValEngine is under the [GNU GPL 3.0](LICENSE). It uses the software below, each 
 | [Lua](https://www.lua.org) 5.4.8, without its io, os, package and debug libraries | MIT | running the mods |
 | [ww2ogg](https://github.com/hcs64/ww2ogg), only its codebooks | BSD 3-Clause | sounds |
 | [NVorbis](https://github.com/NVorbis/NVorbis) | MIT | sounds |
+| [Resonance Audio](https://github.com/resonance-audio/resonance-audio), only the filters and the method of its binaural decoder | Apache 2.0 | HRTF |
+| [SADIE database](https://www.york.ac.uk/sadie-project/database.html) of the University of York, subject 002, in those filters | Apache 2.0 | HRTF |
 | [.NET](https://github.com/dotnet/runtime), inside the releases | MIT | running the extractor |
 
 CUE4Parse brings these, all in the releases:

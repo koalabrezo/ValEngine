@@ -37,6 +37,7 @@
 #include "game/ui/chat_log.h"
 #include "game/ui/countdown.h"
 #include "game/ui/kill_banner.h"
+#include "game/ui/shooting_error.h"
 #include "game/weapons/impacts.h"
 #include "game/weapons/skins.h"
 #include "game/weapons/weapon.h"
@@ -82,6 +83,7 @@ private:
     void beginInterface();  // of a frame: the mouse and the size are the ones of the screen, not of the window
     void advanceClock();
     void close();
+    void keepSettings();
     void message(const std::string& text, const char* title, UINT icon) const;
     bool playing() const { return !ui.menuOpen && (ui.focused || test.on); }
     const Camera& viewCamera() const { return test.hasCamera ? test.camera : camera; }
@@ -139,7 +141,7 @@ private:
     float darkness() const;  // of the end of the player, from 0 to 1
     void hearSteps(const Vec3& ear);
     float detourTo(const Vec3& at, const Vec3& ear) const;
-    float sideOf(const Vec3& from, const Vec3& ear) const;  // from -1 (left) to 1 (right) of who looks ahead
+    Direction directionOf(const Vec3& from, const Vec3& ear) const;
     int surfaceUnder(const Vec3& feet, int otherwise) const;
     void playerShot(std::vector<Bullet>& bullets, const Damage& damage, bool isNew);
     void tellShot(const std::vector<Bullet>& bullets);  // the mods
@@ -159,7 +161,7 @@ private:
     void simulate();
     void leaveFallZones();
     void dieOfMap(const std::string& by);
-    void playSteps(const MovementSettings& mov);  // after each step of the movement
+    void playSteps(const Command& c, const MovementSettings& mov);  // after each step of the movement
     void placeCamera();
     float zoomedFov() const;
     void updateWeapons();
@@ -437,6 +439,7 @@ private:
     WeaponButtons testButtons(bool fire);
     void testSequence();
     void testSound();
+    void testHear();
     void testMatch();
     void testStrip();
     void testTour();
@@ -449,6 +452,9 @@ private:
     Renderer& renderer;
     Settings settings;
     std::filesystem::path settingsFile;
+    std::string settingsKept;  // what the file has
+    double settingsAt = 0;  // when to look again
+    bool settingsOpen = false;
     HWND window = nullptr;
     float dpi = 1;
     Level level;
@@ -480,6 +486,8 @@ private:
     std::optional<std::pair<Player, float>> drillHome;  // where one starts in the map without a drill
     int drillStreak = 0;  // the last one seen
     Weapon weapon;
+    ShootingErrorGraph shotErrors;  // the recent shots of the Shooting Error graph
+    bool showsShotText() const { return !rhythm && (settings.shootingError == 1 || settings.shootingError == 3); }
     std::string weaponError;
     HitSounds hitSounds;
     std::vector<std::pair<int, size_t>> partsHeard;  // a part of the map and one of its sounds

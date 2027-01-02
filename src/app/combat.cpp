@@ -42,6 +42,7 @@ bool App::botsActive() const {
 void App::restartBots() {
     modEvent("on_restart");
     chatMatch();
+    shotErrors.clear();
     life = kFullLife;
     deaths = 0;
     matchTime = 0;
@@ -100,10 +101,12 @@ void App::drillKills() {
 void App::backToStart() {
     mods.rules[RuleOwnMovement] = 0;  // who moved the player only knows in the next frame
     dropDefuse(false);
+    shotErrors.clear();
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
     pitch = 0;
     bots.rise();
+    botRenderer.letGo();
     refillAbilities();
 }
 
@@ -135,6 +138,7 @@ void App::connectCombat() {
     };
     connectMods();
     weapon.onShoot = [this](std::vector<Bullet>& bullets, const Damage& damage, bool isNew) { playerShot(bullets, damage, isNew); };
+    weapon.onShotError = [this](float firing, float movement) { shotErrors.add(firing, movement); };
     knife.onKill = weapon.onKill;
     weapon.onSpeak = knife.onSpeak = [this](std::shared_ptr<SoundEvent> line, int priority) { narrator.speak(sound, std::move(line), priority, priority >= 3); };
     knife.onSwing = [this](const KnifeSwing& swing, int which) { knifeSwing(swing, which); };
@@ -171,7 +175,7 @@ void App::feedKill(const Hit& hit, const std::string& weaponName, bool wall) {
 }
 
 void App::hitEffect(const Hit& hit, const Vec3& at, const Vec3& dir, float falloff) {
-    impacts.body(at, dir, hit.region == Head ? 1 : hit.region == Leg ? 2 : 0, hit.killed, settings.blood > 0, hit.dist, falloff,
+    impacts.body(at, dir, hit.region == Head ? 1 : hit.region == Leg ? 2 : 0, hit.killed, settings.blood > 0 && hit.damage > 0, hit.dist, falloff,
         hit.killed || hit.who < 0 ? -1 : hit.who * kBones + hit.bone);
 }
 
@@ -214,7 +218,7 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& common, bool is
         b.who = c.who;
         if (!c.found) continue;
         hitEffect(c, b.from + b.dir * c.dist, b.dir, damage.falloff(c.dist) * b.path.left(c.dist));
-        (c.region == Head ? head : body) = true;
+        if (c.damage > 0) (c.region == Head ? head : body) = true;
         modEvent("on_hit", {}, {{"damage", double(c.damage)}, {"headshot", c.region == Head}, {"distance", double(c.dist / 100)}, {"bot", double(c.who)}, {"killed", c.killed}});
         dead += c.killed;
         if (!c.killed) continue;
@@ -228,7 +232,7 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& common, bool is
         celebrateKill(weapon, head);
         for (const auto& [hit, wall] : kills) feedKill(hit, mods.cause, wall);
         for (size_t i = 0; i < kills.size(); i++) narrateKill(kills[i].first, false, int(kills.size() - 1 - i));
-        life = mode->lifeAfterKill(life);
+        life = mode->lifeAfterKill(life, settings);
         rewardKills(dead);
     }
 }
@@ -260,14 +264,11 @@ void App::knifeSwing(const KnifeSwing& common, int which) {
         celebrateKill(knife);
         feedKill(c, kKnife, false);
         narrateKill(c, true);
-        life = mode->lifeAfterKill(life);
+        life = mode->lifeAfterKill(life, settings);
     }
 }
 
-float App::sideOf(const Vec3& from, const Vec3& ear) const {
-    const Vec3 d = from - ear;
-    return (-d.x * std::sin(yaw) + d.y * std::cos(yaw)) / std::max(1.f, std::sqrt(dot(d, d)));
-}
+Direction App::directionOf(const Vec3& from, const Vec3& ear) const { return directionTo(from, ear, yaw, pitch); }
 
 // Nothing muffles while the ways of the map are still being found.
 float App::detourTo(const Vec3& at, const Vec3& ear) const {
@@ -280,7 +281,7 @@ void App::hearSteps(const Vec3& ear) {
         for (const BotStep& s : bots.steps)
             if (const AgentBody* a = botRenderer.agents.at(s.agent)) {
                 const Vec3 d = s.at - ear;
-                surfaceSounds.stepOf(sound, a->file, s.foot, surfaceUnder(s.at, groundSurface), std::sqrt(dot(d, d)), sideOf(s.at, ear), detourTo(s.at + Vec3{0, 0, 60}, ear));
+                surfaceSounds.stepOf(sound, a->file, s.foot, surfaceUnder(s.at, groundSurface), std::sqrt(dot(d, d)), directionOf(s.at, ear), detourTo(s.at + Vec3{0, 0, 60}, ear));
             }
     bots.steps.clear();
 }
@@ -300,7 +301,17 @@ void App::die(int region, const Vec3& dir) {
     diedAt = now();
     if (usesAbilities()) abilities->drop();
     const AgentBody* body = botRenderer.agents.at(AgentPool::kPlayer);
-    bots.fall(player, yaw, pitch, gunInHand(), region, dir, body ? AgentPool::kPlayer : -1, body ? body->body : 0);
+    const BotGun gun = gunInHand();
+    bots.fall(player, yaw, pitch, gun, region, dir, body ? AgentPool::kPlayer : -1, body ? body->body : 0);
+    if (hasWeapons && botRenderer.isReady()) {
+        const std::string name = gunName(gun);
+        const auto worn = skinInUse.find(name);
+        Skin skin;
+        if (worn != skinInUse.end()) skin.color = worn->second;
+        const auto rolled = born.find(name);
+        botRenderer.hold(gun, weapon.asSeen(name, skin.color.empty() ? "" : skinFile(dataFolder, skin).stem().string(),
+            rolled == born.end() ? 0 : rolled->second.side));
+    }
     if (!body) bots.fallen->exists = false;  // still loading: nobody, and not the body of a bot
     Weapon::match.inRound = 0;  // another life, another round
 }
@@ -314,7 +325,7 @@ void App::suffer(const Vec3& eye) {
         const Vec3 d = b.from - eye;
         const float n = std::max(1.f, std::sqrt(dot(d, d)));
         if (hasSound)
-            sound.playDistant(botRenderer.shot[size_t(b.gun)], botRenderer.curves[int(b.gun)], n, sideOf(b.from, eye),
+            sound.playDistant(botRenderer.shot[size_t(b.gun)], botRenderer.curves[int(b.gun)], n, directionOf(b.from, eye),
                 surfaceSounds.shotMuffle(detourTo(b.from, eye)));
         if (b.part >= 0) {
             parts.damage(b.part, b.damage);
@@ -334,7 +345,7 @@ void App::suffer(const Vec3& eye) {
             for (const Touch& touch : bots.crosses(level.world(), b.from, b.dir, b.dist + 600, b.gun).touches) {
                 impacts.wall(b.from, b.dir, touch, gunName(b.gun), "", nullptr);
                 const Vec3 at = b.from + b.dir * touch.dist, off = at - eye;
-                if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, std::sqrt(dot(off, off)), sideOf(at, eye));
+                if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, std::sqrt(dot(off, off)), directionOf(at, eye));
             }
         if (b.damage <= 0 || life <= 0 || (match && match->isSafe())) continue;
         life -= b.damage;

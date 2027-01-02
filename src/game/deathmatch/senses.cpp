@@ -16,7 +16,7 @@ namespace {
         if (const auto beside = comesOut(world, eyes, feet + up)) return *beside;
         if (const int from = ways.nearest(feet), to = ways.nearest(eyes - up); from >= 0 && to >= 0)
             for (const int i : ways.route(from, to, kFar))
-                if (const Vec3 p = ways.at(i) + up; away(p, eyes) > kTooClose && !world.raycast(eyes, p).found) return p;
+                if (const Vec3 p = ways.at(i) + up; away(p, eyes) > kTooClose && world.isOpen(eyes, p)) return p;
         return towards(world, eyes, feet + up);
     }
 }

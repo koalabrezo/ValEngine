@@ -99,7 +99,7 @@ void MapReads::step() {
         std::error_code e;
         if (state != 1 || !std::filesystem::exists(data_ / (now_ + L".map"), e)) {
             const std::string why = reader_.failure();
-            failures_[now_] = why.empty() ? "it stopped" : why;
+            failures_[now_] = why.empty() ? trLater("it stopped") : why;
             drop(now_);
         }
         queue_.erase(queue_.begin());
@@ -132,7 +132,7 @@ std::string MapReads::doing() const {
             const size_t from = l.find("] ") + 2;
             return l.substr(from, l.find(": ", from) - from);
         }
-    return "Starting";
+    return trLater("Starting");
 }
 
 // The scenery comes in many pieces, and no one says how many: each one brings it closer to the materials, which come last.

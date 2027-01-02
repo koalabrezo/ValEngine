@@ -30,7 +30,12 @@ template <class F> static void fields(Settings& a, F f) {
     f("endless_abilities", a.endlessAbilities, 0.f, 1.f);
     f("left_handed", a.leftHanded, 0.f, 1.f);
     f("auto_equip", a.autoEquip, 0.f, 1.f);
+    f("cycle_wraps", a.cycleWraps, 0.f, 1.f);
     f("volume", a.volume, 0.f, 1.f);
+    f("sound_effects_volume", a.effectsVolume, 0.f, 1.f);
+    f("voice_over_volume", a.speechVolume, 0.f, 1.f);
+    f("hrtf", a.hrtf, 0.f, 1.f);
+    f("speaker_configuration", a.speakers, 0.f, 1.f);
     f("narration", a.narration, 0.f, 1.f);
     f("music_volume", a.musicVolume, 0.f, 1.f);
     f("music_offset_ms", a.musicOffset, -300.f, 300.f);
@@ -45,11 +50,14 @@ template <class F> static void fields(Settings& a, F f) {
     f("show_hud", a.showHud, 0.f, 1.f);
     f("show_chat", a.showChat, 0.f, 1.f);
     f("show_info", a.showInfo, 0.f, 1.f);
+    f("shooting_error", a.shootingError, 0.f, 3.f);
     f("bots_weapon", a.botsGun, -1.f, 19.f);
     f("bots_rank", a.botsRank, 0.f, 8.f);
     f("deathmatch_goal", a.deathmatchGoal, 5.f, 100.f);
     f("drill_ammo", a.drillAmmo, 0.f, 2.f);
+    f("heal_on_kill", a.healOnKill, 0.f, 2.f);
     f("bots_armor", a.botsArmor, 0.f, 1.f);
+    f("headshot_only", a.headshotOnly, 0.f, 1.f);
     f("bots_hitboxes", a.botsHitboxes, 0.f, 1.f);
     f("kill_banner", a.killBanner, 0.f, 1.f);
     f("skull", a.skull, 0.f, 1.f);
@@ -101,6 +109,11 @@ bool loadSettings(Settings& a, const std::filesystem::path& file) {
         if (!(ss >> v) || !std::isfinite(v)) continue;
         fields(a, [&](const char* n, float& target, float lo, float hi) { if (name == n) target = std::clamp(v, lo, hi); });
     }
+    // who already had something on one side of the wheel does not get a weapon on the other
+    if (!read[ActNextWeapon] && !read[ActPreviousWeapon])
+        for (size_t o = 0; o < kActionCount; o++)
+            for (int k : a.keys.t[o])
+                if (read[o] && isWheel(k)) a.keys.t[ActNextWeapon] = a.keys.t[ActPreviousWeapon] = {};
     // an action newer than the file does not take a key that already does something
     for (size_t i = 0; i < kActionCount; i++)
         for (size_t o = 0; o < kActionCount && !read[i]; o++)
@@ -111,16 +124,22 @@ bool loadSettings(Settings& a, const std::filesystem::path& file) {
     return true;
 }
 
-bool saveSettings(const Settings& a, const std::filesystem::path& file) {
-    auto fresh = file;
-    fresh += ".tmp";
-    std::ofstream out(fresh, std::ios::trunc);
+std::string settingsText(const Settings& a) {
+    std::ostringstream out;
     out << "language=" << localeInfo(a.language).code << '\n';
     Settings copy = a;
     fields(copy, [&](const char* n, float& v, float, float) { out << n << '=' << v << '\n'; });
     for (size_t i = 0; i < kActionCount; i++)
         out << kKeyPrefix << kActionInfos[i].lookupKey << '=' << a.keys.t[i][0] << ' ' << a.keys.t[i][1] << '\n';
     for (const Crosshair& c : a.crosshairs) out << "crosshair=" << c.name << '\t' << writeCode(c) << '\n';
+    return out.str();
+}
+
+bool saveSettings(const Settings& a, const std::filesystem::path& file) {
+    auto fresh = file;
+    fresh += ".tmp";
+    std::ofstream out(fresh, std::ios::trunc);
+    out << settingsText(a);
     out.close();
     return out && settleFile(fresh, file);
 }

@@ -73,6 +73,8 @@ int App::run(HINSTANCE instance) {
         settings.renderScale = test.renderScale;
         settings.trueStretch = test.trueStretch;
     }
+    if (test.on) settingsFile = test.folder / "settings.ini";  // never the one of whoever is using the computer
+    settingsKept = settingsText(settings);
     selectLanguage();
     keepShaders(dataFolder / L"shaders");
     if (!openWindow(instance)) return 1;
@@ -369,7 +371,7 @@ bool App::frame() {
     if (Deathmatch* d = playing() ? deathmatch() : nullptr) {
         if (d->over()) restartDrill(), d->skipCountdown();
         else if (d->mayReturn()) returnToMatch();
-    } else if (playing() && (drill ? drill->over() : life <= 0 && time - diedAt > mode->respawnDelay())) respawn();
+    } else if (playing() && (drill ? drill->over() : life <= 0 && test.dieAt <= 0 && time - diedAt > mode->respawnDelay())) respawn();
     alive = life > 0;
     // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
     const bool isPlaying = playing();
@@ -410,8 +412,13 @@ bool App::frame() {
     updateChat();
     followParts();
     ambience.update(sound, hasSound && level.hasMap && !level.isBackdrop && !level.isMenu && !editor, camera.eye,
-        [this](const Vec3& from) { return sideOf(from, camera.eye); }, time, dt);
-    sound.update(test.on ? test.volume : settings.volume);
+        [this](const Vec3& from) { return directionOf(from, camera.eye).right; }, time, dt);
+    sound.volumes(settings.effectsVolume, settings.speechVolume);
+    sound.mono(settings.mono());
+    sound.hrtf(settings.usesHrtf());
+    if (test.on) testHear();
+    sound.listen(editor ? editor->eye : camera.eye, yaw, pitch);
+    sound.update(!test.hear.empty() ? 1 : test.on ? test.volume : settings.volume);
     menuSounds();
     if (test.on) testSound();
 
@@ -424,6 +431,7 @@ bool App::frame() {
     if (rhythm && rhythm->isEditing()) {
         if (rhythm->drawEditor(renderer, kit, settings)) ui.menuOpen = false;
     } else if (ui.menuOpen) drawMenu();
+    keepSettings();
     ui.holdsEscape = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) || ImGui::GetIO().WantTextInput;
     leaveLoading();
     if (rhythm) rhythm->buildCanvas();
@@ -446,6 +454,16 @@ bool App::frame() {
     if (renderer.present(settings.vsync > 0)) return true;
     message(renderer.error(), "Video error", MB_ICONERROR);
     return false;
+}
+
+// What is chosen in the menus is kept at once, and not only on the way out: whatever ends the game later does not take it back.
+void App::keepSettings() {
+    if (time < settingsAt) return;
+    const bool wasOpen = std::exchange(settingsOpen, ui.menuOpen);
+    if (!ui.menuOpen && !wasOpen) return;
+    settingsAt = time + 1;
+    std::string text = settingsText(settings);
+    if (text != settingsKept && saveSettings(settings, settingsFile)) settingsKept = std::move(text);
 }
 
 void App::close() {
