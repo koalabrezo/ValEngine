@@ -669,14 +669,18 @@ const char* AbilityView::holding(const AbilityKit& kit) const {
 }
 
 // As in the program of the arms (FP_Core_AnimGraph), the same one of the weapons: see Weapon::applySway and Weapon::update.
-void AbilityView::moves(const Frame& f, const AbilityKit& kit, float pace, bool walks, bool onGround) {
+void AbilityView::moves(const Frame& f, const AbilityKit& kit, const Steps& steps) {
     Sway& s = sway_;
+    const float pace = steps.pace;
+    const bool walks = steps.slowly || steps.crouched, onGround = steps.onGround;
     const float now[2] = {f.cam.yaw / kRad, f.cam.tilt / kRad};
     if (std::exchange(newSway_, false)) {
         s = {};
         s.looked[0] = now[0];
         s.looked[1] = now[1];
         s.off = !onGround;
+        layer_ = {};
+        movementAlpha_ = 0;
     }
     float turned[2];
     for (int e = 0; e < 2; e++) turned[e] = std::remainder(now[e] - std::exchange(s.looked[e], now[e]), 360.f);
@@ -715,6 +719,20 @@ void AbilityView::moves(const Frame& f, const AbilityKit& kit, float pace, bool 
     s.sinceWay += f.dt;
     const float x = std::min(1.f, s.sinceWay / .3f), in = x * x * (3 - 2 * x);
     for (int i = 0; i < Ways; i++) s.ways[i] = s.waysFrom[i] + ((i == way ? 1.f : 0.f) - s.waysFrom[i]) * in;
+
+    if (!kit.armsLocomotion()) return;
+    // What the game's native code gives the program, as we read it from how the player moves (our choices): in the air it is
+    // jumping, going (the same share of the speed as above) walks slowly, crouched or runs.
+    using arms_locomotion::Move;
+    const Move m = !onGround ? Move::Jump
+        : !going             ? (steps.crouched ? Move::CrouchIdle : Move::Idle)
+        : steps.crouched     ? Move::CrouchWalk
+        : steps.slowly       ? Move::Walk
+                             : Move::Run;
+    movementAlpha_ = arms_locomotion::chosenMovementAlpha(movementAlpha_, m, f.dt);
+    const Clip* landing = clip(std::string(holding(kit)) + ".jumpland");
+    layer_.step({.dt = f.dt, .move = m, .jumping = !onGround, .crouched = steps.crouched, .speed = steps.speed,
+        .movementAlpha = movementAlpha_, .landLength = landing ? landing->arms.dur : 0.f});
 }
 
 // Over what the hands do, and not under it: throwing a knife, they go on running, falling and trailing the camera.
@@ -726,27 +744,46 @@ void AbilityView::besides(const AbilityKit& kit, std::vector<Bone>& arms, std::v
     const auto add = [&](const std::string& name, float t, bool repeats, float weight) {
         if (const Clip* c = clip(held + '.' + name)) ::play(d.arms, c->arms, t, repeats, weight, arms);
     };
-    const float steps = s.moves * s.moves * (3 - 2 * s.moves) * std::clamp(pace_, 0.f, 1.f);
-    add("idle", s.still, true, 1 - steps);
-    add("run", s.steps, true, steps * (1 - s.slow));
-    add("walk", s.steps, true, steps * s.slow);
-    add("jump", s.inAir, false, s.air);
-    if (const Clip* c = clip(held + ".jumpland"); c && !s.off && s.sinceGround < c->arms.dur)
-        add("jumpland", s.sinceGround, false, std::min(std::clamp((c->arms.dur - s.sinceGround) / .15f, 0.f, 1.f), 1 - s.air));
+    if (kit.armsLocomotion()) {
+        // as FP_Core_AnimGraph stacks them: the idle additive and the movement one across SmoothedMovementAdditiveAlpha, then the
+        // jump; all of it over the pose at the alpha of ApplyMeshSpaceAdditive_1 (no gun kick back here, and the curves of the clips
+        // are not extracted: see docs/NEW_AGENT.md)
+        using L = arms_locomotion::Layer;
+        const L& y = layer_;
+        const float over = arms_locomotion::additiveAlpha(0, 0);
+        add("idle", y.idle.time[L::Idle], true, over * y.idleWeight(L::Idle));
+        add("idle", y.idle.time[L::CrouchIdle], true, over * y.idleWeight(L::CrouchIdle));
+        add("walk", y.movement.time[L::Walk], true, over * y.movementWeight(L::Walk));
+        add("run", y.movement.time[L::Run], true, over * y.movementWeight(L::Run));
+        add("walk", y.movement.time[L::CrouchWalk], true, over * y.movementWeight(L::CrouchWalk));
+        add("jump", y.jump.time[L::Jump], false, over * y.jumpWeight(L::Jump));
+        add("jumpland", y.jump.time[L::Land], false, over * y.jumpWeight(L::Land));
+    } else {
+        const float steps = s.moves * s.moves * (3 - 2 * s.moves) * std::clamp(pace_, 0.f, 1.f);
+        add("idle", s.still, true, 1 - steps);
+        add("run", s.steps, true, steps * (1 - s.slow));
+        add("walk", s.steps, true, steps * s.slow);
+        add("jump", s.inAir, false, s.air);
+        if (const Clip* c = clip(held + ".jumpland"); c && !s.off && s.sinceGround < c->arms.dur)
+            add("jumpland", s.sinceGround, false, std::min(std::clamp((c->arms.dur - s.sinceGround) / .15f, 0.f, 1.f), 1 - s.air));
+    }
+    // the springs of the camera, as they pull LookAnimSlot1P and Look2AnimSlot1P (no curve turns them off in these clips, and the
+    // hands of an ability are never zoomed)
+    const float look[2] = {arms_locomotion::lookAlpha(0), arms_locomotion::look2Alpha(0, false)};
     for (size_t i = 0; i < 2; i++)
         for (size_t e = 0; e < 4; e++)
             if (const Clip* c = clip(held + (i ? ".aim2." : ".aim.") + "EWNS"[e])) {
-                ::play(d.arms, c->arms, 0, false, s.weight[i][0][e], arms);
-                if (c->holds) ::play(d.held, c->held, 0, false, s.weight[i][1][e], things);
+                ::play(d.arms, c->arms, 0, false, s.weight[i][0][e] * look[i], arms);
+                if (c->holds) ::play(d.held, c->held, 0, false, s.weight[i][1][e] * look[i], things);
             }
 }
 
-void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, const AbilityKit& kit, float pace, bool walks, bool onGround) {
+void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, const AbilityKit& kit, const Steps& steps) {
     if (!data_) return;
     const Data& d = *data_;
     drawn_ = true;
-    pace_ = pace;
-    moves(f, kit, pace, walks, onGround);
+    pace_ = steps.pace;
+    moves(f, kit, steps);
     t_ += f.dt * (now_ ? now_->rate : 1);
     if (now_ && !now_->repeats && t_ >= now_->arms.dur) {
         if (next_) start(next_);

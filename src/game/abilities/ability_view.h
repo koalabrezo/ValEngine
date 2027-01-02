@@ -5,6 +5,7 @@
 #include "engine/render/ball_paint.h"
 #include "game/abilities/ability_beam.h"
 #include "game/abilities/ability_kit.h"
+#include "game/abilities/arms_locomotion.h"
 #include "game/spike/spike_view.h"
 #include "game/weapons/look_spring.h"
 #include <filesystem>
@@ -43,8 +44,12 @@ public:
     // what flies in the world and its walls: first, before the glass of the map
     void drawSolid(Renderer& v, const Frame& f, const AbilityKit& kit);
     void draw(Renderer& v, const Frame& f, const AbilityKit& kit, const Vec3& feet);  // the rest of what is in the world
-    // pace: the share of the speed of how the player moves; walks: slowly or crouched
-    void drawHands(Renderer& v, const Frame& f, const Hands& hands, const AbilityKit& kit, float pace, bool walks, bool onGround);
+    // How the player moves: the share of the speed (pace), the speed itself (cm/s), walking slowly, crouched and on the ground.
+    struct Steps {
+        float pace = 0, speed = 0;
+        bool slowly = false, crouched = false, onGround = true;
+    };
+    void drawHands(Renderer& v, const Frame& f, const Hands& hands, const AbilityKit& kit, const Steps& steps);
     void drawOver(Renderer& v, const Frame& f);  // on the eyes of the player, over the hands
     std::string list() const;  // for the tests: what is playing
 private:
@@ -81,8 +86,10 @@ private:
     } sway_;
     bool drawn_ = false, newSway_ = true;
     float pace_ = 0;
+    arms_locomotion::Layer layer_;  // of the kits with armsLocomotion
+    float movementAlpha_ = 0;       // what we give it for the game's MovementAdditiveAlpha
     const char* holding(const AbilityKit& kit) const;  // the first word of the clips of what is in the hands
-    void moves(const Frame& f, const AbilityKit& kit, float pace, bool walks, bool onGround);
+    void moves(const Frame& f, const AbilityKit& kit, const Steps& steps);
     void besides(const AbilityKit& kit, std::vector<Bone>& arms, std::vector<Bone>& things) const;
     std::vector<Bone> armsFrom_, arms_, heldFrom_, heldPose_;  // from: what they were when the clip began
     std::vector<Matrix> places_;  // of each thing that is held, in the world

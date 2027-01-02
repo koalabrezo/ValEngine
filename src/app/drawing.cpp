@@ -82,7 +82,7 @@ void App::renderWorld(bool advance) {
             spikeHere() ? spikeHere()->progress() : 0);
     else if (abilityInHand() && abilityView.isReady() && weapon.hands && !bots.fallen)
         abilityView.drawHands(renderer, inHands, *weapon.hands, *abilities,
-            handsPace, slowly || player.height < settings.mov.height - 1, player.onGround);
+            {handsPace, std::sqrt(dot(player.vel, player.vel)), slowly, player.height < settings.mov.height - 1, player.onGround});
     else if (!editor && !bots.fallen && !level.isMenu && !outside() && !(mods.rules[RuleNoWeapon] > 0)) (hand == 2 ? knife : weapon).draw(renderer, view, light, air, sunVisible, sun);
     else (hand == 2 ? knife : weapon).unseen();
     if (const auto& gun = (hand == 2 ? knife : weapon).drawn; gun && !onWeapon.empty()) {
