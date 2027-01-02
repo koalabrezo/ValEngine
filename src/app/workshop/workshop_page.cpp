@@ -212,18 +212,25 @@ void WorkshopPage::publish(MenuKit& kit, const Local& local) {
     for (const Mine& m : mine_) {
         const auto shared = std::find_if(view_.items.begin(), view_.items.end(), [&](const Item& i) { return i.code == m.code; });
         const bool isShared = shared != view_.items.end();
+        const auto opened = sent_.find(m.file);
+        const bool isSent = !isShared && opened != sent_.end() && opened->second == m.code;
         ImGui::PushID(m.file.c_str());
         const std::string where = whereOf(local, m.map, m.defense);
-        if (kit.actions(m.title, isShared ? where + ", " + tr("published") : where, {isShared ? tr("OPEN THE PAGE") : tr("PUBLISH")}, isShared && shared->page.empty() ? 1 : 0) == 0) {
+        const auto opens = [&] {
+            const auto share = workshop::shareLink(m.title, m.code);
+            if (!share.whole) local.copies(m.code);
+            local.browser(share.link);
+            sent_[m.file] = m.code;
+            notice_ = share.whole ? tr("Press Create in the page that opened in your browser.")
+                : tr("This drill is large, so its code was copied: press Ctrl+V in the field of the code, in the page that opened, and then Create.");
+        };
+        if (kit.actions(m.title, isShared ? where + ", " + tr("published") : isSent ? where + ", " + tr("waiting for the list") : where,
+                {isShared ? tr("OPEN THE PAGE") : isSent ? tr("OPEN AGAIN") : tr("PUBLISH")}, isShared && shared->page.empty() ? 1 : 0) == 0) {
             if (isShared) local.browser(shared->page);
-            else {
-                const auto share = workshop::shareLink(m.title, m.code);
-                if (!share.whole) local.copies(m.code);
-                local.browser(share.link);
-                notice_ = share.whole ? tr("Press Create in the page that opened in your browser.")
-                    : tr("This drill is large, so its code was copied: press Ctrl+V in the field of the code, in the page that opened, and then Create.");
-            }
+            else if (isSent) kit.ask("again");
+            else opens();
         }
+        if (isSent && kit.confirm("again", tr("OPEN AGAIN"), tr("You already opened the page of this drill. If you pressed Create there, it is on its way, and shows here in some minutes. Open it again only if you closed it before that."), tr("OPEN AGAIN"))) opens();
         ImGui::PopID();
     }
     kit.endList();

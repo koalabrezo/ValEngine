@@ -4,6 +4,7 @@
 #include "app/menu/menu_kit.h"
 #include "workshop/library.h"
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -52,5 +53,6 @@ private:
 
     std::vector<Mine> mine_;
     double mineAt_ = -9;
+    std::map<std::string, std::string> sent_;  // the file and the code of each one whose page was opened: the list takes some minutes to have it
     std::string notice_;
 };
