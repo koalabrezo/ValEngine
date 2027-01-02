@@ -155,6 +155,7 @@ void Particles::release(std::shared_ptr<const void> owner, const WeaponEffects& 
         living_[k].m = matrix(living_[k].place->local) * where;
         living_[k].loose = true;
         living_[k].justOnce = !stays;
+        living_[k].kept = stays;  // also what it emits once and never dies (the surface of the portals)
         living_[k].rider = rider;
     }
 }
@@ -231,15 +232,22 @@ void Particles::keep(const std::string& a) {
         if (v.place->action == a) v.kept = true;
 }
 
+void Particles::stop(Alive& v) {
+    if (std::exchange(v.off, true)) return;
+    const auto& es = v.e->systems[size_t(v.place->system)].emitters;
+    for (size_t k = 0; k < es.size(); k++)
+        if (es[k].killTurnsOff) v.at[k].ps.clear();
+        else std::erase_if(v.at[k].ps, [](const P1& p) { return p.perLife == 0; });
+}
+
 void Particles::turnOff(const std::string& a) {
     for (Alive& v : living_)
-        if (v.place->action == a && !v.off) {
-            v.off = true;
-            const auto& es = v.e->systems[size_t(v.place->system)].emitters;
-            for (size_t k = 0; k < es.size(); k++)
-                if (es[k].killTurnsOff) v.at[k].ps.clear();
-                else std::erase_if(v.at[k].ps, [](const P1& p) { return p.perLife == 0; });
-        }
+        if (v.place->action == a) stop(v);
+}
+
+void Particles::turnOff(int rider) {
+    for (Alive& v : living_)
+        if (v.rider == rider) stop(v);
 }
 
 bool Particles::has(const std::string& a) const {
@@ -263,6 +271,9 @@ void Particles::finishUp(const std::string& a) {
     for (Alive& v : living_)
         if (v.place->action == a && !v.off) finish(v);
 }
+
+// Seconds: what ends this near to the end of the lap ends with it.
+constexpr float kSameTime = 1e-4f;
 
 // Takes a vector from the world to the effect's space.
 static Vec3 inward(const Vec3& a, const Matrix& m) {
@@ -366,6 +377,8 @@ void Particles::spawn(const FxEmitter& e, Alive1& v, const Alive& i, const Where
                             };
                             p.pos = {axis(0), axis(1), axis(2)};
                         } else p.pos = o;
+                          // The original emitter requests bUpdatePositionEachFrame; keep its true moving bone anchor.
+                          if(q.f.size()>q.t.size()*3+1&&q.f[q.t.size()*3+1]>0&&i.e->systems[size_t(i.place->system)].name.starts_with("Breach_")){p.bone=q.t[k];p.boneOffset={q.f[k*3],q.f[k*3+1],q.f[k*3+2]};p.boneAnchor=p.pos;}
                     }
                 }
                 break;
@@ -725,6 +738,7 @@ void Particles::step(float dt, int state, const WhereIs& where, const Matrix& ca
                 const FxEmitter& e = es[k];
                 Alive1& v = i.at[k];
                 for (P1& p : v.ps) {
+                    if(!p.bone.empty()){Matrix b;if(where&&where(p.bone,b)){Vec3 anchor=transformPoint(p.boneOffset,b);if(e.local){const Vec3 offset=anchor-Vec3{i.m[12],i.m[13],i.m[14]};auto axis=[&](int l){const Vec3 a{i.m[size_t(l*4)],i.m[size_t(l*4+1)],i.m[size_t(l*4+2)]};return dot(offset,a)/std::max(1e-9f,dot(a,a));};anchor={axis(0),axis(1),axis(2)};}p.pos=p.pos+anchor-p.boneAnchor;p.boneAnchor=anchor;}}
                     change(e, v, p, dt, i);
                     if (p.t >= 1 && !e.notifies.empty() && !i.off) notify(e, v, FxEmitter::Dies, p.pos);
                 }
@@ -749,23 +763,33 @@ void Particles::step(float dt, int state, const WhereIs& where, const Matrix& ca
                         n++;
                     }
                 }
-                for (size_t r = 0; r < e.bursts.size(); r++)
-                    if (!v.went[r] && v.time >= e.bursts[r].t) {
-                        v.went[r] = 1;
-                        const auto& q = e.bursts[r];
-                        const int a = q.min >= 0 && q.min < q.n ? q.min + int(luck() * float(q.n - q.min + 1)) : q.n;
-                        n += int(std::ceil(float(a) * one(e.burstScale, v.time, 1)));
-                    }
+                const auto burst = [&] {
+                    int many = 0;
+                    for (size_t r = 0; r < e.bursts.size(); r++)
+                        if (!v.went[r] && v.time >= e.bursts[r].t) {
+                            v.went[r] = 1;
+                            const auto& q = e.bursts[r];
+                            const int a = q.min >= 0 && q.min < q.n ? q.min + int(luck() * float(q.n - q.min + 1)) : q.n;
+                            many += int(std::ceil(float(a) * one(e.burstScale, v.time, 1)));
+                        }
+                    return many;
+                };
+                n += burst();
                 if (before == 0 && !e.bursts.empty()) v.time = std::max(v.time, 1e-5f);
                 while (v.leftover >= 1) {
                     v.leftover -= 1;
                     n++;
                 }
-                for (n = std::min(n, 200); n--;) {
-                    spawn(e, v, i, where);
-                    if (!e.notifies.empty() && !v.ps.empty()) notify(e, v, FxEmitter::Spawns, v.ps.back().pos);
-                }
-                if (e.duration > 0 && v.time >= v.dur) {
+                const auto give = [&](int many, float age) {
+                    for (many = std::min(many, 200); many--;) {
+                        const size_t had = v.ps.size();
+                        spawn(e, v, i, where);
+                        if (v.ps.size() > had) v.ps.back().t += age * v.ps.back().perLife;
+                        if (!e.notifies.empty() && !v.ps.empty()) notify(e, v, FxEmitter::Spawns, v.ps.back().pos);
+                    }
+                };
+                give(n, 0);
+                if (e.duration > 0 && v.time >= v.dur - kSameTime) {
                     v.recovery++;
                     const int laps = e.laps <= 0 && (i.justOnce || l.action.starts_with(names::kShoot)) ? 1 : e.laps;
                     if (laps > 0 && v.recovery >= laps)
@@ -782,6 +806,13 @@ void Particles::step(float dt, int state, const WhereIs& where, const Matrix& ca
                             v.time = 0;
                         }
                         std::fill(v.went.begin(), v.went.end(), char(0));
+                        // The next lap starts in this same step, as in the game: what lives for exactly one lap would be gone for a frame
+                        // between two of them.
+                        if (v.wait <= 0 && !e.bursts.empty()) {
+                            v.time = std::max(0.f, v.time);
+                            std::erase_if(v.ps, [](const P1& p) { return p.perLife > 0 && (1 - p.t) < kSameTime * p.perLife; });
+                            give(burst(), v.time);
+                        }
                     }
                 }
             }

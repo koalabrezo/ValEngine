@@ -1,4 +1,6 @@
 #include "app/app.h"
+#include "game/modes/ranks.h"
+#include "game/ui/language.h"
 #include "app/hud_style.h"
 #include "engine/render/shader.h"
 #include <algorithm>
@@ -19,9 +21,17 @@ static Refresher& refresherOf(Program& p, const std::filesystem::path& data) {
     return *p.refresher;
 }
 
+static MapReads& mapReadsOf(Program& p, const std::filesystem::path& data) {
+    if (!p.mapReads) p.mapReads = std::make_unique<MapReads>(data);
+    return *p.mapReads;
+}
+
 App::App(Options o, Program& p)
-    : options(std::move(o)), test(options.test), program(p), renderer(p.renderer), dataFolder(std::filesystem::path(options.map).parent_path()),
-      reader(dataFolder), extractor(extractorOf(p, dataFolder)), extraction(p.extraction), extracting(p.extracting), refresher(refresherOf(p, dataFolder)), knifeReader(dataFolder, L"knife.log"),
+    : options(std::move(o)), test(options.test), program(p), renderer(p.renderer),
+      dataFolder(options.preview ? (test.on ? test.folder : options.exe.parent_path()) / L"preview" : std::filesystem::path(options.map).parent_path()),
+      reader(dataFolder), skinTextReader(dataFolder, L"skin-text.log"), extractor(extractorOf(p, dataFolder)),
+      extraction(p.extraction), extracting(p.extracting), refresher(refresherOf(p, dataFolder)), mapReads(mapReadsOf(p, dataFolder)),
+      knifeReader(dataFolder, L"knife.log"),
       impactsFile(dataFolder / L"Impacts.fx"), impactsReader(dataFolder, L"impacts.log"), spikeFile(dataFolder / L"Spike.spike"), spikeReader(dataFolder, L"spike.log"),
       targetingReader(dataFolder,L"targeting.log"), abilitiesReader(dataFolder, L"abilities.log"),
       surfacesFolder(dataFolder / L"surfaces"), surfacesReader(dataFolder, L"surfaces.log"),
@@ -33,7 +43,11 @@ App::App(Options o, Program& p)
       agentsReader(dataFolder, L"agents.log") {}
 
 void App::message(const std::string& text, const char* title, UINT icon) const {
-    if (!test.on) MessageBoxA(window, text.c_str(), title, icon);
+    if (!test.on) MessageBoxW(window, windowText(text).c_str(), windowText(tr(title)).c_str(), icon);
+}
+
+void App::selectLanguage() {
+    setLanguage(hud::canDisplay(settings.language) ? settings.language : Language::English);
 }
 
 int App::run(HINSTANCE instance) {
@@ -45,20 +59,34 @@ int App::run(HINSTANCE instance) {
         _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
         SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
     }
-    settingsFile = (options.exe.parent_path() / "settings.ini").string();
+    if (options.preview) {
+        std::error_code e;
+        std::filesystem::create_directories(dataFolder, e);
+    }
+    settingsFile = (options.preview ? dataFolder : options.exe.parent_path()) / "settings.ini";
     if (!test.on) loadSettings(settings, settingsFile);
     else {
+        settings.language = languageFor(test.language);  // reproducible screenshots and logs
         settings.gameFps = settings.menuFps = test.fps;
         settings.resolutionWidth = test.resolution[0];
         settings.resolutionHeight = test.resolution[1];
         settings.renderScale = test.renderScale;
         settings.trueStretch = test.trueStretch;
     }
+    if (test.on) settingsFile = test.folder / "settings.ini";  // never the one of whoever is using the computer
+    settingsKept = settingsText(settings);
+    selectLanguage();
     keepShaders(dataFolder / L"shaders");
     if (!openWindow(instance)) return 1;
     showScreen();
     if (isCurrent(hudFile, HudArt::kVersion)) loadHud();
     buildLevel(level, options.map);
+    if (options.preview) {
+        level.name = L"ValEngine";
+        page = GeneralPage;
+        ui.menuOpen = true;
+    }
+    mapReads.enter(level.name);
     if (!setup()) {
         close();
         return 0;
@@ -76,23 +104,51 @@ int App::run(HINSTANCE instance) {
     if (!level.isMenu) startBots();
     if (test.on) testSettings();
     restartBots();
-    if (test.on && !test.drill.empty()) {
-        const auto file = drillsFolder() / (test.drill + ".drill");
-        placeCamera();
-        test.editor ? editDrill(file) : playDrill(file);
-    }
-    if (!options.drill.empty() && level.hasMap) {
-        placeCamera();
-        playDrill(options.drill);
-    }
     startReaders();
     connectCombat();
     hands = !test.on || !test.keys.empty() || test.mouse || test.mouseDown;
     startClock();
     startChat();
+    startMods();
+    if(std::exchange(program.duelEditOnOpen,false)&&canEditCustomDuel()){placeCamera();openCustomDuelEditor(true);}
+    if (test.on && !test.drill.empty()) {
+        const auto file = drillsFolder() / (test.drill + ".drill");
+        placeCamera();
+        test.editor ? editDrill(file) : playDrill(file);
+        startClock();
+    }
+    if (!options.drill.empty() && level.hasMap) {
+        placeCamera();
+        playDrill(options.drill);
+        startClock();
+    }
+    if ((options.deathmatch || test.deathmatch > 0) && level.hasMap) {
+        placeCamera();
+        if (test.deathmatch > 0) settings.deathmatchGoal = float(test.deathmatch), settings.botsEnabled = 1;
+        if (test.deathmatchRank >= 0) settings.botsRank = float(std::min(test.deathmatchRank, int(kRanks.size()) - 1));
+        playDeathmatch();
+        startClock();
+    }
     measures.openingMs = (now() - asked) * 1000;
-    while (!ui.quit)
+    bool chineseInput = inChinese();
+    while (!ui.quit) {
+        const Language language = settings.language;
         if (!frame()) break;
+        if (language != settings.language) {
+            // Rebuild between frames, when the atlas is unlocked. Keep the loaded HUD pack.
+            selectLanguage();
+            ImGui::GetIO().Fonts->Clear();  // the picture too: over the old letters, the new ones get specks
+            hud::loadFonts();
+            if (gameHud.art.ready()) gameHud.art.loadFonts();
+            chineseInput = inChinese();
+        }
+        // In English only the search field needs Chinese glyphs, and only after Han input.
+        if (!chineseInput && filter[0] && gameHud.art.ready()
+            && std::string_view(filter).find_first_of("\xe3\xe4\xe5\xe6\xe7\xe8\xe9") != std::string_view::npos) {
+            hud::mergeChinese(32, false, gameHud.art.font(HudArt::Regular));
+            chineseInput = true;
+        }
+    }
     close();
     return 0;
 }
@@ -103,7 +159,7 @@ bool App::openWindow(HINSTANCE instance) {
     if (isFirst) {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         ui.renderer = &renderer;
-        window = program.window = createWindow(instance, !test.on || test.fullscreen);
+        window = program.window = createWindow(instance, test.on ? test.fullscreen : !options.preview);
         if (!window || !renderer.init(window)) {
             message(renderer.error(), "Video error", MB_ICONERROR);
             return false;
@@ -121,8 +177,6 @@ bool App::openWindow(HINSTANCE instance) {
     ImGui::GetIO().IniFilename = nullptr;
     dpi = float(GetDpiForWindow(window)) / 96;
     MenuKit::style(dpi);
-    ImGui::GetIO().Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 16);
-    hud::mergeSymbols(16);  // names of songs
     hud::loadFonts();
     ImGui_ImplWin32_Init(window);
     ImGui_ImplDX11_Init(renderer.dev(), renderer.ctx());
@@ -156,7 +210,7 @@ bool App::loadLevel() {
         std::string error;
         const bool isRead = loadLevelFile(level, error);
         loadingDone = loadingDone + .4f;
-        if (!isRead || !scene.init(renderer, level.map, error)) {
+        if (!isRead || !scene.init(renderer, level.map, error, &level.air)) {
             level.hasMap = false;
             if (test.on) std::ofstream(test.folder / L"measurement.txt") << "ERROR " << error << '\n';
             message(error, "Map not loaded", MB_ICONERROR);
@@ -164,8 +218,12 @@ bool App::loadLevel() {
         }
         if (level.hasMap) {
             startFromMap(level);
+            ambience.open(std::filesystem::path(level.file).replace_extension(L".amb").wstring());
             findWays();
             parts.init(level.map);
+            portals.init(level.map);
+            mapUse.init(&level.map, &parts);
+            bots.uses = &mapUse;
             placeParts();
         }
         dropDrawnMap();
@@ -201,19 +259,30 @@ bool App::startRhythm() {
     return true;
 }
 
-// Walking the whole map takes a moment: it goes on behind, over a copy, since the pieces of the map move meanwhile.
+// Walking the whole map takes a moment: it goes on behind, over a copy, since the pieces of the map move meanwhile. In it every door is open
+// and nothing that breaks is there: who gets to one opens it or breaks it (MapUse).
 void App::findWays() {
     if (waysCancel) waysCancel->store(true, std::memory_order_relaxed);
     waysCancel = std::make_shared<std::atomic_bool>(false);
-    ways = std::async(std::launch::async, [world = level.world(), start = level.start.pos, cancel = waysCancel]() -> std::shared_ptr<const Ways> {
+    World world = level.world();
+    for (size_t k = 0; k < level.map.parts.size(); k++) {
+        const PartCpu& p = level.map.parts[k];
+        world.movePart(int(k), p.opens, p.turns != 0 || (dot(p.opens, p.opens) <= 0 && p.life > 0));
+    }
+    ways = std::async(std::launch::async, [world = std::move(world), start = level.start.pos, aids = WayAids{level.map.portals, level.map.ropes}, cancel = waysCancel]()
+        -> std::shared_ptr<const Ways> {
         auto r = std::make_shared<Ways>();
-        r->find(world, {start}, 0, cancel.get());
+        r->find(world, {start}, aids, 0, cancel.get());
         return r;
     }).share();
 }
 
 // What the scene already has does not stay in memory twice.
 void App::dropDrawnMap() {
+    auto& points = mods.bridge.pointsOf;
+    points.objects.take(level.map);
+    points.objects.read = [this](int piece) { return scene.corners(renderer.ctx(), piece); };
+    points.newMap();
     level.map.textures.clear();
     level.map.meshes.clear();
     level.map.pieces.clear();
@@ -296,20 +365,26 @@ bool App::frame() {
     }
     showScreen();
     advanceClock();
+    pollIsoDomain();
     pollReaders();
-    pollUpdater();
-    pollSpike();
+    if (!options.preview) pollUpdater();
+    if(!isoDomain)pollSpike();
     pollAbilities();
     pollWeapons();
     // in a drill, the end of the round is what brings the player back
-    afterRound();
+    const bool editingDuel=duelEditor.editing();
+    if (Deathmatch* d = playing() && !editingDuel ? deathmatch() : nullptr) {
+        if (d->over()) restartDrill(), d->skipCountdown();
+        else if (d->mayReturn()) returnToMatch();
+    } else if(!editingDuel) afterRound();
     alive = life > 0;
     // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
     const bool isPlaying = playing();
     readKeys();
-    drillKeys();
+    if(test.on && test.action=="multi-agent-visual")testMultiAgentInput();
+    if(!editingDuel)drillKeys();
     if (!ui.menuOpen) agentShortcut = false;
-    if (clicked[ActAgentSelect] && isPlaying && hasWeapons && !editor && !rhythm && !roundChoiceOpen && !chatOpen) {
+    if (!editingDuel && !isoDomain && clicked[ActAgentSelect] && isPlaying && hasWeapons && !editor && !rhythm && !roundChoiceOpen && !chatOpen) {
         page = CollectionPage;
         shelf = {"", "", true, agentInUse};
         agentShortcut = true;
@@ -317,7 +392,8 @@ bool App::frame() {
         ui.menuOpen = true;
         if (test.on) test.menu = true;
     }
-    if (clicked[ActRevealBots] && playing()) revealBots();
+    if (!editingDuel && clicked[ActRevealBots] && playing()) revealBots();
+    if(!editingDuel&&!isoDomain&&isPlaying&&playing()&&!ui.shopOpen&&!chatOpen&&!roundChoiceOpen&&customDuelConfig()&&clicked[ActSwapDuelSpawns])swapCustomDuelSpawns();
     if (rhythm) {
         rhythm->update(dt, isPlaying && !ui.shopOpen, test.on ? test.volume : settings.musicVolume, settings);
         if (isPlaying && !ui.shopOpen && clicked[ActReload]) rhythm->restart();
@@ -331,26 +407,36 @@ bool App::frame() {
     }
     if (drill) {
         if (isPlaying) {
-            if (clicked[ActRestart]) restartDrill();
-            roundSounds();
-            countdown.update(sound, drill->wait());
+            if (!editingDuel && clicked[ActRestart]) restartDrill();
+            if(!editingDuel)roundSounds();
+            if(!editingDuel)countdown.update(sound, drill->wait());else countdown.reset();
         } else countdown.reset();
     }
-    if (isPlaying && !editor && !(drill && drill->wait() > 0)) matchTime += dt;
+    if (!editingDuel && !isoDomain && isPlaying && !editor && !(drill && drill->wait() > 0)) matchTime += dt;
     // the game goes on behind the buy menu, as in a round of the game, and the player walks with it open
-    if (editor) isPlaying ? editorFrame() : editor->release();
+    if(editingDuel){if(isPlaying)customDuelEditorFrame();else duelEditor.release();}
+    else if (editor) isPlaying ? editorFrame() : editor->release();
     else if (isPlaying) simulate();
     else jumpRequested = false;
     placeCamera();
-    if (isPlaying && !editor) updateWeapons();
+    if (isPlaying && !editor && !editingDuel) updateWeapons();
     else triggerReleased = false;  // the click on "Resume" does not become a shot
-    seeSpike(isPlaying && drill && drill->wait() <= 0);
+    if (isPlaying&&!editingDuel) stepDeathmatch();
+    if(!editingDuel)seeSpike(isPlaying && drill && drill->wait() <= 0);
     if (rhythm) rhythmKills();
-    if (drill) drillKills();
-    if (isPlaying && (drill || !ui.shopOpen)) narrate();
+    if (drill&&!editingDuel) drillKills();
+    if (!editingDuel && isPlaying && (drill || !ui.shopOpen)) narrate();
     if (test.on) testSequence();
     updateChat();
-    sound.update(test.on ? test.volume : settings.volume);
+    followParts();
+    ambience.update(sound, hasSound && level.hasMap && !level.isBackdrop && !level.isMenu && !editor, camera.eye,
+        [this](const Vec3& from) { return directionOf(from, camera.eye).right; }, time, dt);
+    sound.volumes(settings.effectsVolume, settings.speechVolume);
+    sound.mono(settings.mono());
+    sound.hrtf(settings.usesHrtf());
+    if (test.on) testHear();
+    sound.listen(editor ? editor->eye : camera.eye, yaw, pitch);
+    sound.update(!test.hear.empty() ? 1 : test.on ? test.volume : settings.volume);
     menuSounds();
     if (test.on) testSound();
 
@@ -364,6 +450,7 @@ bool App::frame() {
     else if (rhythm && rhythm->isEditing()) {
         if (rhythm->drawEditor(renderer, kit, settings)) ui.menuOpen = false;
     } else if (ui.menuOpen) drawMenu();
+    keepSettings();
     ui.holdsEscape = roundChoiceOpen || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) || ImGui::GetIO().WantTextInput;
     leaveLoading();
     if (rhythm) rhythm->buildCanvas();
@@ -380,20 +467,33 @@ bool App::frame() {
     if (test.on) {
         testMatch();
         testStrip();
+        testTour();
+        if(test.action=="multi-agent-visual")testMultiAgentCapture();
         testFinish();
     }
-    if (renderer.present()) return true;
+    if (renderer.present(settings.vsync > 0)) return true;
     message(renderer.error(), "Video error", MB_ICONERROR);
     return false;
+}
+
+// What is chosen in the menus is kept at once, and not only on the way out: whatever ends the game later does not take it back.
+void App::keepSettings() {
+    if (time < settingsAt) return;
+    const bool wasOpen = std::exchange(settingsOpen, ui.menuOpen);
+    if (!ui.menuOpen && !wasOpen) return;
+    settingsAt = time + 1;
+    std::string text = settingsText(settings);
+    if (text != settingsKept && saveSettings(settings, settingsFile)) settingsKept = std::move(text);
 }
 
 void App::close() {
     if (waysCancel) waysCancel->store(true, std::memory_order_relaxed);
     if (ui.ready) chatMatch();
     sound.muteAll();
+    closeMods();
     if (!ui.unattended) ClipCursor(nullptr);
     const bool saved = test.on || saveSettings(settings, settingsFile);
-    if (!saved) MessageBoxW(window, L"Could not save the settings.", L"ValEngine", MB_ICONWARNING);
+    if (!saved) message(tr("Could not save the settings."), "ValEngine", MB_ICONWARNING);
     ui.ready = false;
     rhythm.reset();  // its canvas uses the interface
     ImGui_ImplDX11_Shutdown();

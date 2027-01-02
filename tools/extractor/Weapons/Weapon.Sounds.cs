@@ -64,6 +64,12 @@ sealed partial class Weapon {
                     "FloatCurve")?.GetOrDefault<CUE4Parse.UE4.Objects.Engine.Curves.FRichCurveKey[]>("Keys", []) ?? [])
                     muni.Add((q.Time, type, (int)MathF.Round(q.Value * 1000), 0));
             }
+        // Type 13: how long before its end, in thousandths of a real second, the montage starts to leave (BlendOutTriggerTime). Only
+        // when it leaves before it has to: without it, it leaves just in time to be gone at the end.
+        if (montage != null && game.TryLoadPackage(montage, out var pt) && Montage(pt) is {} mt
+            && mt.GetOrDefault("BlendOutTriggerTime", -1f) is var trigger
+            && trigger > (mt.GetOrDefault<FStructFallback>("BlendOut")?.GetOrDefault("BlendTime", .25f) ?? .25f))
+            muni.Add((0, 13, (int)MathF.Round(trigger * 1000), 0));
         var parts = new List<(string Name, float T)>();
         if (montage != null && game.TryLoadPackage(montage, out var pm) && Montage(pm) is {} mm)
             foreach (var c in mm.GetOrDefault<FStructFallback[]>("CompositeSections", []))
@@ -158,6 +164,7 @@ sealed partial class Weapon {
 
     void WriteSounds(BinaryWriter w, List<string> sounds, bool enemy = false) { if (!Check) SaveSounds(game, w, sounds, enemy); }
 
+    // what not every voice has comes after a negative number, in the place of how many variants there are
     static void WriteVoices(BinaryWriter w, List<Sounds.Voice> voices) {
         w.Write(voices.Count);
         foreach (var v in voices) {
@@ -171,6 +178,7 @@ sealed partial class Weapon {
                 w.Write(v.Crosses);
                 w.Write(v.Times);
             }
+            if (v.Hrtf) w.Write(-2);
             w.Write(v.Variants.Count);
             foreach (var x in v.Variants) {
                 w.Write(x.Channels);

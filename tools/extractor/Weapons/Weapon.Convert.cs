@@ -18,7 +18,7 @@ sealed partial class Weapon {
     public static List<string> ConvertSkin(CUE4Parse.FileProvider.DefaultFileProvider game, string output, string chroma,
         string level) {
         var ofLevel = Stats.Inheritance(Stats.Standard(game, level));
-        var n = Math.Max(1, Math.Max(Grips(ofLevel).Length, Sides(ofLevel).Length));
+        var n = Math.Max(1, Grips(ofLevel).Length);
         var done = new List<string>();
         if (HasForms(Stats.Inheritance(Stats.Standard(game, level)))) {
             var other = output[..^".weapon".Length] + FormSuffix + ".weapon";
@@ -76,8 +76,7 @@ sealed partial class Weapon {
                     o = null) {
                     chain.Add(o);
                     ofColor.Add(o);
-                    pieceColor = o.GetOrDefault<FPackageIndex>("Attachment Material Override")?.ResolvedObject?.GetPathName()
-                        ?? "";
+                    pieceColors = Stats.Inheritance(o);
                     if (o.TryGetValue<FName>(out var color, "Variant Color") && int.TryParse(color.Text[^1..], out var nv))
                         variant = nv == 5 ? 4 : nv == 4 ? 0 : nv;
                 }
@@ -155,6 +154,14 @@ sealed partial class Weapon {
                 if (Stats.Package(v?.GenericValue) is {} where)
                     effects[Brief((k.GenericValue is FSoftObjectPath fs ? fs.AssetPathName.Text : k.GenericValue?.ToString()
                         ?? "").Split('.')[0])] = where;
+        // A skin can inherit from the one of another weapon (the Araxys Sheriff, from the Vandal) and keep its effects in the list.
+        // Only the one this weapon turns on while in the hand counts; the other's stayed in the air where its barrel would be.
+        var equipped = Brief(Stats.Package(Stats.Value(category, "EquippedEffect")) ?? "");
+        foreach (var k in effects.Keys.Where(k => k.Contains("WhileEquip", StringComparison.OrdinalIgnoreCase) && !k.Contains("3P")
+            && !k.Equals(equipped, StringComparison.OrdinalIgnoreCase)).ToArray()) {
+            effects.Remove(k);
+            Log.Step("Effect of another weapon", k);
+        }
         var weapon = Open(mesh);
         var common = weapon;
         var standardOpen = weapon;
@@ -646,7 +653,7 @@ sealed partial class Weapon {
                 Text(we, x.Point);
                 Write(we, x.P);
                 WriteMagazine(we, x.Mesh, [.. Enumerable.Range(0, 16).Select(k => ro.Swaps.GetValueOrDefault((10 + i, k))
-                    ?? (k == 0 ? x.Tint : ""))], 10 + i);
+                    ?? x.Tint.ElementAtOrDefault(k) ?? "")], 10 + i);
             }
             foreach (var (c, i) in fxLayers) {
                 var x = extras[c.Who - 10];

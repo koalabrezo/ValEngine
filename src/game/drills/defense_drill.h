@@ -41,6 +41,7 @@ public:
     Command steer(Command c) const override;
     void confine(Player& p) override { eye_ = p.pos + Vec3{0, 0, p.eye}, mind_.step(p, kStep); }
     void heard(const Vec3& from) override { mind_.shot(from); }
+    void noise(const Vec3& at) override { mind_.noise(at); }
     int number() const override { return streak_; }
     std::vector<std::pair<const char*, std::string>> columns() const override;
     bool over() const override { return ended() && sinceEnd_ > shown(); }
@@ -92,7 +93,7 @@ private:
     Awareness mind_;
     std::vector<Watched> watched_;  // of each spot
     SpikeRoutes routes_;
-    bool defusing_ = false;  // the player
+    bool defusing_ = false;  // player or Wingman on the objective
     std::vector<Actor> actors_;  // by place in the list of the bots
     std::optional<size_t> last_, along_, roundLast_;  // along_: comes right behind the last one
     Vec3 eye_;

@@ -1,4 +1,5 @@
 #include "game/drills/instincts.h"
+#include "game/bots/rank_tactics.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -14,25 +15,25 @@ float headLevel(const World& world, const Vec3& eyes, float yaw) {
     float pitch = 0;
     for (float d = kFrom; d <= kUntil; d += kEach) {
         const Vec3 over = eyes + ahead * d;
-        if (world.raycast(eyes, over).found) break;
+        if (!world.isOpen(eyes, over)) break;
         const RayHit ground = world.raycast(over, over - Vec3{0, 0, kBelow});
         if (!ground.found) continue;
         const Vec3 head = over + Vec3{0, 0, Instincts::kEyes - kBelow * ground.t};
-        if (!world.raycast(eyes, head).found) pitch = std::atan2(head.z - eyes.z, d);
+        if (world.isOpen(eyes, head)) pitch = std::atan2(head.z - eyes.z, d);
     }
     return pitch;
 }
 
 std::optional<Vec3> comesOut(const World& world, const Vec3& eyes, const Vec3& heard) {
     constexpr float kEach = 60, kMost = 480;
-    if (!world.raycast(eyes, heard).found) return heard;
+    if (world.isOpen(eyes, heard)) return heard;
     const float g = std::atan2(heard.y - eyes.y, heard.x - eyes.x);
     const Vec3 right{-std::sin(g), std::cos(g), 0};
     for (float off = kEach; off <= kMost; off += kEach)
         for (float side : {1.f, -1.f}) {
             const Vec3 p = heard + right * (off * side);
             // somewhere it can walk to from there, not on the other side of a wall
-            if (!world.raycast(eyes, p).found && !world.raycast(heard, p, true).found) return p;
+            if (world.isOpen(eyes, p) && !world.raycast(heard, p, true).found) return p;
         }
     return {};
 }
@@ -53,11 +54,11 @@ Vec3 towards(const World& world, const Vec3& eyes, const Vec3& heard) {
 void Instincts::begin(std::mt19937& rng) {
     std::uniform_real_distribution<float> u(0, 1);
     *this = {};
-    ducks_ = u(rng) < .3f;
+    duckRoll_ = u(rng);
     side_ = u(rng) < .5f ? 1.f : -1.f;
     every_ = .22f + .2f * u(rng);
     slow_ = .18f + .3f * u(rng);
-    keen_ = u(rng) < .6f;
+    keenRoll_ = u(rng);
     step_ = rng() % 16;
 }
 
@@ -71,7 +72,7 @@ std::optional<Vec3> Instincts::opening(const Awareness& mind, const Vec3& eyes, 
     const auto side = [&](const Vec3& p) { return std::atan2(p.y - eyes.y, p.x - eyes.x); };
     const auto apart = [](float a, float b) { return std::fabs(std::remainder(a - b, 6.2831853f)); };
     for (int i : mind.ways().route(place_, mind.ways().nearest(eyes - up), kFar))
-        if (const Vec3 p = mind.ways().at(i) + up; away(p - eyes) > 200 && apart(side(p), side(at)) < kWide && !world.raycast(eyes, p).found) return p;
+        if (const Vec3 p = mind.ways().at(i) + up; away(p - eyes) > 200 && apart(side(p), side(at)) < kWide && world.isOpen(eyes, p)) return p;
     if (apart(side(at), yaw) < kView) return {};
     return towards(world, eyes, at);
 }
@@ -88,14 +89,14 @@ void Instincts::watch(Bot& b, const Awareness& mind, const Vec3& eyes, float yaw
         const Vec3 d = news->at - eyes;
         const bool hears = away(d) < news->reach && std::fabs(d.z) < kFloor;
         // one of the steps after the other does not make it start over
-        if (pending_ == knows_) turnsIn_ = hears ? slow_ : slow_ + kTold;
+        if (pending_ == knows_) turnsIn_ = (hears ? slow_ : slow_ + kTold)*rankTactics(b.tacticsRank).notice;
         pending_ = news->number;
     }
     if (news && pending_ != knows_ && (turnsIn_ -= kStep) <= 0) {
         knows_ = pending_;
         const float far = away(news->at - eyes);
         const bool ahead = std::fabs(std::remainder(std::atan2(news->at.y - eyes.y, news->at.x - eyes.x) - yaw, 6.2831853f)) < kView;
-        if (far < kFar && (keen_ || ahead || far < kClose || (news->kind != Awareness::Steps && news->kind != Awareness::Seen))) {
+        if (far < kFar && (keenRoll_ < rankTactics(b.tacticsRank).heardAwareness || ahead || far < kClose || (news->kind != Awareness::Steps && news->kind != Awareness::Seen))) {
             noticed_ = news->kind;
             place_ = mind.expected();
             step_ = 15;
@@ -127,10 +128,10 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
     if (b.fights()) {
         sawIt_ = true;
         lost_ = 0;
-        if (does_ == Holds) left_ = std::max(left_, .8f);
+        if (does_ == Holds) left_ = std::max(left_, .8f*rankTactics(b.tacticsRank).postContactHold);
         return;
     }
-    if (sawIt_ && (lost_ += dt) > kLosesIt) sawIt_ = false, news = Awareness::Seen;
+    if (sawIt_ && (lost_ += dt) > kLosesIt*rankTactics(b.tacticsRank).postContactHold) sawIt_ = false, news = Awareness::Seen;
     if (does_ == Holds && (left_ -= dt) <= 0) {
         does_ = Nothing;
         if (away_ && home) {
@@ -144,7 +145,10 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
     // of each 100, by kind of news: how many go for it, and how many wait for them where they are
     struct Share { int goes, holds; };
     constexpr Share kShares[] = {{8, 40}, {12, 45}, {0, 0}, {32, 40}, {50, 32}};
-    const Share share = kShares[*news];
+    const auto& skill=rankTactics(b.tacticsRank);
+    Share share = kShares[*news];
+    if(*news!=Awareness::Defuse){share.goes=int(share.goes*skill.followNews);share.holds=std::min(100-share.goes,int(share.holds*skill.holdNews));}
+    if(skill.cover&&b.life<65&&*news!=Awareness::Defuse){share.holds=std::min(100,share.holds+share.goes);share.goes=0;}
     const int place = mind.expected(instincts.place()), roll = int(rng() % 100);
     if (place < 0) return;
     if (leaves && roll < share.goes) {
@@ -167,16 +171,17 @@ Command Reaction::move(const Bot& b, float dt) {
 }
 
 Command Instincts::fight(const Bot& b, const World& world, bool crouched, float dt) {
-    constexpr float kStops = .13f, kRoom = 95, kAhead = 75;  // seconds before the next shot; cm to each side; and to look for a wall or an edge
+    constexpr float kAhead=75; // collision safety probe, cm
+    const auto& skill=rankTactics(b.tacticsRank);const float kStops=skill.settle,kRoom=skill.strafeRoom;
     Command c;
     c.yaw = b.yaw;
     if (!began_) began_ = true, from_ = b.j.pos, since_ = 0;
-    c.crouch = crouched || (ducks_ && b.shooting && b.nShot > 1);
+    c.crouch = crouched || (duckRoll_<skill.duckChance && b.shooting && b.nShot > 1);
     if (crouched || b.shooting || b.nShot == 0 || b.wait < kStops) return c;
     since_ += dt;
     const Vec3 right{-std::sin(b.yaw), std::cos(b.yaw), 0}, d = b.j.pos - from_;
     const float off = d.x * right.x + d.y * right.y;
-    if (since_ > every_ || off * side_ > kRoom) {
+    if (since_ > every_*skill.strafeInterval || off * side_ > kRoom) {
         if (off * side_ > 0) side_ = -side_;
         since_ = 0;
     }
@@ -186,9 +191,15 @@ Command Instincts::fight(const Bot& b, const World& world, bool crouched, float 
             return !world.raycast(b.j.pos + chest, p + chest, true).found && !world.raycast(b.j.pos + low, p + low, true).found
                 && world.raycast(p + low, p - low, true).found;
         };
+        // For wounded/reloading high-tier offline actors, prefer nearby cover only from a currently seen opponent.
+        if(skill.cover&&b.seesPlayer&&b.knew&&(b.life<65||b.magazine<=2)){
+            const Vec3 seen=b.guess+Vec3{0,0,120};
+            auto covered=[&](float side){const Vec3 p=b.j.pos+right*(side*kAhead)+Vec3{0,0,kEyes};return open(side)&&!world.sees(p,seen);};
+            if(!covered(side_)&&covered(-side_)){side_=-side_;since_=0;}
+        }
         blocked_ = !open(side_);
         if (blocked_ && open(-side_)) side_ = -side_, since_ = 0, blocked_ = false;
     }
-    if (!blocked_) c.side = side_;
+    if (!blocked_) c.side = side_*skill.strafeSpeed;
     return c;
 }

@@ -163,8 +163,19 @@ sealed partial class Weapon {
     }
 
     UAnimSequence SequenceAt(string path) => game.LoadPackage(path).GetExports().OfType<UAnimSequence>().First();
-
-    // The same animation on each model; all of them have the same bones.
+    // Use the original montage route including its tiny segment and slow playback rate.
+    void WriteOriginalClayTimeout(BinaryWriter w,string montage,Model arms){
+        var segments=Segments(montage);
+        if(segments.Count==0)throw new InvalidDataException("Missing original Clay timeout montage segments");
+        foreach(var segment in segments)Log.Step("Original Clay timeout montage segment",$"{segment.A.Name}: {segment.From:0.000}-{segment.Until:0.000}, rate {segment.Pace:0.000}");
+        var clip=Assemble(montage,arms,true);
+        if(clip.Frames.Length<1||clip.Dur<=0)throw new InvalidDataException("Empty original Clay timeout montage route");
+        Log.Step("Original Clay timeout montage duration",$"{clip.Dur:0.000}s / {clip.Frames.Length} frames");
+        w.Write(!clip.Additive?0:segments[0].A.AdditiveAnimType==EAdditiveAnimationType.AAT_LocalSpaceBase?2:1);
+        w.Write(clip.Dur);w.Write(clip.Frames.Length);w.Write(arms.Bones.Length);
+        for(int i=0;i<arms.Bones.Length;i++)w.Write(i);
+        foreach(var frame in clip.Frames)foreach(var pose in frame)Write(w,pose);
+    }
     static int WriteClip(BinaryWriter w, UAnimSequence a, Model[] models) {
         var read = models.Select(b => Animate(a, b)).ToArray();
         var additive = read[0].Additive;

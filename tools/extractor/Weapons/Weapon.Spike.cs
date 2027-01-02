@@ -1,9 +1,13 @@
 using CUE4Parse.UE4.Assets.Exports.StaticMesh;
+using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Objects.UObject;
+using CUE4Parse.UE4.Objects.PhysicsEngine;
+using System.Numerics;
 using CUE4Parse.UE4.Objects.Core.Math;
 
 // The spike already planted, and the device that defuses it. Goes only to the local data folder.
 sealed partial class Weapon {
-    // "TRS2"; textures; materials; paints; planted spike (model, idle, the pulse added to it, how it opens, its two poses while it is
+    // "TRS3"; textures; materials; paints; planted spike (model, idle, the pulse added to it, how it opens, its two poses while it is
     // defused and how it closes); material slot of its core, and what that slot wears while somebody defuses it and once defused; the
     // ring of its reach and the cracks under it, each with its place; bomb sites (map, letter and corners); defuser (in the hands of the player, of the others, its screen and
     // the numbers of the screen from the start to the end of the defuse); arms (names, parents, pose, start, loop and stop); effects;
@@ -18,30 +22,71 @@ sealed partial class Weapon {
     // Where the logic of the effects names each particle, by the name of its file.
     string? ParticleOf(string fxc, string name) => Uses(fxc).FirstOrDefault(u => Brief(u).Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    // Where the spike may be planted on each map this app has: the volumes of the game mode, a box from their corner.
+    // Native BombDestinationVolume actors of the same 13 map packages supported by Deathmatch.
+    // Corner-pivot Box_For_Volumes keeps the original Ascent 0..100 cm convention.
+    // Explicit alternate collision meshes use their authored convex hull, never an enlarged AABB.
     void WriteSites(BinaryWriter w) {
-        var sites = new List<(string Map, string Name, FVector From, FVector To)>();
-        foreach (var map in new[] { "Ascent" }) {
-            var parts = game.LoadPackage($"/Game/Maps/{map}/{map}_Mode_BombMode").GetExports().ToArray();
-            foreach (var volume in parts.Where(e => e.ExportType == "BP_BombDestinationVolume_C" && !e.Name.StartsWith("Default__"))) {
-                var root = parts.First(e => e.Name == "TheScene" && e.Outer?.Name == volume.Name);
-                var trigger = parts.First(e => e.Name == "TriggerBox" && e.Outer?.Name == volume.Name);
-                if (root.GetOrDefault("RelativeRotation", new FRotator(0, 0, 0)) is var turn && Math.Abs(turn.Pitch) + Math.Abs(turn.Yaw) + Math.Abs(turn.Roll) > .01) throw new InvalidDataException("bomb site that is turned");
-                var at = root.GetOrDefault("RelativeLocation", FVector.ZeroVector) + trigger.GetOrDefault("RelativeLocation", FVector.ZeroVector);
-                var side = root.GetOrDefault("RelativeScale3D", FVector.OneVector) * trigger.GetOrDefault("RelativeScale3D", FVector.OneVector) * 100;
-                sites.Add((map, volume.Name[(volume.Name.LastIndexOf('_') + 1)..], at, at + side));
-            }
+        var sites = new List<(string Map, string Name, Vector3[] Vertices)>();
+        static Vector3 V(FVector p) => new((float)p.X, (float)p.Y, (float)p.Z);
+        static Matrix4x4 Q(FQuat q) => Matrix4x4.CreateFromQuaternion(new Quaternion((float)q.X,(float)q.Y,(float)q.Z,(float)q.W));
+        static Matrix4x4 Matrix(FTransform t) => Matrix4x4.CreateScale(V(t.Scale3D))*Q(t.Rotation)*Matrix4x4.CreateTranslation(V(t.Translation));
+        static Matrix4x4 Local(UObject e) => Matrix4x4.CreateScale(V(e.GetOrDefault("RelativeScale3D", FVector.OneVector)))
+            * Q(e.GetOrDefault("RelativeRotation", new FRotator(0,0,0)).Quaternion())
+            * Matrix4x4.CreateTranslation(V(e.GetOrDefault("RelativeLocation", FVector.ZeroVector)));
+        foreach (var map in DeathmatchMaps) {
+            var suffix = map switch {
+                "Canyon" or "Duality" => "_BombGameMode_Only",
+                "Infinity" or "Juliett" => "_Modes_BombMode",
+                _ => "_Mode_BombMode"
+            };
+            int previous = sites.Count;
+            var package = $"/Game/Maps/{map}/{map}{suffix}";
+            try {
+                var parts = game.LoadPackage(package).GetExports().ToArray();
+                foreach (var volume in parts.Where(e => e.ExportType == "BP_BombDestinationVolume_C" && !e.Name.StartsWith("Default__"))) {
+                    try {
+                        var root = parts.First(e => e.Name == "TheScene" && e.Outer?.Name == volume.Name);
+                        var trigger = parts.First(e => e.Name == "TriggerBox" && e.Outer?.Name == volume.Name);
+                        var world = Local(trigger) * Local(root);
+                        string name = volume.Name.StartsWith("BombDestinationVolume_") ? volume.Name["BombDestinationVolume_".Length..] : volume.Name;
+                        var mesh = trigger.GetOrDefault<FPackageIndex?>("StaticMesh")?.Load<UStaticMesh>();
+                        if (mesh == null || mesh.Name == "Box_For_Volumes") {
+                            Vector3[] vertices = Enumerable.Range(0, 8).Select(i => Vector3.Transform(
+                                new Vector3((i&1)!=0?100:0, (i&2)!=0?100:0, (i&4)!=0?100:0),world)).ToArray();
+                            sites.Add((map,name,vertices));
+                        } else if (mesh.BodySetup?.Load<UBodySetup>() is { AggGeom: {} geometry } && geometry.ConvexElems.Length>0
+                                   && geometry.BoxElems.Length+geometry.SphereElems.Length+geometry.SphylElems.Length==0) {
+                            foreach(var hull in geometry.ConvexElems) {
+                                var shape = hull.Transform.Scale3D.X == 0 ? Matrix4x4.Identity : Matrix(hull.Transform);
+                                var vertices = hull.VertexData.Select(p=>Vector3.Transform(V(p),shape*world)).ToArray();
+                                if(vertices.Length<4||vertices.Length>128)throw new InvalidDataException("unsupported vertex count");
+                                sites.Add((map,name,vertices));
+                            }
+                            Log.Step("Bomb site collision mesh",$"{map} {name}: {mesh.Name}, original convex hull");
+                        } else {
+                            Log.Step("Bomb site omitted",$"{map} {name}: unsupported collision mesh {mesh.Name}");
+                        }
+                    } catch(Exception e) { Log.Step("Bomb site omitted",$"{map} {volume.Name}: {e.Message}"); }
+                }
+            } catch (Exception e) { Log.Step("Bomb mode unavailable",$"{map} {package}: {e.Message}"); }
+            Log.Step("Bomb sites in map",$"{map}: {sites.Count-previous} original hulls");
         }
         if (sites.Count == 0) throw new InvalidDataException("no bomb sites");
         w.Write(sites.Count);
-        foreach (var (map, name, from, to) in sites) {
-            Text(w, map);
-            Text(w, name);
-            foreach (var f in new[] { from.X, from.Y, from.Z, to.X, to.Y, to.Z }) w.Write((float)f);
-            Log.Step("Bomb site", $"{map} {name}: {from} to {to}");
+        foreach (var (map, name, vertices) in sites) {
+            Text(w, map); Text(w,name);
+            w.Write(vertices.Length);
+            foreach(var p in vertices) { w.Write(p.X);w.Write(p.Y);w.Write(p.Z); }
+            Log.Step("Bomb site",$"{map} {name}: {vertices.Length} original world vertices");
         }
     }
 
+    // Lightweight extraction/verification command, without copying spike art.
+    public void SpikeSites(string output) {
+        using var w = new BinaryWriter(File.Create(output));
+        w.Write("TRSV"u8);
+        WriteSites(w);
+    }
     public void Spike(string output) {
         mats.Largest = 1024;
         const string mode = "/Game/GameModes/Bomb/";
@@ -135,9 +180,16 @@ sealed partial class Weapon {
             }
             Log.Step("Sound of the spike", $"{name}: {string.Join(", ", voices.Select(v => $"{v.Lag:0.00} s + {v.Variants.Max(x => x.Pcm.Length / (float)(x.Channels * x.Rate)):0.0} s at {v.Db:0.0} dB"))}");
         }
+        // Optional native planting extension, old TRS3 remains readable.
+        w.Write(0x544c5053); // SPLT
+        WriteClip(w, SequenceAt(Bomb + "1P/Anims/FP_Core_Bomb_S0_Activate"), [arms]);
+        WriteClip(w, SequenceAt(Bomb + "1P/Anims/EQ_Core_Bomb_S0_Activate"), [spike]);
+        const string plantAudio="Play_Spike_Plant_Start";
+        Text(w,plantAudio);
+        WriteVoices(w,new Sounds(game) { Surface=0, Enemy=false }.Voices(plantAudio).Where(v=>v.Variants.Count>0).ToList());
         var tmp = output + ".parcial";
         using (var o = new BinaryWriter(File.Create(tmp))) {
-            o.Write("TRS2"u8);
+            o.Write("TRS3"u8);
             Map.WriteMaterials(o, mats.Textures, allReady);
             Paints.Write(o, paints);
             o.Write(body.ToArray());

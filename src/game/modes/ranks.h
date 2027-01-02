@@ -26,6 +26,7 @@ inline constexpr std::array<RankSkill, 9> kRanks{{
 inline constexpr int kGold = 3;
 
 inline void applyRank(BotRules& r, int rank) {
+    rank=std::clamp(rank,0,int(kRanks.size())-1);r.tacticsRank=rank;
     const RankSkill &k = kRanks[size_t(rank)], &gold = kRanks[kGold];
     r.slower = k.reaction / gold.reaction;
     r.reaction *= r.slower;

@@ -1,0 +1,206 @@
+# ValEngine — handoff da revisão V40
+
+**Data:** 02/01/2027 · **Base:** ValEngine 1.31.01 · **Revisão local:** V40
+
+Este documento explica o que foi pedido, o que foi entregue, como continuar o projeto e o que ainda precisa ser confirmado. A revisão V40 foi compilada e testada em uma instalação isolada. Não confunda aprovação mecânica ou uma captura bem-sucedida com fidelidade audiovisual de 100% ao VALORANT original.
+
+## 1. Intenção
+
+Transformar o ValEngine em um treinador offline mais completo, mantendo a sensação e a apresentação do jogo original: habilidades funcionais dos 30 agentes, previews, animações, modelos, partículas, sons e interface; drills realistas em todos os mapas solicitados; controles compactos e flexíveis; 1v1 personalizável, Deathmatch com opções de treino, dificuldade que altera o comportamento real dos bots e uma build que possa ser utilizada enquanto as melhorias continuam.
+
+A solicitação não era criar habilidades genéricas nem substituir o jogo original, e sim reconstituir o comportamento no treinador offline com código próprio e utilizar os recursos compatíveis da instalação local autorizada. Não é um mod do cliente competitivo, não é para partidas online e não altera os arquivos instalados do VALORANT.
+
+## 2. Ponto atual
+
+| Entrega | Resultado verificado |
+|---|---|
+| Build nativa V40, Windows x64 | compilação final com sucesso, 25/25 suítes nativas |
+| Shaders D3D11 | 25/25 validações |
+| Extrator C# | compilação com 0 erros |
+| Agentes | 30 kits de quatro slots, 120/120 slots com pelo menos um teste mecânico específico aprovado |
+| Drills | 420 definições únicas, 13 mapas, 420/420 códigos de importação e hashes |
+| Spike preplantada | 248/248 marcadores legais; 136 corrigidos em 16 locais distintos; 112 já válidos |
+| Spike plantada pelo jogador | 18/18 verificações reais (13 dentro + 5 fora do bombsite) |
+| Wingman | 18/18 verificações reais (9 plantar + 9 desarmar) na V40 |
+| Astra | 37/37 verificações de gameplay reais na V39 |
+| Clove X | 17/17 verificações de gameplay reais na V39 |
+| Deathmatch | 25/25 verificações reais V34, mais 7/7 Phoenix e 7/7 Clove V35 |
+| Reyna e Miks | 13/13 verificações reais cada, com alvos reais no treinador |
+| Paridade audiovisual total | não certificada; há lacunas explícitas na seção 5 |
+
+A instalação de treino existente continua com o único atalho Jogar-1v1.cmd, na pasta já utilizada. O atalho atualizado aponta para a V40; não foi criado um atalho duplicado nem iniciado o jogo automaticamente. A migração preguiçosa de preferências antigas procura V27, V26 e V25 somente se as preferências da nova revisão estiverem ausentes; o atalho anterior foi arquivado para rollback. Nenhum arquivo de configuração pessoal acompanha este documento ou a publicação.
+
+A V40 mantém o código anterior de treinamento e corrige a plantação manual, o compartilhamento contextual da tecla da Spike, o estado de armamento, os recursos visuais nativos da plantação e as correções geométricas da coleção de drills. O executável V40 testado tem SHA-256:
+
+3216D6188605774EFD1C45E536C95943A55D658492F2437BF0547AB2569362CD
+
+A identificação V40 é uma revisão local da base 1.31.01, não uma versão oficial publicada pelo projeto original.
+
+## 3. Ficheiros e arquitetura
+
+| Caminho relativo | Responsabilidade |
+|---|---|
+| CMakeLists.txt, VERSION, data_versions.txt | compilação C++/D3D11, versão e versionamento dos recursos locais |
+| src/game/abilities/ | kits individuais, estado de habilidades, cargas, cooldowns, eventos, efeitos de gameplay |
+| src/app/abilities.cpp, src/app/simulation.cpp, src/app/combat.cpp | integração da entrada, movimento, colisões, efeitos e objetivos durante a partida offline |
+| src/game/abilities/ability_view.*, src/app/game_hud/, src/app/hud.cpp | modelos, efeitos, HUD, mapas de seleção e previews |
+| src/game/bots/ | bots, navegação, percepção, reação, lógica de movimento e perfis de dificuldade |
+| src/game/drills/ | definição e importação de drills, ataque/defesa, retake e modo 1v1 |
+| src/app/drills/ | interfaces e editor em jogo do duelo e seleção de posições |
+| src/game/modes/, src/app/deathmatch_play.cpp | regras de modos e Deathmatch |
+| src/game/settings/, src/app/pause_menu.cpp | teclas, configurações, opções de treino |
+| tools/extractor/Weapons/, tools/extractor/Maps/, tools/extractor/Hud/ | leitura e conversão local de modelos, animações, partículas, sons e referências de UI |
+| tests/ | testes nativos e regressões de habilidades, 1v1, bots, drills, Deathmatch e Spike |
+| tools/dev.ps1, docs/TESTING.md, README.md | fluxo de compilação, testes e manutenção |
+| community-drills/legacy-maps/, community-drills/new-maps/ | coleção canônica, exatamente 420 drills |
+| community-drills/ImportCodes.tsv, SHA256SUMS.txt, README.md | códigos, integridade e instruções de instalação |
+
+O renderer é C++/Direct3D 11. As rotinas C# de extração utilizam recursos da instalação local; as regras de gameplay são implementadas no motor offline. Cada habilidade separa lógica, estado e eventos de apresentação. Modelos e animações disponíveis podem ser associados aos bones, grupos e efeitos originais, mas shaders UE complexos e comportamento de rede não são executados pelo motor como no jogo original. Alguns comportamentos são aproximações explicitamente documentadas.
+
+## 4. Mudanças funcionais e como usar
+
+### 4.1 Controles
+
+- Layout original compacto de **dois slots por ação**, em vez de quatro: foi a correção da interpretação anterior, que era errada.
+- A mesma tecla reconhecida pode ser usada em ações diferentes sem apagar a outra configuração. Exemplo: botão do meio do mouse (MMB) para plantar a Spike e também para uma habilidade.
+- A ação da Spike é contextual: dentro de local válido e com Spike disponível, MMB inicia a plantação; soltar antes do tempo cancela sem progresso parcial indevido. Manter pressionado após o término não planta duas vezes nem aciona a habilidade. A soltura física destrava o comando; uma nova pressão pode abrir a habilidade. Fora da área válida, MMB continua acionando a habilidade.
+- F3 permite trocar de agente durante o treino. Os atalhos de treino permanecem configuráveis em Controls; não imponha atalhos duplicados ao usuário. O compartilhamento de uma tecla é uma escolha do usuário, não a criação de quatro campos.
+- Escolhas de armas, rolagem, outras configurações, skins e crosshair continuam editáveis. Não sobrescrever configurações pessoais ao atualizar.
+
+### 4.2 Drills e mapas
+
+420 drills em 13 mapas: Ascent, Bind, Breeze, Haven, Icebox, Lotus, Pearl, Sunset, Abyss, Summit (Plummet), Split (Bonsai), Fracture (Canyon) e Corrode (Rook).
+
+- 283 drills nos nove mapas existentes, incluindo 80 retakes menores (20 de cada 1v1, 1v2, 1v3, 1v4); os cenários 1v5 também estão disponíveis.
+- 137 drills nos quatro mapas adicionais: Summit 35, Split 35, Fracture 32, Corrode 35.
+- Ataque: entradas, corners do bombsite, posições elevadas e off-angle, Céu, caminhos e áreas próximas, rotações, meio e post-plant.
+- Defesa: retakes para entrar e desarmar a Spike, posições variadas, protegidas e apropriadas ao contexto. Evita o problema de colocar todos os bots correndo contra o jogador ou todas as posições atrás do bomb.
+- A colocação segue a geometria real, evitando excesso de bots sobre uma mesma estrutura, espaços inválidos e confronto imediatamente no spawn quando a intenção é treinar um ângulo. Os critérios foram programados e amostrados, mas toda seed e combinação de bots ainda não foi jogada manualmente.
+- Corrigidas posições de início e orientações voltadas para parede, especialmente Split e Fracture, e a superfície escura observada em Summit. O cálculo de colocação e as rotas passaram por auditorias geométricas.
+- V38 corrigiu 136 marcadores preplantados fora do volume legal, em 16 locais. Todos os 248 preplants agora passaram a validação por volume, chão, separação e rota; os marcadores anteriores legais foram mantidos. Os volumes nativos e testemunhas de chão foram verificados em 13/13 mapas. Nenhum outro campo dos 136 drills foi intencionalmente modificado.
+- 420/420 definições passaram load/import-code/round-trip nativos, com hashes regenerados. A coleção antiga bombsites-and-mid é substituída pela coleção canônica; não importe as duas.
+
+Use o arquivo community-drills/ImportCodes.tsv ou copie apenas as definições .drill dos dois diretórios canônicos para a pasta de drills em sua instalação. Faça backup e substitua somente arquivos com os nomes correspondentes; não apague seus drills pessoais.
+
+### 4.3 Retry e transições
+
+- Depois da morte, Same Seed repete a mesma configuração; New Seed sorteia outra; Next Drill avança dentro do mesmo mapa; Random Map + Drill troca mapa e cenário.
+- Contagem circular automática de 3 segundos por padrão, com opção de pausar/desativar. Não usar os 8 segundos que haviam sido rejeitados.
+- Inícios protegidos e variações por seed onde disponíveis. O sistema evita que a troca de seed apenas repita a mesma posição em todos os exercícios de defesa.
+- O mapa aleatório deve estar instalado. Exercícios com dependências ausentes não devem ser tratados como se estivessem prontos.
+
+### 4.4 Modo 1v1 personalizado
+
+Abra um mapa e selecione o modo 1v1 personalizado. Escolha a posição do jogador e do bot no mundo ou mapa; o editor permite editar a partida sem recarregar o mapa.
+
+- Seleção de altura e piso válidos, orientação, começo do jogador e do bot.
+- Ponto fixo, círculo de posições aleatórias (até 20 m de raio; 0 corresponde ao ponto fixo) ou pontos manuais ilimitados. Cada rodada seleciona uma posição válida; duplicatas, chão inválido e vazio são rejeitados.
+- Durante a seleção, F7 alterna o modo círculo; use a roda do mouse para ajustar o raio. F8 adiciona um ponto manual, F9 remove o ponto selecionado. Use Esc para edição completa quando quiser, sem precisar abrir Esc para tudo.
+- Controles de movimento do bot e habilidades: ligado/desligado. Com o movimento desligado permanece na posição, mas mira e dispara no simulador.
+- Dificuldade editável, botão de inverter as posições e atalho configurável. A troca mantém posição e direção correspondentes, reinicia o duelo no mesmo mapa. A seleção circular continua associada ao ponto de referência.
+- Rodadas se reiniciam automaticamente após a eliminação. O placar e reinício foram verificados separadamente. Alterar posição/dificuldade não exige recarregar o mapa.
+
+### 4.5 Deathmatch e dificuldade
+
+O FFA mantém a lógica de Deathmatch e tem menu Cheats com opções independentes para habilitar habilidades, habilidades infinitas, recarga/munição, invulnerabilidade e tempo. Derrota e respawn mantêm o mapa e o modo. A mudança de opção não interrompe incorretamente Phoenix ou Clove no meio de uma transição.
+
+A dificuldade Ferro a Radiante não se resume a um nome ou multiplicador de dano. Foram introduzidos perfis de movimento, tempo de reação, cadência, leitura de cobertura local, escolha de reposicionamento e resposta ao contato no simulador. Bot estacionário respeita a escolha e a percepção não ganha conhecimento de inimigos através de paredes. A mesma seed em testes de bots reais apresentou primeira ação de disparo em cerca de 1,02 s (Ferro), 0,62 s (perfil intermediário) e 0,37 s (Radiante). O modo 1v1 e a movimentação desligada foram também verificados em testes nativos distintos. Não tratar esses números como uma garantia de desempenho em todo mapa.
+
+### 4.6 Spike e Wingman
+
+- A Spike utiliza botões contextualizados, modelo na mão, animação em primeira pessoa e de equipamento, a barra PLANTING, cancelamento e o evento nativo de início do plant. O treino de ataque considera que o jogador já carrega a Spike; não simula inventário/pickup completo. O traço conservador de plantação pode rejeitar posições no limite do volume. Plantação contínua de 4 s, fuse de 45 s.
+- No formato local v3, o arquivo Spike preserva o prefixo v2 e acrescenta trailer de plantação; os dois clips originais de 4 s foram validados com 241 frames cada. Recursos e som são extraídos localmente e não são publicados com o código.
+- O Wingman de Gekko percorre rota até a Spike ou local legal, planta/desarma por tempo real, e não simula sucesso simplesmente teleportando a Spike. Objetivos recém-plantados atualizam os caminhos de retake dos bots. A retenção de alvo e as rotas de obstáculos ainda são aproximações offline. Nos testes o jogador permaneceu fora do objetivo, a Spike plantou com fuse ativo e o retake terminou DEFUSED depois de 7 s de desarme.
+- Testes V40: plantação manual 13 dentro + 5 fora = 18; Wingman plant e defuse 9 + 9 = 18; total 36/36. Repetição e soltura do MMB foram testadas especificamente.
+
+## 5. Agentes: estado das 120 habilidades
+
+Legenda: **M** = regra mecânica específica aprovada em teste nativo; **R** = ação/efeito observado em execução real do treinador; **P** = ação parcial/preview observado, ou alvo específico ainda não atingido. Todos os quatro slots de cada agente possuem pelo menos uma verificação M; as marcações R/P abaixo são adicionais e não significam paridade integral (nem que uma habilidade sem R esteja inoperante). As capturas de baseline cobriram os 30 agentes, 360 imagens, sem provar cada combinação de efeitos. Onde foi possível, materiais e animações locais foram comparados aos recursos originais.
+
+| Agente | C | Q | E | X | Evidência relevante e lacuna específica |
+|---|---|---|---|---|---|
+| Astra | Gravity Well R | Nova Pulse R | Nebula R | Astral Form/Cosmic Divide R | V39 37/37: estrela real, puxão e vulnerabilidade, concussão, smoke 475 cm e parede com colisão. Aparência ainda não certificada. |
+| Breach | Aftershock M | Flashpoint M | Fault Line R | Rolling Thunder R | E/X atordoam, preview e alcance coerentes, inclusive parede. Visual/áudio e todas as alturas ainda precisam comparação. |
+| Brimstone | Stim Beacon M | Incendiary R | Sky Smoke R | Orbital Strike R | Tablet com callouts, seleção e encerramento; estimulante sem coluna presa à câmera; molotov com rebote; X com dano real. Comparar opacidade e partículas. |
+| Chamber | Trademark R | Headhunter M | Rendezvous M | Tour de Force M | Preview do robô, anel de alcance e pose de arma aprimorados. Animação de formação, partículas roxas e slow requerem revisão final. |
+| Clove | Pick-me-up M | Meddle M | Ruse R | Not Dead Yet R | V39 17/17: dano letal real, 100 HP sem escudo, fantasma, objetivo e abate real. Visual da ressurreição não certificado. |
+| Cypher | Trapwire M | Cyber Cage M | Spycam R | Neural Theft M | Câmera monta, visão remota e saída reais. Dart disparado, sem hit confirmado no fixture; revisar material e revelação. |
+| Deadlock | GravNet R | Sonic Sensor M | Barrier Mesh R | Annihilation R | Parede E aprovada pelo usuário; orbs foram refinados sem alterar parede. X captura e eliminação reais; cor, áudio e orb final ainda sem aprovação completa. |
+| Fade | Prowler M | Seize R | Haunt M | Nightfall M | Recursos de caça, tether, revelação e onda; detecção e efeitos visuais finais precisam casos direcionados. |
+| Gekko | Mosh Pit M | Wingman R | Dizzy M | Thrash P | Wingman plant/desarme V40 18/18. Possessão/saída de Thrash observadas; detenção e material rosa/filtro da câmera ainda revisão. |
+| Harbor | Storm Surge R | High Tide R | Cove R | Reckoning M | Kit atualizado da versão original, preview/curva/escudo e ondas. Verificar destruição real do escudo e visual interior. |
+| Hush | Flow M | Flashbulb M | Displacement R | Suspension R | Timing de colisão e concussão corrigido; levantar e liberar alvos, preview e FX finais a comparar. |
+| Iso | Contingency M | Undercut M | Double Tap M | Kill Contract R | Arena com geometria própria, entrada e retorno nativos; rochas, céu e materiais ainda aproximação. |
+| Jett | Cloudburst M | Updraft M | Tailwind M | Blade Storm R | Kit original do projeto preservado; golpes primário/alternativo com dois abates reais e retorno da arma. |
+| KAY/O | FRAG/ment M | FLASH/drive M | ZERO/point M | NULL/cmd M | Quatro pulsos de granada, flash, supressão e condições de reboot; HUD/VO e aliado real em todos os estágios ainda precisam fixture final. |
+| Killjoy | Nanoswarm M | Alarmbot M | Turret M | Lockdown M | Mecânica de dispositivos, previews e estados. Revisar recolhimento, alcance e reativação em diferentes pisos e obstáculos. |
+| Miks | M-Pulse R | Harmonize R | Waveform P | Bassquake P | 13/13: cura real de aliado 30→100 e stim sem cura errônea. Waveform e onda X precisam alvo e efeito positivo. |
+| Neon | Fast Lane R | Relay Bolt P | High Gear R | Overdrive R | Duas paredes e dois pulsos Q reais; Q sem bot atingido e volume azul retangular ainda não original. X elimina bot e raio foi refinado; não declarar paridade pixel a pixel. |
+| Omen | Shrouded Step M | Paranoia M | Dark Cover R | From the Shadows M | Smoke E realmente confirmado, C preview de destino bloqueado/permitido e X shade implementados; nav/EQS, pan/zoom e stencil aproximados. Revisar material e alturas. |
+| Phoenix | Blaze M | Curveball R | Hot Hands M | Run It Back R | Retorno em Deathmatch verificado, flash observado. Comparar cor/parede e retorno audiovisual. |
+| Raze | Boom Bot M | Blast Pack M | Paint Shells M | Showstopper M | Saltos, arming, trajetória e granadas; 0,1 s entre secundárias corrigido e 9/9 teste isolado. Comparação FX/impulso ainda pendente. |
+| Reyna | Leer M | Devour R | Dismiss R | Empress R | 13/13 com orbs, abates reais, tether, cura, invulnerabilidade e cloak. Materiais e efeitos finais ainda revisão. |
+| Sage | Barrier Orb R | Slow Orb M | Healing Orb M | Resurrection M | Preview por segmento e geometria válida testados; alvo aliado e ressurreição visual completa a validar em jogo. |
+| Skye | Regrowth M | Trailblazer M | Guiding Light R | Seekers M | Cura, modelo remoto, flash, seekers; interações reais com alvo, detecção e áudio precisam confirmação específica. |
+| Sova | Owl Drone R | Shock Bolt M | Recon Bolt M | Hunter's Fury R | Alerta/câmera drone, hit confirmation, beam e dano; revisar retorno da câmera, curva dos dardos e VFX. |
+| Tejo | Stealth Drone M | Special Delivery M | Guided Salvo R | Armageddon P | Mapa com segunda direção real e pulse emitido; fixture X não atingiu bot. Comparar layout, impacto e previews. |
+| Veto | Crosscut P | Chokehold P | Interceptor R | Evolution M | Dispositivo E ativo, C/Q equip em V40 e testes de recall nativos; não confundir equip com colocação positiva. Interceptação real e visual ainda revisar. |
+| Viper | Snake Bite M | Poison Cloud R | Toxic Screen R | Viper's Pit M | Smoke e tela observados; interior, combustível e alternância completa ainda precisam comparação. |
+| Vyse | Razorvine M | Shear M | Arc Rose M | Steel Garden M | Habilidades implementadas e testes de arma, trap e flash; alcance/preview, interação e visuais ainda precisam capturas positivas específicas. |
+| Waylay | Saturate M | Lightspeed M | Refract M | Convergent Paths R | X: quatro faixas, 6 s de hinder, sem revelar através de parede; efeito 3D original ainda incompleto. |
+| Yoru | Fakeout R | Blindside M | Gatecrash M | Dimensional Drift P | Clone real em movimento e corpo animado; arma do clone apareceu fora do socket perto do pé em V40, com modelo padrão, não a skin/faca do jogador. X máscara/tint e escala de saída exigem comparação; não ocultar efeitos como atalho. |
+
+### Prioridades visuais e auditivas
+
+- **Deadlock:** preservar parede aprovada sem reabrir esse design; foco separado em orbs e geometria/visual do casulo.
+- **Neon:** feixe de dedo refinado em V37, duas linhas elétricas contínuas ciano/amarelo e eliminação real. Relay Bolt V39 mostra dois impactos e rachaduras projetadas; a aparência do aviso azul ainda não corresponde completamente. A parede Fast Lane recebeu correção de costuras do atlas, mas a apresentação final após essa correção não tem imagem aprovada.
+- **Breach:** não regressar os stuns E/X, footprint na mesma área do preview, e efeitos de minimapa.
+- **Chamber, Yoru, Gekko, Waylay, Tejo:** pontos específicos da tabela; usar recursos originais e validar o uso completo, não apenas a equip.
+- **Áudio:** os 30 agentes tiveram evidência de mix não nulo. Auditoria de 116 logs por habilidade de 29 agentes encontrou 742 eventos Wwise com amostras decodificadas; Jett utiliza pacote próprio. Existem 18 eventos PLAY sem amostras. Cobertura integral de efeitos e vozes e equivalência auditiva não estão certificadas. Os testes escondidos são feitos sem som ambiente audível; extração de áudio não prova que o som no jogo está idêntico, deve ser ouvido depois em uma sessão autorizada.
+
+Não há declaração de que qualquer habilidade já seja 100% idêntica ao original. A meta continua sendo fidelidade real, incluindo a comparação em gráficos máximos, animações e sons.
+
+## 6. Tentativas frustradas e aprendizados
+
+1. Quatro slots por ação eram uma interpretação incorreta. Restaurados dois, com compartilhamento contextual de tecla.
+2. Drills inicialmente repetiam início, colocavam bots em locais inadequados e geravam rush em defesa. Alterados para cenários com retake real, variedade, posições protegidas, cantos, entradas, alturas moderadas e objetivos.
+3. Variações de posição não bastam se um ponto aponta para parede, fica no vazio ou fora do volume de Spike. Auditar mesh, chão, linha inicial, rota e volume, não só o arquivo em texto.
+4. Habilidades aproximadas por partículas genéricas ou previews incorretos não foram aceitas. As correções passaram a consultar modelos, efeitos, animações e dados originais locais e preservar o que o usuário aprovou. Ainda há limitações de renderer.
+5. Máscaras de efeito ocupavam a tela ou partículas com ancoragem incorreta; corrigir material e bone em vez de simplesmente desligar efeitos. Testes A/B de diagnóstico não devem virar configuração de produção.
+6. A primeira tentativa de teste Astra/Clove V37 era inválida: uma variável VAL_LIFE definida como string vazia fazia o teste zerar a vida. Deve-se remover a variável do ambiente, não defini-la como "". Refeito V39 com ambiente limpo, 54/54 verificações reais positivas.
+7. Compilação, extração, screenshots sem alvo e retorno de código 0 não comprovam que a habilidade afetou alguém. Para estados condicionais, usar bot real, aliado real, orbs, objetivo e rastros de estado.
+8. Um conjunto de 136 drills tinham preplants inválidos mesmo passando no carregamento. Corrigidos mediante volume de plantação nativo e traço de piso, e os hashes/códigos foram regenerados.
+9. Um pacote antigo de 203 drills ainda estava no histórico/index esparso. Não publicar junto ao novo pack. O procedimento de publicação precisa retirar os 205 caminhos antigos, incluindo os dois documentos, e preservar as 420 novas definições sem duplicatas.
+
+## 7. Como compilar, testar e atualizar
+
+Trabalhar em uma cópia do repositório separada da instalação usada para jogar. Windows x64, CMake e toolchain C++ compatível com o projeto, .NET para o extrator C# e os módulos do repositório. O fluxo oficial está em docs/TESTING.md e tools/dev.ps1. Exemplo a partir da raiz do repositório:
+
+    powershell -ExecutionPolicy Bypass -File tools/dev.ps1 build
+    powershell -ExecutionPolicy Bypass -File tools/dev.ps1 test
+    powershell -ExecutionPolicy Bypass -File tools/dev.ps1 data
+    powershell -ExecutionPolicy Bypass -File tools/dev.ps1 run Ascent build/qa-ascent 30 0
+    dotnet build tools/extractor -c Release
+
+Em trabalho paralelo, use VAL_BUILD para separar diretórios de compilação. Não feche a sessão de jogo do usuário nem abra o programa visível sem permissão. O modo --test gera capturas e medições sem usar o mouse pessoal. A preparação deve restaurar o ambiente dos testes ao final e não deixar variáveis VAL_* de outra execução, sobretudo VAL_LIFE, VAL_DIE, VAL_EYE e filtros de efeitos.
+
+Para atualização de recursos locais, preserve a instalação autorizada do VALORANT; mantenha a chave da versão e os type mappings fornecidos pelo usuário apenas em configuração local conforme README.md, sem publicar seu conteúdo. O extrator deve ler os recursos no próprio computador, respeitar o versionamento e reextrair somente o necessário para a revisão. Use build/data para experimentos, não substitua os dados jogáveis da pessoa. Não distribua arquivos .map, .abilities, modelos, texturas, áudio, usmap, chaves, dumps, caches ou executáveis extraídos via pull request. A versão 3 da Spike inclui o trailer original de plantação, e precisa do código V40 correspondente para renderizar; usar versões de dados compatíveis com o build, não misturar de forma indiscriminada.
+
+Para rollback, preserve os executáveis anteriores e faça backup de configurações, loadout, drills pessoais, beatmaps e dados antes de atualizar. Se uma revisão quebrar um recurso, volte ao executável anterior **e ao conjunto de dados compatível**, mantenha intacta a instalação jogável e revalide em pasta separada. O comando tools/dev.ps1 publish entrega a instalação de jogo e altera dados/versionamento; só o executar depois de validação e autorização. Não usar para mera compilação experimental.
+
+Validação recomendada a cada mudança:
+
+1. Rodar suítes de regras e testes específicos antes de executar o motor.
+2. Rodar o teste escondido na geometria real, verificar não apenas screenshots, mas resultado de estados/objetivos.
+3. Comparar frame inicial, preview válido/inválido, uso, impacto, persistência, cancelamento e cleanup, com gráficos máximos quando for avaliar fidelidade.
+4. Para mudanças de assets, validar shader, orientação/escala, material, socket/bone e áudio em uso real. Depois solicitar revisão visual do usuário, preservando materiais previamente aceitos.
+5. Validar as definições dos drills pelo importador nativo, round-trip de códigos, hashes e volume real da Spike. Não mexer nos mapas ausentes sem recursos locais autorizados.
+6. Fazer nova captura dos casos pendentes da tabela de agentes e conservar evidências de sucesso/falha; nunca chamar de 100% por inferência.
+
+## 8. Estado do GitHub e próxima ação
+
+Repositório de referência: koalabrezo/ValEngine. Pull request de contribuição existente: https://github.com/koalabrezo/ValEngine/pull/78 . Trabalho de migração local na branch integration/valengine-v1.31.01, com base anterior e merge do upstream preservados. A revisão final V40 ainda não foi enviada no momento deste handoff; não confundir o PR anterior com uma publicação da versão final.
+
+Próximas ações: confirmar entrega da build V40 e desta documentação; publicar a mudança apenas na branch/fork autorizada, atualizando o PR adequado sem fazer merge no upstream por conta própria. Revisar o diff e incluir somente código, testes, documentação e drills canônicos. Retirar as entradas antigas do pack sem apagar drills pessoais. Não usar git add -A ou enviar diretório completo; verificar que o índice contém 420 arquivos canônicos, nenhum do pack obsoleto, sem configuração local, credenciais, binários de diagnóstico ou assets extraídos. Fazer commit e push somente conforme autorização. Se o conteúdo publicado for diferente da revisão testada, registrar o que mudou e repetir as validações relevantes.
+
+A melhoria mais importante restante é a equivalência audiovisual específica das habilidades: completar a validação de efeitos condicionais e comparação com o original nos casos da seção 5, mantendo o pacote jogável e a cobertura mecânica já confirmada. O projeto não está abandonado nem se deve recomeçar do zero: use os arquivos e testes existentes, preserve os pontos aprovados, e trate cada lacuna com uma correção pequena e verificável. 

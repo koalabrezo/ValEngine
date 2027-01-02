@@ -123,6 +123,10 @@ SoundEvent readEvent(FileReader& l) {
                 throw std::runtime_error("bad sound loop");
             n = l.one<int>();
         }
+        if (n == -2) {
+            z.hrtf = true;
+            n = l.one<int>();
+        }
         if (n < 0 || n > 4096) throw std::runtime_error("bad count");
         z.variations.resize(size_t(n));
         for (auto& s : z.variations) {
@@ -278,10 +282,11 @@ void Painter::draw(ID3D11DeviceContext* x, const Model& m, const BoneMatrices& o
     const std::vector<P<ID3D11ShaderResourceView>>& tex, const std::vector<Paint>& pin, const Matrix& root, bool translucent,
     const std::vector<int>* swap, const int* priority) {
     auto which = [&](const SectionCpu& s) { return swap ? (*swap)[size_t(s.material)] : s.material; };
-    auto original = [&](int k) { return size_t(k) < pin.size() && pin[size_t(k)].exists; };
+    auto original = [&](int k) { return size_t(k) < pin.size() && pin[size_t(k)].exists && !(mat[size_t(k)].options&524288); };
+    auto customHolo=[&](int k){return k>=0&&mat[size_t(k)].mode==3&&(mat[size_t(k)].name=="Deadeye.CPreviewFallback"||mat[size_t(k)].name=="Neon.OverdriveBeam");};
     auto turn = [&](const SectionCpu& s) {
         return which(s) >= 0 /* -1: piece hidden now */ && mat[size_t(which(s))].mode
-            && (original(which(s)) && pin[size_t(which(s))].blend > 1) == translucent
+            && ((original(which(s)) && pin[size_t(which(s))].blend > 1)||customHolo(which(s))) == translucent
             && (!priority || pin[size_t(which(s))].priority == *priority);
     };
     if (std::none_of(m.sections.begin(), m.sections.end(), turn)) return;
@@ -330,9 +335,10 @@ void Painter::draw(ID3D11DeviceContext* x, const Model& m, const BoneMatrices& o
             models(x);
             ours = true;
         }
+        if(customHolo(which(s))){x->OMSetBlendState(blR.Get(),nullptr,~0u);x->OMSetDepthStencilState(dsR.Get(),0);used=true;}
         const float k[8] = {a.tint[0], a.tint[1], a.tint[2], (a.options & 64) ? -1.f : (a.options & 32)
             && a.color2 >= 0 ? 1.f : 0.f, float(a.color >= 0), float(a.normal >= 0), a.mra < 0 ? 0.f : (a.options & 32) ? 2.f
-            : 1.f, a.mode == 2 ? 1.f : 0.f};
+            : 1.f, (a.options&524288)?((a.options&1048576)?3.f:2.f):(a.mode == 2 ? 1.f : 0.f)};
         climb(x, cm.Get(), k, sizeof k);
         auto t = [&](int k2) { return k2 >= 0 ? tex[size_t(k2)].Get() : nullptr; };
         ID3D11ShaderResourceView* r[] = {t(a.color), t(a.normal), t(a.mra), t(a.color2)};

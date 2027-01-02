@@ -22,16 +22,17 @@ public:
     int utilityId()const override;
     float utilityRadius()const override;
     void hurtUtility(int,float)override;
+    std::vector<UtilityTargetInfo> utilityTargets()const override;
 private:
     enum Type{Bot,Pack,Shell,Cluster,Show};
-    struct Item{Type type;Vec3 pos,vel;float age=0;bool stuck=false;int id=0;Vec3 before,dir;float hp=0;bool alert=false,armed=false;};
+    struct Item{Type type;Vec3 pos,vel;float age=0;bool stuck=false;int id=0;Vec3 before,dir;float hp=0;bool alert=false,armed=false,ground=false,jumping=false;float stopped=0,attack=0;};
     std::vector<Item> active_;
     std::vector<Vec3> targets_;
     
     Vec3 boost_;
     int selected_=-1,c_=1,q_=2,e_=1,kills_=0;
     float equip_=0,ultTime_=0,castLeft_=0;int castSlot_=-1,nextId_=1;
-    bool wasFire_=false,wasBurst_=false;std::optional<AbilityInput> pendingBot_;
+    bool wasFire_=false,wasBurst_=false,returnShow_=false;std::optional<AbilityInput> pendingBot_;
     void select(int,const AbilityInput&,const Player&,const World&);
     void boom(Item&,const Player&);
     void launch(Type,const AbilityInput&,bool underhand=false);
@@ -41,3 +42,4 @@ private:
     const Item* device()const;
     void updateHud();
 };
+

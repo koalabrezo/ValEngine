@@ -10,11 +10,11 @@
 // take _ and * for bold and italic.
 namespace {
     constexpr const char* kTag = "VALDRILL";
-    constexpr int kVersion = 4;
+    constexpr int kVersion = 5;
     constexpr const char* kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     constexpr float kCoordinate = 10, kAngle = 1000, kSeconds = 100, kFarthest = 1e6f;
     constexpr size_t kLongestTitle = 63, kLongestMap = 32;
-    enum Has { Defense = 1, Planted = 2, Balanced = 4, AlternateStarts = 8 };
+    enum Has { Defense = 1, Planted = 2, Balanced = 4, AlternateStarts = 8, Still = 16 };
     enum SpotHas { Crouched = 32, Opens = 64, Support = 128 };  // over the weapon
 
     uint32_t sumOf(const std::string& bytes) {
@@ -91,6 +91,7 @@ namespace {
         DrillPlan p;
         const uint64_t has = r.count();
         p.balancedRetake = (has & Balanced) != 0;
+        p.still = (has & Still) != 0;
         p.map = r.text(kLongestMap);
         p.site = r.text(kLongestMap);
         p.title = r.text(kLongestTitle);
@@ -139,6 +140,8 @@ namespace {
             if (look & Opens) s.opens = r.place();
             p.spots.push_back(std::move(s));
         }
+        // Version 2 originally reused flag 4 for either an ordinary still attack or our balanced retake.
+        if (version == 2 && (has & Balanced) && !p.defense && !p.spike) { p.balancedRetake = false; p.still = true; }
         if (!p.settle()) throw std::runtime_error("not a drill");
         return p;
     }
@@ -146,7 +149,10 @@ namespace {
 
 std::string writeDrillCode(const DrillPlan& p) {
     Writer w;
-    w.count(uint64_t(p.defense ? Defense : 0) | uint64_t(p.spike ? Planted : 0) | uint64_t(p.balancedRetake ? Balanced : 0) | uint64_t(!p.alternateStarts.empty() ? AlternateStarts : 0));
+    const bool hasPerch = std::any_of(p.spots.begin(), p.spots.end(), [](const DrillSpot& s) { return s.perch; });
+    const bool extra = p.balancedRetake || hasPerch || !p.alternateStarts.empty() || std::any_of(p.spots.begin(), p.spots.end(), [](const DrillSpot& s) { return s.support; });
+    const bool mixed = p.still && extra;
+    w.count(uint64_t(p.defense ? Defense : 0) | uint64_t(p.spike ? Planted : 0) | uint64_t(p.balancedRetake || (p.still && !extra) ? Balanced : 0) | uint64_t(!p.alternateStarts.empty() ? AlternateStarts : 0) | uint64_t(mixed ? Still : 0));
     w.text(p.map);
     w.text(p.site);
     size_t cut = std::min(p.title.size(), kLongestTitle);
@@ -191,8 +197,7 @@ std::string writeDrillCode(const DrillPlan& p) {
     const uint32_t sum = sumOf(w.bytes);
     for (int k = 0; k < 4; k++) all.bytes += char(sum >> 8 * k & 255);
     all.bytes += w.bytes;
-    const bool hasPerch = std::any_of(p.spots.begin(), p.spots.end(), [](const DrillSpot& s) { return s.perch; });
-    std::string code = kTag + std::to_string(!p.alternateStarts.empty() ? 4 : hasPerch ? 3 : p.balancedRetake ? 2 : 1) + "-";
+    std::string code = kTag + std::to_string(mixed ? 5 : !p.alternateStarts.empty() ? 4 : hasPerch ? 3 : (p.balancedRetake || p.still) ? 2 : 1) + "-";
     uint32_t held = 0;
     int bits = 0;
     for (const char c : all.bytes) {

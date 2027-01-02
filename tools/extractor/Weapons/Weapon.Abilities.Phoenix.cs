@@ -45,9 +45,9 @@ sealed partial class Weapon {
         AbilityEffect Fx(string action,string name,string point="Camera",bool world=false,double[]? offset=null,float scale=1)=>new(action,ParticleNamed(name),point,World:world,Offset:offset,Scale:scale);
         if(slot=='C')return new("","wall:"+root+"VFX/Ability_C/Phoenix_Q_wallnew_Inst_Opaque",0,
             [Clip("equip","Ability_Q","Q_Wall_Equip"),Clip("equip.hold","Ability_Q","Q_Wall_IdlePose",true),Clip("fire","Ability_Q","Q_Wall_Fire")],
-            [new("C.equip","equip",["Play_Phoenix_AbilQ_Equip"]),new("C.fire","fire",Ends:["C.equip"]),new("C.lead","",["Play_Phoenix_AbilQ_Projectile"],From:From.Thrown),new("C.wall","",["Play_Phoenix_AbilQ_WallLoop"],From:From.Place,Stops:["Play_Phoenix_AbilQ_Projectile"],Ends:["C.lead"]),
-             new("C.segment","",From:From.Place),new("C.segmentEnd","",From:From.Place,Ends:["C.segment"]),new("C.close","",["Play_Phoenix_AbilQ_WallDecay"],Stops:["Play_Phoenix_AbilQ_WallLoop"],From:From.Place,Ends:["C.wall","C.segment"]),new("C.cancel","",Ends:["C.equip"])],
-            [Fx("C.equip","WallEquipFlame","Camera",offset:[50,0,0]),Fx("C.equip","Phoenix_Q_1p_Idle","Bone:L_Hand"),Fx("C.equip","Phoenix_Q_1p_IdlleScreen","Camera"),Fx("C.lead","Phoenix_Q_ProjLeadHead",world:true),Fx("C.segment","Phoenix_Q_3p_GroundLoop",world:true),Fx("C.segmentEnd","Phoenix_Q_3p_GroundExit",world:true)],[],"",[]);
+            [new("C.equip","equip",["Play_Phoenix_AbilQ_Equip"]),new("C.fire","fire",Ends:["C.equip","C.wire"]),new("C.lead","",["Play_Phoenix_AbilQ_Projectile"],From:From.Thrown),new("C.wall","",["Play_Phoenix_AbilQ_WallLoop"],From:From.Place,Stops:["Play_Phoenix_AbilQ_Projectile"],Ends:["C.lead"]),
+             new("C.segment","",From:From.Place),new("C.segmentEnd","",From:From.Place,Ends:["C.segment"]),new("C.close","",["Play_Phoenix_AbilQ_WallDecay"],Stops:["Play_Phoenix_AbilQ_WallLoop"],From:From.Place,Ends:["C.wall","C.segment"]),new("C.cancel","",Ends:["C.equip","C.wire"]),new("C.wire","",From:From.Place)],
+            [Fx("C.equip","WallEquipFlame","Camera",offset:[50,0,0]),Fx("C.equip","Phoenix_Q_1p_Idle","Bone:L_Hand"),Fx("C.equip","Phoenix_Q_1p_IdlleScreen","Camera"),Fx("C.lead","Phoenix_Q_ProjLeadHead",world:true),Fx("C.wire","Phoenix_Q_ProjLead",world:true),Fx("C.segment","Phoenix_Q_3p_GroundLoop",world:true),Fx("C.segmentEnd","Phoenix_Q_3p_GroundExit",world:true)],[],"",[]);
         if(slot=='Q')return new("","",0,
             [Clip("equip","Ability_E","E_FlashBang_Equip",rate:.67f),Clip("equip.hold","Ability_E","E_FlashBang_Idle",true),Clip("left","Ability_E","E_FlashBang_ThrowLeft"),Clip("right","Ability_E","E_FlashBang_ThrowRight")],
             [new("Q.equip","equip",["Play_Phoenix_AbilE_Equip"]),new("Q.left","left",Ends:["Q.equip"]),new("Q.right","right",Ends:["Q.equip"]),
@@ -57,15 +57,15 @@ sealed partial class Weapon {
         if(slot=='E')return new("","",0,
             [Clip("equip","Ability_4","4_FireBomb_Equip"),Clip("equip.hold","Ability_4","4_FireBomb_Pose",true),new("throw","?FP_Core_Grenade_OverhandThrow"),new("under","?FP_Core_Grenade_UnderhandThrow")],
             [new("E.equip","equip",["Play_Phoenix_Abil4_Equip"]),new("E.throw","throw",["Play_Phoenix_Abil4_Cast"],Ends:["E.equip"]),new("E.under","under",["Play_Phoenix_Abil4_Cast"],Ends:["E.equip"]),
-             new("E.fly","",From:From.Thrown),new("E.impact","",From:From.Place,Ends:["E.fly"]),new("E.open","",["Play_Phoenix_Abil4_Explode","Play_Phoenix_Abil4_Loop","Play_Phoenix_Abil4_Edge"],From:From.Place,Ends:["E.fly"]),new("E.close","",["Play_Phoenix_Abil4_ZoneDecay"],Stops:["Play_Phoenix_Abil4_Loop","Play_Phoenix_Abil4_Edge"],From:From.Place,Ends:["E.open"]),new("E.cancel","",Ends:["E.equip"])],
+             new("E.fly","",["Play_Phoenix_Abil4_Projectile"],From:From.Thrown),new("E.bounce","",["Play_Phoenix_Abil4_Bounce"],From:From.Place),new("E.drop","",From:From.Thrown),new("E.impact","",From:From.Place,Ends:["E.fly"]),new("E.open","",["Play_Phoenix_Abil4_Explode","Play_Phoenix_Abil4_Loop","Play_Phoenix_Abil4_Edge"],From:From.Place,Ends:["E.fly"]),new("E.close","",["Play_Phoenix_Abil4_ZoneDecay"],Stops:["Play_Phoenix_Abil4_Loop","Play_Phoenix_Abil4_Edge"],From:From.Place,Ends:["E.open"]),new("E.cancel","",Ends:["E.equip"])],
             [Fx("E.equip","Phoenix_4_1p_Fireball","Socket:R_Hand_VFX_Socket"),Fx("E.equip","Phoenix_E_1p_Ember","Bone:root"),Fx("E.fly","Phoenix_4_3p_FireballTrail",world:true),Fx("E.open","Phoenix_4_3p_Explosion",world:true),Fx("E.open","Phoenix_4_FireGround",world:true),Fx("E.open","ps_solarDecal",world:true)],[],"",[]);
         if(slot=='X')return new("","",0,
             [Clip("equip","Ability_X","X_Equip"),new("return",root+"Ability_X/3P/Anims/TP_Phoenix_S0_X_Outro")],
-            [new("X.equip","equip",["Play_Phoenix_AbilX_Cast"]),new("X.marker","",["Play_Phoenix_AbilX_LoopAtLocation"],From:From.Place),new("X.active",""),
+            [new("X.equip","equip",["Play_Phoenix_AbilX_Cast"]),new("X.marker","",["Play_Phoenix_AbilX_LoopAtLocation"],From:From.Place),new("X.active","",Ends:["X.equip"]),
              new("X.timeout","",["Play_Phoenix_AbilX_FormDecay"],Ends:["X.active"]),new("X.death","",["Play_Phoenix_AbilX_FormDecay"],Ends:["X.active"]),
              new("X.return","return"),new("X.reform","",["Play_Phoenix_AbilX_FormReturn"],Stops:["Play_Phoenix_AbilX_LoopAtLocation"],From:From.Place,Ends:["X.marker"]),
              new("X.end","",Ends:["X.active"])],
-            [Fx("X.equip","Phoenix_X_1p_HandVFX","Bone:L_Hand"),Fx("X.equip","Phoenix_X_1p_HandRVFX","Bone:R_Hand"),Fx("X.marker","Phoenix_X_3p_Marker",world:true),Fx("X.death","Phoenix_X_3p_AvatarDeath"),Fx("X.timeout","Phoenix_X_3p_AvatarTimeOut"),Fx("X.reform","Phoenix_X_3p_Return",world:true)],[],"",[]);
+            [Fx("X.equip","Phoenix_X_1p_HandVFX","Bone:L_Hand"),Fx("X.equip","Phoenix_X_1p_HandRVFX","Bone:R_Hand"),Fx("X.active","VFX_Phoenix_X_ActiveHUD","Camera"),Fx("X.marker","Phoenix_X_3p_Marker",world:true),Fx("X.death","Phoenix_X_3p_AvatarDeath"),Fx("X.timeout","Phoenix_X_3p_AvatarTimeOut"),Fx("X.reform","Phoenix_X_3p_Return",world:true)],[],"",[]);
         throw new InvalidDataException("Unknown Phoenix ability slot");
     }
 }

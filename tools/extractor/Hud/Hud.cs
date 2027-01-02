@@ -10,7 +10,8 @@ using CUE4Parse.UE4.Assets.Exports.Texture;
 static class Hud {
     const string Panels = "/Game/UI/InGame/HUD/", Shared = Panels + "Shared/Textures/", Feed = Panels
         + "KillCallout/KillFeed_Assists/Textures/", Vfx = "/Game/VFX/Textures/",
-        Charges = Shared + "AbilityCharges/TX_UI_AbilityCharge", Abilities = Panels + "Abilities/assets/NormalNew/TX_Hud_", Shipping = Panels + "Abilities/assets/ShippingIcons/", Keys = Panels + "AbiltyContainer/Prototype/assets/", Modes = "/Game/UI/Textures/GameModes/TX_UI_GameMode_";
+        Charges = Shared + "AbilityCharges/TX_UI_AbilityCharge", Abilities = Panels + "Abilities/assets/NormalNew/TX_Hud_", Shipping = Panels + "Abilities/assets/ShippingIcons/", Keys = Panels + "AbiltyContainer/Prototype/assets/", Modes = "/Game/UI/Textures/GameModes/TX_UI_GameMode_",
+        FreeForAll = Panels + "GameInfoHUD/FFA/Assets/TX_FFA";
     static readonly (string Name, string File)[] Drawings = [
         ("hit_side", Shared + "TX_ScreenHit_sides"), ("hit_bottom", Shared + "TX_ScreenHit_topBottom"),
         ("damage", Shared + "TX_HUD_DmgIndicator2"), ("threat", Shared + "TX_HUD_ThreatIndicator"),
@@ -34,7 +35,8 @@ static class Hud {
         ("mouse_left", Keys + "TX_Icon_Mouse_Prompt_M1"), ("mouse_right", Keys + "TX_Icon_Mouse_Prompt_M2"),
         ("mouse_wheel", Keys + "TX_Icon_Mouse_Prompt_M3"),
         ("charge:1_1", Charges + "1_1"), ("charge:2_1", Charges + "2_1"), ("charge:2_2", Charges + "2_2"),
-        ("charge_base", Shared + "AbilityCharges/TX_UI_ChargeBaseOrnament"), ("ability_split", Shared + "TX_bottomhud_seperator"),
+        ("neon:fuel","/Game/Characters/Sprinter/S0/Ability_E/Sprinter_HUD_Fuel_FillImage"),
+        ("neon:fuel:slide","/Game/Characters/Sprinter/S0/Ability_E/PrimaryResource_SlideAvailable"),("charge_base", Shared + "AbilityCharges/TX_UI_ChargeBaseOrnament"), ("ability_split", Shared + "TX_bottomhud_seperator"),
         ("ultimate", "/Game/UI/InGame/HUD/GameInfoHUD/assets/TX_Icon_gradiantNav"),
         ("ability_kill", "/Game/UI/Screens/Shared/Icons/MatchOutcomes/TX_Icon_HUD_KillCircle"),
         // of each agent that has them here, in the order of their keys
@@ -84,6 +86,9 @@ static class Hud {
         ("kayo:down:cube", "/Game/Characters/Grenadier/S0/VFX/Textures/tex_reviveCorePolys_01"),
         ("kayo:down:circle", "/Game/Characters/Grenadier/S0/VFX/Textures/Sarge_Stimpack_Techpattern_C"),
         ("kayo:down:bar", "/Game/Characters/Grenadier/S0/VFX/Textures/tex_gradientBar_01"),
+        ("chamber:minimap:trap:active", "/Game/UI/Shared/Icons/Abilities/Minimap/TX_UI_Minimap_Chamber_C_Active"),
+        ("chamber:minimap:trap:inactive", "/Game/UI/Shared/Icons/Abilities/Minimap/TX_UI_Minimap_Chamber_C_Inactive"),
+        ("chamber:minimap:trap:selected", "/Game/UI/Shared/Icons/Abilities/Minimap/TX_UI_Minimap_Chamber_C_Selected"),
         ("chamber:scope:mask", "/Game/Characters/Deadeye/S0/VFX/Texture/Deadeye_ADS_Mask"),
         ("chamber:scope:center", "/Game/Characters/Deadeye/S0/VFX/Texture/Deadeye_ADS_Center"),
         ("chamber:scope:lines", "/Game/Characters/Deadeye/S0/VFX/Texture/Deadeye_ADS_CrosshairLine"),
@@ -117,6 +122,94 @@ static class Hud {
         ("ability:Rift:2", "/Game/Characters/Rift/S0/Icons/TX_Astra_Nebula"),
         ("ability:Rift:3", "/Game/Characters/Rift/S0/Icons/TX_Astra_CosmicDrive"),
         ("astra:passive", "/Game/Characters/Rift/S0/Icons/TX_Astra_Passive"),
+        ("ability:Smonk:0","/Game/UI/Shared/Icons/Character/Abilities/Smonk/TX_UI_Smonk_C"),
+        ("ability:Smonk:1","/Game/UI/Shared/Icons/Character/Abilities/Smonk/TX_UI_Smonk_Q"),
+        ("ability:Smonk:2","/Game/UI/Shared/Icons/Character/Abilities/Smonk/TX_UI_Smonk_E"),
+        ("ability:Smonk:3","/Game/UI/Shared/Icons/Character/Abilities/Smonk/TX_UI_Smonk_X"),
+        ("ability:Sprinter:0","/Game/Characters/Sprinter/AbilityIcons/TX_Neon_Wall"),
+        ("ability:Sprinter:1","/Game/Characters/Sprinter/AbilityIcons/TX_Neon_Bomb"),
+        ("ability:Sprinter:2","/Game/Characters/Sprinter/AbilityIcons/TX__Neon_Sprint"),
+        ("ability:Sprinter:3","/Game/Characters/Sprinter/AbilityIcons/TX_Neon_Ult"),
+        // Clove tactical map & reactive-respawn materials: underlying textures from original local widgets.
+        ("clove:map:finelines","/Game/Characters/Smonk/S0/VFX/E/Textures/SMO_E_UI-FineLines_TFX"),
+        ("clove:map:smoke","/Game/Characters/Smonk/S0/UI/Textures/TFX_UI_SmonkSmokeTarget"),
+        ("clove:res:inner","/Game/Characters/Smonk/S0/Ability_X/ReactiveRes/UIAssets/TX_UI_SmonkRes_InnerRingOrnament"),
+        ("clove:res:outer","/Game/Characters/Smonk/S0/Ability_X/ReactiveRes/UIAssets/TX_UI_SmonkRes_OuterRingOrnament"),
+        ("clove:res:top","/Game/Characters/Smonk/S0/Ability_X/ReactiveRes/UIAssets/TX_UI_SmonkRes_TopOrnamentMask"),
+        ("clove:res:wing","/Game/Characters/Smonk/S0/Ability_X/ReactiveRes/UIAssets/TX_UI_SmonkRes_WingletOrnaments"),
+        // Tejo UIData_Cashew_{4,Q,E,X} points to the same original icon folder.
+        ("ability:Cashew:0","/Game/Characters/Cashew/Icons/TX_UI_Cashew_C"),
+        ("ability:Cashew:1","/Game/Characters/Cashew/Icons/TX_UI_Cashew_Q"),
+        ("ability:Cashew:2","/Game/Characters/Cashew/Icons/TX_UI_Cashew_E"),
+        ("ability:Cashew:3","/Game/Characters/Cashew/Icons/TX_UI_Cashew_X"),
+        ("sova:fury:Charge1", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_Charge1"),
+        ("sova:fury:Charge2", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_Charge2"),
+        ("sova:fury:Charge3", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_Charge3"),
+        ("sova:fury:Charge4", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_Charge4"),
+        ("sova:fury:Charge5", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_Charge5"),
+        ("sova:fury:MeterBacking", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_MeterBacking"),
+        ("sova:fury:MeterFill", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_MeterFill"),
+        ("sova:fury:OverlayArrow", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_OverlayArrow"),
+        ("sova:fury:OverlayLL", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_OverlayLL"),
+        ("sova:fury:OverlayLM", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_OverlayLM"),
+        ("sova:fury:OverlayLMS", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_OverlayLMS"),
+        ("sova:fury:OverlayML", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_OverlayML"),
+        ("sova:fury:OverlayMM", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_OverlayMM"),
+        ("sova:fury:OverlayQuad", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_OverlayQuad"),
+        ("sova:fury:OverlayQuadWarning", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_OverlayQuadWarning"),
+        ("sova:fury:ShadowLL", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_ShadowLL"),
+        ("sova:fury:ShadowLM", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_ShadowLM"),
+        ("sova:fury:ShadowOverlayQuad", Panels + "Abilities/assets/Hunter/TX_HUD_Abilties_Hunter_ULT_ShadowOverlayQuad"),
+        ("sova:fury:reticle", Panels + "Crosshairs/TX_Hud_Crosshair_JoulesShot"),
+        ("fade:prowler:bend","/Game/UI/Textures/Icons/AbilityIndicators/TX_UI_AbilityIndicator_ControllableBend"),
+        ("skye:scout:attack","/Game/UI/Textures/Icons/AbilityIndicators/TX_UI_AbilityIndicator_Throw"),
+        ("skye:scout:cancel","/Game/UI/Textures/Icons/AbilityIndicators/TX_UI_AbilityIndicator_Cancel"),
+        ("tejo:drone:outer","/Game/Characters/Cashew/S0/UI/assets/Textures/Drone/TX_UI_Drone_OuterReticle"),
+        ("tejo:drone:wing","/Game/Characters/Cashew/S0/UI/assets/Textures/Drone/TX_UI_DroneBarWinglet"),
+        ("tejo:drone:tech","/Game/Characters/Cashew/S0/UI/assets/Textures/Drone/TX_UI_DroneDecoration_TechBar"),
+        ("tejo:drone:top","/Game/Characters/Cashew/S0/UI/assets/Textures/Drone/TX_UI_DroneTopWinglet"),
+        ("tejo:drone:progress","/Game/Characters/Cashew/S0/UI/assets/Textures/TX_UI_DroneProgressBarMask"),
+        ("tejo:map:e:ornament","/Game/Characters/Cashew/S0/UI/assets/Textures/TX_UI_E_MapOrnament"),
+        ("tejo:map:x:ornament","/Game/Characters/Cashew/S0/UI/assets/Textures/TX_UI_X_MapOrnament"),
+        ("tejo:map:x:arrow","/Game/Characters/Cashew/S0/UI/assets/Textures/TX_UI_CashewArrow_AOE_X"),
+        ("tejo:map:detail:header","/Game/Characters/Cashew/S0/UI/assets/Textures/TX_UI_MapOrnamentDetailHeader"),
+        ("tejo:map:detail:text","/Game/Characters/Cashew/S0/UI/assets/Textures/TX_UI_MapOrnamentsDetail"),
+        ("tejo:map:missile","/Game/Characters/Cashew/S0/VFX/E/Textures/Cashew_E_Hud_Missile_Flip_TFX"),
+
+        ("ability:Stealth:0","/Game/Characters/Stealth/S0/AbilityIcons/TX_Stealth5"),
+        ("ability:Stealth:1","/Game/Characters/Stealth/S0/AbilityIcons/TX_Stealth1"),
+        ("ability:Stealth:2","/Game/Characters/Stealth/S0/AbilityIcons/TX_Stealth3"),
+        ("ability:Stealth:3","/Game/Characters/Stealth/S0/AbilityIcons/TX_Stealth4"),
+        ("ability:Sequoia:0","/Game/UI/InGame/HUD/Abilities/assets/ShippingIcons/Sequoia/TX_Sequoia_Barrier"),
+        ("ability:Sequoia:1","/Game/UI/InGame/HUD/Abilities/assets/ShippingIcons/Sequoia/TX_Sequoia_Fragile"),
+        ("ability:Sequoia:2","/Game/UI/InGame/HUD/Abilities/assets/ShippingIcons/Sequoia/TX_Sequoia_Wall"),
+        ("ability:Sequoia:3","/Game/UI/InGame/HUD/Abilities/assets/ShippingIcons/Sequoia/TX_Sequoia_ArenaDuel"),
+        ("ability:Paprika:0","/Game/Characters/Paprika/S0/Icons/TX_UI_Paprika_C"),
+        ("ability:Paprika:1","/Game/Characters/Paprika/S0/Icons/TX_UI_Paprika_Q"),
+        ("ability:Paprika:2","/Game/Characters/Paprika/S0/Icons/TX_UI_Paprika_E"),
+        ("ability:Paprika:3","/Game/Characters/Paprika/S0/Icons/TX_UI_Paprika_X"),
+        ("ability:Nox:0","/Game/Characters/Nox/S0/AbilityIcons/TX_UI_Nox_C"),
+        ("ability:Nox:1","/Game/Characters/Nox/S0/AbilityIcons/TX_UI_Nox_Q"),
+        ("ability:Nox:2","/Game/Characters/Nox/S0/AbilityIcons/TX_UI_Nox_E"),
+        ("ability:Nox:3","/Game/Characters/Nox/S0/AbilityIcons/TX_UI_Nox_X"),
+        ("ability:Terra:0","/Game/Characters/Terra/S0/Icons/TX_UI_Terra_C"),
+        ("ability:Terra:1","/Game/Characters/Terra/S0/Icons/TX_UI_Terra_Q"),
+        ("ability:Terra:2","/Game/Characters/Terra/S0/Icons/TX_UI_Terra_E"),
+        ("ability:Terra:3","/Game/Characters/Terra/S0/Icons/TX_UI_Terra_X"),
+        ("ability:Pine:0","/Game/UI/Shared/Icons/Character/Abilities/Pine/TX_UI_Pine_C"),
+        ("ability:Pine:1","/Game/UI/Shared/Icons/Character/Abilities/Pine/TX_UI_Pine_Q"),
+        ("ability:Pine:2","/Game/UI/Shared/Icons/Character/Abilities/Pine/TX_UI_Pine_E"),
+        ("ability:Pine:3","/Game/UI/Shared/Icons/Character/Abilities/Pine/TX_UI_Pine_X"),
+        ("ability:Iris:0","/Game/Characters/Iris/S0/Icons/TX_UI_Iris_C1"),
+        ("ability:Iris:1","/Game/Characters/Iris/S0/Icons/TX_UI_Iris_Q"),
+        ("ability:Iris:2","/Game/Characters/Iris/S0/Icons/TX_UI_Iris_E"),
+        ("ability:Iris:3","/Game/Characters/Iris/S0/Icons/TX_UI_Iris_X"),
+        ("ability:Iris:heal","/Game/Characters/Iris/S0/Icons/TX_UI_Iris_C2"),
+        ("ability:Paprika:passive","/Game/Characters/Paprika/S0/Icons/TX_UI_Paprika_Passive"),
+        ("ability:Cable:0","/Game/UI/InGame/HUD/Abilities/assets/ShippingIcons/Cable/TX_Cable_NetToss"),
+        ("ability:Cable:1","/Game/UI/InGame/HUD/Abilities/assets/ShippingIcons/Cable/TX_Cable_SoundSensor"),
+        ("ability:Cable:2","/Game/UI/InGame/HUD/Abilities/assets/ShippingIcons/Cable/TX_Cable_CableJam"),
+        ("ability:Cable:3","/Game/UI/InGame/HUD/Abilities/assets/ShippingIcons/Cable/TX_Cable_FishingHook"),
         ("ability:Mage:0", "/Game/UI/Shared/Icons/Character/Abilities/Mage/TX_Icon_Mage_ReworkGrenade"),
         ("ability:Mage:1", "/Game/UI/Shared/Icons/Character/Abilities/Mage/TX_Mage_WaterWall"),
         ("ability:Mage:2", "/Game/UI/Shared/Icons/Character/Abilities/Mage/TX_Icon_Mage_ReworkSmoke"),
@@ -160,6 +253,11 @@ static class Hud {
         ("chat_arrow", "/Game/UI/OutOfGame/MainMenu/Social/assets/TX_icon_chatNotPinned"),
         ("spike", "/Game/UI/Screens/Shared/Icons/Weapons/TX_Icon_Bomb_v2"),
         ("spike_planted", "/Game/UI/Screens/Shared/Icons/Weapons/TX_Icon_Bomb_v2_flipped"),
+        // the top of a deathmatch, and its announcements
+        ("ffa_card", FreeForAll + "PC_BG"), ("ffa_back", FreeForAll + "_AnnouncmentBGAlpha"),
+        ("ffa_color", FreeForAll + "_Announcment_PlayerColor"), ("ffa_border", FreeForAll + "_AnnouncmentBorder"),
+        ("ffa_band", Panels + "KillCallout/assets/TX_HUD_CombatReport_BarGradiant"),
+        ("mode:Deathmatch", Modes + "Cover_Deathmatch"),
         ("shop_frame", "/Game/UI/InGame/Shop/Assets/Textures/TX_UI_InGameShop_ScreenFrameOrnaments"),
         ("shop_side", "/Game/UI/InGame/Shop/Assets/Textures/TX_UI_Shop_ItemDetailOrnament"),
         ("shop_doll", "/Game/GameModes/_Core/StageLoadouts/Textures/TX_UI_WeaponDetailDoll"),
@@ -177,6 +275,54 @@ static class Hud {
     static readonly (string Name, string File)[] Fonts = [("Regular", "DINNext_Regular"), ("Medium", "DINNext_Medium"), ("Bold", "DINNext_Bold"),
         ("Light", "DINNext_Light"), ("Title", "Tungsten-Bold")];
 
+
+    // Callout regions are game-local data: export a separate optional text file, not hardcoded coordinates or packaged map assets.
+    // Each row is map alias, world X/Y/Z of the original minimap text component, then its authored region name.
+    static void SaveCallouts(DefaultFileProvider game, string output) {
+        var lines = new List<string>();
+        static string Owner(Newtonsoft.Json.Linq.JObject item) {
+            var name = (string?)item["Outer"]?["ObjectName"] ?? "";
+            var split = name.LastIndexOf('.');
+            return split<0 ? "" : name[(split+1)..].TrimEnd('\'');
+        }
+        static double Value(Newtonsoft.Json.Linq.JToken? node, string key, double fallback=0) => (double?)node?[key] ?? fallback;
+        foreach (var (file, _, _) in Maps) try {
+            var path = game.Files.Keys.FirstOrDefault(p=>p.Contains("/Maps/"+file+"/",StringComparison.OrdinalIgnoreCase) && p.EndsWith(".umap",StringComparison.OrdinalIgnoreCase) && Path.GetFileName(p).Contains("Callout",StringComparison.OrdinalIgnoreCase));
+            if(path==null)continue;
+            var package="/Game/"+path[(path.IndexOf("Content/",StringComparison.OrdinalIgnoreCase)+8)..^5];
+            var exports = game.LoadPackage(package).GetExports().Where(o=>o.ExportType.Contains("CalloutRegion",StringComparison.OrdinalIgnoreCase)||o.ExportType=="SceneComponent"||o.ExportType=="AresFastMinimapTextComponent")
+                .Select(o=>Newtonsoft.Json.Linq.JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(o))).ToArray();
+            var roots=exports.Where(o=>(string?)o["Type"]=="SceneComponent" && (string?)o["Name"]=="RootComponent").GroupBy(Owner).ToDictionary(g=>g.Key,g=>g.First());
+            var text=exports.Where(o=>(string?)o["Type"]=="AresFastMinimapTextComponent").GroupBy(Owner).ToDictionary(g=>g.Key,g=>g.First());
+            foreach(var actor in exports.Where(o=>o["Properties"]?["RegionName"]!=null)){
+                var name = (string?)actor["Name"]??"";
+                var props=actor["Properties"]!;
+                var label = (string?)props["RegionName"]?["LocalizedString"] ?? (string?)props["RegionName"]?["SourceString"];
+                if(string.IsNullOrWhiteSpace(label)||!roots.TryGetValue(name,out var root))continue;
+                var origin=root["Properties"]?["RelativeLocation"];
+                if(origin==null)continue;
+                var extra=text.TryGetValue(name,out var textComponent)?textComponent["Properties"]?["RelativeLocation"]:null;
+                var scale=root["Properties"]?["RelativeScale3D"]; var rotation=root["Properties"]?["RelativeRotation"];
+                double dx=Value(extra,"X")*Value(scale,"X",1),dy=Value(extra,"Y")*Value(scale,"Y",1);
+                double yaw=Value(rotation,"Yaw")*System.Math.PI/180.0;
+                double x=Value(origin,"X")+dx*System.Math.Cos(yaw)-dy*System.Math.Sin(yaw);
+                double y=Value(origin,"Y")+dx*System.Math.Sin(yaw)+dy*System.Math.Cos(yaw);
+                double z=Value(origin,"Z")+Value(extra,"Z")*Value(scale,"Z",1);
+                var super=((string?)props["SuperRegion"]??"").Split("::").Last();
+                if((super=="A"||super=="B"||super=="C"||super=="Mid")&&!label.StartsWith(super+" ",StringComparison.OrdinalIgnoreCase)&&!string.Equals(label,super,StringComparison.OrdinalIgnoreCase))
+                    label=super+" "+label;
+                if(label=="Spawn"&&super=="AttackerSide")label="Attacker Spawn";
+                if(label=="Spawn"&&super=="DefenderSide")label="Defender Spawn";
+                label=label.Replace('\t',' ').Replace('\r',' ').Replace('\n',' ');
+                lines.Add(FormattableString.Invariant($"{file}\t{x:0.###}\t{y:0.###}\t{z:0.###}\t{label}"));
+            }
+        }catch(Exception e){Log.Step("Notice","Callout regions not read: "+file+" "+e.Message);}
+        if(lines.Count>0){
+            var part=output+".callouts.partial";File.WriteAllLines(part,lines,new UTF8Encoding(false));File.Move(part,output+".callouts",true);
+            Log.Step("Map callout labels",lines.Count.ToString());
+        }
+    }
+
     public static int Read(DefaultFileProvider game, string output) {
         var images = Drawings.ToList();
         foreach (var (file, name, loading) in Maps) {
@@ -192,6 +338,9 @@ static class Hud {
             } catch (Exception e) { Log.Step("Notice","Minimap not read: "+file+" "+e.Message); }
         }
         images.Add(("omen:map:cursor","/Game/UI/InGame/HUD/Minimap/TX_HUD_minimap_background_512x512"));
+        images.Add(("iris:map:lut","/Game/Characters/Iris/S0/VFX/E/Textures/IRIS_E_Color-Minimap_LUT"));
+        images.Add(("iris:map:decal","/Game/Characters/Iris/S0/VFX/E/Textures/VFX_Iris_E_decal_TFX"));
+        images.Add(("iris:map:bg","/Game/VFX/Textures/AlphaGradient/AlphaGrad_ScrollB"));
         images.Add(("phoenix:flash:core","/Game/VFX/BuffsDebuffs/Textures/GlowA01_DIFF"));
         images.Add(("phoenix:flash:noise","/Game/VFX/Textures/NoiseDissolve/T_Noise_Snow_Grayscale"));
         images.Add(("omen:shadow:toggle","/Game/UI/Textures/Icons/AbilityIndicators/TX_UI_AbilityIndicator_DimensionShift"));
@@ -203,6 +352,8 @@ static class Hud {
         }
         images.Add(("gun:Knife", "/Game/UI/Screens/Shared/Icons/Weapons/icons/TX_Hud_Knife_Standard"));
         images.Add(("kill:Knife", Panels + "KillCallout/assets/TX_Hud_Knife_Standard_S"));
+        // the icon of DmgType_FallDamage
+        images.Add(("kill:Fall", Stats.Package(Stats.Value(Stats.Inheritance(Stats.Standard(game, "/Game/DamageTypesShared/DmgType_FallDamage")), "KillIcon.Texture"))!));
         foreach (var (file, feed, icon) in Weapon.Faces(game)) {
             images.Add(("agent:" + file, feed));
             images.Add(("face:" + file, icon));
@@ -253,7 +404,11 @@ static class Hud {
                 "UI_ModelViewer_Skins_Pressed", "Play_UI_MatchFound_Sweetener"], layeredFrom: 4);
         }
         File.Move(output + ".partial", output, true);
+        try {SaveCallouts(game,output);} catch(Exception e) {Log.Step("Notice","Optional map callouts not written: "+e.Message);}
         Log.Step("HUD of the game ready", $"{good} drawings of {images.Count}, {Fonts.Length} fonts");
         return good == images.Count ? 0 : 1;
     }
 }
+
+
+

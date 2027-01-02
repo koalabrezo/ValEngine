@@ -1,0 +1,24 @@
+drill 1
+title Mid off-angles
+map Rook
+site Mid
+seconds 0
+fill 50 50
+start 463.280 -2319.510 600.000 1.916
+spot -31.720 -2769.510 800.000 1.498 13 0 0
+support
+perch
+spot 133.280 -319.510 544.120 0.030 13 0 0
+support
+spot 463.280 -319.510 500.000 0.047 13 0 0
+support
+spot 628.280 340.490 500.000 -1.902 13 1 0
+support
+spot 298.280 -979.510 600.000 -2.244 13 0 0
+support
+spot -361.720 -1144.510 600.000 -0.243 13 0 0
+support
+spot -196.720 -154.510 569.310 -1.325 13 0 0
+support
+spot -196.720 175.490 528.060 -1.380 13 0 0
+support

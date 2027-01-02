@@ -9,7 +9,15 @@ public:
     std::string hint()const override;void refill()override;void drop()override;void killed(bool)override;void observeAbilityKill(Vec3,int)override;void observeBots(const std::vector<Vec3>& a)override{enemies_=a;}
     float abilityZoom()const override{return selected_==AbilityQ&&zoom_?1.5f:selected_==AbilityX?zoom_==2?5.f:zoom_==1?2.5f:1.f:1.f;}
     float abilityLensFov()const override{return zoom_&&selected_==AbilityQ?25.f:zoom_&&selected_==AbilityX?5.f:0.f;}
-    float formationProgress()const{return forming_&&selected_==AbilityX?std::clamp(1.f-equip_/2.25f,0.f,1.f):1.f;}std::optional<Vec3> anchorPosition()const{return anchor_?std::optional<Vec3>{anchor_->pos}:std::nullopt;}bool anchorInRange()const{return inRange_;}float weaponFactor()const override{return selected_==AbilityQ?.85f:selected_==AbilityX?.65f:1;}
+    float formationProgress()const{
+        if(!forming_||selected_!=AbilityX)return 1.f;
+        // FXC_Deadeye_S0_Sniper_Equip GradientMaskTime.Fade: -.85 at 0/.65, .811533 at .84, 1 at 1.4.
+        const float t=std::clamp(2.25f-equip_,0.f,2.25f);
+        if(t<=.65f)return 0.f;
+        if(t<.84f)return (.81153345f+.85f)/1.85f*std::clamp((t-.65f)/.19f,0.f,1.f);
+        if(t<1.4f)return (.81153345f+.85f+(.18846655f)*std::clamp((t-.84f)/.56f,0.f,1.f))/1.85f;
+        return 1.f;
+    }std::optional<Vec3> anchorPosition()const{return anchor_?std::optional<Vec3>{anchor_->pos}:std::nullopt;}bool anchorInRange()const{return inRange_;}std::optional<Vec3> trapPosition()const{return trap_?std::optional<Vec3>{trap_->pos}:std::nullopt;}bool trapArmed()const{return trap_&&trap_->armed;}bool trapAcquiring()const{return trap_&&trap_->acquire>0;}static constexpr float trademarkDetectionRadius=1000.f;std::optional<Vec3> placementPreview(int slot)const{return selected_==slot?preview_:std::nullopt;}float weaponFactor()const override{return selected_==AbilityQ?.85f:selected_==AbilityX?.65f:1;}
     void push(Command&,const Player&,const World&,float)const override;void step(const AbilityInput&,const Player&,const World&,float)override;
     std::optional<Vec3> takeTeleport()override;std::vector<UtilityTargetInfo> utilityTargets()const override;void hurtUtility(int,float)override;
 private:

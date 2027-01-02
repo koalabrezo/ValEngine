@@ -6,12 +6,22 @@ namespace{
 float len(Vec3 d){return std::sqrt(dot(d,d));}
 float xy(Vec3 d){return std::hypot(d.x,d.y);}
 Vec3 unit(Vec3 d){return d*(1.f/std::max(.001f,len(d)));}
+constexpr float kStrikeWind=2.f,kStrikeLive=3.25f,kStrikeFade=.8f,kStrikeRadius=900.f;
 constexpr float fireLife=7.f,smokeRadius=472.f,smokeLife=20.f,stimLife=12.f,stimRadius=600.f;
 }
 const char* Brimstone::label(size_t k)const{static const char* names[]={"STIM BEACON","INCENDIARY","SKY SMOKE","ORBITAL STRIKE"};return k<4?names[k]:"";}
 void Brimstone::refill(){selected_=castSlot_=-1;c_=q_=1;e_=3;equip_=cast_=buff_=selfDamage_=0;wasFire_=wasAlt_=hadBuff_=false;ultimate={8,8,false};target_.reset();marks_.clear();flying_.clear();beacons_.clear();fires_.clear();incoming_.clear();strikes_.clear();clouds.clear();thrown.clear();events.clear();pulses.clear();show();}
 void Brimstone::drop(){refill();events.push_back({"reset"});}
 void Brimstone::killed(bool){if(!ultimate.active)ultimate.now=std::min(ultimate.most,ultimate.now+1);show();}
+std::vector<Brimstone::OrbitalVolume> Brimstone::orbitalVolumes()const{
+    std::vector<OrbitalVolume> out;
+    for(const auto& s:strikes_)if(s.opened&&!s.closed){
+        const float a=s.age-kStrikeWind;
+        const float t=std::clamp((a-kStrikeLive)/kStrikeFade,0.f,1.f);
+        const float scale=1.f-t*t*(3.f-2.f*t);
+        if(scale>0)out.push_back({s.pos,kStrikeRadius*scale,a,scale});
+    }return out;
+}
 float Brimstone::takeSelfDamage(){return std::exchange(selfDamage_,0.f);}
 void Brimstone::push(Command& c,const Player&,const World&,float)const{if(buff_>0)c.top*=1.1f;}
 void Brimstone::cancel(){if(selected_>=0){static const char* n[]={"C.cancel","Q.cancel","E.cancel","X.cancel"};events.push_back({n[selected_]});}selected_=-1;equip_=0;target_.reset();marks_.clear();}
@@ -75,7 +85,7 @@ void Brimstone::step(const AbilityInput& in,const Player& p,const World& w,float
         if(hit.found){f.pos=f.pos+(next-f.pos)*hit.t+hit.n*4.f;
             if(hit.n.z>.45f){
                 if(f.slot==AbilityC){beacons_.push_back({f.id,f.pos});events.push_back({"C.land",f.id,f.pos});f.age=99;}
-                else if(f.age>.12f){events.push_back({"Q.impact",f.id,f.pos});openFire(f.pos,w);f.age=99;}
+                // Q Incendiary must keep bouncing until the authored 200 uu/s stop threshold; never explode just on first floor collision.
             }
             if(f.age<99){
                 if(f.slot==AbilityQ){
@@ -111,12 +121,19 @@ void Brimstone::step(const AbilityInput& in,const Player& p,const World& w,float
     }
     std::erase_if(fires_,[](const Fire& f){return f.age>=fireLife;});
     for(auto& s:strikes_){s.age+=dt;
-        if(!s.opened&&s.age>=2.f){s.opened=true;events.push_back({"X.open",s.id,s.pos});}
+        if(!s.opened&&s.age>=kStrikeWind){s.opened=true;events.push_back({"X.open",s.id,s.pos});}
         if(s.opened&&!s.closed){
             s.tick+=dt;
-            while(s.tick>=.16f){s.tick-=.16f;PracticePulse pulse{PracticePulse::Fire,s.pos,{},850.f,20.f,0,"Brimstone:X"};pulse.effectRadius=4000;pulses.push_back(pulse);
-                if(xy(p.pos-s.pos)<=850&&std::fabs(p.pos.z-s.pos.z)<4000)selfDamage_+=20;}
-            if(s.age>=5.25f){events.push_back({"X.close",s.id,s.pos});s.closed=true;ultimate.active=false;}
+            while(s.tick>=.16f){
+                s.tick-=.16f;const float a=s.age-kStrikeWind-s.tick;
+                const float t=std::clamp((a-kStrikeLive)/kStrikeFade,0.f,1.f);
+                const float radius=kStrikeRadius*(1-t*t*(3.f-2.f*t));
+                if(radius<=0)continue;
+                PracticePulse pulse{PracticePulse::Fire,s.pos,{},radius,20.f,0,"Brimstone:X"};pulse.effectRadius=4000;pulses.push_back(pulse);
+                if(xy(p.pos-s.pos)<=radius&&std::fabs(p.pos.z-s.pos.z)<4000)selfDamage_+=20;
+            }
+            if(s.age>=kStrikeWind+kStrikeLive&&!s.fading){events.push_back({"X.close",s.id,s.pos});s.fading=true;}
+            if(s.age>=kStrikeWind+kStrikeLive+kStrikeFade){s.closed=true;ultimate.active=false;}
         }
     }
     std::erase_if(strikes_,[](const Strike& s){return s.age>=9.25f;});
@@ -124,8 +141,16 @@ void Brimstone::step(const AbilityInput& in,const Player& p,const World& w,float
 }
 void Brimstone::show(){
     slots[AbilityC]={c_,1,c_>0,cast_>0&&castSlot_==AbilityC};slots[AbilityQ]={q_,1,q_>0,selected_==AbilityQ};slots[AbilityE]={e_,3,e_>0,selected_==AbilityE};slots[AbilityX]={ultimate.now>=ultimate.most?1:0,1,ultimate.now>=ultimate.most||ultimate.active,selected_==AbilityX||ultimate.active};timer=buff_>0?Timer{buff_,4.f}:Timer{};
-    thrown.clear();groundPatches.clear();
+    thrown.clear();groundPatches.clear();walls.clear();
+    // Sight-only polygon follows the native 850 cm inner capsule as it fades, does not block bullets.
+    for(const auto& v:orbitalVolumes()){const float radius=v.radius*(850.f/900.f);for(int i=0;i<32;++i){
+        const float a=float(i)*6.2831853f/32.f,b=float(i+1)*6.2831853f/32.f;
+        Vec3 p=v.pos+Vec3{std::cos(a)*radius,std::sin(a)*radius,-4000},q=v.pos+Vec3{std::cos(b)*radius,std::sin(b)*radius,-4000};
+        walls.push_back({p,q,8000});
+    }}
     for(const auto& f:fires_)for(const auto& c:f.cells)if(c.fx)groundPatches.push_back({c.pos,std::clamp((fireLife-f.age)*2.f,0.f,1.f)});
     for(const auto& f:flying_){Thrown t{f.id,f.pos,f.before,f.vel,f.age};t.slot=f.slot;thrown.push_back(t);}
     for(const auto& b:beacons_){Thrown t{b.id,b.pos,b.pos,{1,0,0},b.age};t.slot=AbilityC;t.worldAnim="world.idle";thrown.push_back(t);}
 }
+
+

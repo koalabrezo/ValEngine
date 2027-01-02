@@ -23,6 +23,8 @@ public:
     float fireRateFactor()const override{return buff_>0?1.1f:1.f;}
     float weaponTimeFactor(bool reload,bool drawing)const override{return buff_>0?(reload||drawing?1.f/.9f:1.1f):1.f;}
     float takeSelfDamage()override;
+    struct OrbitalVolume{Vec3 pos;float radius,age,alpha;};
+    std::vector<OrbitalVolume> orbitalVolumes()const;
     std::optional<Vec3> utilityTarget()const override;
     int utilityId()const override;
     float utilityRadius()const override{return 40.f;}
@@ -33,7 +35,7 @@ private:
     struct Cell{int id;Vec3 pos;float starts=0;bool fx=false;};
     struct Fire{int id;Vec3 pos;std::vector<Cell> cells;float age=0,tick=0;};
     struct Incoming{int id;Vec3 pos;float left=1;};
-    struct Strike{int id;Vec3 pos;float age=0,tick=0;bool opened=false,closed=false;};
+    struct Strike{int id;Vec3 pos;float age=0,tick=0;bool opened=false,closed=false,fading=false;};
     int selected_=-1,castSlot_=-1,c_=1,q_=1,e_=3,nextId_=1;
     float equip_=0,cast_=0,buff_=0,selfDamage_=0;
     bool wasFire_=false,wasAlt_=false,hadBuff_=false;

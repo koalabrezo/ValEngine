@@ -23,14 +23,19 @@ template <class F> static void fields(Settings& a, F f) {
     f("resolution_height", a.resolutionHeight, 0.f, 16384.f);
     f("true_stretch", a.trueStretch, 0.f, 1.f);
     f("render_scale", a.renderScale, 50.f, 200.f);
+    f("vsync", a.vsync, 0.f, 1.f);
     f("toggle_aim", a.toggleAim, 0.f, 1.f);
     f("toggle_scope", a.toggleScope, 0.f, 1.f);
     f("loop_kills", a.loopKills, 0.f, 1.f);
     f("endless_abilities", a.endlessAbilities, 0.f, 1.f);
     f("left_handed", a.leftHanded, 0.f, 1.f);
     f("auto_equip", a.autoEquip, 0.f, 1.f);
-    f("lock_weapon_cycle", a.lockWeaponCycle, 0.f, 1.f);
+    f("cycle_wraps", a.cycleWraps, 0.f, 1.f);
     f("volume", a.volume, 0.f, 1.f);
+    f("sound_effects_volume", a.effectsVolume, 0.f, 1.f);
+    f("voice_over_volume", a.speechVolume, 0.f, 1.f);
+    f("hrtf", a.hrtf, 0.f, 1.f);
+    f("speaker_configuration", a.speakers, 0.f, 1.f);
     f("narration", a.narration, 0.f, 1.f);
     f("music_volume", a.musicVolume, 0.f, 1.f);
     f("music_offset_ms", a.musicOffset, -300.f, 300.f);
@@ -45,8 +50,17 @@ template <class F> static void fields(Settings& a, F f) {
     f("show_hud", a.showHud, 0.f, 1.f);
     f("show_chat", a.showChat, 0.f, 1.f);
     f("show_info", a.showInfo, 0.f, 1.f);
+    f("shooting_error", a.shootingError, 0.f, 3.f);
     f("bots_weapon", a.botsGun, -1.f, 19.f);
     f("bots_rank", a.botsRank, 0.f, 8.f);
+    f("deathmatch_goal", a.deathmatchGoal, 5.f, 100.f);
+    f("deathmatch_allow_abilities", a.deathmatchAbilities, 0.f, 1.f);
+    f("deathmatch_endless_abilities", a.deathmatchEndlessAbilities, 0.f, 1.f);
+    f("deathmatch_invulnerable", a.deathmatchInvulnerable, 0.f, 1.f);
+    f("deathmatch_ammo", a.deathmatchAmmo, 0.f, 2.f);
+    f("deathmatch_bots_shoot", a.deathmatchBotsShoot, 0.f, 1.f);
+    f("deathmatch_hitboxes", a.deathmatchHitboxes, 0.f, 1.f);
+    f("deathmatch_unlimited_time", a.deathmatchUnlimitedTime, 0.f, 1.f);
     f("drill_ammo", a.drillAmmo, 0.f, 2.f);
     f("unlimited_drill_time", a.unlimitedDrillTime, 0.f, 1.f);
     f("invulnerable", a.invulnerable, 0.f, 1.f);
@@ -54,7 +68,9 @@ template <class F> static void fields(Settings& a, F f) {
     f("offer_map_change_on_death", a.offerMapChangeOnDeath, 0.f, 1.f);
     f("drill_auto_advance", a.drillAutoAdvance, 0.f, 2.f);
     f("drill_advance_seconds", a.drillAdvanceSeconds, 1.f, 10.f);
+    f("heal_on_kill", a.healOnKill, 0.f, 2.f);
     f("bots_armor", a.botsArmor, 0.f, 1.f);
+    f("headshot_only", a.headshotOnly, 0.f, 1.f);
     f("bots_hitboxes", a.botsHitboxes, 0.f, 1.f);
     f("kill_banner", a.killBanner, 0.f, 1.f);
     f("skull", a.skull, 0.f, 1.f);
@@ -63,7 +79,7 @@ template <class F> static void fields(Settings& a, F f) {
     f("bots_shoot", a.botsShoot, 0.f, 1.f);
 }
 
-bool loadSettings(Settings& a, const std::string& file) {
+bool loadSettings(Settings& a, const std::filesystem::path& file) {
     std::ifstream in(file);
     if (!in) return false;
     std::string line;
@@ -73,6 +89,12 @@ bool loadSettings(Settings& a, const std::string& file) {
         const auto p = line.find('=');
         if (p == std::string::npos) continue;
         const std::string name = line.substr(0, p);
+        if (name == "language") {
+            // The earlier preview used 2 for an explicit choice of Simplified Chinese.
+            const auto value = line.substr(p + 1);
+            a.language = value == "2" ? Language::Chinese : languageFor(value);
+            continue;
+        }
         if (name == "crosshair") {
             std::string v = line.substr(p + 1);
             const auto t = v.find('\t');
@@ -107,8 +129,14 @@ bool loadSettings(Settings& a, const std::string& file) {
         std::istringstream ss(line.substr(p + 1));
         float v;
         if (!(ss >> v) || !std::isfinite(v)) continue;
+        if (name == "lock_weapon_cycle") { a.cycleWraps = v > 0 ? 0.f : 1.f; continue; }
         fields(a, [&](const char* n, float& target, float lo, float hi) { if (name == n) target = std::clamp(v, lo, hi); });
     }
+    // who already had something on one side of the wheel does not get a weapon on the other
+    if (!read[ActNextWeapon] && !read[ActPreviousWeapon])
+        for (size_t o = 0; o < kActionCount; o++)
+            for (int k : a.keys.t[o])
+                if (read[o] && isWheel(k)) a.keys.t[ActNextWeapon] = a.keys.t[ActPreviousWeapon] = {};
     // an action newer than the file does not take a key that already does something
     for (size_t i = 0; i < kActionCount; i++)
         for (size_t o = 0; o < kActionCount && !read[i]; o++)
@@ -119,9 +147,9 @@ bool loadSettings(Settings& a, const std::string& file) {
     return true;
 }
 
-bool saveSettings(const Settings& a, const std::string& file) {
-    const std::string fresh = file + ".tmp";
-    std::ofstream out(fresh, std::ios::trunc);
+std::string settingsText(const Settings& a) {
+    std::ostringstream out;
+    out << "language=" << localeInfo(a.language).code << '\n';
     Settings copy = a;
     fields(copy, [&](const char* n, float& v, float, float) { out << n << '=' << v << '\n'; });
     for (size_t i = 0; i < kActionCount; i++) {
@@ -131,6 +159,14 @@ bool saveSettings(const Settings& a, const std::string& file) {
         out << '\n';
     }
     for (const Crosshair& c : a.crosshairs) out << "crosshair=" << c.name << '\t' << writeCode(c) << '\n';
+    return out.str();
+}
+
+bool saveSettings(const Settings& a, const std::filesystem::path& file) {
+    auto fresh = file;
+    fresh += ".tmp";
+    std::ofstream out(fresh, std::ios::trunc);
+    out << settingsText(a);
     out.close();
     return out && settleFile(fresh, file);
 }

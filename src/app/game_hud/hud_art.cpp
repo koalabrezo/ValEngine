@@ -8,6 +8,7 @@
 #include <cstring>
 #include <d3dcompiler.h>
 #include <fstream>
+#include <imgui_internal.h>
 
 namespace {
     // 1 numbers to picture, 2 portrait of an agent, 3 shield, 4 flames, 5 gradient, 6 blur, 7 cut letters,
@@ -39,6 +40,30 @@ float sparks(float2 uv, float high) {
 }
 float4 main(Input i) : SV_Target {
     float2 uv = i.uv;
+    if(kind>13.5){ float4 t=t0.Sample(s0,uv); return float4(lerp(float3(1,1,1),t.rgb,i.col.a),0); } // MAT_ModulateMaster: white is neutral, black darkens.
+    if(kind>12.5){ float4 t=t0.Sample(s0,uv); return float4(t.rgb*i.col.rgb*i.col.a*t.a,0); } // MAT_AdditiveMaster: black is neutral, preserve native RGB.
+    if(kind>11.5){
+        // IRI_E_UI-Map_MAT_MI. HUD textures are UNORM because ImGui blends in display space.
+        // Original sRGB FogOfWar interior 118 (~.181 linear), outlines white.
+        // Decode before native .25 outline clip and .55 softness; otherwise entire walkable area turns pale.
+        float d=length(uv-.5)*2;if(d>1)discard;float2 mapuv=a.xy+(uv-.5)*full;
+        float4 base=t0.Sample(s0,saturate(mapuv));float hit=step(0,mapuv.x)*step(mapuv.x,1)*step(0,mapuv.y)*step(mapuv.y,1);
+        float3 mapLinear=base.rgb<=.04045?base.rgb/12.92:pow((base.rgb+.055)/1.055,2.4);
+        float luma=dot(mapLinear,float3(.2126,.7152,.0722))*base.a*hit;
+        float4 reveal=t3.Sample(s0,saturate(mapuv));float fill=spare>0.5?reveal.a*hit:base.a*hit;
+        float outline=smoothstep(.25,.25+.55,luma);
+        float bgSrgb=t2.Sample(s1,uv*float2(3,1)+float2(-.05,.065)*time).r;
+        float bg=bgSrgb<=.04045?bgSrgb/12.92:pow((bgSrgb+.055)/1.055,2.4);
+        float3 lutSrgb=t1.Sample(s0,float2(saturate(luma/.85),.5)).rgb;
+        float3 lut=lutSrgb<=.04045?lutSrgb/12.92:pow((lutSrgb+.055)/1.055,2.4);
+        float3 bgColor=float3(1,.986704,.918643);
+        float3 color=lerp(bgColor*.2,lut,fill*.7)+bg*.075*bgColor;
+        color=lerp(color,float3(.796751,1,.69346),outline);
+        // Native 0.80–0.85 radial opacity, 15-power falloff and .035 soft boundary.
+        float radial=lerp(.85,.80,pow(saturate(d),15));
+        float alpha=max(outline,lerp(.8,radial,fill));
+        return float4(shown(color),alpha*(1-smoothstep(.965,1,d)));
+    }
     if(kind>10.5){
         // Sarge_Minimap_Material_SmokeBomb: local UIData texture, authored radial orange gradient/procedural mask,
         // and the two original tiling scanline/tech-pattern inputs.
@@ -50,9 +75,9 @@ float4 main(Input i) : SV_Target {
         float tech=t2.Sample(s1,uv*float2(6,3)).r;
         float3 inner=float3(.455208,.080177,0),outer=float3(.8,.39385,0),scan=float3(2,.3,0);
         float4 reveal=t3.Sample(s0,saturate(mapuv));float fill=spare>0.5?smoothstep(.04,.22,max(reveal.r,max(reveal.g,reveal.b)))*reveal.a*hit:0;
-        float line=smoothstep(.025,.55,lumi);float a0=lerp(.15,.63,fill);a0=max(a0,line*.93);
+        float lineMask=smoothstep(.025,.55,lumi);float a0=lerp(.15,.63,fill);a0=max(a0,lineMask*.93);
         float3 color=lerp(float3(.025,.012,0),lerp(inner,outer,d)*.62,fill);
-        color=lerp(color,float3(1,.55,.03),line);color+=scan*(pattern*.025+tech*.018)*lerp(.4,1,d);
+        color=lerp(color,float3(1,.55,.03),lineMask);color+=scan*(pattern*.025+tech*.018)*lerp(.4,1,d);
         float rim=smoothstep(.972,.978,d)*(1-smoothstep(.990,.994,d));
         float ang=atan2(uv.y-.5,uv.x-.5);float ticks=step(.94,abs(sin(ang*48)))*smoothstep(.945,.95,d)*(1-smoothstep(.968,.974,d));
         color=lerp(color,float3(1,.57,.02),max(rim,ticks*.7));a0=max(a0,max(rim,ticks*.78));
@@ -192,7 +217,9 @@ std::shared_ptr<const HudPack> HudArt::read(ID3D11Device* d, const std::filesyst
         adds.RenderTarget[0].BlendEnable = true;
         adds.RenderTarget[0].SrcBlend = adds.RenderTarget[0].DestBlend = adds.RenderTarget[0].SrcBlendAlpha = adds.RenderTarget[0].DestBlendAlpha
             = D3D11_BLEND_ONE;
-        if (FAILED(d->CreateBlendState(&adds, &pack->adds)) || FAILED(d->CreateBuffer(&size, nullptr, &pack->constants)) || FAILED(d->CreateSamplerState(&repeat, &pack->repeats))
+        CD3D11_BLEND_DESC modulate(D3D11_DEFAULT);
+        auto& m=modulate.RenderTarget[0];m.BlendEnable=true;m.SrcBlend=D3D11_BLEND_DEST_COLOR;m.DestBlend=D3D11_BLEND_ZERO;m.BlendOp=D3D11_BLEND_OP_ADD;m.SrcBlendAlpha=D3D11_BLEND_ZERO;m.DestBlendAlpha=D3D11_BLEND_ONE;m.BlendOpAlpha=D3D11_BLEND_OP_ADD;
+        if (FAILED(d->CreateBlendState(&modulate,&pack->modulate)) || FAILED(d->CreateBlendState(&adds, &pack->adds)) || FAILED(d->CreateBuffer(&size, nullptr, &pack->constants)) || FAILED(d->CreateSamplerState(&repeat, &pack->repeats))
             || FAILED(d->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &pack->shader)))
             throw std::runtime_error("graphics");
         return pack;
@@ -206,17 +233,23 @@ void HudArt::use(std::shared_ptr<const HudPack> pack) {
     pack_ = std::move(pack);
     heights_ = pack_->heights;
     sounds = pack_->sounds;
+    loadFonts();
+    fire_ = {find("fire_flames"), find("fire_noise"), find("fire_smoke"), find("fire_shape")};
+}
+
+void HudArt::loadFonts() {
     ImFontConfig own;
     own.FontDataOwnedByAtlas = false;  // the pack keeps it
     for (size_t k = 0; k < kFaces; k++) {
         const std::vector<char>& data = pack_->fonts[k];
         fonts_[k] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char*>(data.data()), int(data.size()), 32, &own);
-        if (k == Regular) hud::mergeSymbols(32);  // names of songs
+        hud::mergeChinese(32, k == Medium || k == Bold || k == Title);
+        if (k == Regular) hud::mergeSymbols(32);  // song names
     }
-    fire_ = {find("fire_flames"), find("fire_noise"), find("fire_smoke"), find("fire_shape")};
 }
 
 const HudImage* HudArt::find(const std::string& name) const {
+    if (const auto i = own_.find(name); i != own_.end()) return &i->second;
     if (!pack_) return nullptr;
     const auto i = pack_->images.find(name);
     return i == pack_->images.end() ? nullptr : &i->second;
@@ -268,12 +301,14 @@ void HudArt::bind(const ImDrawList*, const ImDrawCmd* cmd) {
         call.art->copyScreen(x);
         x->PSSetShaderResources(1, 1, call.art->screenView_.GetAddressOf());
     }
+    if(call.m.kind==12){const auto* lut=call.art->find("iris:map:lut");const auto* pattern=call.art->find("iris:map:bg");const auto* fill=call.art->brimFill_;ID3D11ShaderResourceView* views[3]={lut?lut->view.Get():nullptr,pattern?pattern->view.Get():nullptr,fill?fill->view.Get():nullptr};x->PSSetShaderResources(1,3,views);}
     if(call.m.kind==11){
         const auto* pattern=call.art->find("brim:pattern");const auto* tech=call.art->find("brim:pattern-b");
         const auto* fill=call.art->brimFill_;ID3D11ShaderResourceView* views[3]={pattern?pattern->view.Get():nullptr,tech?tech->view.Get():nullptr,fill?fill->view.Get():nullptr};
         x->PSSetShaderResources(1,3,views);
     }
-    if (call.m.kind == 9) x->OMSetBlendState(call.art->pack_->adds.Get(), nullptr, 0xffffffff);
+    if (call.m.kind == 9 || call.m.kind==13) x->OMSetBlendState(call.art->pack_->adds.Get(), nullptr, 0xffffffff);
+    if(call.m.kind==14) x->OMSetBlendState(call.art->pack_->modulate.Get(),nullptr,0xffffffff);
     if (call.m.kind == 4)
         for (UINT k = 1; k < 4; k++) x->PSSetShaderResources(k, 1, call.art->fire_[k]->view.GetAddressOf());
 }
@@ -305,8 +340,12 @@ void HudArt::image(const char* name, ImVec2 at, ImVec2 size, const HudColor& tin
     image(find(name), at, size, tint, mirrored);
 }
 
-void HudArt::mask(const char* name,ImVec2 at,ImVec2 size,const HudColor& tint,bool mirrored){
-    const Material m{10};box(find(name),at,size,mirrored,false,tint.packed(),&m);
+void HudArt::mask(const char* name,ImVec2 at,ImVec2 size,const HudColor& tint,bool mirrored,bool flipped){
+    const Material m{10};box(find(name),at,size,mirrored,flipped,tint.packed(),&m);
+}
+
+void HudArt::hunterMaterial(const char* name,ImVec2 at,ImVec2 size,const HudColor& tint,bool mirrored,bool shadow){
+    const Material m{shadow?14.f:13.f};box(find(name),at,size,mirrored,false,tint.packed(),&m);
 }
 
 void HudArt::piece(const char* name, ImVec2 at, ImVec2 size, const HudColor& tint, bool mirrored) {
@@ -317,6 +356,9 @@ void HudArt::piece(const char* name, ImVec2 at, ImVec2 size, const HudColor& tin
 
 void HudArt::brimMap(const HudImage* g,const HudImage* fill,ImVec2 at,ImVec2 size,ImVec2 center,float span,float now){
     brimFill_=fill;Material m{11,span,now};m.spare=fill?1.f:0.f;m.a[0]=center.x;m.a[1]=center.y;box(g,at,size,false,false,IM_COL32_WHITE,&m);
+}
+void HudArt::irisMap(const HudImage* g,const HudImage* fill,ImVec2 at,ImVec2 size,ImVec2 center,float span,float now){
+    brimFill_=fill;Material m{12,span,now};m.spare=fill?1.f:0.f;m.a[0]=center.x;m.a[1]=center.y;box(g,at,size,false,false,IM_COL32_WHITE,&m);
 }
 void HudArt::cover(const HudImage* g, ImVec2 at, ImVec2 size, const HudColor& tint, float zoom) {
     if (!g || g->h <= 0 || size.y <= 0) return;
@@ -392,7 +434,8 @@ void HudArt::diamond(ImVec2 c, float r, const HudColor& tint, bool filled) {
 // The sizes of the game are in points, of which there are 72 for every 96 units.
 ImVec2 HudArt::measure(Face face, float points, const std::string& text, float spacing) const {
     const float size = points * 96 / 72 * heights_[face];
-    return {font(face)->CalcTextSizeA(size * scale_, 1e5f, 0, text.c_str()).x / scale_ + spacing * float(std::max<size_t>(text.size(), 1) - 1), size};
+    const int gaps = spacing == 0 || text.empty() ? 0 : ImTextCountCharsFromUtf8(text.c_str(), nullptr) - 1;
+    return {font(face)->CalcTextSizeA(size * scale_, 1e5f, 0, text.c_str()).x / scale_ + spacing * float(gaps), size};
 }
 
 void HudArt::letters(Face face, float size, ImVec2 at, ImU32 color, const std::string& text, float spacing) const {
@@ -421,10 +464,17 @@ ImVec2 HudArt::middleOf(Face face, float points, const std::string& text, float 
     const ImVec2 size = measure(face, points, text, spacing);
     ImFontBaked* baked = font(face)->GetFontBaked(size.y * scale_);
     const float unit = size.y / baked->Size;
-    const auto glyph = [&](char c) { return baked->FindGlyph(static_cast<unsigned char>(c) < 128 ? ImWchar(c) : ImWchar('0')); };
-    const ImFontGlyph *first = glyph(text.front()), *last = glyph(text.back()), *digit = glyph('0');
-    const float left = first->X0 * unit, right = size.x - (last->AdvanceX - last->X1) * unit;
-    return {(left + right) / 2, (digit->Y0 + digit->Y1) / 2 * unit};
+    const char* start = text.c_str();
+    const char* end = start + text.size();
+    unsigned first, last;
+    ImTextCharFromUtf8(&first, start, end);
+    ImTextCharFromUtf8(&last, ImTextFindPreviousUtf8Codepoint(start, end), end);
+    // Copy metrics before the next glyph lookup can grow the atlas.
+    const float left = baked->FindGlyph(ImWchar(first))->X0 * unit;
+    const ImFontGlyph tail = *baked->FindGlyph(ImWchar(last));
+    const float right = size.x - (tail.AdvanceX - tail.X1) * unit;
+    const ImFontGlyph* reference = baked->FindGlyph(first >= 0x4e00 && first <= 0x9fff ? ImWchar(first) : ImWchar('0'));
+    return {(left + right) / 2, (reference->Y0 + reference->Y1) / 2 * unit};
 }
 
 // One pattern covers the whole word, from the start of the first letter to the end of the last, as tall as the line and a bit higher.
@@ -436,8 +486,10 @@ void HudArt::cutLetters(Face face, float points, float grown, ImVec2 at, const s
     const ImVec2 middle = middleOf(face, points * grown, text, 0);
     const float left = (at.x - middle.x) * scale_, y = (at.y - middle.y) * scale_, wide = measure(face, points * grown, text).x * scale_;
     float x = left;
-    for (const char c : text) {
-        const ImFontGlyph g = *baked->FindGlyph(static_cast<unsigned char>(c) < 128 ? ImWchar(c) : ImWchar('0'));
+    for (const char *p = text.c_str(), *end = p + text.size(); p < end;) {
+        unsigned code;
+        p += ImTextCharFromUtf8(&code, p, end);
+        const ImFontGlyph g = *baked->FindGlyph(ImWchar(code));
         if (g.Visible) {
             const ImVec2 k{(g.X1 - g.X0) / (g.U1 - g.U0) / wide, (g.Y1 - g.Y0) / (g.V1 - g.V0) / tall};  // from the picture of the letters to the word
             Call call{this, {7, 0, time, 0, {k.x, k.y, (x + g.X0 - left) / wide - g.U0 * k.x, g.Y0 / tall - g.V0 * k.y + .04f}}};
@@ -501,3 +553,5 @@ void HudArt::stretched(const char* name, ImVec2 at, ImVec2 size, const HudColor&
         if (x1 > x0) quad(find(name), {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}, {u[k], 0}, {u[k + 1], 1}, tint.packed(), nullptr);
     }
 }
+
+

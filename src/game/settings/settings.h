@@ -1,13 +1,16 @@
 #pragma once
 #include "game/ui/crosshair.h"
+#include "game/ui/language.h"
 #include "game/player/movement.h"
 #include "game/settings/keys.h"
+#include <filesystem>
 #include <string>
 
 inline constexpr size_t kMaxCrosshairs = 15;
 
 struct Settings {
     static constexpr MovementSettings mov{};  // game values, not editable
+    Language language = Language::English;
     // same as in the game: see degreesPerCount. adsSens and scopeSens multiply the sensitivity while aiming
     float sens = 0.4f, adsSens = 1, scopeSens = 1;
     Keys keys;
@@ -19,9 +22,15 @@ struct Settings {
     float resolutionWidth = 0, resolutionHeight = 0;  // stretched to the window; 0: the one of the monitor
     float trueStretch = 0;  // the world is stretched too, and not only the interface
     float renderScale = 100;  // of the world, in %
+    float vsync = 0;  // 1: lock presentation to monitor refresh rate (eliminates tearing)
     float showHud = 1;  // off: only the crosshair and the kill banner stay
     float showChat = 1;  // off: no message comes up; its key still opens the chat, also without the HUD
     float showInfo = 1, volume = 0.5f;
+    float shootingError = 0;  // firing and movement error of recent shots: 0 off, 1 text, 2 graph, 3 both
+    float effectsVolume = 1, speechVolume = 1;  // on top of volume, as in the game: what speaks, and everything else of the match and of the menus
+    float hrtf = 0, speakers = 0;  // hrtf: the steps of the bots around the head, for headphones; speakers: 0 stereo, 1 mono
+    bool mono() const { return speakers >= 1; }
+    bool usesHrtf() const { return hrtf > 0 && !mono(); }  // in mono there are no sides left
     float musicVolume = .6f, musicOffset = 0;  // rhythm mode; offset in ms: positive for sound that reaches the ear late
     float musicVideo = 0, editorVideo = 1;  // the video of the song: behind the orbs while playing, and in the beatmap editor
     float editorSnap = 0;  // beatmap editor: orbs stick to the beat grid; off, orbs go exactly where they are put
@@ -33,13 +42,17 @@ struct Settings {
     float loopKills = 0;  // 1: the kills of the round go from 1 to 5, the ace, and start again
     float endlessAbilities = 0;  // 1: using an ability does not spend it
     float leftHanded = 0;  // the hand that holds the weapons: 0 the right one, 1 the left one
-    float autoEquip = 1;  // which weapon comes back after the spike or an ability: 0 the most recent one, 1 the strongest
-    float lockWeaponCycle = 0;  // stop at the first or last equipped slot
-    float botsArmor = 1, botsShoot = 1, botsHitboxes = 0;
+    float autoEquip = 1;  // which weapon comes back after the spike or an ability: 0 the most recent one (as the game comes, on PC), 1 the strongest
+    float cycleWraps = 0;  // next and previous weapon: 1 goes around, from the knife to the primary weapon; 0 stops at the ends, as the game comes
+    float botsArmor = 1, botsShoot = 1, headshotOnly = 0, botsHitboxes = 0;
     float narration = 1;  // the announcer and the agents speak
     float killBanner = 1, skull = 1;
     float botsGun = 13;  // see BotGun; -1: each one with any of them
     float botsRank = 3;  // see kRanks
+    float deathmatchGoal = 40;  // kills that win it
+    // Separate offline Deathmatch practice options. Old configs default to vanilla DM.
+    float deathmatchAbilities=0, deathmatchEndlessAbilities=0, deathmatchInvulnerable=0;
+    float deathmatchAmmo=2, deathmatchBotsShoot=1, deathmatchHitboxes=0, deathmatchUnlimitedTime=0;
     float drillAmmo = 1;  // in drills: 0 the magazine never empties, 1 only the reserve, 2 as in a match
     float unlimitedDrillTime = 0;
     float invulnerable = 0;
@@ -47,11 +60,13 @@ struct Settings {
     float offerMapChangeOnDeath = 1;
     float drillAutoAdvance = 2;  // 0 off, 1 next drill on same map, 2 another random map
     float drillAdvanceSeconds = 3;
+    float healOnKill = 0;  // 0 by mode (defense heals, attack does not), 1 always heal to full, 2 never heal
     float outline = 1, outlineColor = 0;  // see BotHighlight
     // only for the tests: bots that appear around the player on an open map; see BotsMode
     float botsEnabled = 0, botsCount = 3, botsMode = 0;
     bool botsNear = false;
 };
 
-bool loadSettings(Settings& a, const std::string& file);
-bool saveSettings(const Settings& a, const std::string& file);
+bool loadSettings(Settings& a, const std::filesystem::path& file);
+std::string settingsText(const Settings& a);  // what goes in the file
+bool saveSettings(const Settings& a, const std::filesystem::path& file);

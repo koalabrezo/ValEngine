@@ -104,13 +104,21 @@ sealed partial class Weapon {
         }
     }
 
+ void WriteYoruHandMaterial(){
+    Material("/Game/Characters/Stealth/S0/VFX/Materials/mi_ultimate_X_materialOverlay_1P_01");
+    allReady[^1]=allReady[^1] with {Name="Stealth.DriftHands"};
+    const string root="/Game/Characters/Stealth/S0/1P/Materials/";
+    int T(string n)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(root+n));
+    allReady.Add(new Material("Stealth.DriftHandsFallback",Mode.Opaque,T("FP_Stealth_S0_DF"),T("FP_Stealth_S0_NM"),T("FP_Stealth_S0_MRAE"),.001092f,.002694f,.5f));paints.Add(null);
+ }
+
     void WriteHands(Agent a, string output) {
         var m = Open(a.Mesh);
         using var body = new MemoryStream();
         using var w = new BinaryWriter(body);
         Write(w, m, a.Materials, Used(m));
         WriteOwnMoves(w, a, m);
-        if(a.File=="Vampire")WriteVampireHandMaterials();
+        if(a.File=="Vampire")WriteVampireHandMaterials();if(a.File=="Sprinter")WriteNeonHandMaterial();if(a.File=="Stealth")WriteYoruHandMaterial();if(a.File=="Pine")WritePineHandMaterials();
         var tmp = output + ".parcial";
         using (var f = new BinaryWriter(File.Create(tmp))) {
             f.Write("TRH4"u8);

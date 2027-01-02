@@ -1,5 +1,6 @@
 #include "game/drills/drill_plan.h"
 #include "engine/core/safe_file.h"
+#include "game/ui/language.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -11,10 +12,6 @@
 static constexpr const char* kHeader = "drill 1";
 
 namespace {
-    std::string upper(std::string t) {
-        for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return t;
-    }
     bool good(const Vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
     int siteOrder(const std::string& site) { return site.empty() ? 2 : site.size() == 1 ? 0 : 1; }
 }
@@ -36,7 +33,7 @@ bool DrillPlan::settle() {
         const auto supports = std::count_if(spots.begin(), spots.end(), [](const DrillSpot& s) { return s.support; });
         balancedRetake = defense && spike && enemies == 5 && atOnce == 5 && supports >= 2 && int(spots.size()) - supports >= 4;
     }
-    if (!balancedRetake) alternateStarts.clear();
+    if (!defense || !spike || enemies <= 0) alternateStarts.clear();
     std::vector<DrillStart> unique;
     for (const auto& s : alternateStarts) {
         const auto near = [&](const Vec3& p) {
@@ -94,6 +91,7 @@ bool loadPlan(DrillPlan& plan, const std::filesystem::path& file) {
         else if (what == "seconds") s >> p.seconds;
         else if (what == "fill") s >> p.few >> p.many;
         else if (what == "defense") p.defense = true, s >> p.atOnce >> p.gap;
+        else if (what == "still") s >> p.still;
         else if (what == "enemies") s >> p.enemies;
         else if (what == "balance") p.balancedRetake = true;
         else if (what == "support" && !p.spots.empty()) p.spots.back().support = true;
@@ -128,7 +126,7 @@ bool loadPlan(DrillPlan& plan, const std::filesystem::path& file) {
     // in older files the site is only in the title, as in "A - Main to site"
     if (const size_t cut = p.title.find(" - "); !saysSite && cut != std::string::npos && cut + 3 < p.title.size())
         for (const std::string& r : regionsOf(p.map))
-            if (upper(r) == upper(p.title.substr(0, cut))) {
+            if (upperCase(r) == upperCase(p.title.substr(0, cut))) {
                 p.site = r;
                 p.title.erase(0, cut + 3);
                 break;
@@ -150,6 +148,7 @@ bool savePlan(const DrillPlan& p, const std::filesystem::path& file) {
     out << kHeader << "\ntitle " << p.title << "\nmap " << p.map << "\nsite " << p.site << "\nseconds " << p.seconds << "\nfill " << p.few << ' ' << p.many << '\n';
     if (p.defense) out << "defense " << p.atOnce << ' ' << p.gap << '\n';
     if (p.balancedRetake) out << "balance\n";
+    if (p.still) out << "still 1\n";
     out << "start ";
     place(p.start) << ' ' << p.yaw << '\n';
     for (const auto& s : p.alternateStarts) {
@@ -188,10 +187,10 @@ std::vector<std::string> regionsOf(const std::string& map) {
     return r;
 }
 
-std::string siteTitle(const std::string& site) { return site.empty() ? "OTHERS" : site.size() == 1 ? upper(site) + " SITE" : upper(site); }
+std::string siteTitle(const std::string& site) { return site.empty() ? "OTHERS" : site.size() == 1 ? upperCase(site) + " SITE" : upperCase(site); }
 
 bool comesBefore(const std::string& a, const std::string& b) {
-    return std::pair(siteOrder(a), upper(a)) < std::pair(siteOrder(b), upper(b));
+    return std::pair(siteOrder(a), upperCase(a)) < std::pair(siteOrder(b), upperCase(b));
 }
 
 std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const std::string& map) {
@@ -204,7 +203,7 @@ std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const s
     }
     std::sort(r.begin(), r.end(), [](const SavedDrill& a, const SavedDrill& b) {
         if (a.site != b.site) return comesBefore(a.site, b.site);
-        return std::pair(upper(a.name), a.file) < std::pair(upper(b.name), b.file);
+        return std::pair(upperCase(a.name), a.file) < std::pair(upperCase(b.name), b.file);
     });
     return r;
 }

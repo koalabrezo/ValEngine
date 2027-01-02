@@ -21,15 +21,21 @@ public:
     float takeHealing()override;
     void observeAllies(const std::vector<PracticeAlly>& allies)override{allies_=allies;}
     void hurtUtility(int,float)override;
+    static constexpr float barrierSegmentLength=260.f,barrierHalfWidth=80.f;
+    struct PreviewCell{int index;Vec3 center,along;};
+    const std::vector<PreviewCell>& previewCells()const{return previewCells_;}
 private:
     struct Segment{int id;Vec3 pos,normal,along;float age=0,hp=400;};
     struct Flight{int id;Vec3 pos,before,vel;float age=0;};
-    struct Zone{int id;Vec3 pos;float age=0;std::vector<Vec3> cells;};
+    struct Zone{int id;Vec3 pos;float age=0;struct Cell{Vec3 pos;float distance;};std::vector<Cell> cells;};
     int selected_=-1,castSlot_=-1,wallCharge_=1,slowCharge_=2,nextId_=1,healAlly_=-1,rezAlly_=-1;
     float equip_=0,cast_=0,healCooldown_=0,healLeft_=0,healTick_=0,healPause_=0,heal_=0,health_=100,rezLeft_=0;
-    bool wasFire_=false,wasAlt_=false,rotated_=false;
+    struct PreviewRun{int index,count;Vec3 center,normal;};
+    std::vector<PreviewCell> previewCells_;
+    std::vector<PreviewRun> previewRuns_;
+    Vec3 rezPos_; int rezFxId_=0,healFxId_=0; bool wasFire_=false,wasAlt_=false,rotated_=false;
     std::vector<Segment> segments_;std::vector<Flight> flying_;std::vector<Zone> zones_;std::vector<PracticeAlly> allies_;
     std::optional<Vec3> wallTarget(const AbilityInput&,const Player&,const World&)const;
     const PracticeAlly* target(const AbilityInput&,const World&,bool corpse)const;
-    void cancel();void after(int,float);void openSlow(Vec3,const World&);void show();
+    void syncPreview(const std::vector<PreviewCell>&);void clearPreview();void cancel();void after(int,float);void openSlow(Vec3,const World&);void show();
 };

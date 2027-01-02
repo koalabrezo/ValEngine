@@ -8,6 +8,7 @@ static const char* kFx = R"(
 cbuffer Q : register(b0) {
     row_major float4x4 vp, vpS;
     float4 eye, sun, sunColor, light, indirect, nv0, nv1, nv2;
+    float4 bend, bendUp;  // Scene::Bend; bend.w: the piece
 };
 
 // uses: color, normal, mra, cutout; ao.w: glow; tint.w: blend power; xn, except in the effects: Low Brightness, Metallic, -, AO
@@ -22,10 +23,13 @@ struct Piece {
     float4 a, b, c;
     float4 lightUv, e0, s0, e1, s1;
     int colors, light, ao, glow;
+    int layers, mirrored, none0, none1;
+    float4 lo, hi;
 };
 
 StructuredBuffer<Piece> pieces : register(t8);
 Buffer<float4> colors : register(t9);
+Buffer<float4> layers : register(t11);  // three for each vertex: MeshCpu::more
 Texture2D tColor : register(t0);
 Texture2D tNor : register(t1);
 Texture2D tMra : register(t2);
@@ -54,7 +58,9 @@ struct V {
     float2 l : L;
     float4 color : C;
     nointerpolation uint id : I;
-    nointerpolation uint mirrored : M;
+    float2 uv1 : T1;
+    float4 uv23 : T2;
+    float4 tangent : G;  // w: the side of the other one
 };
 
 float3 world(Piece e, float3 v, float k) {
@@ -65,6 +71,11 @@ V vs(E q) {
     Piece e = pieces[q.id];
     V o;
     o.w = world(e, q.p, 1);
+    if (q.id == (uint)bend.w) {
+        float3 away = o.w - eye.xyz;
+        float along = dot(away, bendUp.xyz);
+        o.w += bend.xyz * saturate(min(1 - length(away - along * bendUp.xyz) / 30, 1 - abs(along) / 100));
+    }
     o.uv = q.uv;
     o.p = mul(vp, float4(o.w, 1));
     o.id = q.id;
@@ -73,7 +84,15 @@ V vs(E q) {
     float3 x = float3(e.a.x, e.b.x, e.c.x), y = float3(e.a.y, e.b.y, e.c.y), z = float3(e.a.z, e.b.z, e.c.z);
     float d = dot(cross(x, y), z) < 0 ? -1 : 1;  // cofactors: correct normal with scale and mirroring
     o.n = d * (cross(y, z) * q.n.x + cross(z, x) * q.n.y + cross(x, y) * q.n.z);
-    o.mirrored = d < 0;
+    o.uv1 = 0;
+    o.uv23 = o.tangent = 0;
+    if (e.layers >= 0) {
+        uint at = e.layers + q.v * 3;
+        float4 a = layers[at], b = layers[at + 1], t = layers[at + 2];
+        o.uv1 = a.xy;
+        o.uv23 = float4(a.zw, b.xy);
+        o.tangent = float4(normalize(x * t.x + y * t.y + z * t.z), t.w * d);
+    }
     return o;
 }
 
@@ -108,12 +127,93 @@ float3 bakedLight(Piece e, float2 uv) {
     return max(0, (exp2(a.w * e.e0.w + e.s0.w) - .01858136) * (a.rgb * a.rgb * e.e0.rgb + e.s0.rgb));
 }
 
-float4 ps(V i, bool front : SV_IsFrontFace) : SV_Target {
-    if ((op.x & 4194304) && front != (i.mirrored != 0)) discard;
+float4 ps(V i) : SV_Target {
     Piece e = pieces[i.id];
     float4 t = uses.x > 0 ? tColor.Sample(s0, i.uv) : float4(1, 1, 1, 1);
     if (uses.w == 1) clip(t.a - .33);
     if (op.x & 524288) t = float4(t.aaa, t.b);  // drawing painted on the walls: the shape is in the blue
+    if (op.x & 33554432) {
+        // Iso native source textures, packed floor R=bright pattern / B=pattern field / G=background.
+        // The authored texture is marked sRGB; recover authored mask values before extracting channels.
+        if (uses.w == 3) {
+            float3 d=normalize(i.w-eye.xyz);
+            float depth=saturate((length(i.w-eye.xyz)-2000)/5000);
+            float height=saturate((i.w.z-10000+10)/260);
+            float3 base=lerp(tint.rgb,tint2.rgb,lerp(height,saturate(d.z),depth));
+            float2 uv=i.uv*float2(2,1);
+            float2 flow=uses2.x>0?tColor2.Sample(s0,uv*float2(4,2)+indirect.w*.002).rg-.5:0;
+            float mountains=uses.x>0?tColor.Sample(s0,uv+flow*.015).r:0;
+            float oil=uses.y>0?tNor.Sample(s0,uv*float2(3,2)+flow*.015).r:0;
+            float pattern=uses.z>0?tMra.Sample(s0,uv*float2(4,2)+flow*.015).r:0;
+            float highlight=pow(saturate(pattern*oil),3);
+            // Native SEQ_X_Sky_MI: Under Texture Brightness=.2, HeightStart=-10,
+            // HeightEnd=250. The two CurveColors alone are similarly bright blue;
+            // without using brightness, the whole upper sky becomes flat purple.
+            // Use an elevation-relative approximation of the authored gradient:
+            // lower horizon stays luminous, upper dome uses .2 base luminance.
+            float upper=smoothstep(-10,250,i.w.z-eye.xyz.z);
+            float brightness=lerp(1,.2,upper);
+            float3 textured=base*brightness*(1+mountains*.2)+float3(2,2,2)*highlight*.015;
+            // Native low horizon fog retains its color, but must not grey out the
+            // whole dark sky simply because the dome is distant.
+            return float4(lerp(textured,ao.rgb,depth*.2*(1-upper)),1);
+        }
+        float2 noiseUv=i.uv*float2(7,10)+indirect.w*float2(.05,-.05);
+        float2 flow=uses2.x>0?tColor2.Sample(s0,noiseUv).rg-.5:0;
+        float3 pattern=pow(saturate(tColor.Sample(s0,i.uv+flow*.004).rgb),1/2.2);
+        // The decoded authored map has blue field B=255 and background B=0; the original
+        // MaskPOW 10 sharpens that field mask. R/B is a DIFFERENT contour channel:
+        // inside field .247-.498, bright contours .642-.718. pow(R/B,10) erases contours.
+        float field=pow(saturate(pattern.b/(max(pattern.b,pattern.g)+.0001)),10);
+        float contourRatio=pattern.r/max(pattern.b,.001);
+        float lineMask=smoothstep(.49,.65,contourRatio);
+        float3 color=lerp(ao.rgb,tint2.rgb,field);
+        color=lerp(color,tint.rgb,lineMask*field);
+        return float4(color,1);
+    }
+    if (op.x & 67108864) {
+        // Original ground opens out into the sky fog rather than ending abruptly at a black radial edge.
+        float2 p=(i.w.xy-float2(60000,-60000))/4500;
+        float radial=saturate(1-length(p));
+        float2 uv=i.uv*float2(10,4)+indirect.w*float2(.005,.002);
+        float flow1=uses.x>0?tColor.Sample(s0,uv).r:0;
+        float2 flow2=uses2.x>0?tColor2.Sample(s0,uv*2).rg-.5:0;
+        float oil=uses.y>0?tNor.Sample(s0,i.uv*8+flow2*.1).r:0;
+        float sharp=uses.z>0?tMra.Sample(s0,i.uv*10+indirect.w*float2(.01,.06)).r:0;
+        float wave=.5+.5*sin((length(p+flow2*.1)*15-flow1-indirect.w*.5)*6.283185);
+        float3 color=tint.rgb*radial*.03+tint2.rgb*wave*radial*.1+ao.rgb*oil*sharp*.1*radial;
+        float depth=smoothstep(3000,4500,length(i.w-eye.xyz));
+        // Both expressions are literal cooked Sky MI colours. This is the arena's compatibility fog seam.
+        float3 horizon=lerp(float3(.046207,.023967,.4),float3(.078125,.078125,.078125),.2);
+        return float4(lerp(color,horizon,depth),1);
+    }
+    if (op.x & 134217728) {
+        // Native water: center opacity .5, normal intensity .15, tile 750; reflection intensity .42.
+        float2 samples=tNor.Sample(s0,i.w.xy/750+indirect.w*.005).rg*2-1;
+        float3 n=normalize(float3(samples*.15,1));
+        float3 v=normalize(eye.xyz-i.w);
+        float fresnel=pow(1-saturate(dot(n,v)),3);
+        float3 color=lerp(tint.rgb,tint2.rgb,fresnel*.42);
+        return float4(color,lerp(.5,.5*.42,fresnel));
+    }
+    if (op.x & 268435456) {
+        // Native RockFormation_01 fog is disabled; _03/_04 explicitly enable 2,000–5,000 distance / 0–300 height fog.
+        if (ao.r<.5) return float4(t.rgb,1);
+        float depth=smoothstep(2000,5000,length(i.w-eye.xyz));
+        float height=1-smoothstep(0,300,i.w.z-10000);
+        // The actual far-rock texture is ALREADY dark navy/purple and not a white mask:
+        // source blue 38..60/255 (~.015-.041 linear), with native Tint B=.01.
+        // Multiplication produced .00015-.00041, making V29 peaks completely black.
+        // Keep its authored color detail, with the native tint as the dark floor.
+        // Preserve the corrected distance*height fog below, so only the base fades.
+        float3 base=max(t.rgb,tint.rgb);
+        return float4(lerp(base,tint2.rgb,depth*height),1);
+    }
+    if (op.x & 536870912) {
+        // Original ring fog material is additive, uses intensity 1 and sharpen 3, no texture.
+        float falloff=pow(saturate(1-abs(i.uv.y*2-1)),3)*i.color.a;
+        return float4(tint.rgb*falloff,0);
+    }
     if (uses.w == 3) return float4((fog(t.rgb, i.w)), 1);
     float3 n = normalize(i.n), v = normalize(eye.xyz - i.w);
     if (e.light < 0 && dot(n, v) < 0) n = -n;
@@ -132,6 +232,24 @@ float4 ps(V i, bool front : SV_IsFrontFace) : SV_Target {
         oc = tTo.Sample(s2, i.l).r;
         oc *= oc;
     }
+    if (op.x & 8388608) {
+        // the sea (EnvOcean_MAT): noise, foam and its bars are masks over the deep and the shallow color
+        float q = indirect.w;
+        float2 uv = float2(i.uv.x, i.uv.y + tColor.Sample(s0, i.uv + .05 * q).r * xm.x);
+        float3 a = i.color.r * (1 + tColor.Sample(s0, uv * xm.y).rgb), w = tNor.Sample(s0, uv).rgb;
+        a = min(pow(max(a, 1e-6), xm.z), 1);
+        w = min(pow(max(w, 1e-6), xm.w), 1) * tMra.Sample(s0, float2(2 * i.uv.x - .2 * q, i.uv.y + uv.y)).rgb * i.color.g;
+        color = lerp(tint2.rgb, tint.rgb, a);
+        color = saturate(lerp(color, xa.rgb, w));
+    }
+    float3 hidden = 0;
+    if (op.x & 16777216) {
+        // BasaltEnv_MAT: the edges cover the whole model, as its light does, and what is between the stones glows
+        float4 near = tColor.Sample(s0, i.uv * xm.w);
+        color = saturate((near.rgb + tColor2.Sample(s0, (i.l - e.lightUv.zw) / max(e.lightUv.xy, 1e-6)).rgb * near.a) * i.color.rgb);
+        hidden = (oc > 0 ? min(pow(oc, xm.z), 1) : 0) * ao.rgb * i.color.a;
+        oc = 0;
+    }
     color = lerp(color, ao.rgb, oc);
     if (op.x & 1) color *= i.color.rgb;
     color = saturate(color * xn.x);
@@ -146,6 +264,10 @@ float4 ps(V i, bool front : SV_IsFrontFace) : SV_Target {
         dark = eye.w > 1 ? 1 - smoothstep(.02, .45, y) : 0;
         if (dot(n, v) < 0) n = -n;
     }
+    if (e.light < 0 && e.s0.w > 0) {
+        l = e.s0.rgb * indirect.rgb;
+        dark = 0;
+    }
     if (dark > 0) {
         float s = shadow(i.w, n);
         float3 sky = lerp(float3(.46, .42, .38), float3(.72, .84, 1), n.z * .5 + .5);
@@ -159,6 +281,7 @@ float4 ps(V i, bool front : SV_IsFrontFace) : SV_Target {
         if (xb.w > 0 && xb.w <= .99) l += saturate(xb.w - dot(l, float3(.3, .59, .11))) * xl.rgb;
         c = color * (1 - saturate(xn.y)) * l * saturate(xn.w);
     }
+    c += hidden;
     if (op.x & 8) {
         if (op.x & 2) c += t.rgb * t.a * ao.w;
         else {
@@ -185,6 +308,9 @@ float4 vsS(E e, out float2 uv : T) : SV_Position {
 }
 
 void psS(float4 p : SV_Position, float2 uv : T) { if (uses.w == 1) clip(tColor.Sample(s0, uv).a - .33); }
+
+// nothing there: clears part of the shadow
+float4 vsFar(uint i : SV_VertexID) : SV_Position { return float4(float2((i << 1) & 2, i & 2) * 2 - 1, 1, 1); }
 
 float4 vsC(uint i : SV_VertexID, out float3 d : D) : SV_Position {
     float2 q = float2((i << 1) & 2, i & 2) * 2 - 1;
@@ -284,12 +410,32 @@ float4 psE(V i) : SV_Target {
         c += read(tNor, 1, q).r * c;
         a = (read(tMra, 2, (uv + h) * xm.z + float2(0, -60 * s)).r + 1.2 - uv.y * (i.color.r * 5 + 1.2)) * i.color.a
             * read(tColor2, 3, float2(uv.y * .5 + h - 21 * s, uv.x)).r * xm.y;
-    } else if (type == 7)
-        return float4((read(tColor, 0, uv + t * xm.xy).rgb * c), 0);  // adds over the background
+    } else if (type == 7) {
+        // the line around a bomb site. It adds over the background, as the two below. Only the one of Breeze (xn.y) turns its picture and
+        // softens its edges, and only those with xn.x fade where something is right behind
+        float2 q = xn.y ? float2(1 - uv.y, uv.x) * xm.zw + .5 - .5 * xm.zw : uv * xm.zw;
+        float3 k = read(tColor, 0, q + t * xm.xy).rgb * c;
+        return float4(k * (xn.y ? saturate(k.r) : 1) * (xn.x ? min(1, behind * xn.x) : 1), 0);
+    } else if (type == 10) {
+        float2 q = uv - .5;
+        q = float2(q.x * xm.z - q.y * xm.w, q.x * xm.w + q.y * xm.z) + .5;
+        float2 dot4 = frac(abs(q) * xn.x);
+        dot4 = 4 * dot4 * (1 - dot4);
+        float k = (tColor.Sample(s0, floor(q * xn.x) / xn.x + t * xm.xy).r + xn.y) * xn.z + min(dot4.x, dot4.y);
+        return float4(c * saturate(round(k)), 0);
+    } else if (type == 11)
+        return float4(c * saturate(tColor.Sample(s0, uv).r * xm.x), 0);
     else if (type == 8) {
         clip(dot(n, v));
         a = read(tColor, 0, uv + float2(t * xm.z, 0)).r * i.color.a * xm.x * .96 * (1 - raise(1 - saturate(dot(n, v)), xm.y))
             * min(1, behind * .2);
+    } else if (type == 9) {
+        // still water: lit or in the shade, by a picture that covers the model
+        float3 p = i.w - float3(e.a.w, e.b.w, e.c.w), x = float3(e.a.x, e.b.x, e.c.x), y = float3(e.a.y, e.b.y, e.c.y), q = float3(e.a.z, e.b.z, e.c.z);
+        float2 at = float2(dot(p, cross(y, q)), dot(p, cross(q, x))) / dot(x, cross(y, q));
+        float4 k = lerp(xn, float4(tint.rgb, xa.x), tColor.Sample(s0, (at - xm.xy) / xm.zw).r);
+        c = k.rgb;
+        a = k.a;
     } else {
         c = i.color.rgb;
         if (op.x & 16) c *= saturate(read(tColor, 0, uv + t * float2(-.015, -.01)).rgb + .85);

@@ -1,4 +1,5 @@
 #include "game/drills/defense_drill.h"
+#include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
 
@@ -19,14 +20,14 @@ DefenseDrill::DefenseDrill(DrillPlan plan, const World& world, std::shared_ptr<c
         watched_.push_back(watched(s, plan_.start, world));
         ends.push_back(s.looksFrom());
     }
-    if (plan_.spike) routes_.find(world, plan_.spike->pos, ends);
-    if (plan_.balancedRetake && !plan_.alternateStarts.empty()) {
+    if (plan_.spike) routes_.find(world, plan_.spike->pos, ends, ways_.get());
+    if (plan_.spike && plan_.enemies > 0 && !plan_.alternateStarts.empty()) {
         std::vector<DrillStart> starts{{plan_.start, plan_.yaw}};
         starts.insert(starts.end(), plan_.alternateStarts.begin(), plan_.alternateStarts.end());
         for (const auto& start : starts) {
             int core = 0, support = 0;
             for (const auto& s : plan_.spots) if (safeFromStart(s, start)) (s.support ? support : core)++;
-            if (core >= 4 && support >= 2) playerStarts_.push_back(start);
+            if (plan_.balancedRetake ? (core >= 4 && support >= 2) : (core + support >= plan_.enemies)) playerStarts_.push_back(start);
         }
     }
 }
@@ -116,13 +117,13 @@ Command DefenseDrill::steer(Command c) const {
 }
 
 std::vector<std::pair<const char*, std::string>> DefenseDrill::columns() const {
-    if (plan_.spike) return {{"WON", std::to_string(wins_)}, {"LOST", std::to_string(losses_)}, {"KILLS IN A ROW", std::to_string(best_)}};
-    return {{"STREAK", std::to_string(streak_)}, {"BEST", std::to_string(best_)}, {"GOT IN", std::to_string(gotIn_)}};
+    if (plan_.spike) return {{tr("WON"), std::to_string(wins_)}, {tr("LOST"), std::to_string(losses_)}, {tr("KILLS IN A ROW"), std::to_string(best_)}};
+    return {{tr("STREAK"), std::to_string(streak_)}, {tr("BEST"), std::to_string(best_)}, {tr("GOT IN"), std::to_string(gotIn_)}};
 }
 
 Drill::News DefenseDrill::news() const {
     if (!ended()) return {};
-    News n{"YOU DIED", std::to_string(streak_) + (streak_ == 1 ? " KILL" : " KILLS"), false, sinceEnd_, shown() - sinceEnd_};
+    News n{"YOU DIED", std::to_string(streak_) + (streak_ == 1 ? tr(" KILL") : tr(" KILLS")), false, sinceEnd_, shown() - sinceEnd_};
     if (end_ == End::Exploded) n.text = "SPIKE DETONATED";
     if (end_ == End::Defused) n.text = "SPIKE DEFUSED", n.good = true;
     return n;
@@ -183,6 +184,7 @@ std::optional<size_t> DefenseDrill::draw(const std::vector<Bot>& list, const Vec
     }
     std::vector<size_t> hidden, seen;
     for (size_t i = 0; i < plan_.spots.size(); i++) {
+        if (!playerStarts_.empty() && !safeFromStart(plan_.spots[i], playerStarts_[currentStart_])) continue;
         const Vec3& at = plan_.spots[i].pos;
         if (std::any_of(list.begin(), list.end(), [&](const Bot& b) { return b.alive && away(b.j.pos - at) < kRoom; })) continue;
         (world_->sees(at + Vec3{0, 0, kEyes}, eye) ? seen : hidden).push_back(i);
@@ -215,7 +217,7 @@ std::optional<Vec3> DefenseDrill::appear(size_t which, const std::vector<Bot>& l
     last_ = spot;
     gap_ = plan_.gap * between(.6f, 1.4f);
     // one that starts next to it may come along
-    if (!plan_.balancedRetake && !followed && rng_() % 100 < 50) {
+    if (!plan_.spike && !plan_.balancedRetake && plan_.atOnce > 1 && !followed && rng_() % 100 < 50) {
         std::vector<size_t> near;
         for (size_t i = 0; i < plan_.spots.size(); i++)
             if (i != *spot && away(plan_.spots[i].pos - s.pos) < 600) near.push_back(i);
@@ -261,7 +263,7 @@ void DefenseDrill::prepare(size_t which, Bot& b, float dt) {
     b.zoomed = isSniper(b.gun) && sees && horizontalSpeed(b.j) < 60;
     b.dozes = ended();
     b.holdsFire = ended() || horizontalSpeed(b.j) > 60 || !b.j.onGround;
-    a.unseen = a.walker.there && !b.seesPlayer && a.reaction.does() == Reaction::Nothing ? a.unseen + dt : 0;
+    a.unseen = a.walker.there && (!b.seesPlayer || b.barred) && a.reaction.does() == Reaction::Nothing ? a.unseen + dt : 0;
 }
 
 // Called to the spike, or jumping, it does not leave; and it comes back to where its path ends, since it was going there.
@@ -274,7 +276,7 @@ void DefenseDrill::react(Actor& a, const Bot& b, float dt) {
 
 // The player started: one of them comes for sure, the one that was already coming if there is one, and others get closer to see the spike.
 void DefenseDrill::hearDefuse() {
-    const bool before = std::exchange(defusing_, spike_->holder() == Spike::kPlayer);
+    const bool before = std::exchange(defusing_, spike_->holder() == Spike::kPlayer || spike_->holder() == Spike::kWingman);
     if (!defusing_) return;
     mind_.defuse(spike_->pos());
     if (before) return;

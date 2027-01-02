@@ -1,8 +1,23 @@
+#include "game/abilities/brimstone.h"
+#include "game/abilities/sage.h"
+#include "game/abilities/breach.h"
+#include "game/abilities/clove.h"
+#include "game/abilities/sova.h"
+#include "game/abilities/tejo.h"
+#include "game/abilities/astra.h"
 #include "game/abilities/harbor.h"
 #include "game/abilities/chamber.h"
+#include "game/abilities/killjoy.h"
+#include "game/abilities/veto.h"
+#include "game/abilities/veto_hands.inc"
 #include "game/abilities/cypher.h"
 #include "game/abilities/skye.h"
+#include "game/abilities/neon.h"
+#include "game/abilities/miks.h"
 #include "game/abilities/viper.h"
+#include "game/abilities/yoru.h"
+#include "game/abilities/omen.h"
+#include "game/abilities/gekko.h"
 #include "game/abilities/ability_view.h"
 #include "game/weapons/clip_pose.h"
 #include "game/weapons/weapon_internal.h"
@@ -90,7 +105,7 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
     o->many = l.one<int>();
     if (l.one<int>()) o->thing = readModel(l, d, o->mat.size());
     if(o->many==-2||o->many==-3||o->many==-5){o->propBone=l.text();l.copy(&o->propSocket,sizeof(Bone));l.copy(&o->propLocal,sizeof(Bone));if(o->arms.bone(o->propBone.c_str())<0)throw std::runtime_error("missing original ability socket");}
-    if(o->many==-3||o->many==-4||o->many==-5||o->many==-7){o->projectileSlot=l.one<int>();if(l.one<int>())o->projectile=readModel(l,d,o->mat.size());}
+    if(o->many==-3||o->many==-4||o->many==-5||o->many==-7||o->many==-8){o->projectileSlot=l.one<int>();if(l.one<int>())o->projectile=readModel(l,d,o->mat.size());}
     for (size_t left = l.count(36); left > 0; left--) {
         const std::string name = l.text();
         l.copy(&o->sways[name], sizeof(Data::Sway));
@@ -162,6 +177,7 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
 }
 
 void AbilityView::forget() {
+    neonBeamOrigin_.reset();
     for (Particles* p : {&world_, &mine_, &held_}) {
         p->clear();
         p->forget();
@@ -193,6 +209,7 @@ void AbilityView::start(const Clip* c) {
 }
 
 void AbilityView::quiet(Sound* sound) {
+    neonBeamOrigin_.reset();
     if (!data_) return;
     if (sound)
         for (const auto& [name, e] : data_->events)
@@ -203,7 +220,7 @@ void AbilityView::quiet(Sound* sound) {
     sounding_.clear();
 }
 
-int AbilityView::worldSlots(const std::string& name)const {return data_&&std::any_of(data_->fx.places.begin(),data_->fx.places.end(),[&](const FxPlace& p){return p.action==name+"@7";})?8:kInWorld;}
+int AbilityView::worldSlots(const std::string& name)const {return data_&&std::any_of(data_->fx.places.begin(),data_->fx.places.end(),[&](const FxPlace& p){return p.action==name+"@31";})?32:data_&&std::any_of(data_->fx.places.begin(),data_->fx.places.end(),[&](const FxPlace& p){return p.action==name+"@7";})?8:kInWorld;}
 void AbilityView::turnOff(const std::string& name, int id) {
     mine_.turnOff(name);
     held_.turnOff(name);
@@ -247,7 +264,7 @@ void AbilityView::play(const std::string& event, Sound* sound, const Ear& ear, i
     for (int s : e.starts)
         if (e.from == Data::Self) sound->play(data_->sounds[size_t(s)], 0, true, strength);
         else {
-            sound->playFollowed(data_->sounds[size_t(s)], data_->curves[size_t(s)], std::sqrt(dot(d, d)), ear.side(at), 0, id);
+            sound->playFollowed(data_->sounds[size_t(s)], data_->curves[size_t(s)], std::sqrt(dot(d, d)), ear.toward(at), 0, id);
             sounding_.push_back({s, id, at});
         }
 }
@@ -271,7 +288,12 @@ void AbilityView::update(const AbilityKit& kit,const std::vector<AbilityEvent>& 
         else world_.destroy("Q.tether");
     }
     for(const auto& fx:data_->fx.places)if(fx.action.starts_with("C.wire@")){auto i=std::find_if(kit.wires.begin(),kit.wires.end(),[&](const AbilityKit::WireVisual& a){return fx.action=="C.wire@"+std::to_string(a.id%kInWorld);});if(i!=kit.wires.end())world_.tether(data_,data_->fx,data_->pin,fx,i->from,i->to);else world_.destroy(fx.action);}
+    for(const auto& fx:data_->fx.places)if(dynamic_cast<const Veto*>(&kit)&&(fx.action.starts_with("E.beam@")||fx.action.starts_with("E.zap@")||fx.action.starts_with("Q.tether@"))){auto pos=fx.action.find('@');auto i=std::find_if(kit.wires.begin(),kit.wires.end(),[&](const AbilityKit::WireVisual& a){return fx.action.substr(pos+1)==std::to_string(a.id%kInWorld);});if(i!=kit.wires.end())world_.tether(data_,data_->fx,data_->pin,fx,i->from,i->to);else world_.destroy(fx.action);}
     for(const auto& fx:data_->fx.places)if(fx.action.starts_with("Q.seize@")){auto i=std::find_if(kit.wires.begin(),kit.wires.end(),[&](const AbilityKit::WireVisual& a){return fx.action=="Q.seize@"+std::to_string(a.id%kInWorld);});if(i!=kit.wires.end())world_.tether(data_,data_->fx,data_->pin,fx,i->from,i->to);else world_.destroy(fx.action);}
+    if(dynamic_cast<const Sage*>(&kit))for(const auto& fx:data_->fx.places)if(fx.action.starts_with("C.preview@")){
+        const auto it=std::find_if(kit.thrown.begin(),kit.thrown.end(),[&](const Thrown& t){return t.worldAnim=="sagePreview"&&fx.action=="C.preview@"+std::to_string(t.id%worldSlots("C.preview"));});
+        if(it==kit.thrown.end())world_.destroy(fx.action);
+    }
     if (!std::exchange(drawn_, false)) newSway_ = true;
     for (const AbilityEvent& e : events) play(e.name, sound, ear, e.id, e.at, e.strength);
     world_.carry([&](int id, Matrix& m) {
@@ -279,6 +301,7 @@ void AbilityView::update(const AbilityKit& kit,const std::vector<AbilityEvent>& 
             if (t.id == id) {
                 const Vec3 p = t.before + (t.pos - t.before) * alpha;
                 m = facing(p, t.vel);
+                if((t.slot==AbilityE&&dynamic_cast<const Breach*>(&kit))||t.worldAnim=="sagePreview") for(int row=0;row<3;row++) for(int col=0;col<3;col++) m[size_t(row*4+col)]*=row==0?t.worldStretch.x:row==1?t.worldStretch.y:t.worldStretch.z;
                 return true;
             }
         return false;
@@ -288,7 +311,7 @@ void AbilityView::update(const AbilityKit& kit,const std::vector<AbilityEvent>& 
             for (const Thrown& t : kit.thrown)
                 if (t.id == s.id) s.at = t.pos;
             const Vec3 d = s.at - ear.at;
-            sound->follow(data_->sounds[size_t(s.sound)], data_->curves[size_t(s.sound)], std::sqrt(dot(d, d)), ear.side(s.at), s.id);
+            sound->follow(data_->sounds[size_t(s.sound)], data_->curves[size_t(s.sound)], std::sqrt(dot(d, d)), ear.toward(s.at), s.id);
         }
         shape(kit, *sound);
     }
@@ -345,7 +368,28 @@ void AbilityView::frame(Renderer& v, const Frame& f, const Camera& lens, float f
     pi_.originals.frame(x, p);
 }
 
+void AbilityView::drawFlights(ID3D11DeviceContext* x, bool translucent) {
+    for (const Flight& n : flights_) {
+        if (!n.launched || data_->thing.sections.empty()) continue;
+        const Vec3 way = n.to - n.from;
+        BoneMatrices one{};
+        one[0] = facing(n.from + way * std::min(1.f, n.t / kTrip), way);
+        pi_.draw(x, data_->thing, one, data_->mat, data_->tex, data_->pin, one[0], translucent);
+    }
+}
+
+void AbilityView::drawSolid(Renderer& v, const Frame& f) {
+    if (!data_) return;
+    for (Flight& n : flights_) n.t += n.launched ? f.dt : 0;
+    std::erase_if(flights_, [](const Flight& n) { return n.t > (n.sticks ? kStays : kTrip); });
+    if (flights_.empty()) return;
+    frame(v, f, f.cam, 0);
+    pi_.originals.mark = 0;
+    drawFlights(v.ctx(), false);
+}
+
 void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const Vec3& feet) {
+    cloneGuns_.clear();
     if (kit.practiceKit()&&!kit.slotAssets()&&!kit.clouds.empty()) {
         if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
         for(const auto& c:kit.clouds) {
@@ -357,21 +401,89 @@ void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const
         }
     }
     if (!data_) return;
-    if(const auto* chamber=dynamic_cast<const Chamber*>(&kit);chamber&&data_->events.contains("E.depart"))if(auto at=chamber->anchorPosition()){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->groundRing(v,f.cam,*at,1800,{.07f,1.1f,.8f},chamber->anchorInRange()?.9f:.38f);}
-    if(!kit.wires.empty()&&data_->events.contains("C.connect")){wallClock_+=f.dt;for(const auto& wire:kit.wires)fog_->tripWire(v,f.cam,wire.from,wire.to,wallClock_,wire.id==0);}
+if(const auto* brim=dynamic_cast<const Brimstone*>(&kit);brim){
+    auto m=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& x){return x.name=="Sarge.OrbitalVolume";});
+    if(m!=data_->mat.end()){
+        if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+        auto tex=[&](int k)->ID3D11ShaderResourceView*{return k>=0&&size_t(k)<data_->tex.size()?data_->tex[size_t(k)].Get():nullptr;};
+        ID3D11ShaderResourceView* maps[]{tex(m->color),tex(m->normal),tex(m->mra),tex(m->color2)};
+        for(const auto& s:brim->orbitalVolumes())fog_->sargeOrbital(v,f.cam,s.pos,s.radius,s.age,s.alpha,maps);
+    }
+}
+
+    // Each ability archive draws only its own Cable material.
+    if(!kit.solidWalls.empty()){
+        auto m=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& n){return n.name=="Cable.BarrierWires";});
+        if(m!=data_->mat.end()){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+            auto tex=[&](int k)->ID3D11ShaderResourceView*{return k>=0&&size_t(k)<data_->tex.size()?data_->tex[size_t(k)].Get():nullptr;};
+            ID3D11ShaderResourceView* map[]{tex(m->color),tex(m->normal),tex(m->mra),tex(m->color2)};
+            wallClock_+=f.dt;for(const auto& side:kit.solidWalls)fog_->cablePanel(v,f.cam,side.center,side.along,side.halfLength,side.height,wallClock_,map);}
+    }
+    if(!kit.wires.empty()){
+        auto m=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& n){return n.name=="Cable.UltTether";});
+        if(m!=data_->mat.end()){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+            auto tex=[&](int k)->ID3D11ShaderResourceView*{return k>=0&&size_t(k)<data_->tex.size()?data_->tex[size_t(k)].Get():nullptr;};
+            ID3D11ShaderResourceView* map[]{tex(m->color),tex(m->normal),tex(m->mra),tex(m->color2)};
+            wallClock_+=f.dt;for(const auto& wire:kit.wires)fog_->cableRope(v,f.cam,wire.from,wire.to,wallClock_,wire.id<0,map);}
+    }
+    if(const auto* astra=dynamic_cast<const Astra*>(&kit)){
+        auto tex=[&](int k)->ID3D11ShaderResourceView*{return k>=0&&size_t(k)<data_->tex.size()?data_->tex[size_t(k)].Get():nullptr;};
+        auto xm=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& n){return n.name=="Rift.CosmicMaterial";});
+        if(xm!=data_->mat.end()){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+            ID3D11ShaderResourceView* ts[]{tex(xm->color),tex(xm->normal),tex(xm->mra),tex(xm->color2)};
+            wallClock_+=f.dt;
+            if(astra->astral())fog_->riftSky(v,f.cam,wallClock_,ts);
+            if(auto wall=astra->wallVisual())fog_->riftDivide(v,f.cam,wall->at,wall->axis,wall->alpha,wall->age,wall->preview,ts);
+        }
+        auto qm=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& n){return n.name=="Rift.NovaGround";});
+        if(qm!=data_->mat.end()){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+            ID3D11ShaderResourceView* ts[]{tex(qm->color),tex(qm->normal),tex(qm->mra)};
+            for(const auto& nova:astra->novaVisuals())fog_->riftNova(v,f.cam,nova.at,nova.age,ts);}
+    }
+    if(const auto* neon=dynamic_cast<const Neon*>(&kit);neon&&data_->events.contains("Q.burst")){
+        auto a=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& x){return x.name=="Neon.RelayGroundDecal";});
+        auto b=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& x){return x.name=="Neon.RelayGroundEmission";});
+        if(a!=data_->mat.end()&&b!=data_->mat.end()&&!neon->relayZones().empty()){
+            auto tex=[&](int k)->ID3D11ShaderResourceView*{return k>=0&&size_t(k)<data_->tex.size()?data_->tex[size_t(k)].Get():nullptr;};
+            ID3D11ShaderResourceView* maps[]{tex(a->color),tex(a->normal),tex(a->mra),tex(a->color2),tex(b->color),tex(b->normal)};
+            if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+            for(const auto& z:neon->relayZones())fog_->neonRelayDecal(v,f.cam,z.pos,z.age,wallClock_,maps);
+        }
+    }
+    if(const auto* miks=dynamic_cast<const Miks*>(&kit);miks&&miks->xConePhase()>=0){
+        auto m=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& x){return x.name=="Iris.XProjectedCone";});
+        const int phase=miks->xConePhase();
+        if(m!=data_->mat.end()){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+            auto tex=[&](int k)->ID3D11ShaderResourceView*{return k>=0&&size_t(k)<data_->tex.size()?data_->tex[size_t(k)].Get():nullptr;};
+            ID3D11ShaderResourceView* maps[]{tex(m->color),tex(m->normal),tex(m->mra),tex(m->color2)};
+            wallClock_+=f.dt;for(const auto& t:kit.thrown)if(t.id==(phase==2?99052:99051))fog_->miksCone(v,f.cam,t.pos,t.vel,phase,miks->xConeTime(),wallClock_,maps);
+        }
+    }
+    if(const auto* breach=dynamic_cast<const Breach*>(&kit);breach&&breach->visualSlot()==AbilityE&&data_->events.contains("E.preview")){const auto cells=breach->previewCells();if(!cells.empty()){const auto& last=cells.back();if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->breachTargetBar(v,f.cam,last.center+last.direction*last.halfLength,last.direction,last.halfWidth);}}
+    if(const auto* kj=dynamic_cast<const Killjoy*>(&kit);kj&&data_->events.contains("Q.preview"))if(auto at=kj->placementPreview(AbilityQ)){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->groundRing(v,f.cam,*at,550,{0,1,.970777f},.55f);}
+    if(const auto* veto=dynamic_cast<const Veto*>(&kit);veto){if(data_->events.contains("C.preview"))if(auto at=veto->placementPreview(AbilityC)){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->groundRing(v,f.cam,*at,3000,{.05f,.6f,1},.35f);}if(data_->events.contains("E.preview"))if(auto at=veto->placementPreview(AbilityE)){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->groundRing(v,f.cam,*at,1800,{.05f,.6f,1},.3f);}}
+    if(const auto* chamber=dynamic_cast<const Chamber*>(&kit);chamber){
+        if(data_->events.contains("E.depart")){
+            if(auto at=chamber->anchorPosition()){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->groundRing(v,f.cam,*at,1800,{1.f,.665387f,.162029f},chamber->anchorInRange()?.95f:.36f);}
+            if(auto at=chamber->placementPreview(AbilityE)){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->groundRing(v,f.cam,*at,1800,{.07f,1.1f,.8f},.65f);}
+        }
+        if(data_->events.contains("C.equip"))if(auto at=chamber->placementPreview(AbilityC)){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->groundRing(v,f.cam,*at,1000,{.07f,1.1f,.8f},.65f);}
+    }
+    if(!kit.wires.empty()&&data_->events.contains("C.connect")){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());wallClock_+=f.dt;for(const auto& wire:kit.wires)if(wire.id!=-4&&wire.id!=-5)fog_->tripWire(v,f.cam,wire.from,wire.to,wallClock_,wire.id<=0,wire.id==-3,wire.id<0);}
+    if(dynamic_cast<const Cypher*>(&kit)&&data_->events.contains("E.land")&&kit.visualSlot()==AbilityE){for(const auto& wire:kit.wires)if(wire.id==-4||wire.id==-5){if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());fog_->tripWire(v,f.cam,wire.from,wire.to,wallClock_,true,wire.id==-5,true,1.5f);}}
     if(!kit.groundPatches.empty()){auto it=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& m){return m.name=="Sarge.PatchSurface"||m.name=="Thorne.PatchSurface"||m.name=="Pandemic.PatchSurface";});
         if(it!=data_->mat.end()){std::vector<BallPaint::PatchCell> cells;for(const auto& c:kit.groundPatches)cells.push_back({c.pos,c.alpha});auto tex=[&](int k)->ID3D11ShaderResourceView*{return k>=0&&size_t(k)<data_->tex.size()?data_->tex[k].Get():nullptr;};wallClock_+=f.dt;fog_->patch(v,f.cam,cells,tex(it->color),tex(it->normal),tex(it->mra),wallClock_,it->name=="Pandemic.PatchSurface"?2:it->name=="Thorne.PatchSurface"?1:0);}}
     world_.step(f.dt, 0, [&](const std::string&, Matrix& at) {
         at = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, feet.x, feet.y, feet.z, 1};
         return true;
     }, eyeOf(f.cam));
-    for (Flight& n : flights_) n.t += n.launched ? f.dt : 0;
-    std::erase_if(flights_, [](const Flight& n) { return n.t > (n.sticks ? kStays : kTrip); });
     const bool gasWall=data_->events.contains("E.land")&&std::any_of(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& m){return m.name=="Pandemic.ScreenWall";})&&!data_->thing.sections.empty()&&std::any_of(kit.thrown.begin(),kit.thrown.end(),[](const Thrown& a){return a.worldAnim=="gaswall"||a.worldAnim=="pitwall";});
     const bool realWall=data_->events.contains("C.wall")&&!data_->thing.sections.empty()&&std::any_of(kit.thrown.begin(),kit.thrown.end(),[](const Thrown& a){return a.worldAnim=="wall";});
-    const bool barrier=data_->events.contains("C.barrier")&&!data_->thing.sections.empty()&&std::any_of(kit.thrown.begin(),kit.thrown.end(),[](const Thrown& a){return a.worldAnim=="barrier";});
+    const bool barrier=(data_->events.contains("C.barrier")||data_->events.contains("X.rez"))&&!data_->thing.sections.empty()&&std::any_of(kit.thrown.begin(),kit.thrown.end(),[](const Thrown& a){return a.worldAnim=="barrier"||a.worldAnim=="sageCocoon";});
     const bool realProjectiles=!data_->projectile.sections.empty()&&std::any_of(kit.thrown.begin(),kit.thrown.end(),[&](const Thrown& a){return a.slot==data_->projectileSlot;});
-    if (!world_.count() && flights_.empty() && !realProjectiles&&!realWall&&!gasWall&&!barrier) {
+    const auto* neon=dynamic_cast<const Neon*>(&kit);const bool neonGeometry=neon&&!data_->projectile.sections.empty()&&(data_->events.contains("C.wall")||data_->events.contains("Q.burst")||data_->events.contains("X.start"));
+    const bool cableRoots=data_->events.contains("E.spawn")&&std::any_of(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& m){return m.name=="Cable.BarrierNode";})&&std::any_of(kit.thrown.begin(),kit.thrown.end(),[](const Thrown& t){return t.worldAnim=="cable.root"||t.worldAnim=="cable.flight";});
+    if (!world_.count() && flights_.empty() && !realProjectiles&&!realWall&&!gasWall&&!barrier&&!neonGeometry&&!cableRoots) {
         fog(v, f, kit);
         return;
     }
@@ -385,25 +497,99 @@ void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const
         pi_.originals.depth(z, mark);
     };
     ready();
-    for (const bool translucent : {false, true})
-        for (const Flight& n : flights_) {
-            if (!n.launched || data_->thing.sections.empty()) continue;
-            const Vec3 way = n.to - n.from;
-            BoneMatrices one{};
-            one[0] = facing(n.from + way * std::min(1.f, n.t / kTrip), way);
-            pi_.draw(x, data_->thing, one, data_->mat, data_->tex, data_->pin, one[0], translucent);
+    drawFlights(x, true);
+    if(neonGeometry){
+        const auto& model=data_->projectile;
+        auto unit=[](Vec3 a){return a*(1.f/std::max(.001f,std::sqrt(dot(a,a))));};
+        ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);wallClock_+=f.dt;q.eye[3]=wallClock_;
+        const std::vector<Paint> noOriginal;
+        auto quad=[&](Vec3 a,Vec3 b,Vec3 side,float kind){Vec3 xaxis=b-a;float len=std::sqrt(dot(xaxis,xaxis));if(len<1)return;Vec3 normal=unit(cross(xaxis,side)),mid=(a+b)*.5f;
+            Matrix world{xaxis.x,xaxis.y,xaxis.z,0,side.x,side.y,side.z,0,normal.x,normal.y,normal.z,0,mid.x,mid.y,mid.z,1};BoneMatrices bones{};bones[0]=world;
+            q.light[3]=kind;q.mark[0][0]=len;
+            if(kind==116){const float height=std::sqrt(dot(side,side)),run=std::hypot(xaxis.x,xaxis.y);const Vec3 horizontal=run>0?Vec3{xaxis.x/run,xaxis.y/run,0}:Vec3{1,0,0};
+                q.mark[0][1]=height;q.mark[0][2]=mid.z-height*.5f;q.mark[1][0]=horizontal.x;q.mark[1][1]=horizontal.y;
+                q.mark[1][2]=dot(mid,horizontal);q.mark[1][3]=run>0?xaxis.z/run:0;}
+            pi_.climb(x,pi_.cb.Get(),&q,sizeof q);pi_.draw(x,model,bones,data_->mat,data_->tex,noOriginal,world,false);};
+        if(data_->events.contains("C.wall"))for(const auto& w:kit.walls){Vec3 up{0,0,w.height};quad(w.a+up*.5f,w.b+up*.5f,up,116);}
+        // X is the native first-person overlay beam; draw it from current finger pose in drawHands after depth clear.
+        for(const auto& b:neon->visualBeams())if(b.slot==AbilityQ&&data_->events.contains("Q.burst")){
+            const Vec3 from=b.from;
+            Vec3 dir=unit(b.to-from),side=unit(cross(dir,f.cam.eye-from));if(dot(side,side)<.1f)side=unit(cross(dir,Vec3{0,0,1}));if(dot(side,side)<.1f)side={0,1,0};
+            const float width=b.slot==AbilityQ?35.f:13.f;quad(from,b.to,side*width,117);quad(from,b.to,cross(dir,side)*width,117);
         }
-    if(realProjectiles)for(bool translucent:{false,true})for(const auto& a:kit.thrown){
-        if(a.slot!=data_->projectileSlot||(dynamic_cast<const Cypher*>(&kit)&&kit.remote()&&a.slot==AbilityE)||(dynamic_cast<const Skye*>(&kit)&&kit.remote()&&a.slot==AbilityQ))continue;
-        BoneMatrices one{};const auto& model=data_->projectile;
+        ready();
+    }
+    if(cableRoots)for(bool translucent:{false,true})for(const auto& a:kit.thrown){
+        if(a.worldAnim!="cable.root"&&a.worldAnim!="cable.flight")continue;
+        const auto& model=data_->thing;if(model.sections.empty())continue;auto pose=model.base;
+        if(a.worldAnim=="cable.root"){
+            const auto name=a.age<.7f?"world.rootLand":"world.rootIdle";
+            for(const auto& clip:data_->clips)if(clip.name==name&&clip.holds){::play(model,clip.held,a.age<.7f?a.age:a.age-.7f,clip.repeats,1.f,pose);break;}
+        }
+        const auto bones=placed(model,pose);auto world=facing(a.before+(a.pos-a.before)*projectileAlpha_,a.vel);
+        // CableJamRoot's original disc SkeletalMesh component is uniformly scaled x2.
+        for(int j=0;j<3;j++)for(int k=0;k<3;k++)world[size_t(j*4+k)]*=a.worldScale;
+        BoneMatrices one{};for(size_t n=0;n<bones.size();++n)one[n]=model.inverse[n]*bones[n]*world;
+        pi_.draw(x,model,one,data_->mat,data_->tex,data_->pin,world,translucent);
+    }
+    if(realProjectiles&&!neonGeometry)for(bool translucent:{false,true})for(const auto& a:kit.thrown){
+        if(a.slot!=data_->projectileSlot||(dynamic_cast<const Cypher*>(&kit)&&kit.remote()&&a.slot==AbilityE)||(dynamic_cast<const Skye*>(&kit)&&kit.remote()&&a.slot==AbilityQ)||((dynamic_cast<const Sova*>(&kit)||dynamic_cast<const Tejo*>(&kit))&&kit.remote()&&a.slot==AbilityC))continue;
+        const auto* vetoModel=dynamic_cast<const Veto*>(&kit);if(vetoModel&&(a.worldAnim=="world.flight"||(a.slot==AbilityQ&&a.worldAnim.empty())))continue;
+        BoneMatrices one{};const auto& model=vetoModel&&a.slot==AbilityE&&a.worldAnim=="world.preview"&&!data_->thing.sections.empty()?data_->thing:data_->projectile;
         auto pose=model.base;
         if(!a.worldAnim.empty()&&(model.names==data_->held.names||data_->many==-5))for(const auto& clip:data_->clips)if(clip.name==a.worldAnim&&clip.holds){::play(model,clip.held,a.age*clip.rate,clip.repeats,1.f,pose);break;}
+        if(a.slot==AbilityC&&data_->many==-5&&data_->events.contains("C.step")){
+            for(const auto& clip:data_->clips)if(clip.name==a.worldAnim+".upper"&&clip.holds){
+                auto upper=pose;::play(model,clip.held,a.age*clip.rate,clip.repeats,1.f,upper);
+                for(size_t i=0;i<model.names.size();++i){int j=int(i);bool isUpper=false;
+                    for(;j>=0&&size_t(j)<model.names.size();j=model.parents[size_t(j)]){const auto& name=model.names[size_t(j)];if(name.starts_with("Spine")||name.starts_with("spine")){isUpper=true;break;}if(model.parents[size_t(j)]==j)break;}
+                    if(isUpper)pose[i]=upper[i];
+                }break;
+            }
+        }
         const auto bones=placed(model,pose);auto world=facing(a.before+(a.pos-a.before)*projectileAlpha_+Vec3{0,0,a.worldOffset},a.vel);
         for(int j=0;j<3;j++)for(int k=0;k<3;k++)world[size_t(j*4+k)]*=a.worldScale*(j==0?a.worldStretch.x:j==1?a.worldStretch.y:a.worldStretch.z);
         for(size_t n=0;n<bones.size();n++)one[n]=model.inverse[n]*bones[n]*world;
-        if(a.worldAnim=="tide"){if(translucent)continue;ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=12;q.eye[3]=a.age;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);pi_.draw(x,model,one,data_->mat,data_->tex,data_->pin,world,false);frame(v,f,f.cam,0);}else if(a.worldAnim=="world.preview"){if(translucent)continue;ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=11;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);std::vector<Paint> noOriginal;auto previewMat=data_->mat;if(dynamic_cast<const Chamber*>(&kit)&&a.slot==AbilityC)for(const auto& section:model.sections)previewMat[size_t(section.material)].mode=1;pi_.draw(x,model,one,previewMat,data_->tex,noOriginal,world,false);ready();}else pi_.draw(x,model,one,data_->mat,data_->tex,data_->pin,world,translucent);
+        // Native Fakeout spawns a copy of the owner's recent weapon and hides it on hit.
+        // Use the actual posed 3P decoy R_WeaponPoint, matching ordinary bot attachment.
+        if(!translucent&&a.slot==AbilityC)if(const auto* yoru=dynamic_cast<const Yoru*>(&kit)){
+            const int socket=model.bone("R_WeaponPoint");
+            if(socket>=0&&size_t(socket)<bones.size())for(const auto& clone:yoru->cloneVisuals())if(clone.id==a.id){
+                cloneGuns_.push_back({clone.weapon,bones[size_t(socket)]*world});break;
+            }
+        }
+        if(a.worldAnim=="cable.node"||a.worldAnim=="cable.core"){
+            if(translucent)continue;
+            const auto mat=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& m){return m.name=="Cable.BarrierNode";});
+            if(mat==data_->mat.end())continue;
+            ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.eye[3]=a.age;q.light[3]=16;q.mark[0][0]=a.worldAnim=="cable.core"?1.f:0.f;
+            pi_.climb(x,pi_.cb.Get(),&q,sizeof q);std::vector<int> swap(data_->mat.size(),int(mat-data_->mat.begin()));
+            const std::vector<Paint> noOriginal;pi_.draw(x,model,one,data_->mat,data_->tex,noOriginal,world,false,&swap);
+            if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+            const bool core=a.worldAnim=="cable.core";
+            fog_->cableOrbGlow(v,f.cam,a.before+(a.pos-a.before)*projectileAlpha_+Vec3{0,0,core?20.f:10.f},core,a.age);
+            ready();continue;
+        }
+        if(a.worldAnim=="tide"){if(translucent)continue;ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=12;q.eye[3]=a.age;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);pi_.draw(x,model,one,data_->mat,data_->tex,data_->pin,world,false);frame(v,f,f.cam,0);}else if(a.worldAnim=="world.preview"){
+            if(vetoModel){if(a.slot==AbilityE&&!data_->thing.sections.empty()){pi_.draw(x,model,one,data_->mat,data_->tex,data_->pin,world,translucent);continue;}if(a.slot==AbilityC){auto it=std::find_if(data_->mat.begin(),data_->mat.end(),[](const MaterialCpu& m){return m.name=="Pine.CrosscutPreview";});if(it!=data_->mat.end()){int idx=int(it-data_->mat.begin());if(it->mode!=0&&size_t(idx)<data_->pin.size()&&data_->pin[size_t(idx)].exists){std::vector<int> swap(data_->mat.size(),idx);pi_.draw(x,model,one,data_->mat,data_->tex,data_->pin,world,translucent,&swap);continue;}}}}
+            if(dynamic_cast<const Killjoy*>(&kit)){const std::string prefix=a.slot==AbilityQ?"Q.preview@":"E.preview@";if(std::any_of(data_->fx.places.begin(),data_->fx.places.end(),[&](const auto& fx){return fx.action.starts_with(prefix);}))continue;}
+            if(dynamic_cast<const Chamber*>(&kit)&&a.slot==AbilityC){
+                auto find=[&](const char* name){auto it=std::find_if(data_->mat.begin(),data_->mat.end(),[&](const MaterialCpu& m){return m.name==name;});return it==data_->mat.end()?-1:int(it-data_->mat.begin());};
+                const int fallback=find("Deadeye.CPreviewFallback");
+                // Native Paint cannot be used here: FXC updates ValidPlacingMaterialColor dynamically.
+                // The cooked static paint evaluates white without this data. Bind the original normal map,
+                // exact runtime color, and premultiplied translucent shader in all three trap pieces.
+                if(translucent&&fallback>=0){
+                    ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=115;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);
+                    auto mat=data_->mat;mat[size_t(fallback)].mode=3;mat[size_t(fallback)].tint[0]=0;mat[size_t(fallback)].tint[1]=.150527f;mat[size_t(fallback)].tint[2]=.815f;
+                    std::vector<int> swap(data_->mat.size(),fallback);const std::vector<Paint> noOriginal;
+                    pi_.draw(x,model,one,mat,data_->tex,noOriginal,world,true,&swap);ready();
+                }                continue;
+            }
+            if(translucent)continue;ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=11;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);const std::vector<Paint> noOriginal;pi_.draw(x,model,one,data_->mat,data_->tex,noOriginal,world,false);ready();
+        }else pi_.draw(x,model,one,data_->mat,data_->tex,data_->pin,world,translucent);
     }
-    if(barrier){for(bool translucent:{false,true})for(const auto& a:kit.thrown)if(a.worldAnim=="barrier"){auto world=facing(a.pos+Vec3{0,0,a.worldOffset},a.vel);BoneMatrices bones{};bones[0]=world;pi_.draw(x,data_->thing,bones,data_->mat,data_->tex,data_->pin,world,translucent);}}
+    if(barrier){std::vector<int> forming(data_->mat.size());int fm=-1;for(size_t i=0;i<data_->mat.size();i++){forming[i]=int(i);if(data_->mat[i].name.find("Styled_forming")!=std::string::npos)fm=int(i);}if(fm>=0)for(const auto& sec:data_->thing.sections)forming[size_t(sec.material)]=fm;for(bool translucent:{false,true})for(const auto& a:kit.thrown)if(a.worldAnim=="barrier"||a.worldAnim=="sageCocoon"){auto world=facing(a.pos+Vec3{0,0,a.worldOffset},a.vel);BoneMatrices bones{};bones[0]=world;pi_.draw(x,data_->thing,bones,data_->mat,data_->tex,data_->pin,world,translucent,a.worldAnim=="barrier"&&fm>=0&&a.age<3.3f?&forming:nullptr);}}
     if(realWall){wallClock_+=f.dt;ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=5;
         for(const auto& a:kit.thrown)if(a.worldAnim=="wall"){q.eye[3]=wallClock_;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);const auto world=facing(a.pos,a.vel);BoneMatrices bones{};bones[0]=world;pi_.draw(x,data_->thing,bones,data_->mat,data_->tex,data_->pin,world,false);}
         ready();
@@ -432,6 +618,36 @@ void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const
 
 // Inside a smoke only what is near is seen. What is in the hands is drawn after it.
 bool AbilityView::fog(Renderer& v, const Frame& f, const AbilityKit& kit) {
+    // Native Wraith X postprocess only once, on the X archive.
+    if(const auto* omen=dynamic_cast<const Omen*>(&kit);omen&&omen->shadeVisual()&&data_&&data_->events.contains("X.shadow")){
+        if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+        fog_->omenShade(v,f.cam,omen->shadeVisionRadius(),omen->shadeFadeFog(),omen->shadeNormalScene());return true;
+    }
+// draw() is called once per ability archive; apply original postprocess only in Yoru X.
+if(const auto* yoru=dynamic_cast<const Yoru*>(&kit);yoru&&yoru->cloaked()&&data_&&data_->events.contains("X.cloak")){
+    if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+    fog_->yoruRadialBlur(v,f.cam,yoru->driftBlur()*yoru->driftVisualAmount());return true;
+}
+
+    // Native FXC_Aggrobot_RollyPollyNearsight's two original dome materials.
+    if(const auto* gekko=dynamic_cast<const Gekko*>(&kit);gekko&&kit.remote()&&data_&&data_->events.contains("X.leap")){
+        if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+        fog_->gekkoSight(v,f.cam,gekko->sharkSightProgress());return true;
+    }
+
+    if(dynamic_cast<const Clove*>(&kit)&&data_&&data_->events.contains("E.deadOpen")){
+        for(const auto& cloud:kit.clouds){auto d=f.cam.eye-cloud.center;if(dot(d,d)<cloud.radius()*cloud.radius()){
+            if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());const BallPaint::Sight smoke{140,150,410,175,{.128765f,.183137f,.455f},{.268633f,.1845f,.5f}};
+            fog_->draw(v,f.cam,smoke);return true;}}
+        return false;
+    }
+    if(dynamic_cast<const Astra*>(&kit)&&data_&&data_->events.contains("E.fake")){
+        for(const auto& cloud:kit.clouds){Vec3 d=f.cam.eye-cloud.center;if(dot(d,d)<cloud.radius()*cloud.radius()){
+            if(!fog_)fog_=std::make_unique<BallPaint>(v.dev());
+            const BallPaint::Sight smoke{130,145,400,175,{.146086f,.041455f,.223958f},{.171719f,.035525f,.171875f}};
+            fog_->draw(v,f.cam,smoke);return true;}}
+        return false;
+    }
     if(dynamic_cast<const Skye*>(&kit)&&kit.remote()&&data_&&data_->events.contains("Q.spawn")){
         const BallPaint::Sight scout{1200,710,1910,710,{.10f,.12f,.16f},{.06f,.08f,.11f}};fog_->draw(v,f.cam,scout);return true;
     }
@@ -440,7 +656,7 @@ bool AbilityView::fog(Renderer& v, const Frame& f, const AbilityKit& kit) {
     if(const auto* harbor=dynamic_cast<const Harbor*>(&kit)){
         if(!data_)return false;const bool c=data_->events.contains("C.burst"),x=data_->events.contains("X.travel"),q=data_->events.contains("Q.segment"),e=data_->events.contains("E.open");
         if(c&&harbor->selfNear()>0){const BallPaint::Sight storm{450,200,700,180,{.12f,.38f,.39f},{.065f,.20f,.23f}};fog_->draw(v,f.cam,storm);return true;}
-        if((q&&harbor->insideTide(f.cam.eye))||(x&&harbor->insideWave(f.cam.eye))){const BallPaint::Sight water{100,145,400,140,{.045f,.30f,.28f},{.015f,.12f,.14f}};fog_->draw(v,f.cam,water);return true;}
+        if((q&&harbor->insideTideView(f.cam.eye))||(x&&harbor->insideWave(f.cam.eye))){const BallPaint::Sight water{100,145,400,140,{.045f,.30f,.28f},{.015f,.12f,.14f}};fog_->draw(v,f.cam,water);return true;}
         if(e)for(const auto& cloud:kit.clouds){if(dot(f.cam.eye-cloud.center,f.cam.eye-cloud.center)<cloud.radius()*cloud.radius()){const BallPaint::Sight water{140,155,440,180,{.045f,.30f,.28f},{.015f,.12f,.14f}};fog_->draw(v,f.cam,water);return true;}}
         return false;
     }
@@ -587,12 +803,13 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
         const Clip& c = *now_;
         const float ends = c.repeats || kit.ammo < 0 || c.leaves <= 0 ? 1 : std::clamp((c.arms.dur - t_) / (c.leaves * c.rate), 0.f, 1.f);
         const auto put = [&](const BotClip& b, const Model& m, std::vector<Bone>& pose) {
-            std::vector<Bone> own = m.base;
+            // Native Sprinter idle is mesh-space additive over X_IdlePose_Both, not the core reference pose.
+            std::vector<Bone> own = b.additive&&kit.visualSlot()==AbilityX&&dynamic_cast<const Neon*>(&kit)&& &m==&d.arms ? pose : m.base;
             ::play(m, b, t_, c.repeats, 1, own);
             for (size_t i = 0; i < pose.size(); i++) pose[i] = mix(pose[i], own[i], ends);
         };
         put(c.arms, d.arms, arms);
-        if (c.holds){if(d.many==-6||d.many==-7)::play(d.arms,c.held,t_,c.repeats,1,arms);else put(c.held, d.held, things);}
+        if (c.holds){if(d.many==-6||d.many==-7||d.many==-8)::play(d.arms,c.held,t_,c.repeats,1,arms);else put(c.held, d.held, things);}
         else if(d.many<0&&heldFrom_.size()==things.size())things=heldFrom_;
         const float in = c.enters > 0 ? std::clamp(t_ / (c.enters * c.rate), 0.f, 1.f) : 1;
         if (in < 1 && armsFrom_.size() == arms.size())
@@ -612,6 +829,40 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
     const Matrix inHand = f.leftHanded ? mirrored(eyeOf(f.cam)) : eyeOf(f.cam);
     const Matrix body = Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -kArmsEye, 1} * inHand;
     const std::vector<Matrix> posed = placed(d.arms, arms);
+    neonBeamOrigin_.reset();
+    if(const auto* neon=dynamic_cast<const Neon*>(&kit);neon&&neon->beamEquipped()&&kit.visualSlot()==AbilityX){
+        // Native FXC_Sprinter_X_Beam_Ability: 1P collection StartPosition from R_Index3 socket,
+        // EndPosition from authored BeamEndPoint. R_Hand transform is the distinct 3P path only.
+        const int finger=d.arms.bone("R_Index3"),fallback=d.arms.bone("R_Hand");
+        if(finger>=0||fallback>=0)neonBeamOrigin_=fromEye(posed[size_t(finger>=0?finger:fallback)]*body);
+        if(!d.projectile.sections.empty())for(const auto& b:neon->visualBeams())if(b.slot==AbilityX){
+            const Vec3 from=neonBeamOrigin_.value_or(b.from),delta=b.to-from;
+            auto unit=[](Vec3 a){return a*(1.f/std::max(.001f,std::sqrt(dot(a,a))));};
+            const float len=std::sqrt(dot(delta,delta));if(len<1)continue;
+            Vec3 dir=unit(delta),side=unit(cross(dir,f.cam.eye-from));
+            if(dot(side,side)<.1f)side=unit(cross(dir,Vec3{0,0,1}));if(dot(side,side)<.1f)side={0,1,0};
+            ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);
+            q.eye[3]=wallClock_;q.light[3]=120;q.mark[0][0]=len;q.mark[0][3]=neon->fuel();
+            const std::vector<Paint> noOriginal;
+            auto quad=[&](Vec3 sy,int layer,float size,float age,float seed){const Vec3 normal=unit(cross(delta,sy)),mid=(from+b.to)*.5f;
+                q.mark[0][1]=float(layer);q.mark[0][2]=size;q.mark[1][0]=age;q.mark[1][1]=seed;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);
+                Matrix world{delta.x,delta.y,delta.z,0,sy.x,sy.y,sy.z,0,normal.x,normal.y,normal.z,0,mid.x,mid.y,mid.z,1};BoneMatrices bones{};bones[0]=world;
+                pi_.draw(x,d.projectile,bones,d.mat,d.tex,noOriginal,world,true);};
+            // Both native core layers are camera-facing; making cyan orthogonal hid its atlas.
+            // Native WPO expands to +/- Size, taper applied in model vertex shader.
+            // The current native Sprinter_X_1P_Beam01 has three ENABLED emitter groups:
+            // WhiteCore (red mask, Size10, life .1), YellowCore (green mask, Size10, life .04),
+            // CorePulses (burst3, life .3, Size2..10, displacement1..2). The earlier 1P
+            // material was from DISABLED Innerbolts/OuterBolts, so the V31 cyan spike was wrong.
+            for(int j=0;j<3;j++){const float seed=float(j)*.3333333f;const float age=std::fmod(wallClock_+float(j)*.1f,.3f);
+                const float size=2.f+8.f*(.5f+.5f*std::sin(float(j)*2.39996f+std::floor(wallClock_/.3f)*2.39996f));
+                quad(side*(2.f*size),2,size,age,seed);}
+            quad(side*20.f,0,10.f,std::fmod(wallClock_,.1f),0);
+            quad(side*20.f,1,10.f,std::fmod(wallClock_,.04f),.5f);
+            // Original 1P beam is overlay mesh; keep hand geometry in front of beam with own lens/depth.
+            v.clearDepth();frame(v,f,lens,lens.fovH);
+        }
+    }
     BoneMatrices ofHands{};
     const auto& g = handsPose_.of(hands, d.arms, posed, body, f.dt);
     for (size_t i = 0; i < g.size(); i++) ofHands[i] = hands.model.inverse[i] * g[i] * body;
@@ -633,6 +884,8 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
             at=bones[size_t(n)]*place;return true;
         }
         if(point.starts_with("Bone:")){const int bone=d.arms.bone(point.substr(5).c_str());if(bone<0)return false;at=posed[size_t(bone)]*body;return true;}
+        // Native Breach ParticleModuleLocationBoneSocket names are bare bones, not the archive Bone: prefix.
+        if(dynamic_cast<const Breach*>(&kit)){const int bone=d.arms.bone(point.c_str());if(bone>=0){at=posed[size_t(bone)]*body;return true;}}
         at = inHand;
         const Vec3 from = transformPoint(left_, eyeOf(f.cam));
         at[12] = from.x;
@@ -649,13 +902,45 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
             pi_.originals.depth(z, mark);
         }
         pi_.originals.mark = Paints::kHands;
-        const char* variant=kit.returnImmune()&&data_->events.contains("E.ult")?(kit.bloodVision()?"Vampire.EmpressHands":"Vampire.PhaseHands"):kit.bloodVision()?"Vampire.EmpressHands":nullptr;
+        const auto* neonHands=dynamic_cast<const Neon*>(&kit);
+        const char* variant=neonHands&&neonHands->ultimate.active?"Neon.OverdriveHands":kit.returnImmune()&&data_->events.contains("E.ult")?(kit.bloodVision()?"Vampire.EmpressHands":"Vampire.PhaseHands"):kit.bloodVision()?"Vampire.EmpressHands":nullptr;
         auto mat=variant?std::find_if(hands.mat.begin(),hands.mat.end(),[&](const MaterialCpu& m){return m.name==variant;}):hands.mat.end();
-        if(mat!=hands.mat.end()){
+        if(auto* veto=dynamic_cast<const Veto*>(&kit);veto&&veto->ultimate.active){auto swap=vetoHandSwap(hands.mat,hands.pin);pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,hands.pin,body,translucent,swap.empty()?nullptr:&swap);}
+        else if(neonHands&&neonHands->ultimate.active&&mat!=hands.mat.end()){
+            const float age=neonHands->overdriveAge();
+            const float keys[]={0,.15f,.35f,.5f,.7f,1};
+            const float power[]={0,0,1,1,10,1};
+            const float ft[]={0,.5f,.6f,.65f,.75f,1},fv[]={1,.7f,.3f,.3f,.7f,.7f};
+            auto sample=[&](const float* t,const float* values){for(int i=1;i<6;++i)if(age<t[i])return values[i-1]+(values[i]-values[i-1])*std::clamp((age-t[i-1])/(t[i]-t[i-1]),0.f,1.f);return values[5];};
+            int phase=5;for(int i=0;i<5;++i)if(age<(keys[i]+keys[i+1])*.5f){phase=i;break;}
+            const std::string nativeName=phase==5?"Neon.OverdriveHands":"Neon.OverdriveHands"+std::to_string(phase);
+            const auto phaseMat=std::find_if(hands.mat.begin(),hands.mat.end(),[&](const MaterialCpu& m){return m.name==nativeName;});if(phaseMat!=hands.mat.end())mat=phaseMat;
+            const int native=int(mat-hands.mat.begin());bool usable=mat->mode!=0&&size_t(native)<hands.pin.size()&&hands.pin[size_t(native)].exists&&hands.pin[size_t(native)].blend>1;
+            auto fallback=std::find_if(hands.mat.begin(),hands.mat.end(),[](const MaterialCpu& m){return m.name=="Neon.OverdriveHandsFallback";});
+            if(usable){pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,hands.pin,body,translucent);if(translucent){std::vector<int> swap(hands.mat.size(),native);pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,hands.pin,body,true,&swap);}}
+            else if(fallback!=hands.mat.end()&&!translucent){ModelFrame q{};cameraMatrix(lens,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=118;q.eye[3]=wallClock_;q.mark[0][0]=sample(keys,power);q.mark[0][1]=sample(ft,fv);pi_.climb(x,pi_.cb.Get(),&q,sizeof q);std::vector<int> swap(hands.mat.size(),int(fallback-hands.mat.begin()));const std::vector<Paint> noOriginal;pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,noOriginal,body,false,&swap);frame(v,f,lens,lens.fovH);}
+            else pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,hands.pin,body,translucent);
+        }else if(const auto* yoru=dynamic_cast<const Yoru*>(&kit);yoru&&yoru->driftVisualAmount()>0){
+    const auto native=std::find_if(hands.mat.begin(),hands.mat.end(),[](const MaterialCpu& m){return m.name=="Stealth.DriftHands";});
+    const auto fallback=std::find_if(hands.mat.begin(),hands.mat.end(),[](const MaterialCpu& m){return m.name=="Stealth.DriftHandsFallback";});
+    const int index=int(native-hands.mat.begin());const bool usable=native!=hands.mat.end()&&native->mode!=0&&size_t(index)<hands.pin.size()&&hands.pin[size_t(index)].exists;
+    // If original cooked shader is supported, use it. Fallback is explicit native-color approximation.
+    if(usable&&yoru->driftVisualAmount()>=.999f){std::vector<int> swap(hands.mat.size(),index);pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,hands.pin,body,translucent,&swap);}
+    else if(fallback!=hands.mat.end()&&!translucent){
+        ModelFrame q{};cameraMatrix(lens,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=119;q.eye[3]=yoru->driftVisualAmount();pi_.climb(x,pi_.cb.Get(),&q,sizeof q);
+        std::vector<int> swap(hands.mat.size(),int(fallback-hands.mat.begin()));const std::vector<Paint> noOriginal;pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,noOriginal,body,false,&swap);frame(v,f,lens,lens.fovH);
+    }else if(!translucent)pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,hands.pin,body,false);
+}else if(mat!=hands.mat.end()){
             ModelFrame q{};cameraMatrix(lens,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=kit.bloodVision()?7.f:6.f;
             pi_.climb(x,pi_.cb.Get(),&q,sizeof q);std::vector<int> swap(hands.mat.size(),int(mat-hands.mat.begin()));
             pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,hands.pin,body,translucent,&swap);
             frame(v,f,lens,lens.fovH);
+        }else if(kit.visualSlot()>=0&&std::any_of(hands.mat.begin(),hands.mat.end(),[](const MaterialCpu& m){return (m.options&524288)!=0;})){
+            // FXC_Paprika_*_Equip swaps only the bracelet slot to its authored pink energy variant.
+            // Keep the native gloves and their attachments unchanged.
+            auto materials=hands.mat;
+            for(auto& m:materials)if(m.options&524288){m.options|=1048576;m.tint[0]=.024913f;m.tint[1]=0;m.tint[2]=.07118f;}
+            pi_.draw(x,hands.model,ofHands,materials,hands.tex,hands.pin,body,translucent);
         }else pi_.draw(x, hands.model, ofHands, hands.mat, hands.tex, hands.pin, body, translucent);
         pi_.originals.mark = Paints::kWeapon;
         if(d.many<0&&kit.showsHeldProp()&&!d.thing.sections.empty()&&bones.size()==d.thing.names.size()) {
@@ -663,10 +948,16 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
             const Matrix place=attach>=0?matrix(d.propLocal)*matrix(d.propSocket)*posed[size_t(attach)]*body:socket;
             BoneMatrices prop{};
             for(size_t n=0;n<bones.size();n++)prop[n]=d.thing.inverse[n]*bones[n]*place;
-            const auto* chamber=dynamic_cast<const Chamber*>(&kit);const auto dissolve=std::find_if(d.mat.begin(),d.mat.end(),[](const MaterialCpu& m){return m.name=="Deadeye.XDissolve";});
-            if(chamber&&dissolve!=d.mat.end()&&chamber->formationProgress()<.999f){
-                if(!translucent){ModelFrame q{};cameraMatrix(lens,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);std::memcpy(q.sun,&f.sun,12);q.sun[3]=f.sunVisible;q.light[0]=f.light.sun*f.sunVisible;q.light[1]=f.light.ambient;q.light[2]=f.light.exposure;q.light[3]=14;q.eye[3]=chamber->formationProgress();pi_.climb(x,pi_.cb.Get(),&q,sizeof q);auto mats=d.mat;for(auto& m:mats){m.color2=dissolve->color;m.options&=~32;}const std::vector<Paint> noOriginal;pi_.draw(x,d.thing,prop,mats,d.tex,noOriginal,place,false);frame(v,f,lens,lens.fovH);}
-            }else pi_.draw(x,d.thing,prop,d.mat,d.tex,d.pin,place,translucent);
+            const auto* chamber=dynamic_cast<const Chamber*>(&kit);const auto formation=std::find_if(d.mat.begin(),d.mat.end(),[](const MaterialCpu& m){return m.name=="Deadeye.XFormation";});
+            if(chamber&&formation!=d.mat.end()&&chamber->formationProgress()<.999f){
+                if(!translucent&&chamber->formationProgress()>0.f){
+                    ModelFrame q{};cameraMatrix(lens,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);std::memcpy(q.sun,&f.sun,12);q.sun[3]=f.sunVisible;
+                    q.light[0]=f.light.sun*f.sunVisible;q.light[1]=f.light.ambient;q.light[2]=f.light.exposure;q.light[3]=17;q.eye[3]=chamber->formationProgress();
+                    q.mark[0][0]=d.thing.smallest.x;q.mark[0][1]=1.f/std::max(1.f,d.thing.largest.x-d.thing.smallest.x);q.mark[0][2]=(d.thing.smallest.z+d.thing.largest.z)*.5f;
+                    pi_.climb(x,pi_.cb.Get(),&q,sizeof q);std::vector<int> swap(d.mat.size(),int(formation-d.mat.begin()));
+                    for(const auto& section:d.thing.sections)if(d.mat[size_t(section.material)].name.find("Emissive")!=std::string::npos)swap[size_t(section.material)]=-1;
+                    const std::vector<Paint> noOriginal;pi_.draw(x,d.thing,prop,d.mat,d.tex,noOriginal,place,false,&swap);frame(v,f,lens,lens.fovH);
+                }            }else pi_.draw(x,d.thing,prop,d.mat,d.tex,d.pin,place,translucent);
             if(!d.projectile.sections.empty()&&kit.visualSlot()==d.projectileSlot){
                 const int arrow=d.held.bone("Arrow");if(arrow>=0){BoneMatrices missile{};missile[0]=bones[size_t(arrow)]*place;
                     pi_.draw(x,d.projectile,missile,d.mat,d.tex,d.pin,missile[0],translucent);}
@@ -726,7 +1017,7 @@ bool AbilityView::initTargetMap(Renderer& v,const std::filesystem::path& file,st
 void AbilityView::drawTargetMap(Renderer& v,const Frame& f,int mode){
     if(!data_)return;
     frame(v,f,f.cam,0);
-    ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=mode==1?13:4;pi_.climb(v.ctx(),pi_.cb.Get(),&q,sizeof q);
+    ModelFrame q{};cameraMatrix(f.cam,v.aspect(),q.vp);std::memcpy(q.eye,&f.cam.eye,12);q.light[3]=mode==1?13:mode==2?14:4;pi_.climb(v.ctx(),pi_.cb.Get(),&q,sizeof q);
     auto* x=v.ctx();const auto& m=data_->thing;const auto at=facing({},{1,0,0});
     BoneMatrices bones{};const auto posed=placed(m,m.base);
     for(size_t i=0;i<posed.size();i++)bones[i]=m.inverse[i]*posed[i]*at;

@@ -1,9 +1,11 @@
 // First person weapon and arms: skinned model, animations, firing, aiming, reloading and weapon swap.
 #pragma once
+#include "engine/render/skin_points.h"
 #include "engine/assets/data_names.h"
 #include <ostream>
 #include "engine/render/model.h"
 #include "game/weapons/hands.h"
+#include "game/weapons/held_gun.h"
 #include "game/weapons/look_spring.h"
 #include "game/weapons/penetration.h"
 #include "game/weapons/recoil.h"
@@ -21,6 +23,9 @@ struct Bullet {
     BulletPath path;
     bool didHit = false;
     float hitAt = 0;
+    int who = -1;          // place in Bots::list of who was hit
+    float times = 1;       // the damage
+    bool through = false;  // no wall stops it
 };
 
 // toggle: one click turns it on, another turns it off
@@ -30,7 +35,8 @@ class Weapon {
 public:
     bool init(Renderer& v, std::string& error);  // drawing resources; after this, request
     // Reads the weapon in the background; the current one stays in hand until the new one is ready. Empty skin: standard look.
-    void ask(Renderer& v, const std::string& name, const std::wstring& file, const std::wstring& skin);
+    // side: which of the side pieces the skin carries, when it has several (Recon)
+    void ask(Renderer& v, const std::string& name, const std::wstring& file, const std::wstring& skin, unsigned side = 0);
     int receive(Sound& sound, std::string& error, bool waitFor = false);  // -1 nothing, 0 reading, 1 swapped, 2 failed
     void reset();
     void forget(const std::string& name);  // its file is another one now: the next ask reads it again
@@ -85,7 +91,8 @@ public:
 
     bool hasScope() const { return item_ && lens(); }  // on the others the crosshair stays, as in the game
     float speed() const { return item_ ? num().speed * (1 + (num().zoomSpeed - 1) * (aim_ > 0)) : .8f; }
-    Deviation camera() const { return recoil_.camera(); }
+    Deviation camera() const { const Deviation d = recoil_.camera(); return {d.vertical * recoils, d.lateral * recoils}; }
+    Deviation recoil(const ShotState& e) const { if (!item_) return {}; const Deviation d = recoil_.recoil(e); return {d.vertical * recoils, d.lateral * recoils}; }  // where the next bullet goes, in degrees
 
     // Error in degrees for the crosshair. minimum: first shot standing still; sinceShot in seconds.
     struct AimError { float shot = 0, movement = 0, minimum = 0, sinceShot = 99, fireRate = 10; };
@@ -96,7 +103,17 @@ public:
         return {e[0], e[1], recoil_.stillError(state_), tShot_, num().shot.fireRate};
     }
 
-    Deviation beyondCamera() const { return item_ ? recoil_.weapon(aim_) : Deviation{}; }
+    Deviation beyondCamera() const { if (!item_) return {}; const Deviation d = recoil_.weapon(aim_); return {d.vertical * recoils, d.lateral * recoils}; }
+    float rates = 1, recoils = 1, spreads = 1, reloads = 1;  // times what the weapon has: a mod changes them
+    bool mutesShots = false;
+    std::function<void(std::vector<Bullet>&, bool isNew)> onLeave;  // before they meet anything: what is in the list is what leaves
+    std::map<std::string, std::map<std::string, float>> changes;    // the numbers of each weapon that are other ones (changeStats)
+    void renumber();  // after changing them
+    void shootFrom(std::vector<Bullet>& bs, float range, const Damage& d, const World& world) { if (item_) fly(bs, range, d, false, world); }  // not by the hands
+    // Where the gun was drawn in the last image, with the horizontal field of view of the hands.
+    struct Drawn { Matrix place; float fov; };
+    std::optional<Drawn> drawn;
+    void unseen() { flights_.clear(); requestedFx_.clear(); eject_.clear(); }  // it is not drawn: what the shots left does not wait
     // beyondCamera: while aiming, the crosshair follows the recoil (AdsCrosshairFollows). noScopeDot: whoever draws the scope dot
     // and the crosshair
     bool noScopeDot = false;
@@ -110,13 +127,28 @@ public:
         float wide = .5f, tall = .5f;  // the most it takes, as a part of half of the screen
         float turn = 0, lift = 0;      // radians
     };
-    void display(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, const Vec3& sun, const Display& d, float dt);
+    void display(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, const Vec3& sun, const Display& d, float dt,
+        float sunVisible = 1);
+
+    // Lying in the map. at: takes the side view, whose middle is the origin, to the map.
+    void lay(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun, const Matrix& at, float dt);
+
+    // What it is made of when at is that same place, to make it again out of pieces: only with cell, the size of each, set before asking for it.
+    struct Look {
+        std::vector<SkinPoint> points;
+        std::vector<MaterialCpu> mat;
+        std::vector<P<ID3D11ShaderResourceView>> tex;
+    };
+    Look surface(Renderer& v, const Matrix& at);
+    float cell = 0;
     void forget();  // lets go of everything that was loaded
     size_t keeps = 5;  // the last ones used, which come back at once
     bool silent = false;  // it is only displayed: no sound of it ever plays
     ID3D11ShaderResourceView* reflection() const { return item_ ? item_->base->reflection.Get() : nullptr; }
     // Called on every shot with all its bullets. The receiver marks those that hit someone. false: fragments of the same shot.
     std::function<void(std::vector<Bullet>&, const Damage&, bool isNew)> onShoot;
+    // Called on every shot with its firing and movement error, in degrees, as the Shooting Error graph shows them.
+    std::function<void(float firing, float movement)> onShotError;
     // The faces each bullet crossed before stopping or hitting someone; when connected, the simple mark is not used.
     std::function<void(const Bullet&, const Touch&)> onImpact;
     // How the weapon in hand goes through walls; without it the first one stops the bullet.
@@ -142,6 +174,9 @@ public:
     std::function<void(std::shared_ptr<SoundEvent> line, int priority)> onSpeak;  // the skin has something to say; see VoiceLine
     const WeaponEffects* skinEffects() const { return item_ && item_->skinPack ? &item_->skinPack->fx : nullptr; }
     std::string skinColor() const;  // skinColor: name of the color in use; empty, common weapon
+    // The one in use, or one used before, as a body holds it. Without parts when it has no skin or that skin (color, as in
+    // skinColor) is not loaded. side: see ask; only for one used before
+    HeldGun asSeen(const std::string& name, const std::string& color, unsigned side) const;
     bool speaks() const { return item_ && item_->skinPack && !item_->skinPack->voice.empty(); }  // the skin says its own lines on a kill
     void silentKill();  // only the counter and the effects of the skin: no sound, voice or banner
     // one sound per consecutive kill, the skin's if it has one. plain: something else killed, and it is the common one
@@ -162,7 +197,7 @@ public:
     void clearKills();
     std::shared_ptr<const Hands> hands;  // the agent's; without it, the arms of the weapon file
     bool leftHanded = false;
-    bool empressHands = false;
+    bool empressHands = false,evolutionHands=false;
     bool infiniteReserve = false;
     bool noEffects = false;  // test: compare with and without
     std::string effectsList() const { return fx_.list() + flying_.list(); }
@@ -201,7 +236,7 @@ public:
         return item_ ? item_->name : n;
     }
 
-    const WeaponStats& num() const { return item_->base->num; }
+    const WeaponStats& num() const { return num_; }
 private:
     struct Package;
 
@@ -219,6 +254,12 @@ private:
         std::vector<std::pair<float, int>> sounds;
         int additive = 0;
         float dur = 0, loop = -1, enters = 0, exits = 0;
+        float leaves = 0;  // it starts to leave this long before the end, when that is earlier than its blend needs
+        // How much of it is left at this time as it leaves, 1 to 0. least: the shortest blend accepted.
+        float left(float t, float least) const {
+            const float out = std::max(exits, least);
+            return loop >= 0 ? 1.f : std::clamp((dur - t - std::max(0.f, leaves - out)) / out, 0.f, 1.f);
+        }
         std::vector<std::vector<Bone>> q;
         // knife: the free hand, out of view, is somewhere else in the next pose; there is nothing between the two to show
         size_t jump = 0;
@@ -272,6 +313,7 @@ private:
     // piece the skin attaches to the weapon, such as the RGX counter
     struct Extra {
         std::string point;
+        int option = 0, options = 0;  // one of several for the same place; options 0: it always shows
         Bone local;
         Model m;
         std::string action;
@@ -373,6 +415,7 @@ private:
         bool turned = false;  // same model: only the action still belongs to the old form, and they trade when it ends
     };
 
+    static std::string colorOf(const std::wstring& skin);  // of a skin file
     void putOut();  // nothing the weapon had lit crosses the time it spent out of the hand
     void changeForm();
     void settleForm();
@@ -444,6 +487,8 @@ private:
     Vec3 seen_;                    // half of what all of them take
     const Package* seenOf_ = nullptr;
     const Display* display_ = nullptr;
+    const Matrix* lies_ = nullptr;  // on display, but in the map
+    Look* gathers_ = nullptr;       // nothing is drawn: only its points are wanted
     void seeSide(const std::vector<Matrix>& ga);
     Matrix onDisplay(const Camera& cam, float aspect) const;
 
@@ -464,6 +509,8 @@ private:
     bool didHit_ = false;
     void knifeStep(float dt, const WeaponButtons& b, bool clickedInspect, bool attachedTo, Sound& sound);
     int addKill();
+    WeaponStats num_;  // of item_, with the changes
+    void fly(std::vector<Bullet>& bs, float range, const Damage& d, bool isNew, const World& world);
     void bulletsInWorld(std::vector<Bullet>& bs, float range, const Damage& d, bool isNew, const World& world);
     HandsPose handsPose_;
     const Hands* fxHands_ = nullptr;  // whose effects are on
@@ -472,6 +519,7 @@ private:
     std::future<std::shared_ptr<Item>> reading_;
     std::string requestedName_;
     std::wstring requestedFile_, requestedSkin_;
+    unsigned requestedSide_ = 0, side_ = 0;
     ID3D11Device* dev_ = nullptr;
     bool other_ = false;  // request made during another read
     void launch();

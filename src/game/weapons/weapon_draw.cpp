@@ -1,5 +1,7 @@
 // Loose magazine, casings and the drawing of the weapon on screen.
 #include "game/weapons/weapon_internal.h"
+#include "game/abilities/veto_hands.inc"
+#include "engine/render/model_points.h"
 #include <random>
 
 // Named place of a model: a bone, a socket or, unknown, its root.
@@ -269,6 +271,7 @@ void Weapon::drawAir(Renderer& v, const Camera& cam, const Light& light, const V
 }
 
 void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun) {
+    drawn.reset();
     if (!item_ || away_ || (leaving_ && item_->name != requestedName_)) return;
     ID3D11DeviceContext* x = v.ctx();
     ModelFrame q{};
@@ -296,7 +299,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     if (!noEffects && !display_) drawAir(v, cam, light, air, sunVisible, sun);
     // The weapon is drawn over the scene, with the depth cleared, so it does not go through walls.
     const bool inLens = scope();  // at full zoom the game hides the weapon and shows the scope border
-    v.clearDepth();
+    if (!lies_) v.clearDepth();
     Camera cam1 = cam;
     cam1.fovH = display_ ? cam.fovH : kWeaponFov;
     if (!num().zoom.empty())
@@ -421,6 +424,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
         worldB = rigidInverse(inSocket() * socket) * sides_[0].turned * onStage;
     }
     const Matrix worldA = inSocket() * socket * worldB;
+    if (!display_ && !inLens) drawn = {ga[0] * worldA, cam1.fovH};
     release(ga, worldA, dtFx_);
     if (traceOut) {
         // measurement: where the sight appears in the view and where the left hand is relative to the weapon, frame by frame
@@ -580,7 +584,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
         for (const Extra& e : o.extras) attach(e.m, package(1), matrix(e.local) * placeOn(o.m, o.points, s.g, e.point) * s.world);
     }
     for (const Extra& e : package(1).extras)
-        if (!e.point.starts_with(names::kPiece)) {
+        if (!e.point.starts_with(names::kPiece) && (!e.options || int(side_ % unsigned(e.options)) == e.option)) {
             // extra skin pieces: attached to a bone or to a socket of the weapon
             const Model& a = model(1);
             Matrix p{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -672,7 +676,50 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
             parts.push_back({m, os, unseen_ < 3 ? &p.mat : &owner->mat, unseen_ < 3 ? &p : owner, worldA});
         unseen_++;
     }
-    std::vector<int> empressSwap;
+    if (lies_ && others_.empty()) {
+        // what waits for the hands beside the weapon, as the spare rounds, does not lie with it
+        const Matrix back = rigidInverse(*lies_);
+        const Vec3 half = sides_[0].half * 1.1f;
+        std::erase_if(parts, [&](const Part& p) {
+            if (p.m->names.size() != 1) return false;
+            const Vec3 at = ::transformPoint(::transformPoint((p.m->smallest + p.m->largest) * .5f, p.os[0]), back);
+            return std::abs(at.y) > half.y || std::abs(at.z) > half.z;
+        });
+    }
+    if (gathers_) {
+        std::map<const Package*, int> from;
+        for (const Part& p : parts) {
+            if (p.agent || !p.owner) continue;
+            const Package& q = *p.owner;
+            const auto [place, isNew] = from.try_emplace(&q, int(gathers_->mat.size()));
+            if (isNew) {
+                const int firstTex = int(gathers_->tex.size());
+                for (MaterialCpu m : q.mat) {
+                    if (m.color >= 0) m.color += firstTex;
+                    gathers_->mat.push_back(m);
+                }
+                gathers_->tex.insert(gathers_->tex.end(), q.tex.begin(), q.tex.end());
+            }
+            if (p.os.empty()) continue;
+            const Matrix& first = p.os[0];
+            const float scale = std::max(.01f, std::sqrt(first[0] * first[0] + first[1] * first[1] + first[2] * first[2]));
+            for (SkinPoint k : pointsOf(v.ctx(), *p.m, cell / scale)) {
+                const int mat = q.fx.wears.empty() ? k.material : q.fx.wears[size_t(k.material)];
+                if (mat < 0 || !q.mat[size_t(mat)].mode || (size_t(mat) < q.pin.size() && q.pin[size_t(mat)].exists && q.pin[size_t(mat)].blend > 1)) continue;
+                const Matrix& w = p.os[k.bone[std::max_element(k.weight, k.weight + 4) - k.weight]];
+                if (w[0] * w[0] + w[1] * w[1] + w[2] * w[2] < .01f) continue;  // a hidden piece
+                k.p = ::transformPoint(k.p, w);
+                k.size = cell;
+                k.material = place->second + mat;
+                k.bone[0] = 0;
+                std::fill(k.weight, k.weight + 4, 0.f);
+                k.weight[0] = 1;
+                gathers_->points.push_back(k);
+            }
+        }
+        return;
+    }
+    std::vector<int> empressSwap;if(evolutionHands&&hands)empressSwap=vetoHandSwap(hands->mat,hands->pin);
     if(empressHands&&hands){
         const auto i=std::find_if(hands->mat.begin(),hands->mat.end(),[](const MaterialCpu& m){return m.name=="Vampire.EmpressHands";});
         if(i!=hands->mat.end())empressSwap.assign(hands->mat.size(),int(i-hands->mat.begin()));
@@ -680,7 +727,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     const auto swapOf = [&](const Part& p)->const std::vector<int>* { if(p.agent)return empressSwap.empty()?nullptr:&empressSwap;return p.owner->fx.wears.empty()?nullptr:&p.owner->fx.wears; };
     const auto drawPart = [&](const Part& p, const int* priority) {
         pi_.originals.mark = p.agent || p.m == &model(0) ? Paints::kHands : Paints::kWeapon;
-        const bool empowered=p.agent&&!empressSwap.empty();
+        const bool empowered=p.agent&&empressHands&&!empressSwap.empty();
         if(empowered){q.light[3]=7;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);}
         pi_.draw(x, *p.m, p.os, *p.mat, p.agent ? p.agent->tex : p.owner->tex, p.agent ? p.agent->pin : p.owner->pin, p.root,
             priority != nullptr, swapOf(p), priority);
@@ -962,7 +1009,7 @@ void Weapon::poseOthers(float dt, const std::vector<Matrix>& arms, const std::ve
         if (const auto a = o.anims.find(acts); !action_.empty() && a != o.anims.end()) {
             const Anim& n = a->second;
             const float t = inLoop(n, tAction_), k = std::min(n.enters <= 0 ? 1.f : std::clamp(tAction_ / n.enters, 0.f, 1.f),
-                n.loop >= 0 ? 1.f : std::clamp((n.dur - t) / std::max(n.exits, .05f), 0.f, 1.f));
+                n.left(t, .05f));
             if (n.additive) add(o.m, r, &n, t, false, k);
             else {
                 const auto q = sample(n, t, false);

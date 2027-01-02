@@ -13,7 +13,7 @@ static void verifies(const char* name, bool ok) {
 static bool near(const Vec3& a, const Vec3& b) { return std::fabs(a.x - b.x) < .06f && std::fabs(a.y - b.y) < .06f && std::fabs(a.z - b.z) < .06f; }
 
 static bool same(const DrillPlan& a, const DrillPlan& b) {
-    bool r = a.title == b.title && a.site == b.site && a.map == b.map && near(a.start, b.start) && std::fabs(a.yaw - b.yaw) < .001f && a.defense == b.defense && a.balancedRetake == b.balancedRetake
+    bool r = a.title == b.title && a.site == b.site && a.map == b.map && near(a.start, b.start) && std::fabs(a.yaw - b.yaw) < .001f && a.defense == b.defense && a.still == b.still && a.balancedRetake == b.balancedRetake
         && a.seconds == b.seconds && a.few == b.few && a.many == b.many && a.spike.has_value() == b.spike.has_value() && a.spots.size() == b.spots.size();
     if (r) r = a.alternateStarts.size() == b.alternateStarts.size();
     for (size_t i = 0; r && i < a.alternateStarts.size(); ++i)
@@ -74,6 +74,18 @@ int main(int argc, char** argv) {
     entrance.alternateStarts = {{{500, 800, 200}, .25f}, {{1500, 1000, 300}, -.5f}};
     const auto entranceCode = writeDrillCode(entrance);
     verifies("alternate player starts survive VALDRILL4", entranceCode.starts_with("VALDRILL4-") && readDrillCode(entranceCode, q, why) && same(entrance, q));
+    DrillPlan calm = p;
+    calm.spike.reset();
+    calm.still = true;
+    verifies("bots that stand still come back so", readDrillCode(writeDrillCode(calm), q, why) && same(calm, q));
+    verifies("   and only their code needs the new version", writeDrillCode(calm).starts_with("VALDRILL2-") && code.starts_with("VALDRILL1-"));
+    for (int count = 1; count < 5; ++count) {
+        DrillPlan small = entrance;
+        small.balancedRetake = false;
+        small.enemies = small.atOnce = count;
+        verifies("small retake starts survive VALDRILL4", small.settle() && small.alternateStarts.size() == 2
+            && readDrillCode(writeDrillCode(small), q, why) && same(small, q));
+    }
     verifies("with a message around it", readDrillCode("look at this: " + code + "\nnice one", q, why) && same(p, q));
     verifies("with words right after it", readDrillCode(code + " nice one", q, why) && same(p, q));
     std::string broken = code;
@@ -87,7 +99,7 @@ int main(int argc, char** argv) {
         return !readDrillCode(text, kept, why) && !why.empty() && same(kept, d);
     };
     verifies("refuses what is not a code", refused("hello") && refused("") && refused("VALDRILL") && refused("VALDRILL1-"));
-    verifies("refuses one of a newer version", refused("VALDRILL5-" + code.substr(10)) && why.find("newer") != std::string::npos);
+    verifies("refuses one of a newer version", refused("VALDRILL6-" + code.substr(10)) && why.find("newer") != std::string::npos);
     bool all = true;
     for (size_t n = 0; n < code.size(); n++) all &= refused(code.substr(0, n));
     verifies("refuses one cut anywhere", all);

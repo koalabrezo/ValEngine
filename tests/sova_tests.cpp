@@ -48,7 +48,7 @@ int main(){
         Session m;m.select(AbilityX);
         for(int i=0;i<3;i++){m.tap();m.run(1.05f);if(i<2)m.run(1.15f);}
         check("Hunter's Fury emits three wall-crossing simulated blasts",m.pulses(PracticePulse::Fury)==3);
-        check("Ultimate ends after three blasts",!m.s.takesHands());
+        check("Ultimate retains original recovery after third blast",m.s.takesHands());m.run(1.1f);check("Ultimate ends after recovery",!m.s.takesHands());
     }
     {
         Session m;m.s.endless=true;m.select(AbilityQ);m.tap();m.run(2.5f);check("Unlimited abilities preserve charges",m.s.slots[AbilityQ].charges==2);

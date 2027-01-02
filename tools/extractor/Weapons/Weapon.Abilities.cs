@@ -22,7 +22,7 @@ sealed partial class Weapon {
     sealed record AbilityEvent(string Name, string Clip = "", string[]? Starts = null, string[]? Stops = null, From From = From.Self,
         string[]? Ends = null);
     // Point: "Camera", "Ground" (the feet), "Held" (where it leaves the hands); World: where the event says, and Ends turns it off
-    sealed record AbilityEffect(string Action, string File, string Point = "Camera", float Ahead = 0, float Scale = 1, bool World = false,double[]? Offset=null,double[]? Rotation=null);
+    sealed record AbilityEffect(string Action, string File, string Point = "Camera", float Ahead = 0, float Scale = 1, bool World = false,double[]? Offset=null,double[]? Rotation=null,float Lag=0,bool InCamera=false);
     // from the EffectAbilityVOComponent of the ability, or from the voice component of the character
     sealed record AbilityLine(string Sound, string[] Events, int Priority, float Delay = 0, float Patience = 0);
     sealed record AbilitySet(string Held, string Alone, int Many, AbilityClip[] Clips, AbilityEvent[] Events, AbilityEffect[] Effects, (string Name, string Equippable)[] Sways, string Tracer,
@@ -107,7 +107,7 @@ sealed partial class Weapon {
     public void Abilities(string agent, string output) {
         mats.Largest = 1024;
         var agentParts = agent.Split(':');
-        var set = agent == "Wushu" ? Jett() : agentParts.Length == 2 && agentParts[1].Length == 1 ? agentParts[0] switch { "Hunter" => Hunter(agentParts[1][0]), "Clay" => Clay(agentParts[1][0]), "Wraith" => Wraith(agentParts[1][0]), "Phoenix" => Phoenix(agentParts[1][0]), "Vampire" => Vampire(agentParts[1][0]), "Thorne" => Thorne(agentParts[1][0]), "Sarge" => Sarge(agentParts[1][0]), "Pandemic" => Pandemic(agentParts[1][0]), "Killjoy" => Killjoy(agentParts[1][0]), "Gumshoe" => Gumshoe(agentParts[1][0]), "Breach" => Breach(agentParts[1][0]), "Guide" => Guide(agentParts[1][0]), "Grenadier" => Grenadier(agentParts[1][0]), "BountyHunter" => BountyHunter(agentParts[1][0]), "Deadeye" => Deadeye(agentParts[1][0]), "AggroBot" => AggroBot(agentParts[1][0]), "Mage" => Mage(agentParts[1][0]), "Rift" => Rift(agentParts[1][0]), _ => throw new InvalidDataException("no abilities known for " + agent) } : throw new InvalidDataException("no abilities known for " + agent);
+        var set = agent == "Wushu" ? Jett() : agentParts.Length == 2 && agentParts[1].Length == 1 ? agentParts[0] switch { "Hunter" => Hunter(agentParts[1][0]), "Clay" => Clay(agentParts[1][0]), "Wraith" => Wraith(agentParts[1][0]), "Phoenix" => Phoenix(agentParts[1][0]), "Vampire" => Vampire(agentParts[1][0]), "Thorne" => Thorne(agentParts[1][0]), "Sarge" => Sarge(agentParts[1][0]), "Pandemic" => Pandemic(agentParts[1][0]), "Killjoy" => Killjoy(agentParts[1][0]), "Gumshoe" => Gumshoe(agentParts[1][0]), "Breach" => Breach(agentParts[1][0]), "Guide" => Guide(agentParts[1][0]), "Grenadier" => Grenadier(agentParts[1][0]), "BountyHunter" => BountyHunter(agentParts[1][0]), "Deadeye" => Deadeye(agentParts[1][0]), "AggroBot" => AggroBot(agentParts[1][0]), "Mage" => Mage(agentParts[1][0]), "Rift" => Rift(agentParts[1][0]), "Smonk" => Smonk(agentParts[1][0]), "Stealth" => Stealth(agentParts[1][0]), "Sprinter" => Sprinter(agentParts[1][0]), "Sequoia" => Sequoia(agentParts[1][0]), "Cashew" => Cashew(agentParts[1][0]), "Paprika" => Paprika(agentParts[1][0]), "Nox" => Nox(agentParts[1][0]), "Terra" => Terra(agentParts[1][0]), "Pine" => Pine(agentParts[1][0]), "Iris" => Iris(agentParts[1][0]), "Cable" => Cable(agentParts[1][0]), _ => throw new InvalidDataException("no abilities known for " + agent) } : throw new InvalidDataException("no abilities known for " + agent);
         agent = agentParts[0];
         using var body = new MemoryStream();
         using var w = new BinaryWriter(body);
@@ -122,7 +122,7 @@ sealed partial class Weapon {
             }
         }
         w.Write(set.Many);
-        if(set.Many==-6){w.Write(0);} else if(set.Many==-7){w.Write(0);w.Write("CQEX".IndexOf(agentParts[1][0]));var spec=set.Alone.Split('|');int old=allReady.Count;WriteMagazine(w,spec[0],spec.Length>1?[spec[1]]:[],30);if(agent=="Mage"&&agentParts[1]=="Q"){const string v="/Game/Characters/Mage/S0/VFX/_Textures/";int T(string n)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(n));for(int i=old;i<allReady.Count;i++){allReady[i]=new Material("Mage.HighTide",Mode.Opaque,T(v+"Mage_Water_TFX"),T(v+"Mage_Thread_Wall_TFX"),T(v+"Mage_Sand_Comp_TFX"),.03f,.25f,.28f){Color2=T("/Game/VFX/Textures/ColorGradient/LUT_Mage_Wall_TEX"),Options=32};paints[i]=null;}}} else if(set.Many==-4){w.Write(0);w.Write("CQEX".IndexOf(agentParts[1][0]));w.Write(1);Write(w,Open(set.Alone),null);} else if (set.Many < 0) {
+        if(set.Many==-6){w.Write(0);} else if(set.Many==-7){if(agent=="Pine"&&agentParts[1]=="E")WritePineTargeter(w);else w.Write(0);w.Write("CQEX".IndexOf(agentParts[1][0]));var spec=set.Alone.Split('|');int old=allReady.Count;if(agent=="Pine"&&agentParts[1]=="Q")WritePineTrap(w);else if(agent=="Pine"&&agentParts[1]=="E"){w.Write(1);Write(w,Open("/Game/Characters/Pine/S0/VFX/E/SKL/Pine_E_VFX_SKL_v2"),null);}else WriteMagazine(w,spec[0],spec.Length>1?[spec[1]]:[],30);if(agent=="Sprinter")WriteNeonQuadMaterials(agentParts[1][0],old);if(agent=="Mage"&&agentParts[1]=="Q"){const string v="/Game/Characters/Mage/S0/VFX/_Textures/";int T(string n)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(n));for(int i=old;i<allReady.Count;i++){allReady[i]=new Material("Mage.HighTide",Mode.Opaque,T(v+"Mage_Water_TFX"),T(v+"Mage_Thread_Wall_TFX"),T(v+"Mage_Sand_Comp_TFX"),.03f,.25f,.28f){Color2=T("/Game/VFX/Textures/ColorGradient/LUT_Mage_Wall_TEX"),Options=32};paints[i]=null;}}} else if(set.Many==-4||set.Many==-8){w.Write(0);w.Write("CQEX".IndexOf(agentParts[1][0]));w.Write(1);Write(w,Open(set.Alone),null);} else if (set.Many < 0) {
             w.Write(1); Write(w, held, null);
             if (set.Many <= -2) {
                 var socket = new[]{arms.Mesh, (UObject?)arms.Mesh.Skeleton?.Load(), game.LoadPackage("/Game/Characters/_Core/1P/Models/FP_Core_Skeleton").GetExports().OfType<USkeleton>().FirstOrDefault()}
@@ -136,9 +136,9 @@ sealed partial class Weapon {
                 var r=set.PropRotation??[0,0,0];var local=new FRotator(r[0],r[1],r[2]).Quaternion();
                 Write(w,new Pose(new((float)local.X,(float)local.Y,(float)local.Z,(float)local.W),Vector3.Zero,Vector3.One));
                 Log.Step("Original socket",set.PropSocket+" -> "+bone);}
-                if(set.Many==-3||set.Many==-5){w.Write("CQEX".IndexOf(agentParts[1][0])); if(set.Alone.Length==0) w.Write(0); else {var spec=set.Alone.Split('|');if(game.LoadPackage(spec[0]).GetExports().OfType<CUE4Parse.UE4.Assets.Exports.SkeletalMesh.USkeletalMesh>().Any()) {w.Write(1);Write(w,Open(spec[0]),null);} else WriteMagazine(w,spec[0],spec.Length>1?[spec[1]]:[],30);}}
+                if(set.Many==-3||set.Many==-5){w.Write("CQEX".IndexOf(agentParts[1][0])); if(set.Alone.Length==0) w.Write(0); else {var spec=set.Alone.Split('|');if(agent=="Deadeye"&&agentParts[1][0]=='C'){w.Write(1);WriteDeadeyeTrapAssembly(w);} else if(game.LoadPackage(spec[0]).GetExports().OfType<CUE4Parse.UE4.Assets.Exports.SkeletalMesh.USkeletalMesh>().Any()) {w.Write(1);Write(w,Open(spec[0]),null);} else WriteMagazine(w,spec[0],spec.Length>1?[spec[1]]:[],30);}}
             }
-        } else if(set.Alone.StartsWith("gaswall:"))WriteFlameWall(w,set.Alone[8..],true); else if(set.Alone.StartsWith("wall:"))WriteFlameWall(w,set.Alone[5..]); else if(set.Alone.StartsWith("barrier:"))WriteMagazine(w,set.Alone[8..],["/Game/Characters/Thorne/S0/Ability_E/3P/Materials/AB_Thorne_E_Wall_Styled_Inst"],10); else WriteMagazine(w, set.Alone.Length==0?null:set.Alone, [], 10);
+        } else if(set.Alone.StartsWith("gaswall:"))WriteFlameWall(w,set.Alone[8..],true); else if(set.Alone.StartsWith("wall:"))WriteFlameWall(w,set.Alone[5..]); else if(set.Alone.StartsWith("cocoon:"))WriteMagazine(w,set.Alone[7..],["/Game/Characters/Thorne/S0/Ability_X/3P/Materials/AB_Thorne_X_Body_Inst"],10); else if(set.Alone.StartsWith("barrier:"))WriteMagazine(w,set.Alone[8..],["/Game/Characters/Thorne/S0/Ability_E/3P/Materials/AB_Thorne_E_Wall_Styled_Inst"],10); else WriteMagazine(w, set.Alone.Length==0?null:set.Alone, [], 10);
         w.Write(set.Sways.Length);
         foreach (var (name, equippable) in set.Sways) {
             Text(w, name);
@@ -157,7 +157,7 @@ sealed partial class Weapon {
             w.Write(c.Rate);
             w.Write(c.Repeats ? 1 : 0);
             Log.Step("Ability clip",c.Name+": "+c.Arms+(c.Held==null?"":" + "+c.Held));
-            WriteClip(w, SequenceAt(ClipPath(c.Arms)), [arms]);
+            if(c.Arms.EndsWith("FP_Clay_S0_X_RocketLauncher_Timeout_Montage_TEMP",StringComparison.OrdinalIgnoreCase))WriteOriginalClayTimeout(w,c.Arms,arms);else WriteClip(w, SequenceAt(ClipPath(c.Arms)), [arms]);
             w.Write(c.Held == null ? 0 : 1);
             if (c.Held != null) WriteClip(w, SequenceAt(c.Held), [set.Many==-5&&c.Name.StartsWith("world.")?Open(set.Alone):held]);
         }
@@ -201,8 +201,11 @@ sealed partial class Weapon {
                 offset=[t.X+local.X,t.Y+local.Y,t.Z+local.Z];rotation=[q.X,q.Y,q.Z,q.W];scale=[sc.X*e.Scale,sc.Y*e.Scale,sc.Z*e.Scale];point="Bone:"+bone;
                 Log.Step("Original VFX socket",want+" -> "+bone);
             }
-            foreach (var k in Enumerable.Range(0, e.World ? (agent=="Rift"?8:InWorld) : 1))
-                part.Newer(e.World ? $"{e.Action}@{k}" : e.Action, file, point, offset, rotation, scale, 0, 0);
+            // Native FXC_Wraith_E_TeleportTargeter sets this particle vector parameter.
+            Dictionary<string,(float T,float V)[]>? enters=agent=="Wraith"&&e.Action=="C.targetBlocked"
+                ?new(){["Arrow"]=[(0,0),(0,1),(0,.267361f)]}:null;
+            foreach (var k in Enumerable.Range(0, e.World ? ((agent=="Sprinter"||(agent=="Nox"&&e.Action=="C.patch")||(agent=="Breach"&&e.Action=="E.waveWall"))?32:(agent=="Rift"||agent=="Smonk"||(agent=="Cable"&&e.Action=="C.snared")||(agent=="Breach"&&(e.Action=="E.warn"||e.Action=="E.wave"||e.Action=="X.warn"||e.Action=="X.wave")))?8:InWorld) : 1))
+                part.Newer(e.World ? $"{e.Action}@{k}" : e.Action, file, point, offset, rotation, scale, 0, e.Lag,enters:enters,inCamera:e.InCamera);
         }
         if (set.Tracer.Length > 0 && Tracers.Read(Stats.Inheritance(Stats.Standard(game, set.Tracer))) is {} tracer) {
             Log.Step("Tracer", tracer.ToString() + " " + string.Join(" ", tracer.Effects));
@@ -215,7 +218,7 @@ sealed partial class Weapon {
 
         // reading a sound bank takes long: all of a kind come from the same reader
         Sounds reader = new(game) { Surface = 0, Whole = true };
-        var actions = sounds.Concat(sounds.Select(s => "Stop" + s[4..])).ToDictionary(s => s, s => reader.Actions(s.Split('#')[0]));
+        var actions = sounds.Concat(sounds.Select(s => "Stop" + s[4..])).Distinct(StringComparer.Ordinal).ToDictionary(s => s, s => reader.Actions(s.Split('#')[0]));
         string[] numbers = ["one", "two", "three", "four", "five"];
         w.Write(sounds.Length);
         foreach (var name in sounds) {
@@ -257,9 +260,44 @@ sealed partial class Weapon {
             Log.Step("Line", $"{l.Sound}: {string.Join(", ", voices.Select(v => $"{v.Variants.Count} ways at {v.Db:0.0} dB"))}");
         }
         if(agent=="Sarge"&&agentParts[1][0]=='Q')WritePatchSurface("Sarge");
-        if(agent=="Thorne"&&agentParts[1][0]=='Q')WritePatchSurface("Thorne");
-        if(agent=="Pandemic"&&agentParts[1][0]=='C')WritePandemicPatch();
-        if(agent=="Deadeye"&&agentParts[1][0]=='X'){int mask=mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>("/Game/Characters/Deadeye/S0/VFX/Texture/Chamber_RiflePattern_Dissolve"));allReady.Add(new Material("Deadeye.XDissolve",Mode.Opaque,mask,-1,-1,1,1,1));paints.Add(null);}
+        if(agent=="Sarge"&&agentParts[1][0]=='X')WriteSargeOrbitalMaterial();
+        if(agent=="Thorne"&&agentParts[1][0]=='Q')WritePatchSurface("Thorne"); if(agent=="Thorne"&&agentParts[1][0]=='C'){allReady.Add(mats.Read("/Game/Characters/Thorne/S0/Ability_E/3P/Materials/AB_Thorne_E_Wall_Styled_forming_Inst"));paints.Add(null);}
+        if(agent=="Sprinter"&&agentParts[1][0]=='Q')WriteNeonRelayDecal();
+        if(agent=="Iris"&&agentParts[1][0]=='X'){
+            int T(string path)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(path));
+            allReady.Add(new Material("Iris.XProjectedCone",Mode.Opaque,
+                T("/Game/VFX/Textures/AlphaGradient/T_Mask_Ramp_Bar_Vertical_Thin_Middle"),
+                T("/Game/Characters/Iris/S0/VFX/X/Textures/Iris_X_ThinLineInner_TFX"),
+                T("/Game/Characters/Iris/S0/VFX/_Shared/WIP/IRIS_Noise01B_TFX"),1,1,1)
+                {Color2=T("/Game/Characters/Iris/S0/VFX/X/Textures/IRIS_X_RawEnergy_LUT")});paints.Add(null);
+        }
+        if(agent=="Pandemic"&&agentParts[1][0]=='C')WritePandemicPatch();if(agent=="Pine"&&agentParts[1][0]=='C')WritePinePreviewMaterial();
+        if(agent=="Deadeye"&&agentParts[1][0]=='C')WriteDeadeyeHolograms('C');if(agent=="Deadeye"&&agentParts[1][0]=='X'){int mask=mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>("/Game/Characters/Deadeye/S0/VFX/Texture/Chamber_RiflePattern_Dissolve"));allReady.Add(new Material("Deadeye.XDissolve",Mode.Opaque,mask,-1,-1,1,1,1));paints.Add(null);
+            // The native X_WeaponEquip_Inst binds these exact source maps; the generic weapon
+            // fallback is not its dynamic material. Keep a dedicated textured formation material.
+            const string rifle="/Game/Characters/Deadeye/S0/Ability_X/1P/Materials/AB_Deadeye_S0_Rifle_";
+            int T(string n)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(rifle+n));
+            allReady.Add(new Material("Deadeye.XFormation",Mode.Opaque,T("DF"),T("NM"),T("MRS"),1,1,1){Color2=mask});paints.Add(null);}
+        if(agent=="Cable"){
+            const string v="/Game/Characters/Cable/S0/VFX/_Textures/";
+            int T(string p)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(p));
+            if(agentParts[1][0]=='E'){
+                allReady.Add(new Material("Cable.BarrierWires",Mode.Opaque,T(v+"Cable_E_WallWires_BLUR_TFX"),T(v+"Cable_Wire_Dissolve_TFX"),T("/Game/Characters/Cable/S0/VFX/Temp/AntialiasingTest/ValReflections_blurredMIPMAP_TFX"),1,1,1){Color2=T(v+"Cable_ColorPalette_LuT")});paints.Add(null);
+                // Native Node_Master_M uses these original strip/normal/chaos textures and the agent palette.
+                allReady.Add(new Material("Cable.BarrierNode",Mode.Opaque,T(v+"Cable_StripOffset_2_GS_Subst_TFX"),T(v+"Cable_StripOffset_2_Nrm_Subst_TFX"),T(v+"Cable_StripOffset_2_GS_Chaos_TFX"),1,1,1){Color2=T(v+"Cable_ColorPalette_LuT"),Options=32});paints.Add(null);
+            }else if(agentParts[1][0]=='X'){
+                allReady.Add(new Material("Cable.UltTether",Mode.Opaque,T(v+"Difference_Tether_Clouds_N"),T("/Game/VFX/Textures/NoiseDissolve/Voronoi_TFX"),T("/Game/VFX/Textures/NoiseDissolve/T_Noise_Contrast_High_Blurry_Grayscale"),1,1,1){Color2=T(v+"Cable_ColorPalette_LuT")});paints.Add(null);
+            }
+        }
+        if(agent=="Rift"){
+            const string r="/Game/Characters/Rift/S0/VFX/Textures/";
+            int T(string n)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(r+n));
+            if(agentParts[1][0]=='X'){
+                allReady.Add(new Material("Rift.CosmicMaterial",Mode.Opaque,T("OrbitsPacked2"),T("Orbits4"),T("T_Sky_Stars"),.173851f,.002991f,.723958f){Color2=T("Wraith_4Xtile_blur")});paints.Add(null);
+            }else if(agentParts[1][0]=='Q'){
+                allReady.Add(new Material("Rift.NovaGround",Mode.Opaque,T("Radianite_radial_burst"),T("RiftPlexus"),T("OrbitsPacked2"),.173851f,.002991f,.723958f));paints.Add(null);
+            }
+        }
         var tmp = output + ".partial";
         using (var o = new BinaryWriter(File.Create(tmp))) {
             o.Write("TRJ4"u8);

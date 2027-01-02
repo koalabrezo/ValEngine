@@ -36,6 +36,7 @@ private:
     Vec3 cameraPos_{},cameraNormal_{1,0,0},bodyLook_{1,0,0},hatFrom_{},hatTo_{};
     std::optional<Vec3> viewRestore_;
     std::optional<End> first_,aimA_,aimB_,cameraPreview_;
+    std::optional<Vec3> previewFrom_,previewTo_;int previewState_=-1;
     std::vector<Trip> trips_;std::vector<Flight> flying_;std::vector<Cage> cages_;std::vector<Corpse> corpses_;std::vector<Vec3> enemies_;
     void cancel();void after(int,float);void select(int);void show();void leaveCamera();
     std::optional<End> targetWall(const AbilityInput&,const World&)const;

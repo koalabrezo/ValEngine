@@ -31,15 +31,15 @@ sealed partial class Weapon {
             const string f="Ability_E";
             return new("","gaswall:"+root+"VFX/Materials/0_Pandemic_E_Wall_Masked",0,[Clip("equip",f,"E_Wall_Equip2"),Clip("equip.hold",f,"E_Wall_Idle2",loop:true),Clip("fire",f,"E_Fire")],
                 [new("E.equip","equip",["Play_Pandemic_AbilE_Equip"]),new("E.fire","fire",["Play_Pandemic_AbilE_Fire"],Ends:["E.equip"]),
-                 new("E.fly","",From:From.Thrown),new("E.land","",["Play_Pandemic_AbilE_ValveSpawn"],From:From.Place,Ends:["E.fly"]),
+                 new("E.fly","",["Play_Pandemic_Abil_WallForm_Projectile"],From:From.Thrown),new("E.flyEnd","",Stops:["Play_Pandemic_Abil_WallForm_Projectile"],From:From.Place,Ends:["E.fly"]),new("E.activate","",["Play_pandemic_base_4_activate_2D_01"]),new("E.deactivate","",["Play_pandemic_base_4_deactivate_2D_01"]),new("E.preview","",From:From.Thrown),new("E.previewEnd","",From:From.Place,Ends:["E.preview"]),new("E.land","",["Play_Pandemic_AbilE_ValveSpawn"],From:From.Place,Ends:["E.fly"]),
                  new("E.open","",["Play_pandemic_base_e_valveactivate_01"],From:From.Place),new("E.close","",From:From.Place,Ends:["E.open"]),new("E.cancel","",Ends:["E.equip"])],
-                [Fx("E.equip","Ability_E","Pandemic_E_1P_Equip","Camera"),Fx("E.fly","Ability_E","Pandemic_E_Projectile",world:true),Fx("E.land","Ability_E","Viper_BlinkLight_Solid_Friend_VFX",world:true),Fx("E.open","Ability_E","Pandemic_E_Loop_NEW",world:true),Fx("E.open","Ability_E","Pandemic_E_GasSource_NoLoop",world:true),Fx("E.close","Ability_E","Pandemic_E_Outro",world:true)],[],"",[]);
+                [Fx("E.equip","Ability_E","Pandemic_E_1P_Equip","Camera"),Fx("E.preview","Ability_E","Viper_E_Indicator_VFX",world:true),Fx("E.fly","Ability_E","Pandemic_E_Projectile",world:true),Fx("E.land","Ability_E","Viper_BlinkLight_Solid_Friend_VFX",world:true),Fx("E.open","Ability_E","Pandemic_E_Loop_NEW",world:true),Fx("E.open","Ability_E","Pandemic_E_GasSource_NoLoop",world:true),Fx("E.close","Ability_E","Pandemic_E_Outro",world:true)],[],"",[]);
         }
         if(slot=='X'){
             const string f="Ability_X";
             return new(M(f,"X_RightHand_Skelmesh"),"",-2,[Clip("equip",f,"X_Equip","X_RightHand_Equip"),Clip("equip.hold",f,"X_Idle_Pose",loop:true),Clip("fire",f,"X_Activate_AOE")],
-                [new("X.equip","equip"),new("X.fire","fire",["Play_Pandemic_AbilX_CastGas"],Ends:["X.equip"]),new("X.edge","",From:From.Place),new("X.outro","",From:From.Place,Ends:["X.edge"]),new("X.close","",["Play_pandemic_base_4_deactivate_2D_01"],Ends:["X.equip"]),new("X.cancel","",Ends:["X.equip"])],
-                [Fx("X.equip","Ability_X","Pandemic_X_1P_Equip"),Fx("X.fire","Ability_X","Pandemic_X_1P_AOEActivate"),Fx("X.edge","Ability_X","Pandemic_X_EdgeLoop",world:true),Fx("X.outro","Ability_X","Pandemic_X_Edge_Outro",world:true)],[],"",[],"R_WeaponPointSocket");
+                [new("X.equip","equip"),new("X.preview","",From:From.Thrown),new("X.previewEnd","",From:From.Place,Ends:["X.preview"]),new("X.fire","fire",["Play_Pandemic_AbilX_CastGas"],Ends:["X.equip"]),new("X.edge","",From:From.Place),new("X.outro","",From:From.Place,Ends:["X.edge"]),new("X.close","",["Play_pandemic_base_4_deactivate_2D_01"],Ends:["X.equip"]),new("X.cancel","",Ends:["X.equip"])],
+                [Fx("X.equip","Ability_X","Pandemic_X_1P_Equip"),Fx("X.preview","Ability_X","Pandemic_X_Indicator_VFX",world:true),Fx("X.fire","Ability_X","Pandemic_X_1P_AOEActivate"),Fx("X.edge","Ability_X","Pandemic_X_EdgeLoop",world:true),Fx("X.outro","Ability_X","Pandemic_X_Edge_Outro",world:true)],[],"",[],"R_WeaponPointSocket");
         }
         throw new InvalidDataException("Unknown Pandemic slot");
     }

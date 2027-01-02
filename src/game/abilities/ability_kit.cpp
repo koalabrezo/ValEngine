@@ -18,6 +18,17 @@
 #include "game/abilities/gekko.h"
 #include "game/abilities/harbor.h"
 #include "game/abilities/astra.h"
+#include "game/abilities/clove.h"
+#include "game/abilities/yoru.h"
+#include "game/abilities/neon.h"
+#include "game/abilities/iso.h"
+#include "game/abilities/tejo.h"
+#include "game/abilities/hush.h"
+#include "game/abilities/vyse.h"
+#include "game/abilities/waylay.h"
+#include "game/abilities/veto.h"
+#include "game/abilities/miks.h"
+#include "game/abilities/deadlock.h"
 #include <algorithm>
 
 namespace {
@@ -66,5 +77,16 @@ std::unique_ptr<AbilityKit> kitOf(const std::string& agent) {
     if(agent=="AggroBot")return std::make_unique<Gekko>();
     if(agent=="Mage")return std::make_unique<Harbor>();
     if(agent=="Rift")return std::make_unique<Astra>();
+    if(agent=="Smonk")return std::make_unique<Clove>();
+    if(agent=="Stealth")return std::make_unique<Yoru>();
+    if(agent=="Sprinter")return std::make_unique<Neon>();
+    if(agent=="Sequoia")return std::make_unique<Iso>();
+    if(agent=="Cashew")return std::make_unique<Tejo>();
+    if(agent=="Paprika")return std::make_unique<Hush>();
+    if(agent=="Nox")return std::make_unique<Vyse>();
+    if(agent=="Terra")return std::make_unique<Waylay>();
+    if(agent=="Pine")return std::make_unique<Veto>();
+    if(agent=="Iris")return std::make_unique<Miks>();
+    if(agent=="Cable")return std::make_unique<Deadlock>();
     return nullptr;
 }

@@ -22,22 +22,92 @@ struct V {
     float3 w : W;
     float3 n : N;
     float2 uv : T;
+    float3 local : L;
 };
 
 V vs(float3 p : P, float3 n : N, float2 uv : T, uint4 o : O, float4 k : K) {
     row_major float4x4 m = bone[o.x] * k.x + bone[o.y] * k.y + bone[o.z] * k.z + bone[o.w] * k.w;
     V r;
+    // Original Sprinter beam WPO expands both sides by Size*(.5+.5*along),
+    // rather than fixed full width=Size. Keep exact traced centerline.
+    if(light.w==120)p.y*=.5+.5*saturate(1-uv.y);
     r.w = mul(float4(p, 1), m).xyz;
     r.n = mul(n, (float3x3)m);
-    r.uv = uv;
+    r.uv = uv;r.local=p;
     r.p = mul(vp, float4(r.w, 1));
     return r;
 }
 
 float4 ps(V i) : SV_Target {
     float4 t = uses.x > 0 ? tColor.Sample(s0, i.uv) : 1;
-    if(light.w==14){float pattern=tAem.Sample(s0,i.uv).r;float threshold=lerp(-.05f,1.05f,eye.w);clip(threshold-pattern);float edge=1-smoothstep(.005,.055,threshold-pattern);if(edge>.005)return float4(lerp(t.rgb,float3(40,11.157317,0),edge),1);}
+    if(light.w==16){
+        // Native Node_Master has two different strip fields: GS_Chaos RGB is bold
+        // diagonal ribbons; GS_Subst RGB is horizontal fine detail. V31 incorrectly
+        // made Subst dominant and flattened the actual energy swirl.
+        // Preserve the actual PointTwist node model, UV scale, and native blue palette.
+        float isCore=mark[0].x;
+        float2 uv=i.uv*lerp(float2(.5,.35),float2(1,1),isCore);
+        // Native BigStrip_Panner=-1, SmallStrip_Panner=2. Use signed animation
+        // through the local material time approximation; no invented analytic pattern.
+        float phase=eye.w*.12;
+        float2 bigUv=frac(uv-float2(phase,0));
+        float2 detailUv=frac(uv+float2(2*phase,0));
+        float influence=lerp(1,1.2,isCore);
+        float2 normal=tNor.Sample(s0,detailUv).xy*2-1;
+        float4 chaos=tMra.Sample(s0,frac(bigUv+normal*.025*influence));
+        float4 fine=tColor.Sample(s0,detailUv);
+        float viewFacing=saturate(abs(dot(normalize(i.n),normalize(eye.xyz-i.w))));
+        float fresnel=pow(1-viewFacing,lerp(2.0,2.8,isCore));
+        // Real Alpha carries fine cable lines; use them as bright traces instead
+        // of relying on opaque material highlights.
+        float strand=smoothstep(.06,.38,max(chaos.a,fine.a*.45));
+        float swirl=smoothstep(.10,.90,chaos.r);
+        float detail=lerp(.74,1.0,fine.r);
+        float roundMask=pow(viewFacing,lerp(.75,.85,isCore));
+        float opacity=max(.35+swirl*.40,max(strand,fresnel));clip(opacity-.3333);
+        // Blue shell surrounds a pale, directional internal energy ribbon.
+        // Use the actual Cable_ColorPalette row; avoid white specular hotspot
+        // and the green-channel RGB contamination that produced a teal bauble.
+        float3 darkBlue=tAem.Sample(s0,float2(.34,.125)).rgb*.83;
+        float3 brightBlue=tAem.Sample(s0,float2(.86,.125)).rgb*1.12;
+        float flowing=swirl*detail*(.55+.45*roundMask);
+        float3 emission=lerp(darkBlue,brightBlue,flowing);
+        emission=lerp(emission,darkBlue,fresnel*.42);
+        emission+=float3(.08,.24,.43)*flowing*roundMask+float3(.035,.15,.29)*strand;
+        return float4(emission,1);
+    }    // Paprika bracelet: the extracted DF is a channel mask, not display RGB.
+    // Original inactive Albedo Low and active BaseColor/Active Color, with native MRAE alpha and Fresnel.
+    if(uses.w>=2){float3 n=normalize(i.n);float rim=pow(1-saturate(abs(dot(n,normalize(eye.xyz-i.w)))),2.75);
+        float4 m=uses.z>0?tMra.Sample(s0,i.uv):float4(0,.5,.5,0);
+        if(uses.y>0){float2 d=tNor.Sample(s0,i.uv).xy*2-1;rim=saturate(rim+.12*length(d));}
+        float body=saturate(max(t.r,max(t.g,t.b))),symbol=saturate(m.a);
+        float3 color=tint.rgb*(.45+body*1.15);
+        if(uses.w>=3)color+=float3(1,.1,.7)*(rim*.43+symbol*.3)+float3(3,0,2)*pow(body,5)*.055;
+        else color+=float3(.01,.065,.027)*rim+float3(.035,.08,.065)*symbol*.22;
+        return float4(color,1);
+    }
+    if(light.w==17){
+        // Chamber_RiflePattern_Dissolve is an orthographic side-profile image, NOT the rifle UV atlas.
+        // Project it from model space with one aspect-correct scale; base color/NM/MRS keep native UVs.
+        float along=saturate((i.local.x-mark[0].x)*mark[0].y);
+        float2 profile=float2(1-along,.5-(i.local.z-mark[0].z)*mark[0].y);
+        float3 wipe=tAem.Sample(s0,saturate(profile)).rgb;
+        float pattern=saturate(along+(.5-dot(wipe,float3(.333333,.333333,.333333)))*.14);
+        float threshold=lerp(-.12f,1.075f,eye.w);
+        float dist=threshold-pattern;clip(dist);
+        float edge=1-smoothstep(.004,.018,dist);
+        float3 n=normalize(i.n),v=normalize(eye.xyz-i.w);
+        if(uses.y>0){float2 q=tNor.Sample(s0,i.uv).xy*2-1;float3 a=cross(ddy(i.w),n),b=cross(n,ddx(i.w));float2 d1=ddx(i.uv),d2=ddy(i.uv);float3 T=a*d1.x+b*d2.x,B=a*d1.y+b*d2.y;float k=max(dot(T,T),dot(B,B));if(k>1e-14)n=normalize((T*q.x+B*q.y)/sqrt(k)+n*sqrt(saturate(1-dot(q,q))));}
+        float3 m=uses.z>0?tMra.Sample(s0,i.uv).rgb:float3(.3,.45,.5);
+        float sunlit=.58+.42*saturate(dot(n,normalize(sun.xyz)));
+        float spec=pow(saturate(dot(n,normalize(v+normalize(sun.xyz)))),lerp(12.f,80.f,1-m.g));
+        float3 body=t.rgb*sunlit+spec*lerp(.045,t.rgb,m.r)*.9;
+        // Actual edge color (40,11.157317,0), confined to native narrow formation wipe.
+        float3 gold=float3(40,11.157317,0)*edge*(.24+.25*saturate(dot(wipe,float3(.36,.36,.36))));
+        return float4(body+gold,1);
+    }
     if(light.w==8){
+
         // PP_Vampire_BloodVision_onEnemy: authored red enemy and dark indigo colors, applied only to visible body surfaces.
         float facing=saturate(abs(dot(normalize(i.n),normalize(eye.xyz-i.w))));
         float f=pow(facing,2);float3 dark=float3(.005625,0,.088542),bright=float3(10,.081616,0);
@@ -81,6 +151,151 @@ float4 ps(V i) : SV_Target {
         color+=float3(.026,.15,.16)*pow(saturate(1-abs(dot(normalize(i.n),normalize(eye.xyz-i.w)))),2);
         return float4(color,1);
     }
+    if(light.w==115){
+        // Original DE_Trap[Base]_HoloPlacement normal, Fresnel powers 2/2, gains 10/1,
+        // emissive multiply 2, opacity .5. FXC valid color is runtime vector (0,.150527,.815).
+        float3 n=normalize(i.n);
+        if(uses.y>0){float2 q=tNor.Sample(s0,i.uv).xy*2-1;float3 a=cross(ddy(i.w),n),b=cross(n,ddx(i.w));float2 d1=ddx(i.uv),d2=ddy(i.uv);float3 T=a*d1.x+b*d2.x,B=a*d1.y+b*d2.y;float k=max(dot(T,T),dot(B,B));if(k>1e-14)n=normalize((T*q.x+B*q.y)/sqrt(k)+n*sqrt(saturate(1-dot(q,q))));}
+        float rim=pow(1-saturate(abs(dot(n,normalize(eye.xyz-i.w)))),2);
+        float fill=pow(saturate(abs(dot(n,normalize(eye.xyz-i.w)))),2);
+        float3 color=tint.rgb*2*(.18+.42*fill+min(3.f,10*rim));
+        float alpha=saturate(.21+.29*rim+.055*fill);
+        return float4(color*alpha,alpha); // true premultiplied translucent hologram, not solid white/dither.
+    }
+    if(light.w==116){
+        // Native C material uses the 2048x2048 Dolorean 1-column/8-row atlas and 1x256 LUT.
+        // Q mesh UVs are not an authored C wall coordinate field. Reconstruct continuous UV
+        // from the segment's real XY basis and interpolated terrain bottom, not arbitrary x+y.
+        float along=dot(i.w.xy,mark[1].xy);
+        float bottom=mark[0].z+(along-mark[1].z)*mark[1].w;
+        float v=saturate((i.w.z-bottom)/max(1,mark[0].y));
+        float bands=v*3;
+        float row=min(2,floor(bands));
+        float offset=frac(row*.381966+dot(mark[1].xy,float2(.37,.53)));
+        // Independent native C Dolorean sprite frame (8 vertical frames). The old
+        // implicit derivatives crossed frac() and unrelated frame indices, causing
+        // mip-level averaging of adjacent frames at every rectangular cell edge.
+        float unwrappedU=along/450-eye.w*.85+offset;
+        float u=frac(unwrappedU),localV=frac(bands);
+        float phase=frac(eye.w*.8+row*.283+floor(unwrappedU)*.131);
+        float frame=min(7,floor(phase*8));
+        float2 du=float2(ddx(along)/450,ddx(bands)/8),dv=float2(ddy(along)/450,ddy(bands)/8);
+        // Atlas is 2048^2, each frame 2048x256. Keep filter footprint inside
+        // that frame, use only real continuous UV gradients, and emulate isolated
+        // translucent sprite bounds (native Dolorean alpha is atlas red).
+        float rho=max(length(du),length(dv))*2048;
+        float lod=clamp(log2(max(1,rho)),0,3);
+        float inset=exp2(lod)/256;
+        float cellY=(frame+clamp(localV,inset,1-inset))/8;
+        float streak=tColor.SampleLevel(s0,float2(clamp(u,inset/8,1-inset/8),cellY),lod).r;
+        float spriteEdge=smoothstep(0,max(.025,inset),min(localV,1-localV))*smoothstep(0,max(.015,inset/8),min(u,1-u));
+        streak*=spriteEdge;
+        // The procedural opaque wall has its own ORIGINAL material, Sprinter_4_wallnew_Inst_Ally_Opaque.
+        // Separate it from the translucent Dolorean bolt overlay. Parent binds Thunderstorm_TextureFlat
+        // and Wraith_4Xtile_Grayscale, rather than a constant blue LUT texel. Native instance pan/tiling:
+        // Smoke U=.02/V=.6, U2=.03/V2=.45, pan X=-1/Y=.4; Flames U=.1/V=1.6, speed=.4,
+        // Distort U=.2/V=1, amount=.012. Scale world U to metre-sized procedural wall coordinates.
+        float wallU=along*.01;
+        float2 pan=float2(-1,.4)*eye.w;
+        float smoke0=tAem.Sample(s0,float2(wallU*.02,v*.6)+pan).r;
+        float smoke1=tAem.Sample(s0,float2(wallU*.03,v*.45)-pan).r;
+        float distortion=tAem.Sample(s0,float2(wallU*.2,v)+pan).r*.012;
+        float flames=tNor.Sample(s0,float2(wallU*.1+eye.w*.4,v*1.6+distortion)).r;
+        // Native exact material colors (SmokeDarkColor, SmokeLightColor, TopEdgeGlow/Edges, ally TopLightColor).
+        float3 dark=float3(.0011393186,.014040304,.21875);
+        float3 lightColor=float3(0,.545725,.838799);
+        float3 topGlow=float3(.069728,.098405,.514918),topEdges=float3(.003677,.009134,.093059);
+        float3 topLight=float3(0,.111932,1);
+        float flow=saturate(.5*(smoke0+smoke1));
+        float3 base=lerp(dark,lightColor,saturate(flow*flames));
+        base+=lerp(topEdges,topGlow,flames)*flow+topLight*flames*saturate(v*v)*.18;
+        // Dolorean original PS: alpha=streak; vertical LUT coordinate
+        // saturate(1-.5*longitudinal+.3*(streak-.85)), native emissive gain=3+saturate(coord).
+        float lutV=saturate(1-.5*u+.3*(streak-.85));
+        float3 bolt=tMra.Sample(s0,float2(.5,lutV)).rgb*(3+lutV);
+        return float4(lerp(base,bolt,saturate(streak)),1);
+    }
+    if(light.w==117){
+        // Real Sprinter beam quad and native Q/X textures, stretched to the actual traced endpoint.
+        float along=1-i.uv.y,width=i.uv.x; // native mesh V follows X (length), U follows Y (width).
+        float center=abs(width-.5)*2,repeat=max(1,mark[0].x/180);
+        float3 shape=tColor.Sample(s0,float2(frac(along*repeat-eye.w*9),width)).rgb;
+        float glow=tNor.Sample(s0,float2(frac(along*repeat-eye.w*5),width)).r;
+        float flicker=saturate(max(shape.r,max(shape.g,shape.b))+.18);
+        clip((.95-center)*flicker-.18);
+        float core=pow(saturate(1-center),4),hot=pow(core,3);
+        float3 lut=tMra.Sample(s0,float2(.5,saturate(glow))).rgb; // Native LUTSprinter is 1 x 256.
+        return float4(float3(.02,.22,1.3)*(.7+glow)+lut*core+float3(2.8,5,6)*hot,1);
+    }
+    if(light.w==120){
+        // ENABLED WhiteCore and YellowCore use native 1x8 RGB atlas and separate R/G masks.
+        // CorePulses uses native 2x8 default atlas. Do not substitute continuous BeamSteps spike.
+        float along=1-i.uv.y,width=i.uv.x,dist=along*mark[0].x;
+        float layer=mark[0].y,age=mark[1].x,seed=mark[1].y;
+        float mask,glow;float3 particleColor,depleted;
+        if(layer<1.5){
+            // Inst/Inst1 UseWorldTime, Rows8, Columns1, Tiling2, TimeScale2.
+            // Original PS derives U from distance (1-dist*.0001)*8*Tiling2.
+            float frame=min(7,floor(frac(eye.w*2)*8));
+            float uFull=max(0,1-dist*.0001)*16;
+            float u=frac(uFull);
+            float shift=layer>.5?.5/10:0; // original yellow core displacement .5
+            float w=width+shift*sin(along*3.14159265)*sin(eye.w*25);
+            // Native 512x1024 atlas (one row is 128 pixels); avoid false mip spikes at wrapped U.
+            float2 gx=float2(ddx(uFull),ddx(w)/8),gy=float2(ddy(uFull),ddy(w)/8);
+            float rho=max(length(gx*float2(512,1024)),length(gy*float2(512,1024)));
+            float mip=clamp(log2(max(1,rho)),0,3),inset=exp2(mip)/128;
+            float2 atlas=float2(u,(frame+clamp(w,inset,1-inset))/8);
+            float3 bolt=tColor.SampleLevel(s0,atlas,mip).rgb,lightMask=tNor.SampleLevel(s0,atlas,mip).rgb;
+            mask=layer<.5?bolt.r:bolt.g;glow=layer<.5?lightMask.r:lightMask.g;
+            particleColor=layer<.5?float3(.854993,1,.016807):float3(0,.552012,1);
+            depleted=layer<.5?float3(1,.416101,.048028):float3(0,.295439,.786458);
+        }else{
+            // Enabled CorePulses native burst3; dynamic displacement 1..2 and width2..10.
+            float progress=saturate(age/.3),frame=min(15,floor(progress*16));
+            float u=frac((1-dist*.0001)*8);
+            float shift=(1+seed)/max(2,mark[0].z);
+            float w=width+shift*sin(along*3.14159265)*sin(seed*6.2831853+eye.w*20);
+            float2 atlas=(float2(fmod(frame,2),floor(frame/2))+float2(clamp(u,.006,.994),clamp(w,.006,.994)))/float2(2,8);
+            float bolt=tMra.Sample(s0,atlas).r;
+            mask=tAem.Sample(s0,atlas).r;glow=max(0,bolt-.33);
+            mask*=1-progress;particleColor=float3(3,3,3);depleted=float3(0,.295439,.786458);
+        }
+        // Original pixel-shader color expression: particle color toward 1.5 by selected glow^2.
+        float3 energy=lerp(particleColor,float3(1.5,1.5,1.5),saturate(glow*glow));
+        // Actual compiled native PS travelling intensity wave, no invented bloom multiplier.
+        float travel=frac(along-frac(eye.w*.6)*4);
+        float pulse=max(0,(abs(travel-.5)-.35)*2+.5);
+        energy*=.375+1.625*pulse;
+        energy=lerp(depleted,energy,saturate(mark[0].w));
+        // Original EndBeamColor and distance falloff. Native particle alpha also fades at
+        // DepthOffset10 near its source, while exact muzzle flash remains attached to finger socket.
+        float endFade=exp2(-.028766*max(0,mark[0].x-dist));
+        energy=lerp(energy,float3(0,81.15003,100),endFade);
+        float nearFade=1-exp2(-.014383*max(0,dist-10));
+        float alpha=saturate(mask*nearFade);
+        if(alpha<.005)discard;
+        return float4(energy*alpha,alpha); // true premultiplied native mask, not opaque straight ray
+    }
+    // Add inside model_shader.h fragment shader before generic paths.
+    // Native material mi_ultimate_X_materialOverlay_1P_01 exact Base/Inner/Fresnel color and parameters.
+    // Native original paint is preferred; fallback composes its local texture and color parameters only.
+    if(light.w==119){
+        float3 n=normalize(i.n),v=normalize(eye.xyz-i.w);float rim=pow(saturate(1-abs(dot(n,v))),.35);
+        float skin=tMra.Sample(s0,i.uv).r;
+        float3 base=float3(.001092,.002694,.5),inner=float3(0,.3,1),fresnel=float3(1,2,10);
+        float3 cloak=base*lerp(.55,1.0,t.rgb)+inner*(.5*skin)+fresnel*(rim*.18);
+        return float4(lerp(t.rgb,cloak,saturate(eye.w)),1);
+    }
+
+    if(light.w==118){
+        float3 masks=tNor.Sample(s0,i.uv).rgb,colors=tMra.Sample(s0,i.uv).rgb;
+        float rim=pow(1-saturate(abs(dot(normalize(i.n),normalize(eye.xyz-i.w)))),2);
+        // Original Ultimate mask/color textures compose onto the unchanged albedo, not a solid diffuse recolor.
+        float mask=saturate(max(masks.r,max(masks.g,masks.b)));
+        float strength=max(0,mark[0].x),fresnel=saturate(mark[0].y);
+        return float4(t.rgb+colors*mask*strength+colors*rim*fresnel*saturate(strength),1);
+    }
     if(light.w==11){float rim=pow(1-saturate(abs(dot(normalize(i.n),normalize(eye.xyz-i.w)))),2);float pattern=.3+.7*step(.45,frac(i.w.z*.08));return float4(float3(.025,.48,.39)*pattern+float3(.15,1.25,.65)*rim,1);}
     if(light.w==9||light.w==10){
         // The Viper WallMesh uses authored smoke pan, mask, dissolve and top gradient. Pit uses its original belt textures.
@@ -112,6 +327,15 @@ float4 ps(V i) : SV_Target {
         base+=lerp(float3(.5,.05,.1),float3(1.5,.267666,.1125),lit)*n*.65;
         base+=float3(5,1.185625,.5)*pow(saturate(flames),2)*pow(saturate(i.uv.y),6)*.75;
         return float4(base,1);
+    }
+    if(light.w==14){
+        // Astra's original RiftFunLand material has its own palette, distinct from Omen.
+        float3 n=normalize(i.n);float shade=.4+.6*abs(n.z);
+        float mask=uses.x>0?max(t.r,max(t.g,t.b)):1;
+        float3 dark=float3(.049786,0,.114583),design=float3(.103666,.093159,.3);
+        float3 grad=lerp(dark,design,shade)*(.60+.40*mask);
+        float rim=pow(saturate(1-abs(dot(n,normalize(eye.xyz-i.w)))),2);
+        return float4(grad+float3(.2,.025,.4)*rim*.22,1);
     }
     if(light.w==4){
         // Original TargetView "OmenFunLand" mesh and its Level_Mask, using the authored Design_color and smoke tones.

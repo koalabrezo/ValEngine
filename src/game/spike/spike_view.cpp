@@ -24,6 +24,7 @@ struct SpikeView::Data {
     std::vector<Paint> pin;
     Model planted, mine, theirs, screen, arms;  // arms: only the bones
     BotClip idle, pulse, opens, half, whole, closes, start, loop, stop;
+    BotClip plantArms,plantBomb;bool hasPlant=false;SoundEvent plantStart;
     Model ring, cracks;  // on the ground
     Bone ringAt, cracksAt;
     std::vector<BombSite> sites;
@@ -60,12 +61,13 @@ bool SpikeView::init(Renderer& v, const std::filesystem::path& file, std::string
         if (l.one<int>()) *model = readModel(l, d, o->mat.size());
         l.copy(at, sizeof(Bone));
     }
-    for (size_t left = l.count(32); left > 0; left--) {
+    for (size_t left = l.count(12); left > 0; left--) {
         BombSite& s = o->sites.emplace_back();
         s.map = l.text();
         s.name = l.text();
-        l.copy(&s.from, 12);
-        l.copy(&s.to, 12);
+        const auto count=l.count(12);if(count<4||count>128)throw std::runtime_error("bad bomb site vertices");
+        std::vector<Vec3> vertices(count);l.copy(vertices.data(),count*sizeof(Vec3));
+        if(!s.setHull(std::move(vertices)))throw std::runtime_error("invalid bomb site hull");
     }
     o->mine = readModel(l, d, o->mat.size());
     o->theirs = readModel(l, d, o->mat.size());
@@ -95,6 +97,11 @@ bool SpikeView::init(Renderer& v, const std::filesystem::path& file, std::string
             s.louder = l.one<float>();
             l.copy(o->curves[k].emplace_back(41).data(), 164);
         }
+    }
+    if(l.p<l.b.size()){
+        if(l.one<int>()!=0x544c5053)throw std::runtime_error("bad native planting extension");
+        o->plantArms=readClip(l,bones,1);o->plantBomb=readClip(l,o->planted.names.size(),1);
+        o->plantStart=readEvent(l);o->hasPlant=o->plantArms.dur>0&&o->plantBomb.dur>0;
     }
     for (size_t i = 0; i < o->mat.size() && i < pt.size(); i++)
         if (!o->mat[i].mode && pt[i].exists) o->mat[i].mode = 3;
@@ -127,6 +134,10 @@ std::vector<BombSite> SpikeView::sites(const std::string& map) const {
         for (const BombSite& s : data_->sites)
             if (s.map == map) r.push_back(s);
     return r;
+}
+
+bool SpikeView::validPlantSite(const std::string& map,Vec3 ground) const {
+    return data_&&std::any_of(data_->sites.begin(),data_->sites.end(),[&](const BombSite& s){return s.map==map&&s.placementTraceHolds(ground);});
 }
 
 void SpikeView::again() {
@@ -172,7 +183,7 @@ void SpikeView::show(const SpikeSpot& at) {
 void SpikeView::kills(Sound* sound, const Ear& ear, const std::vector<Vec3>& bots) {
     if (!data_ || bots.empty()) return;
     for (const Vec3& at : bots) fx_.release(data_, data_->fx, data_->pin, "kills", {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at.x, at.y, at.z, 1});
-    if (sound) sound->playDistant(data_->sounds[KillsBot], data_->curves[KillsBot], distance(ear), ear.side(pos_));
+    if (sound) sound->playDistant(data_->sounds[KillsBot], data_->curves[KillsBot], distance(ear), ear.toward(pos_));
 }
 
 void SpikeView::killsPlayer(Sound* sound) {
@@ -209,20 +220,21 @@ void SpikeView::update(const Spike* s, bool runs, Sound* sound, const Ear& ear) 
     if (runs) defused_ = std::max(s->progress() / Spike::kDefuse, defused_ - ear.dt * kLetsGo);
     red_ = s->holder() != Spike::kNobody;
     every_ = Spike::kEvery[s->pace()];
-    const float dist = distance(ear), side = ear.side(pos_);
+    const float dist = distance(ear);
+    const Direction toward = ear.toward(pos_);
     const auto once = [&](int which) {
-        if (sound) sound->playDistant(data_->sounds[size_t(which)], data_->curves[which], dist, side);
+        if (sound) sound->playDistant(data_->sounds[size_t(which)], data_->curves[which], dist, toward);
     };
     const bool planted = s->state() == Spike::Planted;
     if (!runs || s->state() == Spike::Defused) quiet(sound);
     else if (sound && planted && s->beeps() > 0 && !std::exchange(sounding_, true)) {
         // they are all of a single sound, which starts when it is planted
-        for (int k = Stage1; k <= Charge; k++) sound->playFollowed(data_->sounds[size_t(k)], data_->curves[k], dist, side, s->elapsed());
-        if (longBeep_) sound->playFollowed(data_->sounds[LongBeep], data_->curves[LongBeep], dist, side, Spike::kLongBeep - left_);
+        for (int k = Stage1; k <= Charge; k++) sound->playFollowed(data_->sounds[size_t(k)], data_->curves[k], dist, toward, s->elapsed());
+        if (longBeep_) sound->playFollowed(data_->sounds[LongBeep], data_->curves[LongBeep], dist, toward, Spike::kLongBeep - left_);
     }
     if (sound && sounding_) {
-        for (int k = Stage1; k <= Charge; k++) sound->follow(data_->sounds[size_t(k)], data_->curves[k], dist, side);
-        sound->follow(data_->sounds[LongBeep], data_->curves[LongBeep], dist, side);
+        for (int k = Stage1; k <= Charge; k++) sound->follow(data_->sounds[size_t(k)], data_->curves[k], dist, toward);
+        sound->follow(data_->sounds[LongBeep], data_->curves[LongBeep], dist, toward);
     }
     if (!runs) return;
 
@@ -240,7 +252,7 @@ void SpikeView::update(const Spike* s, bool runs, Sound* sound, const Ear& ear) 
             sinceBeep_ = 0;
         }
         if (left_ <= Spike::kLongBeep && !std::exchange(longBeep_, true) && sound)
-            sound->playFollowed(data_->sounds[LongBeep], data_->curves[LongBeep], dist, side);
+            sound->playFollowed(data_->sounds[LongBeep], data_->curves[LongBeep], dist, toward);
     }
     if (const int holder = s->holder(); holder != std::exchange(holder_, holder) && holder != Spike::kNobody && planted) once(DefuseStart);
     if (s->state() == std::exchange(state_, s->state())) return;
@@ -253,9 +265,9 @@ void SpikeView::update(const Spike* s, bool runs, Sound* sound, const Ear& ear) 
         effect(fx_, "explosion");
         once(Explosion);
         // the ring is heard from the edge of the explosion, which comes to whoever hears it
-        if (sound) sound->playFollowed(data_->sounds[Ring], data_->curves[Ring], dist, side);
+        if (sound) sound->playFollowed(data_->sounds[Ring], data_->curves[Ring], dist, toward);
     }
-    if (sound && state_ == Spike::Exploded) sound->follow(data_->sounds[Ring], data_->curves[Ring], std::max(0.f, dist - s->blast()), side);
+    if (sound && state_ == Spike::Exploded) sound->follow(data_->sounds[Ring], data_->curves[Ring], std::max(0.f, dist - s->blast()), toward);
 }
 
 void SpikeView::frame(Renderer& v, const Frame& f, const Camera& lens, float fov) {
@@ -310,7 +322,7 @@ std::vector<Bone> SpikeView::pose() const {
     return r;
 }
 
-void SpikeView::draw(Renderer& v, const Frame& f) {
+void SpikeView::drawSolid(Renderer& v, const Frame& f) {
     if (!data_ || !shown_) return;
     ID3D11DeviceContext* x = v.ctx();
     frame(v, f, f.cam, 0);
@@ -321,38 +333,47 @@ void SpikeView::draw(Renderer& v, const Frame& f) {
     sinceEnd_ = state_ == Spike::Planted ? 0 : sinceEnd_ + f.dt;
     const Model& m = data_->planted;
     const float c = std::cos(yaw_), s = std::sin(yaw_);
-    const Matrix ground{c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, pos_.x, pos_.y, pos_.z, 1};
-    const Matrix world = Matrix{kScale, 0, 0, 0, 0, kScale, 0, 0, 0, 0, kScale, 0, 0, 0, 0, 1} * ground;
-    std::vector<Matrix> g = placed(m, pose());
-    BoneMatrices os{};
-    for (size_t i = 0; i < g.size(); i++) os[i] = m.inverse[i] * (g[i] = g[i] * world);
-    const auto draw = [&](bool translucent) {
-        // nothing is left of it after the explosion
-        if (state_ == Spike::Exploded) return;
-        pi_.draw(x, m, os, data_->mat, data_->tex, data_->pin, world, translucent, &data_->looks[state_ == Spike::Defused ? 2 : red_ ? 1 : 0]);
-        if (!translucent) return;
-        for (const auto& [model, at] : {std::pair{&data_->cracks, &data_->cracksAt}, {&data_->ring, &data_->ringAt}}) {
-            if (model->sections.empty()) continue;
-            BoneMatrices one{};
-            one[0] = matrix(*at) * ground;
-            pi_.draw(x, *model, one, data_->mat, data_->tex, data_->pin, one[0], true);
-        }
-    };
-    draw(false);
+    ground_ = {c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, pos_.x, pos_.y, pos_.z, 1};
+    const Matrix world = Matrix{kScale, 0, 0, 0, 0, kScale, 0, 0, 0, 0, kScale, 0, 0, 0, 0, 1} * ground_;
+    bones_ = placed(m, pose());
+    for (size_t i = 0; i < bones_.size(); i++) skin_[i] = m.inverse[i] * (bones_[i] = bones_[i] * world);
+    drawModel(x, false);
+}
+
+void SpikeView::drawModel(ID3D11DeviceContext* x, bool translucent) {
+    // nothing is left of it after the explosion
+    if (state_ == Spike::Exploded) return;
+    const Matrix world = Matrix{kScale, 0, 0, 0, 0, kScale, 0, 0, 0, 0, kScale, 0, 0, 0, 0, 1} * ground_;
+    pi_.draw(x, data_->planted, skin_, data_->mat, data_->tex, data_->pin, world, translucent, &data_->looks[state_ == Spike::Defused ? 2 : red_ ? 1 : 0]);
+    if (!translucent) return;
+    for (const auto& [model, at] : {std::pair{&data_->cracks, &data_->cracksAt}, {&data_->ring, &data_->ringAt}}) {
+        if (model->sections.empty()) continue;
+        BoneMatrices one{};
+        one[0] = matrix(*at) * ground_;
+        pi_.draw(x, *model, one, data_->mat, data_->tex, data_->pin, one[0], true);
+    }
+}
+
+void SpikeView::draw(Renderer& v, const Frame& f) {
+    if (!data_ || !shown_ || bones_.empty()) return;
+    ID3D11DeviceContext* x = v.ctx();
+    frame(v, f, f.cam, 0);
+    pi_.originals.mark = 0;
+    const Model& m = data_->planted;
     fx_.step(f.dt, 0, [&](const std::string& point, Matrix& at) {
         if (point == "Eyes") {
             at = Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, kEyes, 0, 0, 1} * eyeOf(f.cam);
             return true;
         }
         const int bone = point == "Ground" ? -1 : m.bone(point.c_str());
-        at = bone >= 0 ? g[size_t(bone)] : ground;
+        at = bone >= 0 ? bones_[size_t(bone)] : ground_;
         return true;
     }, eyeOf(f.cam));
     pi_.originals.scene(v.copyScene());
     ID3D11ShaderResourceView *z = nullptr, *mark = nullptr;
     v.copyDepth(z, mark);
     pi_.originals.depth(z, mark);
-    draw(true);
+    drawModel(x, true);
     fx_.warm(x, pi_.originals);
     fx_.draw(v, pi_.originals, f.cam);
     pi_.originals.depth(nullptr, nullptr);
@@ -426,3 +447,41 @@ void SpikeView::drawHands(Renderer& v, const Frame& f, const Hands& hands, float
     pi_.originals.depth(nullptr, nullptr);
     pi_.originals.scene(nullptr);
 }
+
+bool SpikeView::drawPlantHands(Renderer& v,const Frame& f,const Hands& hands,float t) {
+    if (!data_||!data_->hasPlant) return false;
+    ID3D11DeviceContext* x = v.ctx();
+    v.clearDepth();
+    Camera lens = f.cam;
+    lens.fovH = kWeaponFov;
+    frame(v, f, lens, lens.fovH);
+    std::vector<Bone> pose = data_->arms.base;
+    play(data_->arms,data_->plantArms,std::clamp(t,0.f,data_->plantArms.dur),false,1,pose);
+    const std::vector<Matrix> arms = placed(data_->arms, pose);
+    // held as any weapon: see Weapon::draw
+    int hand = data_->arms.bone("R_WeaponMaster");
+    if (hand < 0) hand = data_->arms.bone("R_WeaponPoint");
+    if (hand < 0) return false;
+    Matrix socket = arms[size_t(hand)];
+    for (size_t l = 0; l < 3; l++) {
+        const float e = 1 / std::max(1e-3f, std::sqrt(socket[l * 4] * socket[l * 4] + socket[l * 4 + 1] * socket[l * 4 + 1] + socket[l * 4 + 2] * socket[l * 4 + 2]));
+        for (size_t k = 0; k < 3; k++) socket[l * 4 + k] *= e;
+    }
+    const Matrix body = Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -kArmsEye, 1} * (f.leftHanded ? mirrored(eyeOf(f.cam)) : eyeOf(f.cam)),
+        device = inSocket() * socket * body;
+    BoneMatrices ofHands{}, ofDevice{};
+    const auto& g=handsPose_.of(hands,data_->arms,arms,body,f.dt);
+    for(size_t i=0;i<g.size();i++)ofHands[i]=hands.model.inverse[i]*g[i]*body;
+    const Model& m=data_->planted;
+    auto held=m.base;play(m,data_->plantBomb,std::clamp(t,0.f,data_->plantBomb.dur),false,1,held);
+    const auto own=placed(m,held);
+    for(size_t i=0;i<own.size();i++)ofDevice[i]=m.inverse[i]*own[i]*device;
+    for(bool translucent:{false,true}){
+        if(translucent){pi_.originals.scene(v.copyScene());ID3D11ShaderResourceView *z=nullptr,*mark=nullptr;v.copyDepth(z,mark);pi_.originals.depth(z,mark);}
+        pi_.originals.mark=Paints::kHands;pi_.draw(x,hands.model,ofHands,hands.mat,hands.tex,hands.pin,body,translucent);
+        pi_.originals.mark=Paints::kWeapon;pi_.draw(x,m,ofDevice,data_->mat,data_->tex,data_->pin,device,translucent);
+    }
+    pi_.originals.depth(nullptr,nullptr);pi_.originals.scene(nullptr);
+    return true;
+}
+void SpikeView::plantAudio(Sound* s,bool start){if(!data_||!data_->hasPlant||!s)return;if(start)s->play(data_->plantStart);else s->stop(data_->plantStart);}

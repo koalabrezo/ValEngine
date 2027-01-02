@@ -2,7 +2,9 @@
 #include "engine/assets/data_names.h"
 #include "game/settings/keys.h"
 #include <windows.h>
+#include <algorithm>
 #include <cstdlib>
+#include <cmath>
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -23,6 +25,7 @@ namespace {
     bool isOn(const char* name) { return env(name).starts_with('1'); }
 
     void readEnvironment(TestOptions& t) {
+        t.language = env("VAL_LANGUAGE");
         t.visible = isOn("VAL_SHOW");
         t.fullscreen = isOn("VAL_FULLSCREEN");
         sscanf_s(env("VAL_RESOLUTION").c_str(), "%f %f", &t.resolution[0], &t.resolution[1]);
@@ -34,6 +37,10 @@ namespace {
         t.fixedStep = number("VAL_DT");
         t.seed = unsigned(std::clamp(number("VAL_TEST_SEED", 7), 0.0, 4294967295.0));
         t.botRank = int(std::clamp(number("VAL_BOTS_RANK", -1), -1.0, 8.0));
+        t.botAiTrace=isOn("VAL_BOT_AI_TRACE");
+        t.astraFixture=isOn("VAL_ASTRA_FIXTURE");
+        t.hasGameplayAim=sscanf_s(env("VAL_AIM_YAW_PITCH").c_str(),"%f %f",&t.aimYawPitch[0],&t.aimYawPitch[1])==2 && std::isfinite(t.aimYawPitch[0]) && std::isfinite(t.aimYawPitch[1]);
+        t.reynaKillFixture=isOn("VAL_REYNA_KILL_FIXTURE");
         t.volume = t.visible ? float(number("VAL_VOLUME")) : 0;
         if (const std::string eye = env("VAL_EYE"); !eye.empty()) {
             float yaw = 0, tilt = 0;
@@ -47,6 +54,7 @@ namespace {
         t.weapon = env("VAL_WEAPON");
         t.swapTo = env("VAL_SWAP");
         t.skin = env("VAL_SKIN");
+        t.hasPieces = sscanf_s(env("VAL_PIECES").c_str(), "%u %u", &t.grip, &t.side) == 2;
         t.request = env("VAL_REQUEST");
         t.trace = env("VAL_TRACE");
         t.hands = env("VAL_HANDS");
@@ -69,17 +77,26 @@ namespace {
             if (c.button >= 0 && c.button <= 2) t.clicks.push_back(c);
         sscanf_s(env("VAL_MOUSE").c_str(), "%ld %ld", &t.mouse, &t.mouseDown);
         sscanf_s(env("VAL_MAP_CURSOR").c_str(), "%f %f", &t.mapCursor[0], &t.mapCursor[1]);
+        std::istringstream mapTimeline(env("VAL_MAP_CURSOR_TIMELINE"));
+        for(TestOptions::TimedMapCursor p; mapTimeline >> p.from >> p.u >> p.v;)
+            if(std::isfinite(p.from)&&std::isfinite(p.u)&&std::isfinite(p.v)&&p.from>=0&&p.u>=0&&p.u<=1&&p.v>=0&&p.v<=1)t.mapCursorTimeline.push_back(p);
         sscanf_s(env("VAL_MOVE").c_str(), "%f %f %f %f %f", &t.move[0], &t.move[1], &t.move[2], &t.move[3], &t.move[4]);
         t.crosshairCode = env("VAL_CROSSHAIR");
         t.tab = int(number("VAL_TAB", -1));
         t.subtab = int(number("VAL_SUBTAB"));
         t.collection = env("VAL_COLLECTION");
+        wchar_t query[192]{};
+        const DWORD length = GetEnvironmentVariableW(L"VAL_SKIN_SEARCH", query, 192);
+        if (length && length < 192) t.skinSearch = query;
         t.toggle = !env("VAL_TOGGLE").empty();
+        t.wheelTakes = isOn("VAL_WHEEL");
         t.update = isOn("VAL_UPDATE");
         t.updateFrom = env("VAL_UPDATE_FROM");
         t.refresh = isOn("VAL_REFRESH");
         t.shotAt = number("VAL_SHOT", 2.8);
+        t.dieAt = number("VAL_DIE");
         t.noEffects = isOn("VAL_NOFX");
+        t.shootingError = int(number("VAL_SHOOTING_ERROR"));
         t.download = isOn("VAL_DOWNLOAD");
         t.bloom = float(number("VAL_BLOOM", -1));
         std::istringstream then(env("VAL_THEN"));
@@ -94,7 +111,17 @@ namespace {
         t.songVideo = isOn("VAL_SONG_VIDEO");
         t.editor = isOn("VAL_EDITOR");
         t.drill = env("VAL_DRILL");
+        sscanf_s(env("VAL_DEATHMATCH").c_str(), "%d %d", &t.deathmatch, &t.deathmatchRank);
         t.clipboard = env("VAL_CLIPBOARD");
+        t.hrtf = env("VAL_HRTF");
+        t.speakers = env("VAL_SPEAKERS");
+        t.volumes = env("VAL_VOLUMES");
+        std::istringstream hear(env("VAL_HEAR"));
+        for (std::string from; hear >> from;) t.hear.push_back(from);
+        if (!t.hear.empty()) {
+            t.time = std::max(t.time, TestOptions::kHearFrom + TestOptions::kHearEvery * double(t.hear.size()));
+            if (t.action.empty()) t.action = "listen";  // without one, it walks
+        }
         t.newSong = isOn("VAL_NEW_SONG");
     }
 }
@@ -116,14 +143,18 @@ Options readOptions() {
             t.yaw = float(_wtof(argv[9])) * 0.0174532925f;
         }
         readEnvironment(t);
-    } else if (argc >= 3 && std::wstring(argv[1]) == L"--map")
+    } else if (argc >= 3 && std::wstring(argv[1]) == L"--map") {
         o.map = argv[2];
+        if (argc >= 5 && std::wstring(argv[3]) == L"--drill") o.drill = argv[4];
+    }
+    o.preview = (argc == 2 && std::wstring(argv[1]) == L"--preview") || (t.on && o.map == L"--preview");
+    if (o.preview) o.map.clear();  // use the same built-in room as a test without a map
     LocalFree(argv);
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     o.exe = exe;
     // the data is next to the folder of the application
-    if (o.map.empty() && !t.on) o.map = (o.exe.parent_path().parent_path() / L"data" / L"Menu.map").wstring();
+    if (o.map.empty() && !t.on && !o.preview) o.map = (o.exe.parent_path().parent_path() / L"data" / L"Menu.map").wstring();
     std::ifstream(o.exe.parent_path() / "version.txt") >> o.version;
     return o;
 }

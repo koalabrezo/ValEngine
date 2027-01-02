@@ -3,6 +3,7 @@
 #include "game/settings/keys.h"
 #include <windows.h>
 #include <array>
+#include <string>
 
 class Renderer;
 
@@ -19,11 +20,15 @@ struct UiState {
     bool enterHeld = false, numpadEnterHeld = false;
     bool captureReleased = false;
     bool menuKeyDown = false;
+    int captureRest = 0;  // frames in which the mouse button just chosen is not yet a click of the menu
     bool holdsEscape = false;  // a list, a question or a text being written takes the Esc
+    std::wstring dropped;  // a file let go over the window; whoever takes it empties it
     bool unattended = false;  // a test: nothing may open another window, or touch the mouse and the clipboard
 };
 
 extern UiState ui;
+
+std::wstring windowText(const std::string& text);
 
 // Borderless full screen on the main monitor, or a small window.
 HWND createWindow(HINSTANCE instance, bool full);

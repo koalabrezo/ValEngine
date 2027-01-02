@@ -311,6 +311,8 @@ void Particles::draw(Renderer& v0, Paints& pi, const Camera& cam, const std::vec
                 batches.push_back({i, &e, &v, from, UINT(f.size())});
                 continue;
             }
+            const bool breachPreview=e.local&&i->place->action.starts_with("E.preview@")&&i->e->systems[size_t(i->place->system)].name.find("Breach_E_Telegraph")!=std::string::npos;
+            const bool breachGoal=breachPreview&&(e.name=="L_GoalPostMoving"||e.name=="R_GoalPostMoving"||e.name=="L_GoalPost"||e.name=="R_GoalPost");
             const Matrix localReturn = rigidInverse(i->m);
             const size_t tam = e.model < 0 ? sizeof(Sheet) : sizeof(Mesh);
             raw.resize((raw.size() + tam - 1) / tam * tam);
@@ -332,6 +334,10 @@ void Particles::draw(Renderer& v0, Paints& pi, const Camera& cam, const std::vec
                 if (o.x != 0 || o.y != 0 || o.z != 0)
                     o = direction(o, matrix({rotate(p.orbSpin.x * 360, p.orbSpin.y * 360, p.orbSpin.z * 360), {}, {1, 1, 1}}));
                 Vec3 pos = p.pos + o, vel = p.vel;
+                // Original moving goalposts track the true selected extent; with unsupported FXC parameters,
+                // use the native final local X=4650 and let Breach::show supply the actual charged length.
+                if(breachGoal){pos.x=4650;vel.x=0;}
+                const Vec3 localPos=pos,localVel=vel;
                 if (e.local) {
                     pos = transformPoint(pos, i->m);
                     vel = direction(vel, i->m);
@@ -343,12 +349,12 @@ void Particles::draw(Renderer& v0, Paints& pi, const Camera& cam, const std::vec
                     boxes[i].add(pos, {side, side, side});
                     Sheet f;
                     Vec3 a = pos - vel * .008f, q = pos;
-                    if (e.local) {
-                        q = transformPoint(q, localReturn);
-                        a = transformPoint(a, localReturn);
-                    }
+                    if (breachPreview) {q=localPos;a=localPos-localVel*.008f;}
+                    else if (e.local) {q=transformPoint(q,localReturn);a=transformPoint(a,localReturn);}
                     const float ty = e.alignment == 0 || e.alignment == 3 || e.alignment == 4 ? p.tam.x : p.tam.y;
-                    f = {{q.x, q.y, q.z, p.t}, {a.x, a.y, a.z, 0}, {p.tam.x * scale * p.turnsX, ty * scale * p.turnsY, p.spin,
+                    // Native goalpost thickness/height must not shrink with charge. Local position gets the scaled matrix once.
+                    const float sheetScale=breachGoal?1.f:scale;
+                    f = {{q.x, q.y, q.z, p.t}, {a.x, a.y, a.z, 0}, {p.tam.x * sheetScale * p.turnsX, ty * sheetScale * p.turnsY, p.spin,
                         sub}, {p.color[0], p.color[1], p.color[2], p.color[3]}, {p.din[0], p.din[1], p.din[2], p.din[3]}};
                     std::memcpy(s, &f, sizeof f);
                     s += sizeof f;

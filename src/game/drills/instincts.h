@@ -27,7 +27,7 @@ public:
     std::optional<Awareness::Kind> noticed() { return std::exchange(noticed_, std::nullopt); }  // once, when it takes notice
     // The steps while it fights; one that is crouched, behind something low, stays there.
     Command fight(const Bot& b, const World& world, bool crouched, float dt);
-    void calm() { began_ = false; }  // the fight is over
+    void calm() { began_ = false; blocked_=false; }  // the fight is over
 private:
     std::optional<Vec3> opening(const Awareness& mind, const Vec3& eyes, float yaw) const;
     std::optional<Vec3> aim_;
@@ -36,9 +36,9 @@ private:
     int place_ = -1, aimedAt_ = -1;
     Vec3 aimedFrom_;
     float turnsIn_ = 0, slow_ = .3f;  // seconds until it takes notice
-    bool keen_ = true;  // also turns its back to what it watches for steps far away
+    float keenRoll_ = .5f;  // one stable seed draw, compared to current rank hearing response
     Vec3 from_;  // where the fight began
-    bool began_ = false, ducks_ = false, blocked_ = false;
+    bool began_ = false, blocked_ = false;float duckRoll_=.5f;
     float side_ = 1, since_ = 0, every_ = .3f;  // of the sidesteps: which way, for how long, and until it turns
     unsigned step_ = 0;
 };

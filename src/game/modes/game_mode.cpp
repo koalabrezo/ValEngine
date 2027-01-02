@@ -10,8 +10,19 @@ namespace {
         bool hasBots(const Settings& s) const override { return s.botsEnabled > 0; }
 
         BotRules botRules(const Settings& s, bool playerAlive) const override {
-            BotRules r{int(s.botsCount), BotsMode(int(s.botsMode)), s.botsArmor > 0, s.botsNear ? 200.f : 600.f,
-                s.botsNear ? 520.f : 3500.f, 1, s.botsShoot > 0 && playerAlive, .585f, 6.5f, .22f, .61f};
+            BotRules r;
+            r.living = int(s.botsCount);
+            r.mode = BotsMode(int(s.botsMode));
+            r.armor = s.botsArmor > 0;
+            r.headshotOnly = s.headshotOnly > 0;
+            r.distMin = s.botsNear ? 200.f : 600.f;
+            r.distMax = s.botsNear ? 520.f : 3500.f;
+            r.respawn = 1;
+            r.shootBack = s.botsShoot > 0 && playerAlive;
+            r.reaction = .585f;
+            r.error = 6.5f;
+            r.head = .22f;
+            r.control = .61f;
             if (s.botsGun >= 0) r.guns = {BotGun(int(s.botsGun))};
             else {
                 r.guns.clear();
@@ -41,23 +52,26 @@ namespace {
     // A drill of a map (game/drills), which brings its own rules for the bots.
     class DrillMode : public GameMode {
     public:
-        explicit DrillMode(const DrillPlace& place) : rules_(place.bots), heals_(place.heals) {}
+        explicit DrillMode(const DrillPlace& place) : rules_(place.bots), heals_(place.heals), botRank_(place.botRank) {}
         bool hasBots(const Settings&) const override { return true; }
 
         BotRules botRules(const Settings& s, bool playerAlive) const override {
             BotRules r = rules_;
-            r.armor = s.botsArmor > 0;
-            r.shootBack = s.botsShoot > 0 && playerAlive;
-            applyRank(r, int(s.botsRank));
+            r.armor = s.botsArmor > 0 || r.everyone;
+            r.headshotOnly = s.headshotOnly > 0 && !r.everyone;  // the deathmatch keeps the rules of the game
+            r.shootBack = r.everyone ? s.deathmatchBotsShoot > 0 : (s.botsShoot > 0 && playerAlive);
+            r.playerOut = r.everyone && !playerAlive;
+            applyRank(r, std::clamp(botRank_ >= 0 ? botRank_ : int(s.botsRank), 0, int(kRanks.size())-1));
             return r;
         }
 
-        float lifeAfterKill(float life) const override { return heals_ ? kFullLife : life; }
-        bool endlessMagazine(const Settings& s) const override { return s.drillAmmo == 0; }
-        bool endlessReserve(const Settings& s) const override { return s.drillAmmo < 2; }
+        float lifeAfterKill(float life, const Settings& s) const override { return rules_.everyone ? (heals_ ? kFullLife : life) : applyHealOnKill(life, heals_, s.healOnKill); }
+        bool endlessMagazine(const Settings& s) const override { return (rules_.everyone?s.deathmatchAmmo:s.drillAmmo)==0; }
+        bool endlessReserve(const Settings& s) const override { return (rules_.everyone?s.deathmatchAmmo:s.drillAmmo)<2; }
     private:
         BotRules rules_;
         bool heals_;
+        int botRank_;
     };
 
     // Shoot the orbs of a song (game/rhythm). No bots, and the magazine never empties.

@@ -145,6 +145,28 @@ int main() {
         verifies("   with new bots", float(g.drill.living()), 1, 3);
     }
 
+    // With one at a time, nearby paths must not bring a second bot along early.
+    {
+        DrillPlan one = p;
+        one.atOnce = 1;
+        one.gap = 4;  // even the shortest normal gap is 2.4 s, a pair takes at most .5 s
+        one.spots.resize(2);
+        constexpr int kTrials = 16;
+        int killed = 0, early = 0, next = 0;
+        for (int seed = 0; seed < kTrials; seed++) {
+            Match g(one, m, seed);
+            g.run(Drill::kCountdown + .25f);
+            killed += g.kill();
+            g.run(1);
+            early += g.drill.living();
+            g.run(5);
+            next += g.drill.living();
+        }
+        verifies("the first bot can be killed right away", float(killed), kTrials, kTrials);
+        verifies("the next one waits even on a nearby path", float(early), 0, 0);
+        verifies("   and comes after the gap", float(next), kTrials, kTrials);
+    }
+
     // without end, always at the same pace
     {
         DrillPlan one = p;
@@ -405,6 +427,56 @@ int main() {
             last = q;
         }
         verifies("ordinary rounds do not repeat the last entrance", float(variedRounds), 12, 12);
+    }
+    // Ordinary 1v1 through 1v4 clutches must receive the same protected entrances.
+    {
+        World covered;
+        covered.add({{-4000, -4000, -50}, {4000, 4000, 0}});
+        covered.add({{-50, -2500, 0}, {50, 2500, 500}});
+        covered.prepare();
+        for (int count = 1; count <= 4; ++count) {
+            DrillPlan varied = p;
+            varied.start = {-1800, -900, 0};
+            varied.yaw = 0;
+            varied.alternateStarts = {{{-1800, 0, 0}, .1f}, {{-1800, 900, 0}, -.1f}};
+            varied.defense = true; varied.balancedRetake = false;
+            varied.atOnce = varied.enemies = count;
+            varied.gap = 0;
+            varied.spike = SpikeSpot{{1700, 0, 0}, 0, 45};
+            varied.spots.clear();
+            for (int i = 0; i < 12; ++i) {
+                DrillSpot s;
+                s.pos = {900.f + 350.f * (i % 4), -850.f + 450.f * (i / 4), 1};
+                s.crouched = i % 3 == 0;
+                varied.spots.push_back(s);
+            }
+            DrillSpot exposed; exposed.pos = {-700, 0, 0};
+            varied.spots.push_back(exposed);
+            verifies("small retake keeps alternate entrances", float(varied.settle() && varied.alternateStarts.size() == 2), 1, 1);
+            DefenseDrill drill(varied, covered, waysOf(p, m));
+            auto drawRound = [&] {
+                drill.tick(4);
+                std::vector<Bot> list;
+                for (int i = 0; i <= count; ++i) {
+                    const auto pos = drill.appear(size_t(i), list, {});
+                    if (!pos) break;
+                    Bot b; b.alive = true; b.j.pos = *pos; list.push_back(b);
+                }
+                return list;
+            };
+            drill.reset(7);
+            auto previous = drill.roundStart();
+            bool valid = true;
+            for (int round = 0; round < 8; ++round) {
+                const auto list = drawRound();
+                valid &= int(list.size()) == count && std::all_of(list.begin(), list.end(), [](const Bot& b) { return b.j.pos.x > 0; });
+                drill.playerBack();
+                const auto next = drill.roundStart();
+                valid &= previous && next && away(previous->first - next->first) > 400;
+                previous = next;
+            }
+            verifies("small retake never repeats spawn, draws exactly N and excludes exposed bot", float(valid), 1, 1);
+        }
     }
     // A real 1v5 retake: five enemies hold their randomized spots, with
     // the spike already planted and no replenishment after an enemy dies.

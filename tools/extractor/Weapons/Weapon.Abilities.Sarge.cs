@@ -9,6 +9,15 @@ sealed partial class Weapon {
             new Material("Thorne.PatchSurface",Mode.Opaque,T(s+"Floor_Diffuse"),T(s+"Floor_CracksNew"),T(s+"Ground_Pack"),.080875f,1.5f,.831639f);
         allReady.Add(m);paints.Add(null);
     }
+    void WriteSargeOrbitalMaterial(){
+        int T(string path)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(path));
+        allReady.Add(new Material("Sarge.OrbitalVolume",Mode.Opaque,
+          T("/Game/Characters/Sarge/S0/VFX/Textures/Sarge_X_Laser_Dissolve"),
+          T("/Game/VFX/Textures/UVdist/FlowMap_1_TEX"),
+          T("/Game/VFX/Textures/AlphaGradient/bomb_rap_mask"),1f,.32f,.045f){
+          Color2=T("/Game/VFX/Textures/AlphaGradient/Sarge_X_GradientMask")});
+        paints.Add(null);
+    }
     static AbilitySet Sarge(char slot){
         const string root="/Game/Characters/Sarge/S0/";
         string Folder(string folder)=>root+folder+"/1P/";
@@ -66,3 +75,4 @@ sealed partial class Weapon {
         throw new InvalidDataException("Unknown Sarge slot");
     }
 }
+

@@ -4,6 +4,8 @@
 
 # ValEngine
 
+[简体中文](README.zh-CN.md)
+
 An aim and skins trainer for Windows, with the feel, weapons and look of VALORANT, on its own engine in C++ and Direct3D 11.
 
 [![Version](https://img.shields.io/github/v/release/koalabrezo/ValEngine?label=version&color=ff4655)](https://github.com/koalabrezo/ValEngine/releases/latest)
@@ -60,13 +62,43 @@ gh attestation verify <file.zip> --repo koalabrezo/ValEngine
 
 ## In the game
 
+ValEngine starts in English. To use Brazilian Portuguese, Spanish, French or Simplified Chinese, choose
+**General → Language**. The change is immediate and is kept. What is not translated yet shows in English:
+[anyone can complete a language or add one](docs/TRANSLATING.md).
+See [Testing](docs/TESTING.md#interface-languages) for font support and language checks.
+
+To try the interface without game files, run `play\ValEngine.exe --preview`. Press Esc to move between the settings
+and the built-in room. This mode uses a separate settings file and has no weapons, skins, bots or imported maps.
+
+In **Collection**, open a weapon or Melee and type part of a skin or variant name. With Simplified Chinese text
+installed in VALORANT, either UI language accepts Chinese characters, English, pinyin and initials. Combine terms
+with spaces to find a specific colour. Search only changes the preview. Equip or double-click to change the loadout.
+
+Extra labels are read locally in the background. The original name stays available when a translation is missing.
+Pinyin is optional and uses the transliterator supplied by Windows ICU in the reader.
+
 B opens the buy menu, which changes the weapon and lets you keep walking, and Esc the menu with everything else: the match, the Collection, where the
 skins are chosen, and the settings. The chat, on the left, says what is being read, how each round went and what went
 wrong; Enter opens it, with everything said so far, and the mouse wheel scrolls it. With "Show Chat" or
 "Show HUD" off no message comes up, but Enter still opens it. `data/chat.log` keeps all of it.
 
+If you play VALORANT on this PC, **General → Import from VALORANT** copies your sensitivity, crosshairs, keys and the other settings both games
+have. It only reads the files of the game, and asks before replacing yours.
+
+The mouse wheel changes the weapon, as the game comes: up for the next one, down for the previous one, and it stops at the knife and at the primary
+weapon. **Controls → Equipment** has both keys and the option to go around. If your wheel already did something when you updated, it stays that way.
+
+**Video → Stats → Shooting Error** shows how far from the crosshair each shot could go, as in the game: in numbers, in a graph with the part of the
+weapon in yellow and the part of your movement in blue, or both.
+
 In the rhythm mode you shoot orbs that follow a music video. The menu creates a song from any MP4 and opens its editor; the songs
 are saved in `beatmaps/`, and the ones put there by hand show up in the list ([file format](docs/BEATMAPS.md)).
+
+Ascent comes with the first reading. The other maps of the game are in the main menu too: choose one and press "Add map" to read it from your VALORANT.
+
+A map also has a deathmatch: you against 13 bots, each one for itself, until somebody gets to the number of kills you choose (40, as in the game).
+The rank you choose says how well the bots fight and which weapons they bring. Ammo runs out: a kill gives some back, and
+whoever dies leaves a pack on the floor that fills your life and ammo.
 
 A map has drills: rounds in one part of it, which the main menu lists by side, attack or defense, and by bomb site. F5 starts one again.
 
@@ -82,6 +114,12 @@ until you leave.
 Any of them can have the spike already planted: point at a bomb site and press G in the editor, and say in the menu how long until it
 explodes. In an attack drill it is yours, and they come to defuse it; in a defense drill it is theirs, and only defusing it (hold 4) wins.
 
+In the Match page of the Esc menu, **Headshot Only** makes the bots take damage only in the head, and **Heal on Kill** says whether a kill fills your
+life and armor: by mode, a defense drill heals and an attack drill does not. Neither changes the deathmatch, which has its own rules.
+
+Glass that you can see through does not hide you: the bots see you behind it. They only shoot if their bullets go through it. Glass too
+dark to see through is a wall for both sides.
+
 Some pieces of a map move or break, as in the game: on Ascent, the doors of A and B start open and F at their switch ("Use Object" in the
 Controls page) closes and opens them, bullets turn them red and then destroy them, and the plates in mid and the glass of A break. Each round puts everything back.
 
@@ -89,7 +127,13 @@ Jett has the original fully animated ability kit in every mode but the rhythm on
 Blade Storm (X, left button for one knife, right button for all of them), and holding the jump key glides. The keys are in the Controls
 page. Smokes also hide you from the bots.
 
-Sova is available as an additional offline practice kit. Select him using F3 (or Collection → Agent). C equips and deploys a controllable Owl Drone; Q and E equip Shock and Recon Bolts (hold fire for charge, alternate fire cycles zero to two bounces); X equips the three Hunter's Fury blasts. Recon pulses and drone darts mark bots, shock blasts deal falloff damage, and Fury hits virtual targets through walls. The current Sova visuals are simplified practice indicators rather than extracted first-person ability models. Enemy destruction of deployed utility and exact game animation/audio are not implemented. Raze and Omen now have offline practice kits too. Raze's Boom Bot tracks visible bots, Blast Packs can be detonated to move the player, Paint Shells have a main blast and four secondary bursts, and Showstopper launches a damaging projectile. Omen has short range and long range aim-selected teleports (valid floors only), Paranoia reduces a bot's sight, and Dark Cover renders an opaque sphere that also blocks bot vision. To place Dark Cover, select E, hold primary/secondary fire to move its preview farther/closer, and press E again. For Omen's teleports, aim at a valid floor and fire. Original tactical-map placement, animations, utility destruction, exact audio, and full competitive parity are not yet implemented. Other agents without kits remain cosmetic-only.
+Custom offline abilities, drills and controls are under active development. See the separate integration and validation records; visual and gameplay parity are not yet complete.
+
+### Want to change something? Make a mod
+
+You do not need a fork or a pull request to have the game your way. A mod is a folder with a small text file of code, which the game runs as
+soon as you save it: weapons, damage, bullets, bots, movement, solid blocks, models, sounds, windows and whole training modes. Open MODS in the
+menu and press CREATE, or read [the documentation](docs/MODS.md). To share one, send its folder. Pull requests are for what everyone should have.
 
 ### Planned
 
@@ -128,6 +172,9 @@ runs it on every change.
 
 Problems and ideas go in [Issues](https://github.com/koalabrezo/ValEngine/issues), and changes in a pull request. Never send a key, a mappings file or anything
 extracted from the game, not even in an issue.
+
+To translate the interface you do not need to know how to program, nor to build anything: [Translating](docs/TRANSLATING.md) shows how to do it in the
+browser. Each language has a list of what is missing, and a language that is not there can be added.
 
 ## License
 

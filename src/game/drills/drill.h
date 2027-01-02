@@ -14,6 +14,7 @@ struct DrillPlace {
     float yaw = 0;
     BotRules bots;
     bool heals = true;  // each kill gives the life back
+    int botRank = -1; // inherited global setting unless this match explicitly selects a rank
 };
 
 class Drill : public BotPilot {
@@ -46,7 +47,8 @@ public:
     virtual News news() const = 0;  // how the round ended
     float wait() const { return wait_; }  // seconds until it starts
     Spike* spike() { return spike_ ? &*spike_ : nullptr; }  // null in those without one
-    bool plantPracticeSpike(Vec3 pos,float yaw){if(!attacks()||spike_||holds()||over())return false;spike_.emplace(SpikeSpot{pos,yaw,45},true);return true;}
+    virtual bool canPracticePlant(){return attacks()&&!spike_&&!holds()&&!over();}
+    virtual bool plantPracticeSpike(Vec3 pos,float yaw){if(!canPracticePlant())return false;spike_.emplace(SpikeSpot{pos,yaw,Spike::kFuse},true);return true;}
     void setUnlimitedTime(bool on) { unlimitedTime_ = on; }
 protected:
     void rememberRoundSeed() { roundRng_ = rng_; }

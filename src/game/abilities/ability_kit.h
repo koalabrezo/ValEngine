@@ -67,7 +67,7 @@ struct AbilityEvent {
 
 // Offline training effects for kits without agent-specific animation archives.
 struct PracticePulse {
-    enum Kind { Recon, Shock, Dart, Fury, Area, Nearsight, Seek, Flash, Fire, Leer, Decay, Acid, DeviceShot, Vulnerable, Detain, WireTrap, Concuss, CameraDart, GlobalReveal, ScoutBite, Seeker, Suppression, FadeProwler, FadeSeize, FadeHaunt, FadeNightfall, GekkoBlind, HarborSlow, HarborSplash, HarborWave, AstraPull } kind;
+    enum Kind { Recon, Shock, Dart, Fury, Area, Nearsight, Seek, Flash, Fire, Leer, Decay, Acid, DeviceShot, Vulnerable, Detain, WireTrap, Concuss, CameraDart, GlobalReveal, ScoutBite, Seeker, Suppression, FadeProwler, FadeSeize, FadeHaunt, FadeNightfall, GekkoBlind, HarborSlow, HarborSplash, HarborWave, AstraPull, Meddle, CableNet, CableCapture, CableRelease, CableExecute, VyseVines, VyseJam } kind;
     Vec3 at, direction;
     float range = 0, damage = 0, reveal = 0;
     const char* source = nullptr;
@@ -137,6 +137,7 @@ public:
     virtual std::vector<UtilityTargetInfo> utilityTargets()const{if(auto t=utilityTarget())return {{utilityId(),*t,utilityRadius()}};return {};}
     virtual void hurtUtility(float) {}
     virtual void hurtUtility(int,float damage) { hurtUtility(damage); }
+    virtual void hurtUtilityFrom(int id,float damage,Vec3) { hurtUtility(id,damage); }
     virtual float bowCharge() const { return -1; }
     virtual int bowBounces() const { return 0; }
     virtual std::optional<Vec3> remoteEye() const { return {}; }
@@ -145,11 +146,14 @@ public:
     virtual float takeHealing() { return 0; }
     virtual bool preventLethal() { return false; }
     virtual bool returnImmune() const { return false; }
+    virtual bool cloaked() const { return false; }
     virtual std::optional<float> takeRestoredArmor(){return {};}
     virtual float flashRemaining() const{return 0;}
     virtual std::optional<Vec3> takeTeleport() { return {}; }
     virtual void observeBots(const std::vector<Vec3>&) {}
+    virtual void observeNoisyBots(const std::vector<Vec3>&) {}
     virtual void observeMarkedBots(const std::vector<PracticeMarkedBot>&) {}
+    virtual void observeCableNetted(const std::vector<PracticeMarkedBot>&) {}
     virtual void observeBoundBots(const std::vector<PracticeBoundBot>&) {}
     virtual void observeAllies(const std::vector<PracticeAlly>&) {}
     std::vector<PracticeAllyAction> allyActions;

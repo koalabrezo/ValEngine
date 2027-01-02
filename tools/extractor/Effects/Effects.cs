@@ -133,11 +133,11 @@ sealed class Effects(DefaultFileProvider game, int variant = 0) {
     }
     // Effect the skin's logic spawns by itself. spin: quaternion (4) or angles (3).
     public int Newer(string action, string file, string point, double[] pos, double[] spin, double[] scale, int group, float lag,
-        int zoom = -1, Dictionary<string, (float T, float V)[]>? enters = null) {
+        int zoom = -1, Dictionary<string, (float T, float V)[]>? enters = null,bool inCamera=false) {
         static float[] F(double[] v) => [.. v.Select(x => (float)x)];
         var s = System(file, enters: enters);
         Places.Add(new(action, s, point, F(pos), spin.Length == 4 ? F(spin)
-            : Quat(new FRotator((float)spin[0], (float)spin[1], (float)spin[2])), F(scale), zoom, 0, 360, 0, 0, false, 0, group,
+            : Quat(new FRotator((float)spin[0], (float)spin[1], (float)spin[2])), F(scale), zoom, 0, 360, 0, 0, inCamera, 0, group,
             lag));
         return s;
     }
@@ -545,10 +545,65 @@ sealed class Effects(DefaultFileProvider game, int variant = 0) {
                     types["from another level of detail"] = types.GetValueOrDefault("from another level of detail") + 1;
                     continue;
                 }
+                                // Cable wall-space emitters depend on runtime UE material beam coordinates. The offline renderer
+                // uses actual SolidWall geometry and native wall-wire textures instead. Preserve node/glow/sparks,
+                // not the duplicated opaque unparameterized wall ribbons that fill the screen.
+                if (s.Contains("/Cable/S0/VFX/PS_E/PS_Cable_E_AllInOne", StringComparison.OrdinalIgnoreCase)) {
+                    var en = at.GetOrDefault<FName>("EmitterName").Text ?? "";
+                    if (en.StartsWith("Wall", StringComparison.OrdinalIgnoreCase) || en.StartsWith("Strand", StringComparison.OrdinalIgnoreCase)
+                        || en.StartsWith("Top_", StringComparison.OrdinalIgnoreCase) || en.StartsWith("Spining Threads", StringComparison.OrdinalIgnoreCase)
+                        || en.StartsWith("Cables A", StringComparison.OrdinalIgnoreCase) || en.Equals("Wing_L", StringComparison.OrdinalIgnoreCase)
+                        || en.Equals("RibbonTrail", StringComparison.OrdinalIgnoreCase) || en.Equals("Shadow Decal", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                }
+            // Insert inside Effects.cs emitter loop after DetailModeBitmask check, beside existing Cable filter.
+// Sarge native laser's translucent/masked mesh+depth material graph is not compatible with this
+// offline material renderer. Distant V19 capture reproduces the opaque gray/white sheet.
+// Preserve original sprites (beam plane, ground flash, sparks) and telegraph, remove only
+// opaque/reversed/view-depth mesh components. Depth-tested cylinder replaces their volume.
+if (s.Contains("/Sarge/S0/VFX/Ability_X/Sarge_X_Laser_TeamColor_Temp", StringComparison.OrdinalIgnoreCase)
+ || s.Contains("/Sarge/S0/VFX/Ability_X/Sarge_X_Laser_Outro_TeamColor_Temp", StringComparison.OrdinalIgnoreCase)) {
+    var en=at.GetOrDefault<FName>("EmitterName").Text??"";
+    if(en.StartsWith("SolidBackGround",StringComparison.OrdinalIgnoreCase)
+      ||en.StartsWith("MeltEnv",StringComparison.OrdinalIgnoreCase)
+      ||en.StartsWith("ColorFillFront",StringComparison.OrdinalIgnoreCase)
+      ||en.StartsWith("BeamBirth",StringComparison.OrdinalIgnoreCase)
+      ||en.StartsWith("BeamHit",StringComparison.OrdinalIgnoreCase)
+      ||en.Equals("BeamTip",StringComparison.OrdinalIgnoreCase))continue;
+}
+
+// Put inside Effects.cs particle emitter loop, after DetailModeBitmask filter.
+// Native Rift X_Wall has 3 surface mesh emitters using SpaceWall5/1: their native mask/depth/transform
+// graph is unavailable. BallPaint::riftDivide already replaces the complete plane with the authentic
+// texture-backed surface following gameplay geometry, so keep ONLY native rails, glow, and ancillary
+// emitters. Avoid a duplicate UV/misaligned mesh or projected decal over the gameplay plane.
+if (s.Contains("/Rift/S0/VFX/X/X_Wall",StringComparison.OrdinalIgnoreCase)) {
+    var name=at.GetOrDefault<FName>("EmitterName").Text??"";
+    if(name.Equals("Wall",StringComparison.OrdinalIgnoreCase) ||
+       name.Equals("Decal",StringComparison.OrdinalIgnoreCase)) continue;
+}
+                // Original Q Groundcracks uses a deferred decal cube, not a visible mesh.
+                if(s.Contains("/Sprinter/S0/VFX/Ability_Q/",StringComparison.OrdinalIgnoreCase)&&
+                    (s.Contains("Sprinter_Q_WindUp",StringComparison.OrdinalIgnoreCase)||s.Contains("Sprinter_Q_Blast",StringComparison.OrdinalIgnoreCase))&&
+                    at.GetOrDefault<FName>("EmitterName").Text=="Groundcracks")continue;
+                if(s.Contains("/Iris/S0/VFX/X/",StringComparison.OrdinalIgnoreCase)){
+                    var en=at.GetOrDefault<FName>("EmitterName").Text??"";
+                    if((s.Contains("IRIS_X_FloorTargeter_PS",StringComparison.OrdinalIgnoreCase)&&en=="Main Decal")||
+                       (s.Contains("IRIS_X_FloorWarning",StringComparison.OrdinalIgnoreCase)&&en=="Warning Decal")||
+                       (s.Contains("Iris_X_SoundwaveLarge_PS",StringComparison.OrdinalIgnoreCase)&&en=="Perf"))continue;
+                }
                 var lod = at.GetOrDefault<FPackageIndex[]>("LODLevels", []).FirstOrDefault()?.Load();
                 if (lod == null || !lod.GetOrDefault("bEnabled", true)) continue;
                 UObject? M(string n) => lod.GetOrDefault<FPackageIndex>(n)?.Load();
                 if (M("RequiredModule") is not {} req || M("SpawnModule") is not {} spawn) continue;
+                  // Breach native Cascade has many deliberately disabled emitters (cone loops/core duplicates/borders).
+                  // The LOD alone is enabled, but its RequiredModule explicitly disables rendering/spawn.
+                  if(s.Contains("/Breach/S0/VFX/",StringComparison.OrdinalIgnoreCase)&&!req.GetOrDefault("bEnabled",true)){types["Breach native disabled emitter"]=types.GetValueOrDefault("Breach native disabled emitter")+1;continue;}
+                // Native Cable X cocoon capture has eighteen explicitly disabled wire/strand
+                // emitters. They are disabled on the required module, not merely the LOD.
+                // Only the authored active flares remain; the actual cocoon/tether are elsewhere.
+                bool cableCapture=s.Contains("/Cable/S0/VFX/PS_X/PS_Cable_X_Cocoon_Capture",StringComparison.OrdinalIgnoreCase);
+                if(cableCapture&&!req.GetOrDefault("bEnabled",true))continue;
                 var dice = M("TypeDataModule");
                 var type = dice?.ExportType ?? "";
                 // the game draws a beam with the same kind of material as a ribbon
@@ -589,6 +644,17 @@ sealed class Effects(DefaultFileProvider game, int variant = 0) {
                         ofVariant = new(null, new(StringComparer.Ordinal) { ["LUT_Variant"] = variant },
                             new(StringComparer.Ordinal), new(StringComparer.Ordinal));
                 }
+                // Native Viper cloud mesh shader uses TeamColor, not vertex StartColor (which is white).
+                // Ally/caster smoke owns the cooked BaseColor even for its inverted/Foe-named shell.
+                // NewShape parent defaults TeamColor=(1,1,1): leaving the module unhandled creates the
+                // V30 bright white webbing and white skeleton during the native outro.
+                if (s.Contains("/Pandemic/S0/VFX/Ability_Q/Pandemic_4_SmokeDome", StringComparison.OrdinalIgnoreCase)
+                    && mods.FirstOrDefault(m => m.ExportType == "ParticleModuleTeamColor") is {} team
+                    && team.TryGetValue<FLinearColor>(out var friendlyColor, "BaseColor")) {
+                    mods.Remove(team);
+                    ofVariant ??= new(null, new(StringComparer.Ordinal), new(StringComparer.Ordinal), new(StringComparer.Ordinal));
+                    ofVariant.Colors["TeamColor"] = friendlyColor;
+                }
                 // Our choice: the glow that wraps the Evori weapons on equip starts behind them and, in the file, ends there in a
                 // hard cut, which reads as a block stuck to the back of the weapon. Here that end fades like the other one.
                 if (mat.Contains("Starpower_Galaxy", StringComparison.OrdinalIgnoreCase)) {
@@ -603,6 +669,8 @@ sealed class Effects(DefaultFileProvider game, int variant = 0) {
                     if (ofVariant != null) t = t with { Colors = new(t.Colors, StringComparer.Ordinal) };
                     if (ofVariant != null && ofVariant.Colors.TryGetValue("Variant Color", out var vcor))
                         t.Colors.TryAdd("Variant Color", vcor);
+                    if (ofVariant != null && ofVariant.Colors.TryGetValue("TeamColor", out var teamColor))
+                        t.Colors.TryAdd("TeamColor", teamColor);
                     return (t.Material ?? m, t.Empty ? null : t);
                 }
                 using var me = new MemoryStream();
@@ -641,6 +709,23 @@ sealed class Effects(DefaultFileProvider game, int variant = 0) {
                     var l = new List<(string Name, int Type, float[] N, string T)>();
                     if (m != zeroed)
                         foreach (var p in m.Properties) Flatten(p.Name.Text, p.Tag?.GenericValue, l);
+                    // Both native active Flare sprites report exact nonuniform Min/MaxValueVec
+                    // (438.52054,30,0) and (584.8813,30,0); their scalar-locked cooked lookup
+                    // duplicates X into XYZ. Flatten serializes only that table. Restore the
+                    // authored narrow flare dimensions without altering its life, alpha, HDR color,
+                    // camera offset, position, rotation, or glow texture. Otherwise it becomes a
+                    // massive opaque-blue sheet across the caster's view.
+                    if(cableCapture&&at.GetOrDefault<FName>("EmitterName").Text=="Flare"&&m.ExportType=="ParticleModuleSize"){
+                        var index=l.FindIndex(x=>x.Name=="StartSize"&&x.Type==1&&x.N.Length==10);
+                        if(index>=0){
+                            var lookup=l[index].N;
+                            if(lookup[0]==1&&lookup[1]==1&&lookup[2]==3&&
+                               (Math.Abs(lookup[7]-438.52054f)<.01f||Math.Abs(lookup[7]-584.8813f)<.01f)){
+                                var restored=(float[])lookup.Clone();restored[8]=30f;restored[9]=0f;
+                                l[index]=(l[index].Name,l[index].Type,restored,l[index].T);
+                            }
+                        }
+                    }
                     var decal = dice != null && dice.GetOrDefault("bIsDecal", false);
                     var ball = decal ? BallDecals.FirstOrDefault(d => mat.EndsWith("." + d.Key)) : default;
                     if (m == dice && ball.Key != null) l.Add((Names.BallEdge, 0, [ball.Value], ""));

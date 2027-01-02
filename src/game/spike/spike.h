@@ -4,6 +4,8 @@
 #pragma once
 #include "engine/physics/collision.h"
 #include <string>
+#include <vector>
+#include <utility>
 
 // As it is marked on a map.
 struct SpikeSpot {
@@ -16,15 +18,21 @@ struct SpikeSpot {
 struct BombSite {
     std::string map, name;
     Vec3 from, to;
-    // ground: where the feet of whoever plants are. What has to be inside is the middle of the spike.
-    bool holds(const Vec3& ground) const {
-        const float z = ground.z + 44;
-        return ground.x >= from.x && ground.x <= to.x && ground.y >= from.y && ground.y <= to.y && z >= from.z && z <= to.z;
-    }
+    // Authored world-space convex hull (including sloped/rotated site volumes).
+    struct Plane { Vec3 point, normal; };
+    std::vector<Vec3> vertices;
+    std::vector<Plane> planes;
+    std::vector<std::pair<size_t,size_t>> edges;
+    bool setHull(std::vector<Vec3> v);
+    // What has to be inside is the middle of the spike, 44 cm over its feet.
+    bool holds(const Vec3& ground) const;
+    // AggroBot PlacementTargetingState_Bombsite: native vertical trace, 54 to 4 cm above placement.
+    bool placementTraceHolds(const Vec3& ground) const;
 };
 
 class Spike {
 public:
+    static constexpr float kPlant = 4.f; // native FP_Core_Bomb_S0_Activate, SequenceLength 4
     static constexpr float kFuse = 45, kDefuse = 7, kHalf = kDefuse / 2, kReach = 172.5f;
     static constexpr float kLongBeep = 1;  // in the last second one long beep takes the place of the others
     static constexpr int kPlayer = -1, kNobody = -2, kWingman = -3;  // the others are places in Bots::list

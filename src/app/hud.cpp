@@ -1,8 +1,32 @@
+#include "game/abilities/chamber.h"
+#include "game/abilities/clove.h"
+#include "game/abilities/waylay.h"
+#include "game/abilities/breach.h"
+#include "game/abilities/killjoy.h"
+#include "game/abilities/viper.h"
 #include "game/abilities/kayo.h"
+#include "game/abilities/veto.h"
+#include "game/abilities/tejo.h"
+#include "game/abilities/miks.h"
+#include <fstream>
+#include <sstream>
+#include <map>
 // What is drawn over the image while playing: crosshair, HUD of the game, bots' hitboxes and scoreboard. The look is in hud_style.h.
 #include "app/app.h"
+#include "game/ui/language.h"
 #include "app/crosshair_view.h"
 #include "app/hud_style.h"
+#include "app/veto_map_hud.inc"
+#include "app/kayo_map_hud.inc"
+#include "game/abilities/sova.h"
+#include "game/abilities/fade.h"
+#include "app/sova_hud_refine.inc"
+#include "app/breach_preview_hud.inc"
+#include "app/waylay_warning_hud.inc"
+#include "app/killjoy_preview_hud.inc"
+#include "app/viper_preview_hud.inc"
+#include "game/abilities/sage.h"
+#include "app/sage_preview_hud.inc"
 #include <algorithm>
 #include <cmath>
 #include <cfloat>
@@ -10,9 +34,30 @@
 
 namespace {
     ImVec2 screenSize() { return ImGui::GetIO().DisplaySize; }
+    // Trademark original MinimapTriggerRange (allies) and preview range (instigator) both 1000uu.
+    // Patch 11.04 removed the owner's older 50m deactivation distance; never draw it.
+    void chamberTrademarkMap(GameHud& hud,const MapProjection& map,const Chamber& kit,Vec3 player){
+        const auto place=kit.placementPreview(AbilityC),trap=kit.trapPosition();if(!place&&!trap)return;
+        auto& art=hud.art;const float s=300,u=art.unit();const ImVec2 at{22,22};
+        const auto* mapImage=art.find("minimap:"+std::string(map.name));if(!mapImage)return;
+        art.rect(at,{s,s},{0,0,0,.45f});art.image(mapImage,at,{s,s},{1,1,1,.93f});
+        auto point=[&](Vec3 p){const auto uv=map.project(p);return ImVec2{(at.x+uv.u*s)*u,(at.y+uv.v*s)*u};};
+        auto* dr=art.list();dr->PushClipRect({at.x*u,at.y*u},{(at.x+s)*u,(at.y+s)*u},true);
+        auto glyph=[&](Vec3 p,const char* icon,float alpha){
+            const auto uv=map.project(p);ImVec2 pts[65];for(int i=0;i<=64;i++){const float a=6.283185307f*i/64;
+                pts[i]=point(p+Vec3{std::cos(a)*Chamber::trademarkDetectionRadius,std::sin(a)*Chamber::trademarkDetectionRadius,0});}
+            dr->AddPolyline(pts,65,HudColor{.04f,1,.970777f,alpha}.packed(),0,1.2f*u);
+            const auto* img=art.find(icon);if(img)art.image(img,{at.x+uv.u*s-7,at.y+uv.v*s-7},{14,14},{1,1,1,alpha});
+            else dr->AddCircleFilled(point(p),3*u,HudColor{.04f,1,.970777f,alpha}.packed());
+        };
+        if(trap)glyph(*trap,kit.trapAcquiring()?"chamber:minimap:trap:selected":kit.trapArmed()?"chamber:minimap:trap:active":"chamber:minimap:trap:inactive",kit.trapArmed()?.95f:.55f);
+        if(place)glyph(*place,"chamber:minimap:trap:inactive",.65f);
+        const auto me=map.project(player);art.image(art.find("face:Deadeye"),{at.x+me.u*s-8,at.y+me.v*s-8},{16,16},{1,1,1,1});dr->PopClipRect();
+    }
 }
 
 void App::drawHud() {
+    if(duelEditor.editing()){drawCustomDuelEditorHud();return;}
     weapon.tracers = settings.tracers > 0;
     weapon.leftHanded = knife.leftHanded = settings.leftHanded > 0;
     weapon.noScopeDot = weapon.ready() && slotOf(weapon.name()) == 0
@@ -25,11 +70,12 @@ void App::drawHud() {
         }
         return;
     }
-    if (settings.showCrosshair > 0 && !bots.fallen && !(usesAbilities()&&abilities->slotAssets()&&(abilities->remote()||abilities->mapTargeting()||abilities->shadowTargeting()||(agentInUse=="Deadeye"&&abilities->visualSlot()==AbilityX&&abilities->abilityZoom()>1)))) hudCrosshair();
+    if (settings.showCrosshair > 0 && !bots.fallen && !mods.grabs && !mods.view && !(mods.rules[RuleNoCrosshair] > 0) && !(usesAbilities()&&abilities->slotAssets()&&(abilities->remote()||abilities->mapTargeting()||abilities->shadowTargeting()||(agentInUse=="Deadeye"&&abilities->visualSlot()==AbilityX&&abilities->abilityZoom()>1)||(agentInUse=="Hunter"&&abilities->visualSlot()==AbilityX)||(agentInUse=="Vampire"&&abilities->visualSlot()==AbilityC&&abilities->slots[AbilityC].held)))) hudCrosshair();
     if (!ui.menuOpen && !ui.shopOpen && !rhythm && alive && botsActive()) hudBotReveal();
-    if (settings.showHud <= 0) {
+    if (settings.showHud <= 0 || mods.rules[RuleNoHud] > 0) {
         if (gameHud.art.ready()) {
             gameHud.begin(screenSize(), time);
+            if (settings.showHud > 0) drawMods();
             hudChat();
         }
         return;
@@ -39,12 +85,37 @@ void App::drawHud() {
         gameHud.begin(screenSize(), time);
         if (const float dark = darkness(); dark > 0) gameHud.art.rect({0, 0}, {gameHud.art.width(), 1080}, {0, 0, 0, dark});
         if(alive&&usesAbilities()&&agentInUse=="Deadeye"&&abilities->visualSlot()==AbilityX&&abilities->abilityZoom()>1)gameHud.drawChamberScope(abilities->abilityZoom());
+        if (!rhythm && settings.shootingError >= 2) gameHud.drawShootingError(shotErrors);  // behind the killfeed, as in the game
         if (!rhythm) hudGame();
         hudTop();
+        drawCustomDuelIndicator();
+        if(alive&&usesAbilities()&&agentInUse=="Hunter")if(const auto* s=dynamic_cast<const Sova*>(abilities.get())){drawNativeSovaFury(gameHud,*s);drawSovaDroneHit(gameHud,*s);}
+        if(alive&&usesAbilities()&&agentInUse=="BountyHunter")if(const auto* f=dynamic_cast<const Fade*>(abilities.get());f&&(f->visualSlot()==AbilityC||f->guided()))gameHud.drawFadeProwlerPrompt(f->guided());
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&!valid[ActScoreboard]&&usesAbilities()&&agentInUse=="Thorne")if(const auto* sage=dynamic_cast<const Sage*>(abilities.get()))if(const auto* projection=abilityMap())sagePreviewMinimap(gameHud,*projection,*sage,player.pos);
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&!valid[ActScoreboard]&&usesAbilities()&&agentInUse=="Breach") if(const auto* br=dynamic_cast<const Breach*>(abilities.get())) if(const auto* projection=abilityMap()) breachPreviewMinimap(gameHud,*projection,*br,player.pos);
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&!valid[ActScoreboard]&&usesAbilities()&&agentInUse=="Terra")if(auto* way=dynamic_cast<const Waylay*>(abilities.get()))if(const auto* projection=abilityMap())waylayWarningMinimap(gameHud,*projection,*way,player.pos);
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&!valid[ActScoreboard]&&usesAbilities()&&agentInUse=="Pandemic")if(auto* vi=dynamic_cast<const Viper*>(abilities.get()))if(auto* projection=abilityMap())viperPreviewMinimap(gameHud,*projection,*vi,player.pos);
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&!valid[ActScoreboard]&&usesAbilities()&&agentInUse=="Killjoy")if(auto* kj=dynamic_cast<const Killjoy*>(abilities.get())){killjoyLockHud(gameHud,*kj);if(auto* proj=abilityMap())killjoyPreviewMinimap(gameHud,*proj,*kj,player.pos);}
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&!valid[ActScoreboard]&&usesAbilities()&&agentInUse=="Grenadier")if(auto* k=dynamic_cast<const Kayo*>(abilities.get());k&&!k->downed())if(auto* proj=abilityMap())kayoMinimap(gameHud,*proj,*k,player.pos);
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&!valid[ActScoreboard]&&usesAbilities()&&agentInUse=="Deadeye")if(auto* ch=dynamic_cast<const Chamber*>(abilities.get()))if(auto* proj=abilityMap())chamberTrademarkMap(gameHud,*proj,*ch,player.pos);
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&!valid[ActScoreboard]&&usesAbilities()&&agentInUse=="Pine")if(auto* vt=dynamic_cast<const Veto*>(abilities.get()))if(auto* proj=abilityMap())vetoMinimap(gameHud,*proj,*vt,player.pos);
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&usesAbilities()&&agentInUse=="Iris")if(const auto* miks=dynamic_cast<const Miks*>(abilities.get()))if(auto target=miks->targetedAlly()){
+            float m[16];cameraMatrix(viewCamera(),renderer.aspect(),m);const auto p=*target;
+            const float z=m[12]*p.x+m[13]*p.y+m[14]*p.z+m[15];if(z>10){
+                const float x=(m[0]*p.x+m[1]*p.y+m[2]*p.z+m[3])/z,y=-(m[4]*p.x+m[5]*p.y+m[6]*p.z+m[7])/z;
+                if(std::fabs(x)<1&&std::fabs(y)<1){const ImVec2 at{(1+x)*gameHud.art.width()*.5f-35,(1+y)*540-40};auto& art=gameHud.art;
+                    auto* draw=art.list();const float u=art.unit();const ImVec2 c{(at.x+35)*u,(at.y+40)*u};
+                    draw->AddEllipse(c,{35*u,40*u},HudColor{.796751f,1,.69346f,.85f}.packed(),0,48,2*u);
+                    art.mask("ability:Iris:1",{at.x+17.5f,at.y+22.5f},{35,35},{.796751f,1,.69346f,1});
+                }
+            }
+        }
         gameHud.drawVersion(options.version);
         hudChat();
         if (valid[ActScoreboard]) hudBoard();
-        if(!ui.menuOpen&&!ui.shopOpen&&alive&&usesAbilities()&&abilities->mapTargeting())hudAbilityMap();
+        if(!ui.menuOpen&&!ui.shopOpen&&usesAbilities()&&abilities->mapTargeting()&&(alive||agentInUse=="Smonk"))hudAbilityMap();
+        if(!ui.menuOpen&&!ui.shopOpen&&usesAbilities()&&agentInUse=="Smonk"&&!abilities->mapTargeting()&&std::string_view(abilities->timerLabel())=="NOT DEAD YET"&&abilities->timer.whole>0)
+            gameHud.drawCloveRevive(abilities->timer.left/abilities->timer.whole,settings.keys.first(ActUltimate));
         if(alive&&usesAbilities()&&(agentInUse=="Wraith"||agentInUse=="Mage")&&abilities->slots[AbilityE].held)gameHud.drawShadowToggle(settings.keys.first(ActReload));
         if(alive&&usesAbilities()&&abilities->flashRemaining()>0)gameHud.drawPhoenixFlash(abilities->flashRemaining());
         if(alive&&usesAbilities()&&agentInUse=="Vampire"){
@@ -62,9 +133,10 @@ void App::drawHud() {
                 gameHud.art.rect(at,{width*std::clamp(orb.left/3.f,0.f,1.f),height},{1,.071f,.9953f,1});
             }
         }
+        drawMods();
     }
-    if (botsActive() && settings.botsHitboxes > 0) hudHitboxes();
-    if (settings.showHud > 0 && settings.showInfo > 0) hudInfo();
+    if (botsActive() && (deathmatchContext()?settings.deathmatchHitboxes:settings.botsHitboxes)>0) hudHitboxes();
+    if (settings.showHud > 0 && (settings.showInfo > 0 || showsShotText())) hudInfo();
 }
 
 // How narrow what is drawn on the screen has to be, to have the shape of the world when the window stretches it.
@@ -77,6 +149,15 @@ void App::hudCrosshair() {
     const float px = screen.y * .5f / (std::tan(camera.fovH * .00872664626f) * 9 / 16);  // as in cameraMatrix
     const auto pixels = [&](float degrees) { return std::tan(degrees * .0174532925f) * px; };
     ImVec2 center{screen.x / 2, screen.y / 2};
+    if(usesAbilities()&&agentInUse=="Breach"){
+        if(const auto* br=dynamic_cast<const Breach*>(abilities.get())){
+            if(int state=br->wallPreviewState();state){
+                CrosshairLayer layer=profile.layerFor(false);
+                layer.customColor=true;layer.rgba=state>0?0xC8C862FF:0xFF0000FF;
+                drawCrosshair(dl,layer,center,0,0,0,1,false);return;
+            }
+        }
+    }
     if (!weaponInHand()) {
         drawCrosshair(dl, profile.layerFor(false), center, 0, 0, 0, 1, false);
         return;
@@ -101,14 +182,14 @@ void App::hudCrosshair() {
 
 std::string App::nameOf(const std::string& file) const {
     for (const Agent& a : agents)
-        if (a.file == file) return a.name;
+        if (a.file == file) return tr(a.name);
     return file;
 }
 
 GameHud::Fighter App::fighter(int agent) const {
-    if (agent < 0) return {"Me", agentInUse, true};
+    if (agent < 0) return {tr("Me"), agentInUse, true};
     const AgentBody* a = botRenderer.agents.at(agent);
-    return a ? GameHud::Fighter{nameOf(a->file), a->file} : GameHud::Fighter{"Bot", ""};
+    return a ? GameHud::Fighter{nameOf(a->file), a->file} : GameHud::Fighter{tr("Bot"), ""};
 }
 
 std::pair<float, float> App::lifeAndArmor() const {
@@ -133,22 +214,19 @@ void App::hudGame() {
         gameHud.drawKayoSuppression(suppressed);if(const auto* k=dynamic_cast<const Kayo*>(abilities.get());k&&k->downed())gameHud.drawKayoDowned(k->downSeconds(),k->rebootProgress());
     }
     if(alive&&usesAbilities()&&abilities->slotAssets()&&abilities->remote()){
-        if(agentInUse=="Gumshoe")gameHud.drawCypherCamera();else if(agentInUse!="Guide"&&agentInUse!="AggroBot"){const auto t=abilities->timer;gameHud.drawSovaDrone(t.whole>0?t.left/t.whole:0,abilities->remoteDart(),abilities->remoteHealth());}
+        if(agentInUse=="Gumshoe")gameHud.drawCypherCamera();else if(agentInUse=="Cashew"){const auto t=abilities->timer;gameHud.drawTejoDrone(t.whole>0?t.left/t.whole:0,abilities->remoteDart()<.99f);}else if(agentInUse=="Guide")gameHud.drawSkyeScoutPrompt(settings.keys.first(ActFire),settings.keys.first(ActAbilityQ));else if(agentInUse!="AggroBot"){const auto t=abilities->timer;gameHud.drawSovaDrone(t.whole>0?t.left/t.whole:0,abilities->remoteDart(),abilities->remoteHealth());}
     }else if(alive&&usesAbilities()&&abilities->bowCharge()>=0)gameHud.drawSovaBow(abilities->bowCharge(),abilities->bowBounces(),settings.keys.first(ActAim));
     else if (alive && usesAbilities() && abilities->practiceKit()&&!abilities->slotAssets()) hudPracticeEffects();
-    if (alive && abilityInHand() && (!abilities->practiceKit()||agentInUse=="Deadeye") && abilities->ammo >= 0) gameHud.drawAmmo(agentInUse=="Deadeye"?(abilities->visualSlot()==AbilityQ?"Chamber:Q":"Chamber:X"):"Jett:X", abilities->ammo, abilities->magazine, -1, false);
+    if(alive&&usesAbilities()&&agentInUse=="Hunter")if(const auto* s=dynamic_cast<const Sova*>(abilities.get()))gameHud.drawSovaDroneHit(s->droneHitConfirm());
+    if (alive && abilityInHand() && (!abilities->practiceKit()||agentInUse=="Deadeye"||(agentInUse=="Hunter"&&abilities->visualSlot()==AbilityX)||(agentInUse=="Vampire"&&abilities->visualSlot()==AbilityC&&abilities->slots[AbilityC].held)) && abilities->ammo >= 0) gameHud.drawAmmo(agentInUse=="Deadeye"?(abilities->visualSlot()==AbilityQ?"Chamber:Q":"Chamber:X"):agentInUse=="Hunter"?"Hunter:X":"Jett:X", abilities->ammo, abilities->magazine, -1, false);
     std::array<GameHud::Item, 3> items;
-    const auto capitals = [](std::string t) {
-        for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return t;
-    };
     for (size_t k = 0; k < items.size(); k++) {
         const std::string name = k < 2 ? loadout[k] : kKnife;
         const Skin* skin = skinInUse[name].empty() ? nullptr : findSkin(name, skinInUse[name]);
-        items[k] = {name, k < 2 ? capitals(name) : "MELEE", skin ? capitals(skin->name) : "", keyName(settings.keys.first(Action(ActPrimary + k)))};
+        items[k] = {name, k < 2 ? upperCase(tr(name)) : tr("MELEE"), skin ? upperCase(skin->displayName()) : "", tr(keyName(settings.keys.first(Action(ActPrimary + k))))};
     }
     gameHud.drawInventory(items, hand);
-    if (parts.count()) hudUse();
+    hudUse();
     hudSpike();
     gameHud.drawKills();
 }
@@ -165,7 +243,7 @@ bool App::revealBots() {
     return true;
 }
 
-void App::hudBotReveal() {
+void App::hudBotReveal() { if(usesAbilities())if(auto* w=dynamic_cast<const Waylay*>(abilities.get());w&&w->hidesEnemies())return;
     const double age = time - botsRevealedAt;
     const bool cheat = botsRevealedAt >= 0 && age < .56 && !(age >= .18 && age < .38);
     if (!cheat && std::none_of(bots.list.begin(),bots.list.end(),[](const Bot& b){return b.alive&&b.revealed>0;})) return;
@@ -242,7 +320,7 @@ void App::hudPracticeEffects() {
     }
 }
 
-void App::hudHitboxes() {
+void App::hudHitboxes() { if(usesAbilities())if(auto* w=dynamic_cast<const Waylay*>(abilities.get());w&&w->hidesEnemies())return;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const ImVec2 screen = screenSize();
     float mv[16];
@@ -280,6 +358,7 @@ void App::hudHitboxes() {
 
 // The score of each mode: kills against deaths, kills against who got to the center, or the combo against the misses.
 void App::hudTop() {
+    if (deathmatch()) return hudDeathmatch();
     GameHud::Top top;
     if (alive) top.mine.alive = {agentInUse};
     top.life = lifeAndArmor().first / 100;
@@ -312,34 +391,35 @@ void App::hudTop() {
     gameHud.drawTop(top);
     if (!drill) return;
     if (const Drill::News news = drill->news(); !news.text.empty())
-        gameHud.drawOutcome({news.text, news.with, news.good, news.since, news.left});
+        gameHud.drawOutcome({tr(news.text), news.with, news.good, news.since, news.left});
 }
 
 void App::hudBoard() {
+    if (deathmatch()) return boardDeathmatch();
     const auto percent = [](int part, int all) { return std::to_string(all ? 100 * part / all : 0) + "%"; };
     const auto text = [](int n) { return std::to_string(n); };
-    GameHud::Board board{agentInUse, nameOf(agentInUse), level.name.empty() ? "" : "[ " + textOf(level.name) + " ]", alive, {}};
+    GameHud::Board board{agentInUse, nameOf(agentInUse), level.name.empty() ? "" : "[ " + (inEnglish() ? mapName(level.name) : levelTitle()) + " ]", alive, {}};
     const Scoreboard& s = scoreboard;
     if (rhythm) {
         const RhythmStage::Standing r = rhythm->standing();
         char accuracy[16];
         std::snprintf(accuracy, sizeof accuracy, "%.1f%%", r.accuracy * 100);
         if (!r.title.empty()) board.place = r.title;
-        board.columns = {{"SCORE", 0, {text(r.score)}}, {"ACCURACY", 0, {accuracy}}, {"COMBO", 0, {text(r.combo)}},
-            {"BEST", 0, {text(r.bestCombo)}}, {"PERFECT", 0, {text(r.perfects)}}, {"OK", 0, {text(r.oks)}}, {"MISS", 0, {text(r.misses)}}};
+        board.columns = {{tr("SCORE"), 0, {text(r.score)}}, {tr("ACCURACY"), 0, {accuracy}}, {tr("COMBO"), 0, {text(r.combo)}},
+            {tr("BEST"), 0, {text(r.bestCombo)}}, {tr("PERFECT"), 0, {text(r.perfects)}}, {tr("OK"), 0, {text(r.oks)}}, {tr("MISS"), 0, {text(r.misses)}}};
     } else if (drill) {
         board.place = drillTitle;
-        board.columns = {{"KILLS", 0, {text(s.kills)}}, {"DEATHS", 0, {text(deaths)}}, {"ACCURACY", 0, {percent(s.hits, s.shots)}},
-            {"HS %", 0, {percent(s.head, s.hits)}}};
+        board.columns = {{tr("KILLS"), 0, {text(s.kills)}}, {tr("DEATHS"), 0, {text(deaths)}}, {tr("ACCURACY"), 0, {percent(s.hits, s.shots)}},
+            {tr("HS %"), 0, {percent(s.head, s.hits)}}};
         for (const auto& [name, value] : drill->columns()) board.columns.push_back({name, 0, {value}});
     } else {
         // nobody plays from afar: the ping never changes
-        board.columns = {{"ULTIMATE", 144, {abilities ? text(abilities->ultimate.now) + " / " + text(abilities->ultimate.most) : "0 / 7"}}, {"KDA", 144, {text(s.kills), text(deaths), "0"}},
-            {"LOADOUT", 180, {}, loadout[0].empty() ? loadout[1] : loadout[0]}, {"PING", 66, {"0"}}};
+        board.columns = {{tr("ULTIMATE"), 144, {abilities ? text(abilities->ultimate.now) + " / " + text(abilities->ultimate.most) : "0 / 7"}}, {"KDA", 144, {text(s.kills), text(deaths), "0"}},
+            {tr("LOADOUT"), 180, {}, loadout[0].empty() ? loadout[1] : loadout[0]}, {tr("PING"), 66, {"0"}}};
     }
     for (GameHud::Column& c : board.columns)
         if (c.width == 0) c.width = GameHud::Board::kColumns / float(board.columns.size());
-    gameHud.drawBoard(board);
+    gameHud.drawBoard({board});
 }
 
 void App::hudInfo() {
@@ -351,14 +431,41 @@ void App::hudInfo() {
         std::snprintf(b, sizeof b, "%.1fms", v);
         return std::string(b);
     };
-    std::vector<std::pair<std::string, std::string>> stats{{"Client FPS", whole(averageFps)}, {"1% Low", whole(worstFps)},
-        {"CPU (Game) Time", ms(cost.game)}, {"CPU (Render) Time", ms(cost.render)}, {"GPU Render Time", ms(cost.gpu)},
-        {"Used Physical Memory", whole(memoryMb) + "MB"}, {"Speed", whole(horizontalSpeed(player))}};
-    if (updateReady()) stats.push_back({"New version", "Esc"});
+    std::vector<std::pair<std::string, std::string>> stats;
+    if (settings.showInfo > 0) stats = {{tr("Client FPS"), whole(averageFps)}, {tr("1% Low"), whole(worstFps)},
+        {tr("CPU (Game) Time"), ms(cost.game)}, {tr("CPU (Render) Time"), ms(cost.render)}, {tr("GPU Render Time"), ms(cost.gpu)},
+        {tr("Used Physical Memory"), whole(memoryMb) + "MB"}, {tr("Speed"), whole(horizontalSpeed(player))}};
+    if (showsShotText()) {
+        char b[24];
+        std::snprintf(b, sizeof b, "%.2f\xC2\xB0", double(shotErrors.current().total()));
+        stats.push_back({tr("Shooting Error"), b});
+    }
+    if (settings.showInfo > 0 && updateReady()) stats.push_back({tr("New version"), "Esc"});
     gameHud.drawStats(stats);
 }
 
 void App::hudAbilityMap(){if(const auto* map=abilityMap()){
-    if(abilities->mapRange()>0)gameHud.drawBrimMap(*map,abilityMapCursor,player.pos,abilities->mapRange(),abilities->mapCursorRadius(),abilities->mapWidgetScale(),abilities->mapMarks(),abilities->mapTargetValid());
-    else gameHud.drawAbilityMap(*map,abilityMapCursor,player.pos,agentInUse,abilities->mapTargetValid());
+    const float range=abilities->mapRange(),radius=abilities->mapCursorRadius(),scale=abilities->mapWidgetScale();
+    const auto marks=abilities->mapMarks();const bool valid=abilities->mapTargetValid();
+    if(agentInUse=="Iris")gameHud.drawIrisMap(*map,abilityMapCursor,player.pos,range,radius,scale,marks,valid);
+    else if(agentInUse=="Smonk"){
+        const auto* clove=dynamic_cast<const Clove*>(abilities.get());const bool postDeath=clove&&clove->postDeathRuse();const Vec3 center=clove?clove->ruseCenter(player.pos):player.pos;
+        gameHud.drawCloveMap(*map,abilityMapCursor,center,range,radius,scale,marks,valid,postDeath,abilities->slots[AbilityE].charges,settings.keys.first(ActAbilityE));
+    }else if(agentInUse=="Cashew"){
+        const auto* tejo=dynamic_cast<const Tejo*>(abilities.get());
+        const bool strike=abilities->visualSlot()==AbilityX;
+        gameHud.drawTejoMap(*map,abilityMapCursor,player.pos,range,radius,scale,marks,valid,strike,tejo?tejo->strikeOrigin():std::nullopt,tejo?tejo->strikeDirection():std::nullopt,abilities->slots[AbilityE].charges);
+    }else if(agentInUse=="Sarge"&&range>0){
+        static std::filesystem::path cached;static std::filesystem::file_time_type changed{};static std::map<std::string,std::vector<GameHud::MapLabel>> labels;
+        const auto path=dataFolder/L"Game.hud.callouts";std::error_code error;const auto modified=std::filesystem::last_write_time(path,error);
+        if(path!=cached||(!error&&modified!=changed)){
+            cached=path;changed=modified;labels.clear();
+            std::ifstream input(path);for(std::string line;std::getline(input,line);){
+                std::istringstream row(line);std::string mapName,name;Vec3 pos{};
+                if(std::getline(row,mapName,'\t')&&row>>pos.x>>pos.y>>pos.z){std::getline(row,name);if(!name.empty()&&name.front()=='\t')name.erase(name.begin());if(!name.empty())labels[mapName].push_back({pos,name});}
+            }
+        }
+        gameHud.drawBrimMap(*map,abilityMapCursor,player.pos,range,radius,scale,marks,valid,labels[std::string(map->name)]);
+    }else if(range>0)gameHud.drawRangeMap(*map,abilityMapCursor,player.pos,agentInUse,range,radius,scale,marks,valid);
+    else gameHud.drawAbilityMap(*map,abilityMapCursor,player.pos,agentInUse,valid);
 }}
