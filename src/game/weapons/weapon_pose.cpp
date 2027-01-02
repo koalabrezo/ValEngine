@@ -262,6 +262,8 @@ void Weapon::applySway(float dt, float yaw, float tilt, bool onGround) {
         tAir_ = air_ = 0;
         tGround_ = 99;
         inAir_ = false;
+        for (WeaponNav& nv : nav_) nv.reset(onGround);
+        for (WeaponNav& nv : navAim_) nv.reset(onGround);
     }
     for (size_t i = 0; i < 2; i++) {
         springs_[i].step(rotates, n.springs[i][0], n.springs[i][1], dt);
@@ -520,7 +522,29 @@ std::vector<Bone> Weapon::pose(int im, bool noShot) const {
         add(m, r, a, tIdle_, false, std::min(1.f, (a->dur - tIdle_) / .25f) * std::min(1.f, tIdle_ / .1f) * (1 - mv));
     if (const Anim* a = anim(names::kIdle, 2)) add(m, r, a, tStep_, true, anim(names::kAim, 2) ? 1 - mv : 1.f);
     if (const Anim* a = anim(names::kAim, 2)) add(m, r, a, tStep_, true, mv);
-    if (const Anim* a = anim(names::kRun, 2)) add(m, r, a, tStep_, true, weight_ * (1 - mv));
+    if (!display_) {
+        const WeaponNav& nav = nav_[2], &navAim = navAim_[1];
+        if (const Anim* a = anim(names::kCrouched, 2)) add(m, r, a, tStep_, true, nav.crouchBlend * (1 - mv));
+        if (const Anim* a = anim(names::kWalk, 2)) add(m, r, a, tStep_, true, weight_ * walks_ * (1 - mv));
+        if (const Anim* a = anim(names::kRun, 2))
+            add(m, r, a, tStep_, true, weight_ * (anim(names::kWalk, 2) ? 1 - walks_ : 1.f) * (1 - mv));
+        if (const Anim* a = anim(names::kJump, 2); a && nav.w[WeaponNav::Jump] > 0)
+            add(m, r, a, nav.t[WeaponNav::Jump], false, nav.w[WeaponNav::Jump] * (1 - mv));
+        if (const Anim* a = anim(names::kLand, 2); a && nav.w[WeaponNav::Land] > 0)
+            add(m, r, a, nav.t[WeaponNav::Land], false, nav.w[WeaponNav::Land] * (1 - mv));
+        if (const Anim* a = anim(names::kCrouch, 2); a && nav.w[WeaponNav::CrouchIn] > 0)
+            add(m, r, a, nav.t[WeaponNav::CrouchIn], false, nav.w[WeaponNav::CrouchIn] * (1 - mv));
+        if (const Anim* a = anim(names::kStandUp, 2); a && nav.w[WeaponNav::CrouchOut] > 0)
+            add(m, r, a, nav.t[WeaponNav::CrouchOut], false, nav.w[WeaponNav::CrouchOut] * (1 - mv));
+        if (mv > 0) {
+            if (const Anim* a = anim(names::kAimWalk, 2)) add(m, r, a, tStep_, true, weight_ * walks_ * mv);
+            if (const Anim* a = anim(names::kAimRunning, 2)) add(m, r, a, tStep_, true, weight_ * (1 - walks_) * mv);
+            if (const Anim* a = anim(names::kAimJump, 2); a && navAim.w[WeaponNav::Jump] > 0)
+                add(m, r, a, navAim.t[WeaponNav::Jump], false, navAim.w[WeaponNav::Jump] * mv);
+            if (const Anim* a = anim(names::kAimLand, 2); a && navAim.w[WeaponNav::Land] > 0)
+                add(m, r, a, navAim.t[WeaponNav::Land], false, navAim.w[WeaponNav::Land] * mv);
+        }
+    }
     if (const Anim* a = anim(names::kUnstable, 2))
         // strength read from the skin's animation program
         add(m, r, a, tStep_, true, (1 - float(bullets) / float(std::max(1, num().magazine))) * (aim_ >= 1 ? .1f : .6f));
@@ -617,9 +641,48 @@ std::vector<Bone> Weapon::core(int im, bool noShot, const Anim*& shot) const {
         if (k > 0)
             for (size_t i = 0; i < r.size(); i++) r[i] = mix(r[i], q[i], k);
     };
-    if (const Anim* c = im ? anim(names::kRun, im) : nullptr; c && !c->additive)
-        join(sample(*c, tStep_, true), weight_ * (1 - mv));
-    if (const Anim* z = anim(names::kAim, im); z && !z->additive) join(sample(*z, tStep_, true), mv);
+    auto applyNav = [&](std::vector<Bone>& base, const WeaponNav& nav, const Anim* jump, const Anim* land,
+        const Anim* crouchIn, const Anim* crouchOut) {
+        const Anim* const clips[WeaponNav::Count] = {nullptr, jump, land, crouchIn, crouchOut};
+        float acc = nav.w[WeaponNav::Idle];
+        for (size_t s = 1; s < WeaponNav::Count; s++) {
+            const Anim* a = clips[s];
+            const float ws = nav.w[s];
+            if (!a || a->additive || ws <= 1e-4f) continue;
+            acc += ws;
+            const float k = ws / acc;
+            const auto q = sample(*a, nav.t[s], false);
+            for (size_t i = 0; i < base.size(); i++) base[i] = mix(base[i], q[i], k);
+        }
+    };
+    if (im && !display_) {
+        const WeaponNav& nav = nav_[im];
+        if (const Anim* c = anim(names::kCrouched, im); c && !c->additive)
+            join(sample(*c, tStep_, true), nav.crouchBlend);
+        const Anim* walkClip = state_.crouched ? anim(names::kCrouchWalk, im) : nullptr;
+        if (!walkClip || walkClip->additive) walkClip = anim(names::kWalk, im);
+        if (walkClip && !walkClip->additive)
+            join(sample(*walkClip, tStep_, true), weight_ * walks_);
+        if (const Anim* c = anim(names::kRun, im); c && !c->additive)
+            join(sample(*c, tStep_, true), weight_ * (1 - walks_));
+        applyNav(r, nav, anim(names::kJump, im), anim(names::kLand, im), anim(names::kCrouch, im),
+            anim(names::kStandUp, im));
+        if (const Anim* z = anim(names::kAim, im); z && !z->additive && mv > 0) {
+            std::vector<Bone> ads = sample(*z, tStep_, true);
+            auto joinAds = [&](const std::vector<Bone>& q, float k) {
+                if (k > 0)
+                    for (size_t i = 0; i < ads.size(); i++) ads[i] = mix(ads[i], q[i], k);
+            };
+            if (const Anim* w = anim(names::kAimWalk, im); w && !w->additive)
+                joinAds(sample(*w, tStep_, true), weight_ * walks_);
+            if (const Anim* c = anim(names::kAimRunning, im); c && !c->additive)
+                joinAds(sample(*c, tStep_, true), weight_ * (1 - walks_));
+            applyNav(ads, navAim_[im - 1], anim(names::kAimJump, im), anim(names::kAimLand, im), nullptr, nullptr);
+            join(ads, mv);
+        }
+    } else if (!im) {
+        if (const Anim* z = anim(names::kAim, 0); z && !z->additive) join(sample(*z, tStep_, true), mv);
+    }
     // While aiming, the game only plays the sight's own animation on the arms (precision ones leave the sight and use the common
     // one). Without it, the previous shot's animation finishes by itself: cut midway, the weapon jumped.
     const float tt = im ? tShot_ : tArmShot_;
@@ -692,11 +755,37 @@ std::vector<Bone> Weapon::layer(int im, bool noShot) const {
             add(m, r, a, tAir_, false, air_ * (1 - mv) * only);
         if (const Anim* a = anim(names::kLand, 0); a && !inAir_ && tGround_ < a->dur)
             add(m, r, a, tGround_, false, std::min(std::clamp((a->dur - tGround_) / .15f, 0.f, 1.f), 1 - air_) * (1 - mv) * only);
+        if (mv > 0) {
+            if (const Anim* a = anim(names::kAimJump, 0); a && air_ > 0)
+                add(m, r, a, tAir_, false, air_ * mv * only);
+            if (const Anim* a = anim(names::kAimLand, 0); a && !inAir_ && tGround_ < a->dur)
+                add(m, r, a, tGround_, false, std::min(std::clamp((a->dur - tGround_) / .15f, 0.f, 1.f), 1 - air_) * mv * only);
+        }
+        if (!display_) {
+            const WeaponNav& nav = nav_[0];
+            if (const Anim* a = anim(names::kCrouch, 0); a && nav.w[WeaponNav::CrouchIn] > 0)
+                add(m, r, a, nav.t[WeaponNav::CrouchIn], false, nav.w[WeaponNav::CrouchIn] * (1 - mv) * only);
+            if (const Anim* a = anim(names::kStandUp, 0); a && nav.w[WeaponNav::CrouchOut] > 0)
+                add(m, r, a, nav.t[WeaponNav::CrouchOut], false, nav.w[WeaponNav::CrouchOut] * (1 - mv) * only);
+        }
     }
-    if (im == 1 && package(1).attachment.empty())
+    if (im == 1 && package(1).attachment.empty()) {
         for (const char* n : {names::kIdle, names::kRun, names::kAim})
             if (const Anim* a = anim(n, 1))
                 add(m, r, a, tStep_, true, n[0] == 'p' ? 1.f : n[0] == 'c' ? weight_ * (1 - mv) : mv);
+        if (!display_) {
+            const WeaponNav& nav = nav_[1];
+            if (const Anim* a = anim(names::kWalk, 1)) add(m, r, a, tStep_, true, weight_ * walks_ * (1 - mv));
+            if (const Anim* a = anim(names::kJump, 1); a && nav.w[WeaponNav::Jump] > 0)
+                add(m, r, a, nav.t[WeaponNav::Jump], false, nav.w[WeaponNav::Jump] * (1 - mv));
+            if (const Anim* a = anim(names::kLand, 1); a && nav.w[WeaponNav::Land] > 0)
+                add(m, r, a, nav.t[WeaponNav::Land], false, nav.w[WeaponNav::Land] * (1 - mv));
+            if (const Anim* a = anim(names::kCrouch, 1); a && nav.w[WeaponNav::CrouchIn] > 0)
+                add(m, r, a, nav.t[WeaponNav::CrouchIn], false, nav.w[WeaponNav::CrouchIn] * (1 - mv));
+            if (const Anim* a = anim(names::kStandUp, 1); a && nav.w[WeaponNav::CrouchOut] > 0)
+                add(m, r, a, nav.t[WeaponNav::CrouchOut], false, nav.w[WeaponNav::CrouchOut] * (1 - mv));
+        }
+    }
     if (shot)
         // the arms' shot montages fade in 0.1 s
         add(m, r, shot, tt, false, im ? stays : std::clamp((shot->dur - tt) / .1f, 0.f, 1.f) * stays);

@@ -28,13 +28,13 @@ static class Extract {
     }
     [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory m);
 
-    // Half of the cores, up to 8: leaves machine to play while extracting. Each worker opens the game's files by itself, so more
-    // than 5 also need 2 GB of free memory each.
-    static int Workers() {
-        var n = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+    // Every worker mounts the entire installation. Never start an empty
+    // worker for a filtered or nearly complete import. Budget 2 GiB each.
+    static int Workers(int remaining) {
+        var n = Math.Min(remaining, Math.Clamp(Environment.ProcessorCount / 2, 1, 8));
         var m = new Memory { Size = (uint)Marshal.SizeOf<Memory>() };
-        var fit = GlobalMemoryStatusEx(ref m) ? (int)(m.Free >> 31) : 0;
-        return Math.Min(n, Math.Max(fit, 5));
+        var fit = GlobalMemoryStatusEx(ref m) ? (int)(m.Free >> 31) : 5;
+        return Math.Min(n, Math.Max(fit, 1));
     }
 
     public static int Everything(DefaultFileProvider p, string cache, string? filter) {
@@ -81,9 +81,9 @@ static class Extract {
         var start = doneCount;
         var gate = new object();
         Console.WriteLine($"PROGRESS {doneCount} {total} 0 -1");
-        var n = Workers();
+        var n = Workers(tasks.Count);
         var children = new List<Process>();
-        for (var i = 0; i < n && tasks.Count > 0; i++) {
+        for (var i = 0; i < n; i++) {
             var s = new ProcessStartInfo(Environment.ProcessPath!) { RedirectStandardOutput = true, UseShellExecute = false,
                 CreateNoWindow = true };
             if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")

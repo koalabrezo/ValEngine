@@ -154,25 +154,26 @@ private:
 
     static constexpr float kCell = 200;
     int cell(float v, float base, int n) const;
-    // A triangle as a cell sees it: where it is, rounded outwards to whole centimeters, from the corner of the cell. Most of what is in
-    // a cell is left out by this alone, without reading the triangle, which is far in the memory.
-    struct Item {
-        uint32_t tri;
-        int16_t low, high;
-        uint8_t x0, x1, y0, y1;
-    };
-    struct Around {
-        int low, high, x0, x1, y0, y1;
-        bool meets(const Item& i) const {
-            return i.low <= high && i.high >= low && i.x0 <= x1 && i.x1 >= x0 && i.y0 <= y1 && i.y1 >= y0;
-        }
-    };
-    Around around(int x, int y, const Vec3& min, const Vec3& max) const;  // in the cell x, y
+    // Where something is as a cell sees it, rounded outwards to whole centimeters, from the corner of the cell.
+    struct Around { int low, high, x0, x1, y0, y1; };
+    Around around(size_t cell, const Box& b) const;
+    // A triangle of a cell. Most of what is in a cell is left out by this alone, four at a time, without reading the triangle, which is far in
+    // the memory: each number of it that is larger than the one of what is asked says that they do not touch.
+    struct Place { uint32_t heights, sides; };
+    static Place has(const Around& a);
+    static Place asks(const Around& a) { return has({a.high, a.low, a.x1, a.x0, a.y1, a.y0}); }
+    // in items_, next to which triangle it is: who 1 and who 2
+    static constexpr uint32_t kNotSeen = 1u << 30, kNotSolid = 1u << 31, kWhich = kNotSeen - 1;
+    template <class Visit> void those(uint32_t i, uint32_t end, const Around& near, uint32_t without, Visit visit) const;
+    template <class Ask, class Visit> void between(size_t cell, uint32_t without, Ask box, Visit visit) const;
     std::vector<Tri> tri_;
     std::vector<Loose> loose_;
     std::vector<Part> parts_{1};  // the first is what never moves
-    std::vector<uint32_t> start_;
-    std::vector<Item> items_;
+    std::vector<uint32_t> start_, items_, heights_, sides_;  // of each of items_, its Place
+    // the stretches of items_ that are of a part, never of more than one cell, and which cells have some
+    struct Moving { uint32_t from, until; unsigned char part; };
+    std::vector<Moving> moving_;
+    std::vector<bool> holdsMoving_;
     float x0_ = 0, y0_ = 0;
     int nx_ = 0, ny_ = 0;
 };

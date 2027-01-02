@@ -183,7 +183,7 @@ float VideoPlayer::aspect() const { return d_->height ? float(d_->width) / float
 ID3D11ShaderResourceView* VideoPlayer::image() const { return d_->hasImage ? d_->view.Get() : nullptr; }
 const std::string& VideoPlayer::error() const { return d_->error; }
 
-// Decodes the sound of a file. take: second where the piece starts, samples, how many of each channel, channels, rate.
+// Decodes the sound of a file. take: second where the piece starts, samples, how many of each channel, channels, rate. It says whether to go on.
 template <class Take> static void readSound(const std::filesystem::path& file, Take take) {
     const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
     if (SUCCEEDED(MFStartup(MF_VERSION))) {
@@ -207,8 +207,9 @@ template <class Take> static void readSound(const std::filesystem::path& file, T
                 BYTE* bytes = nullptr;
                 DWORD size = 0;
                 if (!sample || FAILED(sample->ConvertToContiguousBuffer(&buffer)) || FAILED(buffer->Lock(&bytes, nullptr, &size))) continue;
-                take(std::max(0., double(at) * 1e-7), reinterpret_cast<const float*>(bytes), size / 4 / channels, channels, rate);
+                const bool goesOn = take(std::max(0., double(at) * 1e-7), reinterpret_cast<const float*>(bytes), size / 4 / channels, channels, rate);
                 buffer->Unlock();
+                if (!goesOn) break;
             }
         given.Reset();
         wanted.Reset();
@@ -221,30 +222,19 @@ template <class Take> static void readSound(const std::filesystem::path& file, T
 std::vector<float> readAudioPeaks(const std::filesystem::path& file, int slicesPerSecond) {
     std::vector<float> peaks;
     readSound(file, [&](double start, const float* s, size_t count, size_t channels, unsigned rate) {
+        if (!(start < kLongestSound)) return false;
         for (size_t i = 0; i < count * channels; i++) {
             const size_t k = size_t((start + double(i / channels) / rate) * slicesPerSecond);
             if (k >= peaks.size()) peaks.resize(k + 1);
             peaks[k] = std::max(peaks[k], std::min(1.f, std::fabs(s[i])));
         }
+        return true;
     });
     return peaks;
 }
 
 SoundTrack readSoundTrack(const std::filesystem::path& file) {
     SoundTrack t;
-    readSound(file, [&](double start, const float* s, size_t count, size_t channels, unsigned rate) {
-        const size_t together = std::max(1u, (rate + 12000) / 24000);
-        t.rate = int(rate / together);
-        const size_t first = size_t(std::llround(start * rate));
-        if (const size_t end = (first + count) / together + 1; end > t.middle.size()) {
-            t.middle.resize(end);
-            t.side.resize(end);
-        }
-        for (size_t i = 0; i < count; i++) {
-            const float left = s[i * channels], right = channels > 1 ? s[i * channels + 1] : left;
-            t.middle[(first + i) / together] += (left + right) / float(2 * together);
-            t.side[(first + i) / together] += (left - right) / float(2 * together);
-        }
-    });
+    readSound(file, [&](double start, const float* s, size_t count, size_t channels, unsigned rate) { return addSound(t, start, s, count, channels, rate); });
     return t;
 }

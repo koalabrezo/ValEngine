@@ -32,6 +32,8 @@ public:
     void confine(Player& p) override { eye_ = p.pos + Vec3{0, 0, p.eye}, mind_.step(p, kStep); }
     void heard(const Vec3& from) override { mind_.shot(from); }
     void noise(const Vec3& at) override { mind_.noise(at); }
+    void bullet(const Vec3& from, const Vec3& dir) override;
+    void hit(size_t which) override;
     int number() const override { return streak_; }
     std::vector<std::pair<const char*, std::string>> columns() const override;
     bool over() const override { return ended() && sinceEnd_ > shown(); }
@@ -55,7 +57,9 @@ private:
         BotGun gun = BotGun::Vandal;
         bool alive = false, placed = false, fights = false;
         Instincts instincts;
+        UnderFire fire;
         Reaction reaction;
+        Peek peek;  // out of where it comes from
         Vec3 feet;
         float swings = 0;  // seconds it still goes on after seeing the player, before stopping to shoot
         float lost = 0, unseen = 0;  // seconds without fighting, and at the end without seeing the player
@@ -86,7 +90,7 @@ private:
     bool defusing_ = false;  // the player
     std::vector<Actor> actors_;  // by place in the list of the bots
     std::optional<size_t> last_, along_;  // along_: comes right behind the last one
-    Vec3 eye_;
+    Vec3 eye_, shooter_;  // shooter_: the feet of the player in the last shot
     float gap_ = 0, sinceEnd_ = 0;  // gap_: seconds until the next one
     float downAt_ = -1;  // when the explosion took the player, after the end
     End end_ = End::None;

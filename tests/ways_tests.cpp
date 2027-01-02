@@ -15,6 +15,31 @@ static TurnedZone zone(const Vec3& c, const Vec3& h) {
     return {{{1 / h.x, 0, 0}, {0, 1 / h.y, 0}, {0, 0, 1 / h.z}}, {-c.x / h.x, -c.y / h.y, -c.z / h.z}};
 }
 
+// Two bots to the same place: one knows all of its path, and the other finds the corners on the way. Returns the steps until both are there; 0 if
+// they ever were apart, or did not arrive.
+static int together(const World& m, const Ways& w, const Vec3& from, const Vec3& to, unsigned each, const MapCpu* map = nullptr) {
+    SpikeRun runs[2];
+    if (!runs[0].begin(w.walk(m, from, to), 1) || !runs[1].begin(w, m, w.begin(from, to), 1)) return 0;
+    MapUse use;
+    use.init(map, nullptr);
+    Bot bots[2];
+    for (Bot& b : bots) b.j.pos = from;
+    for (int i = 1; i < 60 * 128; i++) {
+        if (each && i % int(each) == 0 && runs[1].looks()) runs[1].look();
+        for (size_t k = 0; k < 2; k++) {
+            Bot& b = bots[k];
+            b.yaw = runs[k].faces(b.j.pos);
+            Command c = runs[k].move(b, kStep);
+            b.busy = use.step(k, b.j, b.yaw, c, m, true, kStep).busy;
+            stepMovement(b.j, c, {}, m, kStep);
+        }
+        const Vec3 d = bots[0].j.pos - bots[1].j.pos;
+        if (dot(d, d) > 0 || bots[0].yaw != bots[1].yaw || runs[0].there() != runs[1].there() || runs[0].stuck() != runs[1].stuck()) return 0;
+        if (runs[0].there()) return runs[0].stuck() || runs[1].looks() ? 0 : i;
+    }
+    return 0;
+}
+
 // Two floors that only a portal or a rope joins, and a bot that goes from one to the other on its own feet.
 static void links() {
     MapCpu map;
@@ -55,6 +80,7 @@ static void links() {
         s.path = w.walk(m, from, to);
         verifies(name, float(!s.path.empty() && !blockedAt(s, m, &map)), 1, 1);
         verifies("   and without them it cannot", float(blockedAt(s, m).has_value()), 1, 1);
+        verifies("   the same finding the corners on the way", float(together(m, w, from, to, 8, &map)), 128, 60 * 128);
     }
     // on the rope it forgets where it was going, as when it sees somebody
     MapUse use;
@@ -102,6 +128,14 @@ int main() {
     verifies("behind the wall it goes around it", w.detour(m, a + up, b + up), 1100, 1450);
     verifies("   and from beside its end, only a little", w.detour(m, {-300, 1000, 166}, {300, 900, 166}), 1, 150);
     verifies("from a closed room it is as far as it gets", w.detour(m, a + up, {1500, -1500, 166}), 6000, 6000);
+    const Vec3 corner{1900, 1900, 1}, far{-1900, -1900, 1}, ledge{-1750, 1750, 251};
+    verifies("finding the corners on the way, it goes the same way", float(together(m, w, a, b, 8)), 128, 60 * 128);
+    verifies("   also back", float(together(m, w, b, a, 8)), 128, 60 * 128);
+    verifies("   only when it gets to each one", float(together(m, w, far, corner, 0)), 128, 60 * 128);
+    verifies("   always far ahead", float(together(m, w, far, corner, 1)), 128, 60 * 128);
+    verifies("   and down from the ledge", float(together(m, w, ledge, b, 8)), 128, 60 * 128);
+    SpikeRun none;
+    verifies("   and nowhere when there is no way", float(none.begin(w, m, w.begin(a, {1500, -1500, 1}), 0)), 0, 0);
     std::printf("%d failed\n", failures);
     return failures;
 }

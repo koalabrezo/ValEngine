@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <stdexcept>
 
 // kTag, the version, "-" and, in base 64: how many bytes the drill has, their sum and the drill. The places are written as the way from the
@@ -13,7 +14,7 @@ namespace {
     constexpr int kVersion = 2;  // 2: bots that stand still
     constexpr const char* kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     constexpr float kCoordinate = 10, kAngle = 1000, kSeconds = 100, kFarthest = 1e6f;
-    constexpr size_t kLongestTitle = 63, kLongestMap = 32;
+    constexpr size_t kLongestTitle = 63, kLongestMap = 63, kLongestSite = 32;
     enum Has { Defense = 1, Planted = 2, Still = 4 };
     enum SpotHas { Crouched = 32, Opens = 64 };  // over the weapon
 
@@ -86,16 +87,23 @@ namespace {
         }
     };
 
+    // The name of a file, without its folder: a map put in the data folder by hand may have spaces and signs.
+    bool isMapName(const std::string& name) {
+        if (name.empty()) return true;
+        if (name.front() == ' ' || name.front() == '.' || name.back() == ' ' || name.back() == '.') return false;
+        return std::all_of(name.begin(), name.end(), [](unsigned char c) { return c >= 32 && c < 127 && !std::strchr("\\/:*?\"<>|", c); });
+    }
+
     DrillPlan readPlan(const std::string& bytes) {
         Reader r{bytes};
         DrillPlan p;
         const uint64_t has = r.count();
         p.still = has & Still;
         p.map = r.text(kLongestMap);
-        p.site = r.text(kLongestMap);
+        p.site = r.text(kLongestSite);
         p.title = r.text(kLongestTitle);
         // they go to a file where each line is a thing
-        if (!std::all_of(p.map.begin(), p.map.end(), [](unsigned char c) { return c < 128 && std::isalnum(c); })) throw std::runtime_error("bad map");
+        if (!isMapName(p.map)) throw std::runtime_error("bad map");
         std::erase_if(p.title, [](unsigned char c) { return c < 32 || c == 127; });
         p.seconds = int(r.count(10000));
         p.few = int(r.count(100));

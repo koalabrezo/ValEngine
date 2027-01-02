@@ -47,7 +47,9 @@ void RhythmStage::listSongs() {
         const auto changed = f->last_write_time(gone);
         if (gone) continue;
         const auto old = std::find_if(songs_.begin(), songs_.end(), [&](const Song& s) { return s.file == f->path() && s.changed == changed; });
-        if (old != songs_.end() && old->hasVideo) {
+        // one without its video is only read again when the video shows up, in its place or beside the beatmap
+        const auto videoCame = [&] { return std::filesystem::exists(old->video, gone) || std::filesystem::exists(f->path().parent_path() / old->video.filename(), gone); };
+        if (old != songs_.end() && (old->hasVideo || (old->error.empty() && !videoCame()))) {
             fresh.push_back(*old);
             continue;
         }

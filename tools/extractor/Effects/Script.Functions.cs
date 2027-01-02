@@ -32,19 +32,32 @@ sealed partial class Script {
         return x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4);
     }
 
+    static readonly bool traceCalls = Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") == "4";
+    // Function metadata is constant for an instruction. Arguments and the
+    // receiving object are still evaluated on every tick.
+    readonly Dictionary<EX_FinalFunction, (string Name, string? Package)> calls = new(ReferenceEqualityComparer.Instance);
+
+    (string, KismetExpression[], string?) Target(EX_FinalFunction f, Function caller) {
+        if (!calls.TryGetValue(f, out var target)) {
+            target = (f.StackNode.Name, f.StackNode.ResolvedObject?.Package?.Name);
+            calls.Add(f, target);
+        }
+        // For a built-in import the parser can report the caller's own package.
+        var package = f.StackNode.IsImport && target.Package == caller.Package ? "/Script" : target.Package;
+        return (target.Name, f.Parameters, package);
+    }
+
     object? Functions(KismetExpression e, object? from, Frame q) {
         if (e is EX_Context cx) return V(cx, q);
-        var (name, ps, package) = e switch { EX_FinalFunction f => (f.StackNode.Name, f.Parameters, f.StackNode.IsImport
-            && f.StackNode.ResolvedObject?.Package?.Name == q.F.Package
-            ? "/Script" /* the game's own function: the library says the package is the caller's */
-            : f.StackNode.ResolvedObject?.Package?.Name), EX_VirtualFunction f => (f.VirtualFunctionName.Text, f.Parameters,
+        var (name, ps, package) = e switch { EX_FinalFunction f => Target(f, q.F),
+            EX_VirtualFunction f => (f.VirtualFunctionName.Text, f.Parameters,
             null), _ => ("", Array.Empty<KismetExpression>(), null) };
         if (name == "") return Nd;
         object? P(int i) => i < ps.Length ? V(ps[i], q) : null;
         double? D(int i) => N(P(i));
         void Exits(int i, object? v) { if (i < ps.Length) Per(ps[i], v, q); }
         var owner = from as Thing;
-        if (Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") == "4")
+        if (traceCalls)
             // study
             Console.WriteLine(
                 $"   calls {q.F.S.Name}: {from}.{name}[{e.GetType().Name[3..]} {package}]({string.Join("; ", ps.Take(3).Select(x => V(x, q) is { } z ? z is double[] zs ? string.Join(",", zs) : z.ToString() : "null"))})");

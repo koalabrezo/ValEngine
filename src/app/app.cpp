@@ -2,6 +2,7 @@
 #include "game/modes/ranks.h"
 #include "game/ui/language.h"
 #include "app/hud_style.h"
+#include "engine/core/safe_file.h"
 #include "engine/render/shader.h"
 #include "engine/render/texture_detail.h"
 #include <algorithm>
@@ -58,7 +59,7 @@ int App::run(HINSTANCE instance) {
         // a crash ends the test instead of opening a Windows dialog; and whoever is using the computer comes first
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
         _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
-        SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+        SetPriorityClass(GetCurrentProcess(), test.polling > 0 ? NORMAL_PRIORITY_CLASS : BELOW_NORMAL_PRIORITY_CLASS);
     }
     if (options.preview) {
         std::error_code e;
@@ -66,6 +67,10 @@ int App::run(HINSTANCE instance) {
     }
     settingsFile = (options.preview ? dataFolder : options.exe.parent_path()) / "settings.ini";
     settings.windowed = options.preview;  // unless its own file says something else
+    if (!test.on && isLocked(settingsFile)) {
+        message(tr("settings.ini could not be read. The game opens with the standard settings, and keeps yours as they were."), "ValEngine", MB_ICONWARNING);
+        settingsFile.clear();  // nothing is saved over them
+    }
     if (!test.on) loadSettings(settings, settingsFile);
     else {
         settings.language = languageFor(test.language);  // reproducible screenshots and logs
@@ -124,7 +129,7 @@ int App::run(HINSTANCE instance) {
     restartBots();
     startReaders();
     connectCombat();
-    hands = !test.on || !test.keys.empty() || test.mouse || test.mouseDown;
+    hands = !test.on || !test.keys.empty() || test.mouse || test.mouseDown || test.polling > 0;
     startClock();
     startChat();
     startMods();
@@ -206,7 +211,7 @@ bool App::openWindow(HINSTANCE instance) {
     }
     ui.ready = true;
     if (isFirst && (!test.on || test.visible)) ShowWindow(window, test.on ? SW_SHOWNOACTIVATE : SW_SHOW);
-    if (isFirst && !test.on) SetForegroundWindow(window);
+    if (isFirst && (!test.on || test.polling > 0)) SetForegroundWindow(window);
     return true;
 }
 
@@ -376,11 +381,8 @@ bool App::frame() {
     power.update();
     limiter.waitFor(settings.frameLimit(ui.menuOpen, !ui.focused && !test.on, power.onBattery()));
     frameStart = now();
-    MSG m;
-    while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-        TranslateMessage(&m);
-        DispatchMessageW(&m);
-    }
+    ui.mouse.pump(!test.pollsUnbuffered);
+    measures.pumpMs = (now() - frameStart) * 1000;
     if (test.on) {
         ui.menuOpen = test.menu;
         ui.shopOpen = test.shop;
@@ -405,7 +407,9 @@ bool App::frame() {
     alive = life > 0;
     // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
     const bool isPlaying = playing();
+    const double keysStart = now();
     readKeys();
+    measures.keysMs = (now() - keysStart) * 1000;
     drillKeys();
     if (rhythm) {
         rhythm->update(dt, isPlaying && !ui.shopOpen, test.on ? test.volume : settings.musicVolume, settings);
@@ -488,7 +492,7 @@ bool App::frame() {
 
 // What is chosen in the menus is kept at once, and not only on the way out: whatever ends the game later does not take it back.
 void App::keepSettings() {
-    if (time < settingsAt) return;
+    if (settingsFile.empty() || time < settingsAt) return;  // empty: what was there could not be read, and is kept
     const bool wasOpen = std::exchange(settingsOpen, ui.menuOpen);
     if (!ui.menuOpen && !wasOpen) return;
     settingsAt = time + 1;
@@ -500,8 +504,9 @@ void App::close() {
     if (ui.ready) chatMatch();
     sound.muteAll();
     closeMods();
-    if (!ui.unattended) ClipCursor(nullptr);
-    const bool saved = test.on || saveSettings(settings, settingsFile);
+    cursor.release(window);
+    if (test.pollsAsBefore) ClipCursor(nullptr);
+    const bool saved = test.on || settingsFile.empty() || saveSettings(settings, settingsFile);
     if (!saved) message(tr("Could not save the settings."), "ValEngine", MB_ICONWARNING);
     ui.ready = false;
     rhythm.reset();  // its canvas uses the interface

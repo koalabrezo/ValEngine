@@ -129,8 +129,7 @@ sealed partial class Script {
             return n.EndsWith("Color") && char.IsDigit(n[^6]) ? (double)(n[^6] - '0') : 0.0;
         if (!lists.TryGetValue(which, out var l)) {
             l = null;
-            if (game.Files.Keys.FirstOrDefault(k => k.EndsWith("/" + which + ".uasset",
-                StringComparison.OrdinalIgnoreCase)) is {} f && game.TryLoadPackage(f[..^".uasset".Length], out var p)
+            if (AssetNames.Find(game, which) is {} f && game.TryLoadPackage(f[..^".uasset".Length], out var p)
                 && p.GetExports().OfType<UEnum>().FirstOrDefault() is {} u) {
                 l = [];
                 foreach (var (a, b) in u.Names) l.TryAdd(a.Text, b);
@@ -243,8 +242,8 @@ sealed partial class Script {
         if (ms.Length == 0 || Stats.Inheritance(ms[^1]) is not { Count: > 0 } h || ms[^1].Class?.Package?.Name is not {} pk)
             return null;
         var c = Open(pk);
-        var r = new Thing("Comp") { Name = n, C = new Category { Levels = c.Levels, F = c.F, Names = c.Names,
-            Defaults = [.. ms, .. h, .. c.Defaults] } };
+        var r = new Thing("Comp") { Name = n, C = new Category {
+            Levels = c.Levels, F = c.F, ByName = c.ByName, Names = c.Names, Defaults = [.. ms, .. h, .. c.Defaults] } };
         r.V["owner"] = owner;
         return r;
     }
