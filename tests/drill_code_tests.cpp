@@ -10,7 +10,8 @@ static void verifies(const char* name, bool ok) {
     failures += !ok;
 }
 
-static bool near(const Vec3& a, const Vec3& b) { return std::fabs(a.x - b.x) < .06f && std::fabs(a.y - b.y) < .06f && std::fabs(a.z - b.z) < .06f; }
+// places travel in centimeters: half of one is the most that rounding moves them
+static bool near(const Vec3& a, const Vec3& b) { return std::fabs(a.x - b.x) < .51f && std::fabs(a.y - b.y) < .51f && std::fabs(a.z - b.z) < .51f; }
 
 static bool same(const DrillPlan& a, const DrillPlan& b) {
     bool r = a.title == b.title && a.site == b.site && a.map == b.map && near(a.start, b.start) && std::fabs(a.yaw - b.yaw) < .001f && a.defense == b.defense
@@ -62,7 +63,10 @@ int main(int argc, char** argv) {
     calm.spike.reset();
     calm.still = true;
     verifies("bots that stand still come back so", readDrillCode(writeDrillCode(calm), q, why) && same(calm, q));
-    verifies("   and only their code needs the new version", writeDrillCode(calm).starts_with("VALDRILL2-") && code.starts_with("VALDRILL1-"));
+    verifies("a code names its map and its site in plain words", code.starts_with("VALDRILL3-Triad-C-") && writeDrillCode(calm).starts_with("VALDRILL3-Triad-C-"));
+    const std::string older = "VALDRILL1-iwFoVl0rAAZBc2NlbnQBQhBBc2NlbnQgQiBkZWZhdWx0PGRkm4MC/aAE0A+3IggOALsT1bADANgjDgDkE6yOAQC7GQ4AnL0Bt4cCANItDgD/kgL0FQC/Aw4A7xUXAJMwTgChxwK3vAH7INwTglSvGx5OAPywBdx4nECqIvlHmSsATgDHcO+qAp8fnhqlKeYDAA";
+    verifies("a code of an older version is still read", readDrillCode(older, q, why) && q.map == "Ascent" && q.site == "B" && q.title == "Ascent B default"
+        && q.spots.size() == 8 && q.seconds == 60 && std::fabs(q.start.x + 1659.f) < .06f);
     verifies("with a message around it", readDrillCode("look at this: " + code + "\nnice one", q, why) && same(p, q));
     verifies("with words right after it", readDrillCode(code + " nice one", q, why) && same(p, q));
     std::string broken = code;
@@ -76,7 +80,7 @@ int main(int argc, char** argv) {
         return !readDrillCode(text, kept, why) && !why.empty() && same(kept, d);
     };
     verifies("refuses what is not a code", refused("hello") && refused("") && refused("VALDRILL") && refused("VALDRILL1-"));
-    verifies("refuses one of a newer version", refused("VALDRILL3-" + code.substr(10)) && why.find("newer") != std::string::npos);
+    verifies("refuses one of a newer version", refused("VALDRILL4-" + code.substr(10)) && why.find("newer") != std::string::npos);
     bool all = true;
     for (size_t n = 0; n < code.size(); n++) all &= refused(code.substr(0, n));
     verifies("refuses one cut anywhere", all);
