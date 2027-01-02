@@ -4,8 +4,13 @@
 #pragma once
 #include "game/drills/awareness.h"
 #include "game/drills/walker.h"
+#include <functional>
 #include <optional>
+#include <queue>
 #include <random>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 // How far up or down to look, from there and to that side, to be at the height of the head of who walks there.
 float headLevel(const World& world, const Vec3& eyes, float yaw);
@@ -23,7 +28,7 @@ public:
     // yaw, pitch: where it looks when it knows nothing. It takes a moment to turn, longer for what another one tells it.
     void watch(Bot& b, const Awareness& mind, const Vec3& eyes, float yaw, float pitch, bool looks, bool goes = false);  // goes: on its way to the player
     bool warned() const { return aim_.has_value(); }
-    int place() const { return aim_ ? place_ : -1; }  // of the ways: where it takes the player to be
+    int place() const { return aim_ || search_ ? place_ : -1; }  // of the ways: where it takes the player to be
     std::optional<Awareness::Kind> noticed() { return std::exchange(noticed_, std::nullopt); }  // once, when it takes notice
     // The steps while it fights; one that is crouched, behind something low, stays there.
     Command fight(const Bot& b, const World& world, bool crouched, float dt);
@@ -32,9 +37,19 @@ public:
     void calm() { began_ = false; }  // the fight is over
 private:
     bool open(const Bot& b, const World& world, const Vec3& right, float side) const;  // room to step to that side
-    std::optional<Vec3> opening(const Awareness& mind, const Vec3& eyes, float yaw) const;
+    void seekFrom(const Vec3& eyes, float yaw);
+    bool seek(const Awareness& mind);
     // Of who walks: where it will see the player in a moment, past the corner it is coming out of; or, on its way to them, along that way.
     std::optional<Vec3> ahead(const Awareness& mind, const Vec3& eyes, const Vec3& vel, bool goes) const;
+    struct Search {
+        int place = -1, tried = 0;
+        Vec3 eyes;
+        float yaw = 0, first = 1e9f, least = 1e9f;
+        std::priority_queue<std::pair<float, int>, std::vector<std::pair<float, int>>, std::greater<>> next;
+        std::unordered_map<int, float> walked;
+        std::optional<Vec3> best;
+    };
+    std::optional<Search> search_;
     std::optional<Vec3> aim_;
     std::optional<Awareness::Kind> noticed_;
     int pending_ = 0, knows_ = 0;  // numbers of the news: the one it is about to take notice of, and the last one it did

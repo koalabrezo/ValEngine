@@ -1,9 +1,6 @@
 #include "game/drills/instincts.h"
 #include <algorithm>
 #include <cmath>
-#include <functional>
-#include <queue>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -65,44 +62,52 @@ void Instincts::begin(std::mt19937& rng) {
     step_ = rng() % 16;
 }
 
-// Where the player would come into sight from the place they should be in: that place or, whichever way they go from it, the first point
-// that can be seen from here, through a window as well as through a door. Empty when it is behind a wall on the side the bot already
-// watches, with nothing better to look at.
-std::optional<Vec3> Instincts::opening(const Awareness& mind, const Vec3& eyes, float yaw) const {
+// Begins to look for where the player would come into sight from the place they should be in; seek does it, a little each step.
+void Instincts::seekFrom(const Vec3& eyes, float yaw) {
+    search_.emplace();
+    search_->place = place_;
+    search_->eyes = eyes;
+    search_->yaw = yaw;
+    search_->walked[place_] = 0;
+    search_->next.push({0.f, place_});
+}
+
+// That place or, whichever way they go from it, the first point that can be seen from here, through a window as well as through a door.
+// Empty when it is behind a wall on the side the bot already watches, with nothing better to look at. true: it is over, and aim_ has it.
+bool Instincts::seek(const Awareness& mind) {
     constexpr float kFar = 9000, kAround = 2200, kClose = 80, kBit = 350;  // cm of walking; kBit: as good as the nearest one
-    constexpr size_t kMost = 1200;
+    constexpr int kMost = 1200, kEach = 32;  // places, each with a ray: in all, and in one step
+    Search& s = *search_;
     const World& world = mind.world();
     const Ways& ways = mind.ways();
-    const Vec3 up{0, 0, kEyes}, at = ways.at(place_) + up;
-    if (world.isOpen(eyes, at)) return at;
+    const Vec3 up{0, 0, kEyes}, at = ways.at(s.place) + up, eyes = s.eyes;
+    const auto ends = [&](const std::optional<Vec3>& p) { return aim_ = p, true; };
+    if (!s.tried && world.isOpen(eyes, at)) return ends(at);
     const Vec3 to = eyes - up;  // of two that are as near, the one on their way here
     const auto flat = [](const Vec3& p, const Vec3& q) { return std::hypot(p.x - q.x, p.y - q.y); };
-    std::priority_queue<std::pair<float, int>, std::vector<std::pair<float, int>>, std::greater<>> next;
-    std::unordered_map<int, float> walked{{place_, 0.f}};
-    next.push({0.f, place_});
-    std::optional<Vec3> best;
-    float first = 1e9f, least = 1e9f;
-    for (size_t tried = 0; !next.empty() && tried < kMost; tried++) {
-        const auto [far, i] = next.top();
-        next.pop();
-        if (far > std::min(kAround, first + kBit)) break;
-        if (far > walked[i]) continue;
+    for (int n = 0; !s.next.empty() && s.tried < kMost; n++) {
+        if (n == kEach) return false;
+        const auto [far, i] = s.next.top();
+        s.next.pop();
+        if (far > std::min(kAround, s.first + kBit)) break;
+        s.tried++;
+        if (far > s.walked[i]) continue;
         if (const Vec3 p = ways.at(i) + up; flat(p, eyes) > kClose && world.isOpen(eyes, p)) {
-            first = std::min(first, far);
-            if (const float worth = far + flat(p, to) * .5f; worth < least) least = worth, best = p;
+            s.first = std::min(s.first, far);
+            if (const float worth = far + flat(p, to) * .5f; worth < s.least) s.least = worth, s.best = p;
             continue;  // past it they are already in sight
         }
         for (int k : ways.around(i)) {
             const float then = far + flat(ways.at(i), ways.at(k));
-            if (const auto known = walked.find(k); known == walked.end() || then < known->second - .01f) walked[k] = then, next.push({then, k});
+            if (const auto known = s.walked.find(k); known == s.walked.end() || then < known->second - .01f) s.walked[k] = then, s.next.push({then, k});
         }
     }
-    if (best) return best;
-    for (int i : ways.route(place_, ways.nearest(eyes - up), kFar))
-        if (const Vec3 p = ways.at(i) + up; away(p - eyes) > kClose && world.isOpen(eyes, p)) return p;
-    if (const auto beside = comesOut(world, eyes, at)) return beside;
-    if (std::fabs(std::remainder(std::atan2(at.y - eyes.y, at.x - eyes.x) - yaw, 6.2831853f)) < kView) return {};
-    return towards(world, eyes, at);
+    if (s.best) return ends(s.best);
+    for (int i : ways.route(s.place, ways.nearest(eyes - up), kFar))
+        if (const Vec3 p = ways.at(i) + up; away(p - eyes) > kClose && world.isOpen(eyes, p)) return ends(p);
+    if (const auto beside = comesOut(world, eyes, at)) return ends(beside);
+    if (std::fabs(std::remainder(std::atan2(at.y - eyes.y, at.x - eyes.x) - s.yaw, 6.2831853f)) < kView) return ends({});
+    return ends(towards(world, eyes, at));
 }
 
 std::optional<Vec3> Instincts::ahead(const Awareness& mind, const Vec3& eyes, const Vec3& vel, bool goes) const {
@@ -127,6 +132,7 @@ void Instincts::watch(Bot& b, const Awareness& mind, const Vec3& eyes, float yaw
         noticed_.reset();
         pending_ = knows_;
         aimedAt_ = place_ = -1;
+        search_.reset();
     } else if (news->number != pending_ && news->number != knows_) {
         const Vec3 d = news->at - eyes;
         const bool hears = away(d) < news->reach && std::fabs(d.z) < kFloor;
@@ -146,13 +152,20 @@ void Instincts::watch(Bot& b, const Awareness& mind, const Vec3& eyes, float yaw
     }
     if (++step_ % 16 == 0 && news && place_ >= 0) {
         place_ = mind.expected(place_);
-        if (place_ < 0) aim_.reset(), aimedAt_ = -1;
+        if (place_ < 0) aim_.reset(), search_.reset(), aimedAt_ = -1;
         else if (place_ != aimedAt_ || away(eyes - aimedFrom_) > kMoves) {
-            aim_ = ahead(mind, eyes, b.j.vel, goes);
-            if (!aim_) aim_ = opening(mind, eyes, yaw);
-            aimedAt_ = place_;
-            aimedFrom_ = eyes;
+            if (const auto next = ahead(mind, eyes, b.j.vel, goes)) {
+                aim_ = next;
+                search_.reset();
+                aimedAt_ = place_;
+                aimedFrom_ = eyes;
+            } else if (!search_) seekFrom(eyes, yaw);  // one that began goes on to its end, or who walks would never finish it
         }
+    }
+    if (search_ && seek(mind)) {
+        aimedAt_ = search_->place;
+        aimedFrom_ = search_->eyes;
+        search_.reset();
     }
     if (!aim_) {
         b.faces = yaw;

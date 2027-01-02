@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <iterator>
 #include <set>
 #include <string>
 #include <tuple>
@@ -491,22 +492,36 @@ void Bots::suspect(Bot& b, const World& m, const Player& player, float dt) {
     b.guessIn = .1f + .25f * u(rng_);
 }
 
-// Whether any of it is in sight from there: its weapon, its arms or what the bullets hit.
-bool Bots::shows(const Bot& b, const World& m, const Vec3& eye) const {
+// Which of these points is in sight, or -1. The last one goes first, and without it only a few are tried each time: most of the bots are behind
+// a wall, where every ray is for nothing. When the last one is lost, all of them are.
+template <class Open> static int inSight(Bot::Scan& s, int points, int few, const Open& open) {
+    if (s.at >= 0) {
+        if (open(s.at)) return s.at;
+        s.at = -1;
+        few = points;
+    }
+    for (int k = 0; k < few; k++) {
+        const int i = s.next;
+        s.next = (i + 1) % points;
+        if (open(i)) return s.at = i;
+    }
+    return -1;
+}
+
+// Whether any of it is in sight from there: its weapon, its arms or its body.
+bool Bots::shows(Bot& b, const World& m, const Vec3& eye) const {
+    struct Part { float ahead, side, up; };  // cm, cm and how much of its height
+    // the weapon; the arms, wider than what the bullets hit; the body, from the shoulders
+    static constexpr Part kParts[] = {{45, 0, .76f}, {0, 34, .7f}, {0, -34, .7f}, {75, 0, .76f}, {0, 16, .8f}, {0, -16, .8f}, {0, 8, .93f}, {0, -8, .93f},
+        {0, 0, .93f}, {0, 16, .6f}, {0, -16, .6f}, {0, 0, .7f}, {0, 15, .45f}, {0, -15, .45f}, {0, 10, .25f}, {0, -10, .25f}, {0, 10, .08f}, {0, -10, .08f}};
+    constexpr int kFew = 5;
     const Vec3 d = eye - b.j.pos, ahead{std::cos(b.yaw), std::sin(b.yaw), 0};
     const float away = std::max(1.f, std::hypot(d.x, d.y));
     const Vec3 right{-d.y / away, d.x / away, 0};
-    for (const float far : {45.f, 75.f})  // the weapon
-        if (m.sees(eye, b.j.pos + ahead * far + Vec3{0, 0, b.j.height * .76f})) return true;
-    for (const float side : {34.f, -34.f})  // the arms, wider than what the bullets hit
-        if (m.sees(eye, b.j.pos + right * side + Vec3{0, 0, b.j.height * .7f})) return true;
-    const auto o = bones(b, 1);
-    for (const Hitbox& c : skeleton.boxes) {
-        const Vec3 at = (transformPoint(c.a, o[size_t(c.bone)]) + transformPoint(c.b, o[size_t(c.bone)])) * .5f;
-        for (const float side : {0.f, .8f, -.8f})
-            if (m.sees(eye, at + right * (side * c.radius))) return true;
-    }
-    return false;
+    return inSight(b.partSeen, int(std::size(kParts)), kFew, [&](int i) {
+        const Part& p = kParts[i];
+        return m.sees(eye, b.j.pos + ahead * p.ahead + right * p.side + Vec3{0, 0, b.j.height * p.up});
+    }) >= 0;
 }
 
 // Whether it sees the player. In the drills any part of the body is enough, as it is for the player: a shoulder out of a corner gives them away.
@@ -525,13 +540,12 @@ void Bots::spot(Bot& b, const World& m, const Player& player) const {
     const Vec3 right{-d.y / away, d.x / away, 0};
     if (!b.seesPlayer && rules.lifelike) {
         const float chest = player.height * .68f, belly = player.height * .5f;
-        for (const Vec3& p : {Vec3{0, 0, chest}, right * kShoulder + Vec3{0, 0, chest}, right * -kShoulder + Vec3{0, 0, chest},
-                 right * kShoulder + Vec3{0, 0, belly}, right * -kShoulder + Vec3{0, 0, belly}, Vec3{0, 0, player.height * .25f}, Vec3{0, 0, player.height * .08f}})
-            if (m.sees(from, player.pos + p)) {
-                b.seesPlayer = b.headHidden = true;
-                b.sight = p;
-                break;
-            }
+        const Vec3 body[] = {Vec3{0, 0, chest}, right * kShoulder + Vec3{0, 0, chest}, right * -kShoulder + Vec3{0, 0, chest},
+                 right * kShoulder + Vec3{0, 0, belly}, right * -kShoulder + Vec3{0, 0, belly}, Vec3{0, 0, player.height * .25f}, Vec3{0, 0, player.height * .08f}};
+        if (const int i = inSight(b.bodySeen, int(std::size(body)), 3, [&](int k) { return m.sees(from, player.pos + body[k]); }); i >= 0) {
+            b.seesPlayer = b.headHidden = true;
+            b.sight = body[i];
+        }
     }
     if (!rules.lifelike) return;
     if (b.dozes || away > kFarthest) {
@@ -545,14 +559,7 @@ void Bots::spot(Bot& b, const World& m, const Player& player) const {
         return;
     }
     // some of it is in sight of the player, its eyes are not: whoever holds the corner knows
-    // Behind a wall, where most of them are, every ray of shows is for nothing: there it only looks again after a moment.
-    constexpr float kAgain = 4 * kLooks;
-    b.showsIn = std::max(0.f, b.showsIn - kLooks);
-    bool part = false;
-    if (!b.seesPlayer && turned < kCorner && b.showsIn <= 0) {
-        part = shows(b, m, eye);
-        if (!part) b.showsIn = kAgain;
-    }
+    const bool part = !b.seesPlayer && turned < kCorner && shows(b, m, eye);
     // out of where it looks it takes longer to notice, and nothing is noticed behind it
     if (turned >= kView && turned < kCorner && (b.seesPlayer || part) && (turned < kSide || away < kCornerFar)) {
         b.aside += kLooks;

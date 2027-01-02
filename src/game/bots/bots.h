@@ -73,7 +73,8 @@ struct Bot {
     float aside = 0;  // lifelike: seconds with the player in sight, or seeing some of it, out of where it looks
     float lowers = 0;  // seconds it stays low, to see under what covers its eyes
     float leans = 0, shown = 0;  // lifelike: the side to step to, when a part of it is out of a corner that its eyes do not clear; seconds like that
-    float showsIn = 0;  // seconds until it asks again whether a part of it shows
+    struct Scan { int at = -1, next = 0; };  // of some points: the one in sight, and the next one to try
+    Scan partSeen, bodySeen;  // of its own that the player sees, and of the player that it sees
     bool headHidden = false;  // sees the player, but not their eyes
     Vec3 sight;  // then, what it sees of them, from their feet
     bool seesPlayer = false, aimsAtHead = false, blocked = false, shooting = false;
@@ -254,7 +255,7 @@ private:
     void snipe(Bot& b, const World& m, const Player& player, float dt);
     bool reaches(const World& m, const Vec3& from, const Vec3& dir, float away, BotGun gun) const;
     void spot(Bot& b, const World& m, const Player& player) const;
-    bool shows(const Bot& b, const World& m, const Vec3& eye) const;  // any of its hitboxes, or its weapon, from there
+    bool shows(Bot& b, const World& m, const Vec3& eye) const;  // its body or its weapon, from there
     Vec3 exposed(const World& m, const Vec3& from, const Player& player, BotGun gun) const;
     void wonder(Bot& b, const World& m, const Vec3& eye, float dt);
     void suspect(Bot& b, const World& m, const Player& player, float dt);
