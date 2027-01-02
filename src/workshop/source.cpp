@@ -14,30 +14,23 @@ namespace {
         return std::all_of(s.begin(), s.end(), [&](char c) { return isPlain(static_cast<unsigned char>(c)) || std::string(others).find(c) != std::string::npos; });
     }
 
-    // A name of the internet: not a number, which may be the router or another device of the house, nor the names that networks give to their own.
-    // A name that leads to one of them gets nothing either: it would need a certificate for that name.
-    bool isPublic(std::string host) {
-        host = host.substr(0, host.find(':'));
-        std::transform(host.begin(), host.end(), host.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-        const size_t dot = host.find_last_of('.');
-        if (dot == std::string::npos || dot + 1 == host.size() || !std::isalpha(static_cast<unsigned char>(host[dot + 1]))) return false;
-        const std::string last = host.substr(dot + 1);
-        for (const char* own : {"localhost", "local", "localdomain", "lan", "home", "internal", "intranet", "corp", "private", "arpa"})
-            if (last == own) return false;
-        return true;
-    }
-
-    // https://host[:port]/path, with nothing that could be read in two ways: no user, no control characters, no backslash.
+    // Only files that GitHub keeps: whoever publishes is not told who reads them, and nothing leads to another server or to a device of the house.
+    // Its pages (github.io) are out, since they may send to the server of their owner. local: also this computer.
     bool isAddress(const std::string& url, bool local) {
-        size_t at = 0;
-        if (url.starts_with("https://")) at = 8;
-        else if (local && url.starts_with("http://127.0.0.1:")) at = 7;
-        else return false;
+        static const std::string kGitHub = "https://github.com/", kRaw = "https://raw.githubusercontent.com/";
         if (url.size() > 1000) return false;
-        const size_t end = url.find('/', at);
-        if (end == std::string::npos || end == at) return false;
-        const std::string host = url.substr(at, end - at);
-        return (at == 7 || isPublic(host)) && onlyHas(host, ".-:") && onlyHas(url.substr(end), "/._~%-+=&?,;:@!$'()*");
+        if (local && url.starts_with("http://127.0.0.1:")) {
+            const size_t end = url.find('/', 17);
+            return end != std::string::npos && onlyHas(url.substr(17), "/._~%-+=&?");
+        }
+        const bool raw = url.starts_with(kRaw);
+        if (!raw && !url.starts_with(kGitHub)) return false;
+        const std::string path = url.substr((raw ? kRaw : kGitHub).size());
+        if (!onlyHas(path, "/._~%-+=&?") || path.find("..") != std::string::npos || path.find("%2e") != std::string::npos || path.find("%2E") != std::string::npos) return false;
+        const size_t owner = path.find('/'), name = owner == std::string::npos ? owner : path.find('/', owner + 1);
+        if (name == std::string::npos || !isId(path.substr(0, owner)) || !isId(path.substr(owner + 1, name - owner - 1))) return false;
+        const std::string rest = path.substr(name + 1);
+        return raw || rest.starts_with("releases/download/") || rest.starts_with("releases/latest/download/") || rest.starts_with("raw/");
     }
 
     // Beside the list, or anywhere else when it is whole.
@@ -85,7 +78,7 @@ std::string addressOf(const std::string& typed, bool local) {
             return "https://github.com/" + owner + '/' + name + "/releases/latest/download/workshop.json";
         }
     }
-    // a website: its list is at the top of it
+    // the address of a list itself, or of its folder
     if (const size_t at = s.find('/', s.find("://") + 3); at == std::string::npos) s += "/workshop.json";
     else if (s.back() == '/') s += "workshop.json";
     else if (!s.substr(0, s.find('?')).ends_with(".json")) s += "/workshop.json";
@@ -134,9 +127,9 @@ std::optional<List> readList(const std::string& json, const std::string& address
         i.author = clean(j["author"].text, kLongestAuthor);
         i.about = clean(j["about"].text, kLongestAbout, true);
         if (!isId(i.id) || i.title.empty() || std::any_of(r.items.begin(), r.items.end(), [&](const Item& o) { return o.id == i.id; })) continue;
-        i.cover = near(address, j["cover"].text, local);
+        if (withSongs) i.cover = near(address, j["cover"].text, local);
         for (const Json& p : j["pictures"].list)
-            if (const std::string url = near(address, p.text, local); !url.empty() && i.pictures.size() < kMostPictures) i.pictures.push_back(url);
+            if (const std::string url = near(address, p.text, local); withSongs && !url.empty() && i.pictures.size() < kMostPictures) i.pictures.push_back(url);
         if (isVotePage(j["vote"].text)) {
             const auto count = [&](const char* name) { return int(std::clamp(j[name].number, 0., 1e6)); };
             i.vote = j["vote"].text;
@@ -158,6 +151,7 @@ std::optional<List> readList(const std::string& json, const std::string& address
                 i.parts = int(plan.spots.size());
             }
         } else if (kind == "song") {
+            if (!withSongs) continue;
             i.file = fileOf(j["file"], address, kLongestSong, local);
             i.video = fileOf(j["video"], address, kLargestVideo, local);
             if (i.file.url.empty() || i.video.url.empty()) continue;

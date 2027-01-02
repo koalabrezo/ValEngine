@@ -14,7 +14,7 @@ namespace fs = std::filesystem;
 namespace workshop {
 
 namespace {
-    const std::string kHere = "https://here.invalid/";  // in place of wherever it ends up
+    const std::string kHere = "https://github.com/here/here/releases/latest/download/";  // in place of wherever it ends up
 
     std::string nameOf(const std::string& url) { return url.starts_with(kHere) ? url.substr(kHere.size()) : ""; }
 

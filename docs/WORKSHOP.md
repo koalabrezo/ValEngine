@@ -1,12 +1,13 @@
 # Workshop
 
-The WORKSHOP page of the menu shows what other people publish: drills and songs, with pictures and a description. The project hosts nothing and has no list of its own.
-Everybody puts theirs wherever they want, and the player adds the links. A website can gather the ones of many people, and it is one more link.
+The WORKSHOP page of the menu shows the drills that other people publish, with a description. Songs and pictures are not read, shown nor published yet: they wait for a
+closed place where a file made by a stranger can be opened. What this page says of them is the format they will have. The project hosts nothing and has no list of its own.
+Everybody keeps theirs in a repository of GitHub, and the player adds the links. A list can gather the ones of many people, and it is one more link.
 
 ## Publishing
 
-1. In **WORKSHOP > PUBLISH**, tick one or several drills and songs, press **CONTINUE**, add pictures and press **PUT IN THE FOLDER**. Several at a time share the
-   author, the description and the pictures, and each one can have its own later. It all goes to `my workshop`,
+1. In **WORKSHOP > PUBLISH**, tick one or several drills, press **CONTINUE** and press **PUT IN THE FOLDER**. Several at a time share the
+   author and the description, and each one can have its own later. It all goes to `my workshop`,
    beside the game.
 2. Create a public repository of GitHub, with your usual account.
 3. In it, make a release and put **every file** of the folder in it.
@@ -14,12 +15,12 @@ Everybody puts theirs wherever they want, and the player adds the links. A websi
 
 When you are done, press **IT IS DONE** in PUBLISH: from then on the game knows what is online.
 
-For a new version, PUBLISH says what changed since you published it. Tick it and press **UPDATE**: the name, the description and the pictures stay, and
+For a new version, PUBLISH says what changed since you published it. Tick it and press **UPDATE**: the name and the description stay, and
 **CHANGE ITS DETAILS** opens them as they are. Then **TO PUT ONLINE** lists the files that changed, and **OPEN THE FOLDER** has them selected. Edit your latest release,
 delete from it the files with those names and drop the new ones. Another release works too, with **all** the files: only the latest one is read. Who is subscribed is told of it.
 What the game remembers of this is in `local/published.json`, never in the folder.
 
-Releases of GitHub are free, with up to 2 GB for each file and without a limit of downloads. Any other place with HTTPS works too. A video in H.264 at 720p is enough.
+Releases of GitHub are free, with up to 2 GB for each file and without a limit of downloads. The game reads nothing from anywhere else.
 Publish only what you made or may share. Nothing read from VALORANT can go, so neither do the `.map` files: a drill is played on the map read from each one's game.
 
 ## Votes
@@ -30,16 +31,14 @@ only reads the numbers, and never votes by itself. A list can say whatever it wa
 ## Playing
 
 - **SUBSCRIBE** downloads one thing. When its author publishes another version, the game says so and waits for **UPDATE**; **UPDATES BY ITSELF**, in SUBSCRIBED, is off
-  until you choose it. Nothing else is downloaded, besides the lists and the pictures that are seen.
-- A drill goes with yours. If you change it, its next version goes beside it. A song is in the rhythm mode, and EDIT A COPY makes one that is yours.
-- The songs go in `workshop`, with 5 GB at most unless you say another limit. When there is no more room, the videos played the longest ago are deleted first, except the ones
-  with **KEEP** and the one that plays. The song stays in the list and its video comes back with a click. What you made is never touched.
+  until you choose it. Nothing else is downloaded, besides the lists.
+- A drill goes with yours. If you change it, its next version goes beside it.
 - **LINKS > Open the Links of Websites** lets the button of a website open the game. It only shows the thing, and asks before adding a new link.
 
 ## workshop.json
 
-It is next to the files it names. `github.com/name/repository` means `https://github.com/name/repository/releases/latest/download/workshop.json`; another website, the
-`workshop.json` in that address.
+It is next to the files it names. `github.com/name/repository` means `https://github.com/name/repository/releases/latest/download/workshop.json`. A file of a repository works too,
+as `https://raw.githubusercontent.com/name/repository/main/workshop.json`.
 
 ```json
 {
@@ -57,7 +56,7 @@ It is next to the files it names. `github.com/name/repository` means `https://gi
 ```
 
 - `id`: letters, numbers, `.`, `_` and `-`, up to 100. The same one is the same thing: with another `code` or `sha256`, it is a new version.
-- Addresses are beside the list, or whole ones with HTTPS.
+- Addresses are beside the list, or whole ones of GitHub: a file of a release, or of a repository.
 - `sources`: other lists, up to 50, shown with this one. The ones of those are not read.
 - `vote`, `votes`, `against`, `week` and `updated`: the issue of GitHub where one votes, the votes for and against, the ones for it in seven days, and when it changed, in seconds.
   A website writes them; all of them may be missing.
@@ -65,17 +64,17 @@ It is next to the files it names. `github.com/name/repository` means `https://gi
 
 ## What the game does not trust
 
-Only HTTPS, and only names of the internet: no numbers and no names of a local network, such as the router. A list or a picture that takes more than a minute is given up.
+Only files that GitHub keeps, over HTTPS: whoever publishes is not told who reads them, and no address leads to another server or to a device of the local network. Pages of
+`github.io` are not accepted, since they may send to the server of their owner. A list or a picture that takes more than a minute is given up.
 The lists that one recommends have 2000 things at most, all together. A list has 2 MB at most, a picture 1 MB, a beatmap 1 MB and a video 500 MB. A song is only kept if its size and SHA-256 are the ones of the list, and its video is an MP4.
-Files get names made by the game, and a beatmap loses any path it had. Nothing that comes is ever run. Who has a link sees the address of who reads it, as any website,
-and the page says so.
+Files get names made by the game, and a beatmap loses any path it had. Nothing that comes is ever run.
 
 ## A website
 
-Any website that serves a `workshop.json` with whole addresses is a marketplace. Its button is a link like this, with both values escaped:
+A website can show what there is, with its list and its files in GitHub. Its button is a link like this, with both values escaped:
 
 ```
-valengine://workshop?source=https%3A%2F%2Fexample.org%2Fworkshop.json&item=night-drive
+valengine://workshop?source=github.com%2Fname%2Frepository&item=night-drive
 ```
 
 ## The code and its tests

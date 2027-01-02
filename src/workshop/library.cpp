@@ -250,7 +250,7 @@ Library::View Library::view() const {
 
 std::string Library::add(const std::string& typed) {
     const std::string a = addressOf(typed, s_->local);
-    if (a.empty()) return trLater("This is not a link to a workshop. It is like github.com/name/repository, or the address of a website.");
+    if (a.empty()) return trLater("This is not a link to a workshop. It is like github.com/name/repository: only GitHub is accepted.");
     {
         const std::lock_guard lock(s_->mutex);
         if (std::any_of(s_->sources.begin(), s_->sources.end(), [&](const Source& x) { return x.address == a; })) return trLater("You already have it.");

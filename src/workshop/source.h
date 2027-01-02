@@ -10,6 +10,10 @@ namespace workshop {
 inline constexpr uint64_t kLargestList = 2 << 20, kLargestPicture = 1 << 20, kLargestVideo = 500 << 20;
 inline constexpr size_t kMostItems = 2000, kMostSources = 50;
 
+// Songs, and the pictures of everything, would have Windows open inside the game a video or a JPEG made by a stranger. Until there is a closed place for that,
+// they are not read, shown nor published: only drills, which are a text that the game checks. The tests turn it on.
+inline bool withSongs = false;
+
 struct File {
     std::string url, sha256;  // in small letters
     uint64_t size = 0;
@@ -43,7 +47,7 @@ struct List {
     std::vector<std::string> sources;  // other lists that this one recommends
 };
 
-// What the player writes, as the address of a list: a repository of GitHub, whose latest release has it, or the address itself. Empty: it is neither.
+// What the player writes, as the address of a list: a repository of GitHub, whose latest release has it, or the address of a list that GitHub keeps. Empty: it is neither.
 // local: also http, of this computer, for tests and for who develops.
 std::string addressOf(const std::string& typed, bool local = false);
 std::optional<List> readList(const std::string& json, const std::string& address, bool local = false);  // none: it is not a list

@@ -9,6 +9,7 @@
 
 using workshop::Item;
 using workshop::Kind;
+using workshop::withSongs;
 using Entry = workshop::Library::Entry;
 using State = workshop::Library::State;
 
@@ -178,7 +179,7 @@ void WorkshopPage::follow(MenuKit& kit, int& sub) {
     const size_t at = asks_.address.find("://") + 3;
     const std::string host = asks_.address.substr(at, asks_.address.find('/', at) - at);
     const std::string where = host == "github.com" ? asks_.address.substr(at, asks_.address.find("/releases/") - at) : host;
-    if (kit.confirm("add list", tr("ADD THIS WORKSHOP"), tr("A website asks to add \"") + where + tr("\" to your links. Whoever has it sees the address of your connection, as any website does, and nobody checks what they publish. Only what you choose is downloaded."), tr("ADD"))) {
+    if (kit.confirm("add list", tr("ADD THIS WORKSHOP"), tr("A website asks to add \"") + where + tr("\" to your links. Everything comes from GitHub, so who publishes does not see the address of your connection. Nobody checks what they publish. Only what you choose is downloaded."), tr("ADD"))) {
         library_->add(asks_.address);
         view_ = library_->view();
         link_ = asks_;
@@ -202,8 +203,9 @@ void WorkshopPage::draw(MenuKit& kit, const Local& local, int& sub) {
 void WorkshopPage::browse(MenuKit& kit, const Local& local) {
     kit.sideSearch(words_, sizeof words_);
     const ImVec2 size{396, 46};
-    kit.choice("kind", {44, 242}, size, kind_, {tr("DRILLS AND SONGS"), tr("DRILLS"), tr("SONGS")});
     float y = 242;
+    if (withSongs) kit.choice("kind", {44, y}, size, kind_, {tr("DRILLS AND SONGS"), tr("DRILLS"), tr("SONGS")});
+    else y -= 54;
     if (kind_ != 2) {
         std::vector<std::string> maps{tr("EVERY MAP")};
         for (const auto& [file, name] : local.maps) maps.push_back(name);
@@ -230,11 +232,21 @@ void WorkshopPage::browse(MenuKit& kit, const Local& local) {
     size_t best = 0;
     if (order_ == 0 && words.empty())
         while (best < std::min<size_t>(3, items.size()) && items[best]->week > 0) best++;
-    cards(kit, local, items, view_.sources.empty() ? tr("There is no workshop here yet. In LINKS, add the one of a friend or of a website: what they publish shows up here.")
+    cards(kit, local, items, view_.sources.empty() ? tr("There is no workshop here yet. In LINKS, add the one of a friend: what they publish shows up here.")
         : view_.reading && view_.items.empty() ? tr("Reading the lists...") : view_.items.empty() ? tr("Your links have nothing yet.") : tr("Nothing is like this."), best);
 }
 
 void WorkshopPage::followed(MenuKit& kit, const Local& local) {
+    int updates = view_.updates ? 0 : 1;
+    if (kit.choice("updates", {44, withSongs ? 334.f : 242.f}, {396, 46}, updates, {tr("UPDATES BY ITSELF"), tr("ASKS BEFORE UPDATING")})) library_->updates(updates == 0);
+    if (withSongs) room(kit);
+    std::vector<const Item*> items;
+    for (const Entry& e : view_.entries) items.push_back(&e.item);
+    cards(kit, local, items, tr("You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and its new versions show here."));
+}
+
+// What the videos take on the disk.
+void WorkshopPage::room(MenuKit& kit) {
     kit.sideTitle(tr("SPACE USED"), sizeText(view_.used));
     int limit = int(std::size(kLimits)) - 1;
     for (int k = 0; k < int(std::size(kLimits)); k++)
@@ -242,17 +254,12 @@ void WorkshopPage::followed(MenuKit& kit, const Local& local) {
     std::vector<std::string> names;
     for (const uint64_t g : kLimits) names.push_back(g ? tr("UP TO ") + std::to_string(g) + tr(" GB") : tr("NO LIMIT"));
     if (kit.choice("limit", {44, 280}, {396, 46}, limit, names)) library_->limit(kLimits[limit] << 30);
-    int updates = view_.updates ? 0 : 1;
-    if (kit.choice("updates", {44, 334}, {396, 46}, updates, {tr("UPDATES BY ITSELF"), tr("ASKS BEFORE UPDATING")})) library_->updates(updates == 0);
     kit.sideGap(138);
     const bool frees = std::any_of(view_.entries.begin(), view_.entries.end(), [](const Entry& e) { return e.item.kind == Kind::Song && e.state == State::Ready && !e.keep; });
     if (kit.side(tr("FREE SPACE"), MenuKit::Look::Plain, frees)) kit.ask("free space");
     kit.sideText(tr("When there is no more space, the videos you played the longest ago are deleted first. Their songs stay here, and the video comes back with a click. What you made yourself is never touched."));
     if (kit.confirm("free space", tr("FREE SPACE"), tr("Delete the videos of every song, except the ones you keep? The songs stay in the list, and a click downloads them again."), tr("FREE SPACE")))
         library_->freeSpace();
-    std::vector<const Item*> items;
-    for (const Entry& e : view_.entries) items.push_back(&e.item);
-    cards(kit, local, items, tr("You are not subscribed to anything yet. What you choose in BROWSE is downloaded, and its new versions show here."));
 }
 
 void WorkshopPage::cards(MenuKit& kit, const Local& local, const std::vector<const Item*>& items, const std::string& none, size_t best) {
@@ -286,7 +293,9 @@ void WorkshopPage::card(MenuKit& kit, const Local& local, const Item& i, ImVec2 
     ImGui::PopID();
     const float w = kit.warm(), light = .8f + .2f * w, high = size.x * 9 / 16;
     art.rect(at, size, MenuKit::dark(.9f));
-    if (const HudImage* p = picture(i.cover.empty() && !i.pictures.empty() ? i.pictures[0] : i.cover)) art.cover(p, at, {size.x, high}, {light, light, light}, 1 + .04f * w);
+    const HudImage* p = picture(i.cover.empty() && !i.pictures.empty() ? i.pictures[0] : i.cover);
+    if (!p && i.kind == Kind::Drill) p = art.find("mode:" + i.map);  // its map, which is of this computer
+    if (p) art.cover(p, at, {size.x, high}, {light, light, light}, 1 + .04f * w);
     if (place) {
         const std::string text = "#" + std::to_string(place) + tr(" THIS WEEK");
         const float wide = art.measure(HudArt::Medium, 9, text).x + 20;
@@ -338,7 +347,8 @@ void WorkshopPage::detail(MenuKit& kit, const Local& local) {
         }
         const HudImage* whole = picture(i.pictures[looking_]);
         kit.fit(whole || looking_ ? whole : picture(i.cover), at, size);
-    } else kit.fit(picture(i.cover), at, size);
+    } else if (i.cover.empty() && i.kind == Kind::Drill) art.cover(art.find("mode:" + i.map), at, size);
+    else kit.fit(picture(i.cover), at, size);
     kit.border(at, size, MenuKit::cream(.25f));
     for (int k = 0; k < n && n > 1; k++) {
         const ImVec2 s{kThumb * 16 / 9, kThumb}, p{kSide + (s.x + 10) * float(k), kBottom - kThumb};
@@ -415,11 +425,11 @@ void WorkshopPage::links(MenuKit& kit, const Local& local) {
     }
     if (kit.side(view_.reading ? tr("READING...") : tr("REFRESH"), MenuKit::Look::Plain, !view_.reading)) library_->refresh();
     if (!linkNotice_.empty()) kit.sideText(tr(linkNotice_));
-    kit.sideText(tr("Whoever has a link sees the address of your connection, as any website does, and nobody checks what they publish. Only what you choose is downloaded."));
+    kit.sideText(tr("Everything comes from GitHub, so who publishes does not see the address of your connection. Nobody checks what they publish. Only what you choose is downloaded."));
     kit.beginList("links", kTop);
     kit.section(tr("ADD A WORKSHOP"));
     kit.text(tr("Link"), address_, sizeof address_, "github.com/name/repository");
-    kit.note(tr("Anybody can have a workshop, in a repository of GitHub or on a website, and a website can gather the ones of many people. Paste its link here."));
+    kit.note(tr("Anybody can have a workshop, in a repository of GitHub, and a list can gather the ones of many people. Paste its link here."));
     if (local.opens >= 0) {
         bool on = local.opens == 1;
         if (kit.onOff(tr("Open the Links of Websites"), on, tr("The buttons \"Open in ValEngine\" of a website open the game and show what they are about. Nothing is downloaded until you choose it.")))
@@ -604,7 +614,7 @@ void WorkshopPage::choosing(MenuKit& kit, const Local& local) {
         local.browser(!knows ? "https://github.com/new" : list.substr(0, cut) + (isOnline ? "/releases/latest" : "/releases/new"));
     }
     if (!publishNotice_.empty()) kit.sideText(publishNotice_);
-    kit.sideText(tr("The game sends nothing by itself: you choose where the folder goes. Only publish videos and music you have the right to share."));
+    kit.sideText(tr("The game sends nothing by itself: you choose where the folder goes."));
 
     kit.beginList("publish", kTop);
     if (!busy && (!sends.empty() || !leaves.empty()) && !published_.items.empty()) {
@@ -624,7 +634,7 @@ void WorkshopPage::choosing(MenuKit& kit, const Local& local) {
         }
     }
     kit.section(tr("CHOOSE WHAT TO PUBLISH"));
-    if (things_.empty()) kit.note(thingsAt_ < 0 ? tr("Reading...") : tr("There is nothing to publish yet. Make a drill on a map, or a song in the rhythm mode, and it shows up here."));
+    if (things_.empty()) kit.note(thingsAt_ < 0 ? tr("Reading...") : tr("There is nothing to publish yet. Make a drill on a map, and it shows up here."));
     else {
         kit.enabled(!busy);
         const int all = kit.buttons({tr("ALL"), tr("NEW AND CHANGED"), tr("NONE")});
@@ -672,12 +682,12 @@ void WorkshopPage::details(MenuKit& kit, const Local& local) {
     const size_t news = size_t(std::count_if(picks.begin(), picks.end(), [](const Publishable* p) { return p->id.empty(); }));
     const bool one = picks.size() == 1;
     const bool hasName = !one || !workshop::clean(title_, sizeof title_).empty();
-    if (kit.side(one ? tr("PUT IN THE FOLDER") : (tr("PUT ") + std::to_string(picks.size()) + tr(" IN THE FOLDER")).c_str(), MenuKit::Look::Green, !readies_.runs() && !chosen_.empty() && hasName)) {
+    if (kit.side(one ? tr("PUT IN THE FOLDER") : (tr("PUT ") + std::to_string(picks.size()) + tr(" IN THE FOLDER")).c_str(), MenuKit::Look::Green, !readies_.runs() && (!withSongs || !chosen_.empty()) && hasName)) {
         put(local, false);
         fills_ = false;
         return;
     }
-    if (kit.side(tr("ADD PICTURES"), MenuKit::Look::Plain, !readies_.runs() && chosen_.size() < workshop::kMostPictures)) {
+    if (withSongs && kit.side(tr("ADD PICTURES"), MenuKit::Look::Plain, !readies_.runs() && chosen_.size() < workshop::kMostPictures)) {
         if (local.pictures.empty()) picker_.openPictures(local.window);
         else addPictures(local.pictures);
     }
@@ -693,13 +703,14 @@ void WorkshopPage::details(MenuKit& kit, const Local& local) {
         std::string names;
         for (const Publishable* p : picks)
             if (p->id.empty()) names += (names.empty() ? "" : ", ") + p->thing.title;
-        kit.note(tr("Each one keeps its name: ") + names + tr(". The author, the description and the pictures are the same for all of them, and you can change the ones of each later."));
+        kit.note(tr("Each one keeps its name: ") + names + tr(". The author and the description are the same for all of them, and you can change the ones of each later."));
         if (news < picks.size()) kit.note(many(picks.size() - news, tr(picks.size() - news == 1 ? "other" : "others")) + tr(" only get the new version: the details they have stay."));
     }
     kit.text(tr("Author"), author_, sizeof author_, tr("How you want to be called"));
     kit.writing(tr("Description"), about_, sizeof about_, 150);
     kit.endList();
 
+    if (!withSongs) return;
     art.text(HudArt::Title, 25, {kListX, kPictures}, tr("PICTURES"), MenuKit::cream());
     const float wide = kit.width() - kSide - kListX, across = (wide - 12 * 5) / 6, tall = across * 9 / 16;
     kit.paragraph(HudArt::Regular, 11, {kListX, kPictures + 46}, wide, chosen_.empty() ? tr("Add at least one. The first is the cover, and the others are seen when somebody opens it.")

@@ -98,14 +98,15 @@ std::vector<WorkshopPage::Thing> App::workshopThings() const {
         for (const SavedDrill& d : savedDrills(drillsFolder(), map))
             if (d.spots) all.push_back({workshop::Kind::Drill, d.file, d.title, name + (d.defense ? tr(", DEFENSE: ") : tr(", ATTACK: ")) + d.title});
     std::error_code e;
-    for (std::filesystem::recursive_directory_iterator f(songsFolder(), std::filesystem::directory_options::skip_permission_denied, e), end; !e && f != end; f.increment(e)) {
-        if (f->path().extension() != L".beatmap") continue;
-        Beatmap m;
-        std::string error;
-        std::error_code gone;
-        if (!loadBeatmap(f->path(), m, error) || m.orbs.empty() || !std::filesystem::exists(m.video, gone)) continue;
-        all.push_back({workshop::Kind::Song, f->path(), m.title, tr("SONG: ") + m.title});
-    }
+    if (workshop::withSongs)
+        for (std::filesystem::recursive_directory_iterator f(songsFolder(), std::filesystem::directory_options::skip_permission_denied, e), end; !e && f != end; f.increment(e)) {
+            if (f->path().extension() != L".beatmap") continue;
+            Beatmap m;
+            std::string error;
+            std::error_code gone;
+            if (!loadBeatmap(f->path(), m, error) || m.orbs.empty() || !std::filesystem::exists(m.video, gone)) continue;
+            all.push_back({workshop::Kind::Song, f->path(), m.title, tr("SONG: ") + m.title});
+        }
     const auto root = dataFolder.parent_path();
     for (auto& t : all) {
         const auto key = t.file.lexically_relative(root).generic_u8string();

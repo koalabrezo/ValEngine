@@ -75,6 +75,7 @@ private:
     void follow(MenuKit& kit, int& sub);
     void browse(MenuKit& kit, const Local& local);
     void followed(MenuKit& kit, const Local& local);
+    void room(MenuKit& kit);
     void cards(MenuKit& kit, const Local& local, const std::vector<const workshop::Item*>& items, const std::string& none, size_t best = 0);  // best: the first ones are of this week
     void card(MenuKit& kit, const Local& local, const workshop::Item& item, ImVec2 at, ImVec2 size, int place);  // place: among the ones of this week, or 0
     void detail(MenuKit& kit, const Local& local);

@@ -73,30 +73,31 @@ static void addresses() {
     for (const char* typed : {"github.com/ana/maps", " https://github.com/ana/maps/ ", "https://www.github.com/ana/maps.git", "https://github.com/ana/maps/releases/tag/v1", kList.c_str()})
         ok &= addressOf(typed) == kList;
     verifies("a repository", ok);
-    verifies("a website", addressOf("ana.github.io") == "https://ana.github.io/workshop.json" && addressOf("https://x.org/maps/") == "https://x.org/maps/workshop.json"
-        && addressOf("https://x.org/maps") == "https://x.org/maps/workshop.json" && addressOf("https://x.org/a/list.json?v=2") == "https://x.org/a/list.json?v=2");
+    verifies("a file of a repository", addressOf("https://raw.githubusercontent.com/ana/maps/main/") == "https://raw.githubusercontent.com/ana/maps/main/workshop.json" && addressOf("https://raw.githubusercontent.com/ana/maps/main/list.json?v=2") == "https://raw.githubusercontent.com/ana/maps/main/list.json?v=2"
+        && addressOf("https://github.com/ana/maps/raw/main/list.json") == "https://github.com/ana/maps/raw/main/list.json");
     ok = true;
     for (const char* bad : {"", "http://x.org/", "file:///c:/workshop.json", "https://a@x.org/", "https://x.org\\@y.org/", "\\\\evil\\share", "github.com/ana", "github.com/ana/..",
         "http://127.0.0.1:80/", "ftp://x.org/a.json", "https:///a.json"}) ok &= addressOf(bad).empty();
     verifies("what is not one", ok);
     ok = true;
-    for (const char* bad : {"https://192.168.0.1/", "https://127.0.0.1:8443/a.json", "https://10.1/", "https://1.0x7f/", "https://192.168.0.1./", "https://localhost/", "https://a.localhost/",
-        "https://router.LAN/", "https://nas.local:5001/", "https://router.home.arpa/"}) ok &= addressOf(bad).empty() && !readLink("valengine://workshop?source=" + std::string(bad));
-    verifies("nor the devices of the house", ok && !addressOf("https://x.org:8443/").empty() && readList(listOf(song("s", "", "n.beatmap", "https://192.168.0.1/n.mp4")), kList)->items.empty());
-    verifies("the same owner", sameOwner(kList, kList + "?v=1/2") && sameOwner("https://x.org/workshop.json", "https://x.org/workshop-2.json") && !sameOwner("https://x.org/a/workshop.json", "https://x.org/b/workshop.json")
+    for (const char* bad : {"https://x.org/workshop.json", "ana.github.io", "https://192.168.0.1/", "https://127.0.0.1:8443/a.json", "https://router.local/a.json", "https://github.com.x.org/a/b/raw/c.json", "https://github.com:444/a/b/raw/c.json",
+        "https://raw.githubusercontent.com.x.org/a/b/c.json", "https://raw.githubusercontent.com@x.org/a/b/c.json", "https://raw.githubusercontent.com/ana/maps/main/../../../x.json", "https://raw.githubusercontent.com/ana/maps/main/%2e%2e/x.json", "https://gist.github.com/a/b/raw/c.json"})
+        if (!addressOf(bad).empty() || readLink("valengine://workshop?source=" + std::string(bad))) ok = false, std::printf("     %s\n", bad);
+    verifies("only what GitHub keeps", ok && readList(listOf(song("s", "", "n.beatmap", "https://x.org/n.mp4")), kList)->items.empty());
+    verifies("the same owner", sameOwner(kList, kList + "?v=1/2") && sameOwner("https://raw.githubusercontent.com/ana/maps/main/workshop.json", "https://raw.githubusercontent.com/ana/maps/main/workshop-2.json") && !sameOwner("https://raw.githubusercontent.com/ana/maps/main/a/workshop.json", "https://raw.githubusercontent.com/ana/maps/main/b/workshop.json")
         && !sameOwner(kList, "https://github.com/ana/other/releases/latest/download/workshop.json"));
     verifies("this computer, only for tests", addressOf("http://127.0.0.1:80/", true) == "http://127.0.0.1:80/workshop.json" && addressOf("http://x.org/", true).empty());
-    const auto l = readLink("valengine://workshop/?source=https%3A%2F%2Fx.org%2Fworkshop.json&item=a-1");
-    verifies("the link of a website", l && l->address == "https://x.org/workshop.json" && l->item == "a-1");
+    const auto l = readLink("valengine://workshop/?source=github.com%2Fana%2Fmaps&item=a-1");
+    verifies("the link of a website", l && l->address == kList && l->item == "a-1");
     ok = true;
-    for (const char* bad : {"valengine://", "valengine://other?source=x.org", "valengine://workshop?item=a", "valengine://workshop?source=x.org&item=..%2Fa", "valengine://workshop?source=%zz", "valengine://workshop?source=x.org%2",
+    for (const char* bad : {"valengine://", "valengine://other?source=x.org", "valengine://workshop?item=a", "valengine://workshop?source=github.com/a/b&item=..%2Fa", "valengine://workshop?source=%zz", "valengine://workshop?source=github.com/a/b%2",
         "valengine://workshop?source=http%3A%2F%2F127.0.0.1%3A1%2F"}) ok &= !readLink(bad);
     verifies("the ones that are not good", ok);
 }
 
 static void lists() {
     const std::string drill = "{\"id\":\"d\",\"kind\":\"drill\",\"title\":\"D\",\"map\":\"Bind\",\"side\":\"defense\",\"parts\":99,\"code\":" + inQuotes(drillCode()) + "}";
-    const auto l = readList(listOf(drill + "," + song("s", ",\"about\":\"x\\ny\",\"author\":\"Ana\",\"cover\":\"c.jpg\",\"pictures\":[\"1.jpg\",\"https://x.org/2.jpg\",\"../3.jpg\",\"/4.jpg\",\"file:///5.jpg\"]")
+    const auto l = readList(listOf(drill + "," + song("s", ",\"about\":\"x\\ny\",\"author\":\"Ana\",\"cover\":\"c.jpg\",\"pictures\":[\"1.jpg\",\"https://github.com/b/c/raw/main/2.jpg\",\"https://x.org/2.jpg\",\"../3.jpg\",\"/4.jpg\",\"file:///5.jpg\"]")
         + ",{\"id\":\"m\",\"kind\":\"map\",\"title\":\"M\"}", ",\"sources\":[\"github.com/b/c\",\"github.com/b/c\",\"nothing\"]"), kList);
     verifies("a list", l && l->name == "Maps" && l->items.size() == 3 && l->sources.size() == 1);
     if (!l || l->items.size() != 3) return;
@@ -114,6 +115,11 @@ static void lists() {
     verifies("what is not a list", !readList("", kList) && !readList("[]", kList) && !readList("{\"items\":[]}", kList) && !readList("<html>", kList) && !readList(std::string(3 << 20, ' '), kList));
     const auto again = readList(listOf(itemJson(d) + "," + itemJson(s)), kList);
     verifies("written and read again", again && again->items.size() == 2 && again->items[0].code == d.code && again->items[1].file == s.file && again->items[1].about == s.about);
+}
+
+static void onlyDrills() {
+    const auto l = readList(listOf(song("s") + ",{\"id\":\"d\",\"kind\":\"drill\",\"title\":\"D\",\"cover\":\"c.jpg\",\"pictures\":[\"1.jpg\"],\"code\":" + inQuotes(drillCode()) + "}"), kList);
+    verifies("only drills, without pictures", l && l->items.size() == 1 && l->items[0].id == "d" && l->items[0].cover.empty() && l->items[0].pictures.empty());
 }
 
 static void votes() {
@@ -199,7 +205,7 @@ static void folder(const fs::path& work) {
     e += publish(out, s).error;
     List l = published(out);
     verifies("a folder to publish", e.empty() && l.items.size() == 2 && l.items[0].id == "a-main" && l.items[0].title == d.title && l.items[1].id == "night", e);
-    verifies("with everything it names", fs::exists(out / "a-main-2.jpg") && fs::exists(out / "a-main.cover.jpg") && fs::exists(out / "night.mp4") && read(out / "workshop.json").find("here.invalid") == std::string::npos);
+    verifies("with everything it names", fs::exists(out / "a-main-2.jpg") && fs::exists(out / "a-main.cover.jpg") && fs::exists(out / "night.mp4") && read(out / "workshop.json").find("github.com/here") == std::string::npos);
     verifies("and nothing of this computer", read(out / "workshop.json").find("secret") == std::string::npos && read(out / "night.beatmap").find("secret") == std::string::npos);
     const Files all = filesOf(out);
     verifies("everything has to go online", all.size() == 9 && differences(all, {}).size() == 9 && differences(all, all).empty());
@@ -378,6 +384,8 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     texts();
     addresses();
+    onlyDrills();
+    withSongs = true;
     lists();
     votes();
     room();
