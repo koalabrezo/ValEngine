@@ -121,7 +121,7 @@ public:
     void scene(ID3D11ShaderResourceView* c) { background_ = c; }
 
     // particles: the piece stays at the world origin; place: where the effect is, for the materials that ask
-    void released(ID3D11DeviceContext* x, const Matrix* owner = nullptr, const Vec3& place = {});
+    void released(ID3D11DeviceContext* x, const Matrix* owner = nullptr, const Vec3& place = {}, bool isActor = false);
     void mesh(ID3D11DeviceContext* x, int columns, int lines);  // how the image of a particle with model is split
     void sheet(ID3D11DeviceContext* x, const void* c, size_t n);  // where the flat particles face and how the image is split
 private:

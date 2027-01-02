@@ -23,8 +23,7 @@ void App::standBody(float since) {
 void App::renderWorld(bool advance) {
     const Light light;
     const Camera& view = viewCamera();
-    weapon.drawn.reset();
-    knife.drawn.reset();
+    for (Weapon* w : {&weapon, &knife, &abilityGuns[0], &abilityGuns[1]}) w->drawn.reset();
     ModPoints& points = mods.bridge.pointsOf;
     if (level.hasMap) {
         points.beforeMap();
@@ -77,15 +76,21 @@ void App::renderWorld(bool advance) {
     spikeView.draw(renderer, spikeFrame);
     if (deathmatch()) deathmatchView.draw(renderer, spikeFrame);
     if (usesAbilities()) abilityView.draw(renderer, spikeFrame, *abilities, shown.pos);
-    if (defuse.since >= 0 && weapon.hands && spikeView.isReady() && !editor && !bots.fallen)
+    const bool defuses = defuse.since >= 0 && weapon.hands && spikeView.isReady() && !editor && !bots.fallen;
+    const bool holdsAbility = !defuses && abilityInHand() && abilityView.isReady() && weapon.hands && !bots.fallen;
+    const bool holdsGun = !defuses && !holdsAbility && !editor && !bots.fallen && !level.isMenu && !outside() && !(mods.rules[RuleNoWeapon] > 0);
+    if (!editor && !level.isMenu)
+        for (Weapon* w : {&weapon, &knife, &abilityGuns[0], &abilityGuns[1]})
+            if (!holdsGun || w != &inHand()) w->drawLeft(renderer, view, light, air, sunVisible, sun, advance ? dt : 0.f);
+    if (defuses)
         spikeView.drawHands(renderer, inHands, *weapon.hands, defuse.since, defuse.leaves,
             spikeHere() ? spikeHere()->progress() : 0);
-    else if (abilityInHand() && abilityView.isReady() && weapon.hands && !bots.fallen)
+    else if (holdsAbility)
         abilityView.drawHands(renderer, inHands, *weapon.hands, *abilities,
             handsPace, slowly || player.height < settings.mov.height - 1, player.onGround);
-    else if (!editor && !bots.fallen && !level.isMenu && !outside() && !(mods.rules[RuleNoWeapon] > 0)) (hand == 2 ? knife : weapon).draw(renderer, view, light, air, sunVisible, sun);
-    else (hand == 2 ? knife : weapon).unseen();
-    if (const auto& gun = (hand == 2 ? knife : weapon).drawn; gun && !onWeapon.empty()) {
+    else if (holdsGun) inHand().draw(renderer, view, light, air, sunVisible, sun);
+    else inHand().unseen();
+    if (const auto& gun = inHand().drawn; gun && !onWeapon.empty()) {
         // the models of the game look to +Z with the right on +X; the ones of the mods, to +X with up on +Z
         static constexpr Matrix kFront{0, 0, 1, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1};
         Camera near1 = view;

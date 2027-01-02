@@ -36,8 +36,8 @@ void App::holdDefuse(Command& c) {
     }
     if (defuse.since < 0) {
         defuse.since = 0;
-        (hand == 2 ? knife : weapon).store(sound);
-        if (settings.autoEquip > 0) pickStrongest();
+        inHand().store(sound);
+        if (settings.autoEquip > 0 && !abilityGun()) pickStrongest();
         if (narrates()) narrator.say(sound, narration.defuse(spikeHere()->left()));
     }
     defuse.since += kStep;
@@ -77,7 +77,7 @@ void App::dropDefuse(bool instant) {
     if (std::exchange(defuse, {}).since < 0) return;
     spikeView.lowerHands();
     triggerReleased = false;
-    (hand == 2 ? knife : weapon).unholster(instant ? Weapon::Draw::Instant : Weapon::Draw::Normal);
+    inHand().unholster(instant ? Weapon::Draw::Instant : Weapon::Draw::Normal);
 }
 
 // Nothing stops the explosion, not even walls.

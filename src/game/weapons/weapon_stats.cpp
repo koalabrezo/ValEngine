@@ -216,6 +216,14 @@ const WeaponInfo* findWeapon(const std::string& n) {
     return nullptr;
 }
 
+const WeaponInfo* findGun(const std::string& n) {
+    // Gun_Deadeye_X_Giantslayer closes its scope as the Operator does, and has no curve of its own
+    static const WeaponInfo ofAbilities[]{{"Headhunter", "Sidearms", 0, false, false}, {"Tour De Force", "Sniper Rifles", 0, true, false, .85f, .85f}};
+    for (const WeaponInfo& a : ofAbilities)
+        if (n == a.name) return &a;
+    return findWeapon(n);
+}
+
 std::map<std::string, WeaponStats> readStats(const std::filesystem::path& file) {
     std::ifstream f(file);
     std::string l;

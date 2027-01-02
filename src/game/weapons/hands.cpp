@@ -71,7 +71,41 @@ std::shared_ptr<const Hands> readHands(ID3D11Device* d, const fs::path& file) {
         o.driven.push_back({b, source, l.one<float>()});
     }
     r->fx.read(l, d, r->mat.size(), false);
+    if (l.p < l.b.size())  // only who has such a gun
+        for (size_t n = l.count(24); n--;) {
+            LitBy b{l.text(), l.one<int>(), l.one<float>(), 0, 0, {}};
+            b.frames = l.count(4);
+            b.numbers = l.count(4);
+            b.n.resize(b.frames * b.numbers);
+            l.copy(b.n.data(), b.n.size() * sizeof(float));
+            if (b.mat >= 0 && size_t(b.mat) < r->pin.size() && b.frames && b.step > 0 && r->pin[size_t(b.mat)].normal.size() == b.numbers)
+                r->litBy.push_back(std::move(b));
+        }
     return r;
+}
+
+void Hands::light(ID3D11DeviceContext* x, const std::string& gun, float t) const {
+    for (const LitBy& b : litBy) {
+        Paint& p = pin[size_t(b.mat)];
+        p.alive = false;
+        if (b.gun != gun) continue;
+        if (!p.living) {
+            Microsoft::WRL::ComPtr<ID3D11Device> d;
+            x->GetDevice(&d);
+            const CD3D11_BUFFER_DESC bd(UINT(b.numbers * sizeof(float)), D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
+            if (FAILED(d->CreateBuffer(&bd, nullptr, &p.living))) continue;
+        }
+        const float q = std::clamp(t / b.step, 0.f, float(b.frames - 1));
+        const size_t i = size_t(q), k = std::min(i + 1, b.frames - 1);
+        D3D11_MAPPED_SUBRESOURCE r;
+        if (FAILED(x->Map(p.living.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &r))) continue;
+        for (size_t c = 0; c < b.numbers; c++) {
+            const float v = b.n[i * b.numbers + c];
+            static_cast<float*>(r.pData)[c] = v + (b.n[k * b.numbers + c] - v) * (q - float(i));
+        }
+        x->Unmap(p.living.Get(), 0);
+        p.alive = true;
+    }
 }
 
 namespace {

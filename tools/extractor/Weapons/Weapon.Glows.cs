@@ -755,6 +755,41 @@ sealed partial class Weapon {
 
     readonly List<string> paths = [];
 
+    void WriteRemap(BinaryWriter w) {
+        w.Write(remap.Count);
+        foreach (var t in remap) {
+            Text(w, t.Action);
+            w.Write(t.State);
+            w.Write(t.From);
+            w.Write(t.Until);
+            w.Write(t.Mat);
+            w.Write(t.Per);
+        }
+    }
+
+    // The gun of an ability has no skin, and it is its own effects that change its materials: the Tour De Force comes out of nothing.
+    void ReadOwnGlows() {
+        var its = Actions().Where(a => a.Name == Names.Equip).ToDictionary(a => Brief(a.Fxc), a => a.Fxc);
+        // what it has for a skin is a component of its class
+        if (category.SelectMany(o => o.Owner!.GetExports()).FirstOrDefault(e => e.Name.EndsWith("_Skin_GEN_VARIABLE"))?.Class?.GetPathName()
+            .Split('.')[0] is not {} own) return;
+        try {
+            var looks = new Script(game, own, null, 0);
+            Bind(looks, owners);
+            foreach (var (_, fxc) in its) looks.Play(fxc, 7, false, Names.Equip);
+            foreach (var (c, i) in looks.Layers.Select((c, i) => (c, i)))
+                if (owners.Any(d => d.Who == c.Who && d.Place == c.Place)) {
+                    owners.Add((100 + i, c.Place, allReady.Count));
+                    Material(c.FilePath);
+                    Log.Step("Action material", $"mesh {c.Who} place {c.Place}: {Brief(c.FilePath)}");
+                }
+            var ro = new Script(game, own, null, 0);
+            ro.Layers.AddRange(looks.Layers);
+            Bind(ro, owners);
+            ReadGlows(ro, its, [], owners);
+        } catch (Exception e) { Log.Step("Notice", $"materials of its effects not read: {e.Message}"); }
+    }
+
     void WriteGlows(BinaryWriter w) {
         float[] Normal(Glow b) => b.Where == 0 ? paints[b.Mat]!.Stats : paints[b.Mat]!.Globals[b.Where - 1];
         // A situation (leading, aiming) that goes back to the normal look is kept: it is what puts out the one it falls back to.

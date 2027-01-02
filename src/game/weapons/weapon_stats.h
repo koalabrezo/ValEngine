@@ -130,6 +130,7 @@ struct WeaponInfo {
 
 const std::vector<WeaponInfo>& catalog();
 const WeaponInfo* findWeapon(const std::string& name);
+const WeaponInfo* findGun(const std::string& name);  // also the ones that only an ability puts in the hands, which no menu shows
 // the ones of a category as the menus of the game show them: by price and, at the same price, the Warden first
 std::vector<const WeaponInfo*> weaponsOf(const std::string& category);
 // table of the 20 weapons saved by the extractor; empty if the file is missing or from another version

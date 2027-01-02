@@ -20,6 +20,13 @@ static Matrix layDown(const Vec3& d) {
 
 static constexpr Matrix kAcross{1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
+// AxisLockOption of a model that does not turn to the camera: its X towards one of the axes of the effect, whatever its alignment.
+static Matrix lockedTo(int axis) {
+    const float way = axis > 3 ? -1.f : 1.f;
+    const int k = (axis - 1) % 3;
+    return layDown({k == 0 ? way : 0, k == 1 ? way : 0, k == 2 ? way : 0});
+}
+
 // Models that turn to the camera: X towards it, locked to an axis or lying along the velocity, with the side the effect asks for
 // facing front.
 static Matrix face(const FxEmitter& e, const Camera& cam, const Vec3& pos, const Vec3& vel, const Matrix& m, float spin) {
@@ -359,7 +366,8 @@ void Particles::draw(Renderer& v0, Paints& pi, const Camera& cam, const std::vec
                         * matrix({rotate(p.rpy.x, p.rpy.y, p.rpy.z), {}, {1, 1, 1}}) * matrix({{}, {}, p.tam})
                         * matrix({rotate(p.spinM.x, p.spinM.y, p.spinM.z), {}, {1, 1, 1}});
                     const Vec3 heading = e.alignment == 4 ? p.pos : p.vel;
-                    if ((e.alignment == 2 || e.alignment == 4) && size(heading) > 1e-4f) w = w * layDown(unit(heading));
+                    if (e.axisLock && e.faces < 0) w = w * lockedTo(e.axisLock);
+                    else if ((e.alignment == 2 || e.alignment == 4) && size(heading) > 1e-4f) w = w * layDown(unit(heading));
                     if (e.faces >= 0) {
                         w = w * face(e, cam, pos, vel, e.local ? i->m : matrix({{}, {}, {1, 1, 1}}), p.spin);
                         for (int c = 0; c < 12; c++) w[size_t(c)] *= scale;

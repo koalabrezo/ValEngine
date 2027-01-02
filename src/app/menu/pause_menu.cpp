@@ -187,7 +187,7 @@ void App::rangeRows() {
 // What some skins react to, without playing a whole match.
 void App::skinTestRows() {
     auto& q = Weapon::match;
-    Weapon& inHand = hand == 2 ? knife : weapon;
+    Weapon& inHand = this->inHand();
     kit.beginList("skin test", MenuKit::kUnderSubtabs);
     kit.section(tr("KILLS"));
     kit.onOff(tr("Loop Kills From 1 to 5"), settings.loopKills, tr("After the ace, the next kill is the first again. Off: the kills keep counting up."));

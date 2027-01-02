@@ -173,8 +173,21 @@ sealed class Effects(DefaultFileProvider game, int variant = 0) {
     // bone of the Champions 2026 slashes).
     public Func<string, bool> OnArms = _ => false;
 
+    // The particles of an ability's gun, each in a component of its own: what the Tour De Force is drawn with and, while it is held, the
+    // three holograms over it. Its logic hides those while aiming. They are seen when the gun is ready; that is how the game looks.
+    public void Spawns(string action, string fxc) {
+        foreach (var e in Parts(fxc, game, "Comp_FXC_SpawnParticle_Equippable")) {
+            object? V(string n) => Stats.Value(Stats.Inheritance(e), n);
+            if (Stats.Package(V("EmitterTemplate1P")) is not {} p) continue;
+            Places.Add(new(action, System(p), Name(V("AttachPoint1P")), V3(V("EmitterLocation1P"), 0), Quat(V("EmitterRotation1P")),
+                V3(V("EmitterScale1P"), 1), -1, 0, 360, 0, action == Names.Always ? 4 | 32 : 0, false, 0));
+            Log.Step("Effect of the gun in the hands", $"{action} {Places[^1].Point}: {p}");
+        }
+    }
+
     // What a weapon effect shows: action glows, muzzle flash and permanent glows.
-    public void Read(string action, string fxc, bool aiming = false) {
+    // leavesSight: the gun lowers itself after an aimed shot, and the flash is the one of the hip, on the barrel and not on the camera.
+    public void Read(string action, string fxc, bool aiming = false, bool leavesSight = false) {
         foreach (var f in List(fxc, "PlayerGun_Particle_Component", "Weapon Particle Info")) Um(action, f, "");
         foreach (var f in List(fxc, "PlayerGun_Particle_Component", "Character Particle Info"))
             Um(action, f, Names.BodyPrefix);
@@ -249,7 +262,7 @@ sealed class Effects(DefaultFileProvider game, int variant = 0) {
         }
         var zoom = List(fxc, "Comp_FXC_Gun_Firing_VFX", "FXs1PZoomed").ToArray();
         var loose = List(fxc, "Comp_FXC_Gun_Firing_VFX", "FXs1P").ToArray();
-        if (aiming && zoom.Length == 0) zoom = loose;
+        if (aiming && (zoom.Length == 0 || leavesSight && loose.Length > 0)) zoom = loose;
         if (aiming) loose = [];
         else if (loose.Length == 0)
             loose = zoom;

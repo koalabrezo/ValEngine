@@ -185,7 +185,7 @@ void App::testSequence() {
         placeCamera();
     }
     if (testStep < test.sequence.size() && elapsed() > test.sequence[testStep].second)
-        (hand == 2 ? knife : weapon).test(test.sequence[testStep++].first.c_str());
+        inHand().test(test.sequence[testStep++].first.c_str());
 }
 
 void App::testSound() {
@@ -257,7 +257,7 @@ void App::testStrip() {
             else when.push_back(float(std::atof(f.c_str())));
     }
     if (which.empty()) return;
-    Weapon& inHand = hand == 2 ? knife : weapon;
+    Weapon& inHand = this->inHand();
     const bool isKill = which == names::kKill || which == names::kHead;
     test.time = 1e9;
     const bool byTime = which == "time";
@@ -388,7 +388,7 @@ void App::testFinish() {
     std::ofstream(test.folder / L"voices.txt") << narrator.played;
     std::ofstream(test.folder / L"menu.txt") << "sounds " << cuesSaid << "peak " << menuPeak << "\n";
     const bool didSave = renderer.saveBmp((test.folder / L"capture.bmp").wstring());
-    std::ofstream(test.folder / L"effects.txt") << (hand == 2 ? knife : weapon).effectsList() << "--- impacts\n" << impacts.list();
+    std::ofstream(test.folder / L"effects.txt") << inHand().effectsList() << "--- impacts\n" << impacts.list();
     std::ofstream(test.folder / L"measurement.txt") << "limit " << test.fps << " measured " << measures.frames / (elapsed()) << " worst1% "
         << worstFps << " speed " << measures.peakSpeed << " bot_head " << (bots.list.empty() ? 0.f : bots.head(bots.list[0]))
         << " swap_ms " << weapon.readMs() << " impacts " << impacts.isReady() << " \"" << impactsError << "\" marks "
@@ -398,9 +398,9 @@ void App::testFinish() {
         << player.onGround << " calls " << scene.calls << " pieces " << scene.visiblePieces << " draw_cpu_ms " << measures.drawMs
         << " hand_cm " << handMax.x - handMin.x << ' ' << handMax.y - handMin.y << ' ' << handMax.z - handMin.z
         << " step_ms " << measures.stepMs << " shots " << weapon.shots << " bullets " << weapon.bullets << " weapon "
-        << (weapon.ready() ? weapon.name() : weaponError) << " paints " << weapon.paints() << "effects "
+        << (gun().ready() ? gun().name() : weaponError) << " paints " << weapon.paints() << "effects "
         << weapon.liveEffects() << " particles " << weapon.liveParticles() << " swings " << knife.swings << " knife "
-        << (knife.ready() ? "ok" : knifeError) << " action " << (hand == 2 ? knife : weapon).currentAction() << " target "
+        << (knife.ready() ? "ok" : knifeError) << " action " << inHand().currentAction() << " target "
         << weapon.target_[0] << ' ' << weapon.target_[1] << ' ' << weapon.target_[2] << " swaps " << measures.swaps
         << " longest_frame_ms " << measures.longestFrame << " skin " << (skinInUse[wantedWeapon].empty() ? "standard"
         : skinInUse[wantedWeapon]) << " notice " << weaponNotice << " sound " << (hasSound ? "ok" : soundError)

@@ -32,8 +32,8 @@ sealed partial class Weapon {
                 foreach (var e in Stats.Packages(Stats.Value(steps, m.Agent)).Where(e => e != ""))
                     lines.Add($"agent\t{a.File}\t{m.Moment}\t{Brief(e)}");
         }
-        foreach (var a in All) {
-            var own = Stats.Inheritance(Stats.Standard(game, Weapons + a.Primary));
+        foreach (var a in All.Select(x => (x.Name, Primary: Weapons + x.Primary)).Concat(OfAbilities.Select(x => (x.Name, x.Primary)))) {
+            var own = Stats.Inheritance(Stats.Standard(game, a.Primary));
             foreach (var m in Moments)
                 if (Stats.Package(Stats.Value(own, m.Weapon)) is {} e) lines.Add($"weapon\t{a.Name}\t{m.Moment}\t{Brief(e)}");
         }

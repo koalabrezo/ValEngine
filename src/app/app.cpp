@@ -34,7 +34,7 @@ App::App(Options o, Program& p)
       extraction(p.extraction), extracting(p.extracting), refresher(refresherOf(p, dataFolder)), mapReads(mapReadsOf(p, dataFolder)),
       knifeReader(dataFolder, L"knife.log"),
       impactsFile(dataFolder / L"Impacts.fx"), impactsReader(dataFolder, L"impacts.log"), spikeFile(dataFolder / L"Spike.spike"), spikeReader(dataFolder, L"spike.log"),
-      abilitiesReader(dataFolder, L"abilities.log"),
+      abilitiesReader(dataFolder, L"abilities.log"), abilityGunsReader(dataFolder, L"ability-guns.log"),
       surfacesFolder(dataFolder / L"surfaces"), surfacesReader(dataFolder, L"surfaces.log"),
       narrator(dataFolder / L"voices"), voicesReader(dataFolder, L"voices.log"),
       skyReader(dataFolder, L"sky.log"),

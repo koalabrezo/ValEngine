@@ -128,16 +128,18 @@ ModHost::Player ModBridge::player() {
     p.alive = app.alive;
     p.onGround = app.player.onGround;
     p.crouched = app.player.height < app.settings.mov.height - 1;
-    p.weapon = app.hand == 2 ? "Knife" : app.weapon.name();
-    if (app.hand != 2 && app.weapon.ready()) p.aiming = app.weapon.aiming(), p.reloading = app.weapon.reloading(), p.reserve = app.weapon.reserve;
-    if (app.hand != 2 && app.weapon.ready()) p.ammo = app.weapon.bullets, p.magazine = app.weapon.num().magazine;
-    if (app.hand != 2 && app.weapon.ready()) {
-        const Deviation d = app.weapon.recoil({horizontalSpeed(app.player) / (app.settings.mov.maxSpeed * app.weapon.num().speed), app.player.onGround,
-            app.player.height < app.settings.mov.height - 1, app.weapon.aiming() > .5f});
+    const Weapon& gun = app.gun();
+    const bool holds = (app.hand != 2 || app.abilityGun()) && gun.ready();
+    p.weapon = app.hand == 2 && !app.abilityGun() ? "Knife" : gun.name();
+    if (holds) p.aiming = gun.aiming(), p.reloading = gun.reloading(), p.reserve = gun.reserve;
+    if (holds) p.ammo = gun.bullets, p.magazine = gun.num().magazine;
+    if (holds) {
+        const Deviation d = gun.recoil({horizontalSpeed(app.player) / (app.settings.mov.maxSpeed * gun.num().speed), app.player.onGround,
+            app.player.height < app.settings.mov.height - 1, gun.aiming() > .5f});
         p.recoilYaw = d.lateral;
         p.recoilPitch = d.vertical;
-        const Weapon::AimError e = app.weapon.aimError();
-        p.spread = (e.shot + e.movement) * app.weapon.spreads;
+        const Weapon::AimError e = gun.aimError();
+        p.spread = (e.shot + e.movement) * gun.spreads;
     }
     return p;
 }

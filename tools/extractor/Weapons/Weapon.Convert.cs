@@ -456,7 +456,10 @@ sealed partial class Weapon {
                 try {
                     var before = part.Places.Count;
                     var chosen = effects.GetValueOrDefault(Brief(fxc)) ?? fxc;
-                    part.Read(name, chosen, name == Names.ShootAiming);
+                    // Only the guns of the abilities ask it; the common snipers keep the flash of the sight.
+                    part.Read(name, chosen, name == Names.ShootAiming, OfAbility
+                        && Stats.Value(category, "AfterFiringWhileZoomed") is {} after && !after.ToString()!.EndsWith('0'));
+                    if (OfAbility) part.Spawns(name, chosen);
                     // The knife only stops an effect that is interrupted (bStopEffectOnStateInterrupt of Ability_Melee_Base); one
                     // left alone lives its own time.
                     if (primary == Knife)
@@ -469,6 +472,7 @@ sealed partial class Weapon {
         foreach (var (k, v) in effects)
             if ((k.Contains("WhileEquipped", StringComparison.OrdinalIgnoreCase) && !k.Contains("3P")) || k == "FXC_GunSkin_Idle")
                 part.Read(Names.Always, v);
+        if (OfAbility && Stats.Package(Stats.Value(category, "EquippedEffect")) is {} held) part.Spawns(Names.Always, held);
         if (Stats.Package(Stats.Value(category, "EquippedEffect")) is {} fum)
             try { part.Smoke(effects.GetValueOrDefault(Brief(fum)) ?? fum); } catch (Exception e) {
                 Log.Step("Notice", "barrel smoke not read: " + e.Message);
@@ -616,8 +620,10 @@ sealed partial class Weapon {
         using var we = new BinaryWriter(msExtras);
         using var msOthers = new MemoryStream();
         using var wo = new BinaryWriter(msOthers);
-        if (skin == null) w.Write(0);
-        else {
+        if (skin == null) {
+            if (OfAbility) ReadOwnGlows();
+            WriteGlows(w);
+        } else {
             var extras = Extras(skinPack);
             var its = extras.Count;
             extras.AddRange(ofPieces);
@@ -751,15 +757,7 @@ sealed partial class Weapon {
             WriteGlows(w);
             w.Write(ns);
             w.Write(premio ? 2 : roll.Length > 0 ? 1 : 0);
-            w.Write(remap.Count);
-            foreach (var t in remap) {
-                Text(w, t.Action);
-                w.Write(t.State);
-                w.Write(t.From);
-                w.Write(t.Until);
-                w.Write(t.Mat);
-                w.Write(t.Per);
-            }
+            WriteRemap(w);
         }
         var step = primary == Knife ? GraphStep(graph) : Vector3.Zero;
         w.Write(list.Count);
@@ -893,6 +891,11 @@ sealed partial class Weapon {
                 foreach (var x in v) w.Write(x);
             }
             Log.Step("Weapon numbers read", $"{stats.Everything.Count} fields: recoil, spread, damage, fire rate and reload");
+            // The materials its actions put on it for a while; the common guns have none, and their file ends here. They come off
+            // when the gun is ready, before the effect would end by itself: it stops with the state.
+            for (var i = 0; i < remap.Count; i++)
+                if (remap[i].Action == Names.Equip) remap[i] = remap[i] with { Until = Math.Min(remap[i].Until, stats.Everything[Names.Equip][0]) };
+            if (OfAbility) WriteRemap(w);
         }
         if (skin != null)
             // attachment that appears next to the common weapon (the screens of the Alien skin) and pieces that spin by

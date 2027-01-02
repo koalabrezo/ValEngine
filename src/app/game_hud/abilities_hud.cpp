@@ -48,6 +48,12 @@ void GameHud::drawAbilities(const Abilities& a) {
         art.flipbook("ability_back", {left, 913.44f}, {whole, 145.56f}, {.077f, .3125f, .2287f}, 6, 2, float((now_ - f.back) / kFlash));
         if (!last) centered("ability_split", left + kCell + kBetween / 2, kLineUp, {kBetween, 1}, {});
         centered(("ability:" + a.agent + ':' + std::to_string(k)).c_str(), x, kIconUp, {kIcon, kIcon}, HudColor{1, 1, 1, s.ready ? 1 : kFaint});
+        if (s.back > 0) art.centered(HudArt::Medium, 16, {x, kEnds - kIconUp}, std::to_string(int(std::ceil(s.back))), {});  // its size is ours
+        // the game draws no more pieces than these: with more, they are counted over the icon (Widget_Ability_OverlappingTextCharges)
+        // and there is only one piece, full while there is any left
+        constexpr int kDrawn = 4;
+        const bool counted = s.most > kDrawn;
+        if (counted) art.centered(HudArt::Title, 22, {x - .3f, kEnds - kIconUp - .3f}, std::to_string(s.charges), HudColor{1, 1, 1, s.ready ? 1 : kFaint});
         centered("charge_base", x, kChargesUp, kCharges, {});
         if (last) {
             constexpr float kStep = 8, kHalf = 4.243f;
@@ -55,20 +61,25 @@ void GameHud::drawAbilities(const Abilities& a) {
                 art.diamond({x + (float(p) - float(a.pointsMost - 1) / 2) * kStep, kEnds - kPointsUp}, kHalf, p < a.points ? kPoint : kEmpty, true);
         }
         // the pieces of the same drawing, one for each charge
-        for (int c = 1; c <= s.most; c++)
-            centered(("charge:" + std::to_string(s.most) + '_' + std::to_string(c)).c_str(), x, kChargesUp, kCharges,
-                c <= (last && s.ready ? s.most : s.charges) ? kCharged : kEmpty);
+        const int drawn = counted ? 1 : s.most;
+        for (int c = 1; c <= drawn; c++)
+            centered(("charge:" + std::to_string(drawn) + '_' + std::to_string(c)).c_str(), x, kChargesUp, kCharges,
+                c <= (last && s.ready ? drawn : s.charges) ? kCharged : kEmpty);
         if (s.key == VK_LBUTTON || s.key == VK_RBUTTON || s.key == VK_MBUTTON || s.key >= kWheelUp)
             keyIcon::draw(art, s.key, {x - keyIcon::kHeight / 2, kEnds - kKeyUp - keyIcon::kHeight / 2});
         else art.centered(HudArt::Regular, 10, {x, kEnds - kKeyUp}, tr(keyName(s.key)), {});
         art.flipbook("ability_front", {left - 3.5f, 953.37f}, {whole + 9, 102.63f}, {.1333f, .5412f, .3961f}, 4, 4, float((now_ - f.front) / kFlash));
-        if (s.held) {
-            const auto does = [&](int n) { return art.find("prompt:" + a.agent + ':' + std::to_string(k) + ':' + std::to_string(n)); };
+        if (s.held || s.offers) {
+            const auto does = [&](const std::string& n) { return art.find("prompt:" + a.agent + ':' + std::to_string(k) + ':' + n); };
             constexpr float kPromptTop = 855, kPromptWide = 36;
-            if (does(0) && does(1)) {
-                for (int n = 0; n < 2; n++) prompt(art, does(n), a.uses[size_t(n)], {x + float(n - 1) * kPromptWide, kPromptTop});
-                art.image("prompt_base", {x - 30, kPromptTop + 90}, {60, 12});
-            }
+            // what is in the hands shows its buttons; what only waits for its own key, that one
+            std::vector<std::pair<const HudImage*, int>> shown;
+            if (!s.held) shown = {{does("key"), s.key}};
+            else for (size_t n = 0; n < a.uses.size(); n++) shown.emplace_back(does(std::to_string(n)), a.uses[n]);
+            std::erase_if(shown, [](const auto& q) { return !q.first; });
+            float at = x - float(shown.size()) * kPromptWide / 2;
+            for (const auto& [image, key] : shown) prompt(art, image, key, {std::exchange(at, at + kPromptWide), kPromptTop});
+            if (!shown.empty()) art.image("prompt_base", {x - 30, kPromptTop + 90}, {60, 12});
         }
         if (k != 2 || a.kills < 0) continue;
         constexpr float kCircle = 12, kApart = 15.6f;

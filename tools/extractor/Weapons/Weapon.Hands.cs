@@ -8,7 +8,8 @@ using CUE4Parse.UE4.Objects.UObject;
 // First person arms of the agents. In the game every agent moves the same hidden skeleton, which also holds the weapon, and the
 // agent's own model copies it bone by bone, by name. So each agent is only a model with its materials: animations and weapons are
 // the same for all.
-// "TRH4"; textures; materials; paints; model; what moves by itself.
+// "TRH4"; textures; materials; paints; model; what moves by itself; and, only for who has it, what a gun of their abilities changes
+// on them (WriteLitBy).
 sealed partial class Weapon {
     sealed record Agent(string Name, string File, string Mesh, string Graph, string[] Materials, string Body, string BodyGraph, string Core, string Character,
         string Icon, string Face);
@@ -110,6 +111,7 @@ sealed partial class Weapon {
         using var w = new BinaryWriter(body);
         Write(w, m, a.Materials, Used(m));
         WriteOwnMoves(w, a, m);
+        WriteLitBy(w, a);
         var tmp = output + ".parcial";
         using (var f = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             f.Write("TRH4"u8);
@@ -120,6 +122,38 @@ sealed partial class Weapon {
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{a.Name}: {k}: {n}");
         Log.Step("Hands ready", $"{a.Name}: {new FileInfo(output).Length / 1048576.0:0.0} MB, {Used(m).Length} of {m.Bones.Length} bones");
+    }
+
+    // What drawing a gun of an ability does to the materials of the arms: the tattoo of Chamber lights up and leaves them for the
+    // rifle. It stays as it ended for as long as the gun is held. How many; of each, the gun, the material, the seconds of a frame,
+    // how many frames, how many numbers, and the numbers.
+    static readonly Dictionary<string, (string Gun, string Effect)> litBy = new() {
+        ["Deadeye"] = ("Tour De Force", "/Game/Characters/Deadeye/S0/Ability_X/Gun_Giantslayer/FXC_Deadeye_X_GiantSlayer_UltActive") };
+    void WriteLitBy(BinaryWriter w, Agent a) {
+        if (!litBy.TryGetValue(a.File, out var by)) return;
+        const string own = "1P ";  // these tracks are for the arms, the others for the body the rest of the match sees
+        var tracks = game.LoadPackage(by.Effect).GetExports().Where(e => e.ExportType == "TimelineTemplate")
+            .SelectMany(t => t.GetOrDefault<FStructFallback[]>("FloatTracks", []))
+            .Select(t => (Name: t.GetOrDefault<FName>("TrackName").Text, Keys: Lines.Keys(t.GetOrDefault<FPackageIndex>("CurveFloat")?.Load()
+                ?.Properties.FirstOrDefault(q => q.Name.Text == "FloatCurve")?.Tag?.GenericValue)))
+            .Where(t => t.Name.StartsWith(own) && t.Keys.Length > 0)
+            // the program writes the track "Tattoo Alpha" on the number TattooAlpha
+            .ToDictionary(t => t.Name[own.Length..] is "Tattoo Alpha" ? "TattooAlpha" : t.Name[own.Length..], t => t.Keys);
+        if (tracks.Count == 0) throw new InvalidDataException("what the gun of the ability lights on the arms was not read");
+        const float step = 1 / 60f;  // ours
+        var frames = (int)MathF.Ceiling(tracks.Values.Max(k => k[^1].Time) / step) + 1;
+        var lit = paints.Select((p, i) => (Mat: i, Paint: p)).Where(p => p.Paint is { Rebuild: {} } q && tracks.Keys.Any(k => q.Number?.Invoke(k) != null)).ToArray();
+        w.Write(lit.Length);
+        foreach (var (mat, paint) in lit) {
+            Text(w, by.Gun);
+            w.Write(mat);
+            w.Write(step);
+            w.Write(frames);
+            w.Write(paint!.Stats.Length);
+            for (var i = 0; i < frames; i++)
+                foreach (var x in paint.Rebuild!(tracks.ToDictionary(t => t.Key, t => Lines.Curve(t.Value, i * step)), [])) w.Write(x);
+        }
+        Log.Step("Lit by a gun", $"{a.Name}: {by.Gun}, {lit.Length} materials, {string.Join(" ", tracks.Keys)}, {(frames - 1) * step:0.00} s");
     }
 
     // The bones that hold some vertex, and those above them. Some agents have more bones than fit in one drawing, most of them for

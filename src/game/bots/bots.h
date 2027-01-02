@@ -100,6 +100,7 @@ struct Bot {
     float ready = 1;  // lifelike: times the reaction, by how far off the aim was when it saw the player
     float skill = .375f;  // the same, from 0 to 1, as in BotRules
     bool dissolves = false;  // killed by the explosion of the spike
+    float slowed = 1;  // times its speed, by what it is standing on
     float dazed = 0;  // seconds it neither aims nor shoots, and walks slowly
     std::optional<float> faces;  // looks there and not at the player; one that has to notice the player looks there again after losing it
     float reaction = 0, accuracy = 1;  // with a sniper rifle: seconds until the shot, and how many of them hit

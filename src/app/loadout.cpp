@@ -281,14 +281,19 @@ void App::readStatsFile() {
 
 void App::connectImpacts() {
     if (!impactsRead && !impacts.init(renderer, impactsFile.wstring(), impactsError)) return;
-    weapon.crosses = [this](const World& world, const Vec3& from, const Vec3& dir, float range) {
-        return crossWalls(world, from, dir, range, impacts.walls(), impacts.force(weapon.name()));
-    };
+    connectBullets(weapon);
+    for (Weapon& w : abilityGuns) connectBullets(w);
     bots.crosses = [this](const World& world, const Vec3& from, const Vec3& dir, float range, BotGun gun) {
         return crossWalls(world, from, dir, range, impacts.walls(), impacts.force(gunName(gun)));
     };
-    weapon.onImpact = [this](const Bullet& b, const Touch& touch) {
-        impacts.wall(b.from, b.dir, touch, weapon.name(), weapon.skinColor(), weapon.skinEffects());
+}
+
+void App::connectBullets(Weapon& w) {
+    w.crosses = [this, &w](const World& world, const Vec3& from, const Vec3& dir, float range) {
+        return crossWalls(world, from, dir, range, impacts.walls(), impacts.force(w.name()));
+    };
+    w.onImpact = [this, &w](const Bullet& b, const Touch& touch) {
+        impacts.wall(b.from, b.dir, touch, w.name(), w.skinColor(), w.skinEffects());
         if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, touch.dist, {});
         if (test.on) bulletLog += describe(b, touch);
     };
@@ -400,7 +405,7 @@ void App::pollReaders() {
             banner.init(renderer.dev(), bannersFolder, bannerError);
     }
     if (banner.isReady() && weapon.ready()) {
-        const std::string color = hand == 2 || abilityInHand() ? "" : weapon.skinColor();
+        const std::string color = hand == 2 || abilityInHand() || abilityGun() ? "" : weapon.skinColor();
         if (!readingBanners) {
             if (banner.knows(color)) banner.prepare(color);
             else if (!listRebuilt) {
@@ -471,7 +476,7 @@ void App::pollRefresher() {
     }
     first.push_back("hands/" + agentInUse + ".hands");
     for (const auto& w : catalog()) addSkin(w.name);
-    refresher.step(first, request.reading || extracting == 0 || mapReads.isReading() || readingSpike || readingAbilities || !reading().empty());
+    refresher.step(first, request.reading || extracting == 0 || mapReads.isReading() || readingSpike || readingAbilities || readingAbilityGuns || !reading().empty());
 
     // in the hand, they change while the menu is open, never in the middle of a fight; the rest, when the next place opens
     if (playing() || request.reading || refresher.fresh.empty()) return;
@@ -489,6 +494,11 @@ void App::pollRefresher() {
     };
     for (const auto& w : catalog()) changes(w.name);
     changes(kKnife);
+    for (size_t k = 0; k < abilityGunNames.size(); k++)
+        if (const std::string& n = abilityGunNames[k]; refresher.fresh.erase(fileOf(n))) {
+            abilityGuns[k].forget(n);
+            askAbilityGun(k);
+        }
     if (refresher.fresh.erase("hands/" + agentInUse + ".hands")) useHands(agentInUse);
 }
 
@@ -498,7 +508,7 @@ void App::changeHand() {
     lastHand = previousHand;
     if (hand == 2) {
         weapon.store(sound);
-        knife.unholster();
+        if (!abilityGun()) knife.unholster();
     } else if (previousHand == 2)
         knife.store(sound);
     previousHand = hand;

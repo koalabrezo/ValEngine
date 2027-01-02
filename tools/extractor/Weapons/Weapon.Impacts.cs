@@ -228,9 +228,9 @@ sealed partial class Weapon {
         part.Write(w, Text, OfParticle, WriteMesh);
         w.Write(0);
         w.Write(0);
-        w.Write(All.Length);
-        foreach (var a in All) {
-            var bullet = Stats.Package(Stats.Value(Stats.Component([.. new Stats(game, Weapons + a.Primary).Category],
+        w.Write(All.Length + OfAbilities.Length);
+        foreach (var a in All.Select(x => (x.Name, Primary: Weapons + x.Primary)).Concat(OfAbilities.Select(x => (x.Name, x.Primary)))) {
+            var bullet = Stats.Package(Stats.Value(Stats.Component([.. new Stats(game, a.Primary).Category],
                 "FiringState"), "ProjectileTuning.ProjectileFired"));
             var wall = bullet == null ? [] : Stats.Component(Stats.Inheritance(Stats.Standard(game, bullet)),
                 "WallPenetrationComponent");

@@ -401,5 +401,6 @@ void Jett::show() {
     timer = wind_ == Primed ? Timer{kPrimed - tWind_, kPrimed} : Timer{};
     ultimate.active = drawn_;
     ammo = hands_ == Knives ? daggers_ : -1;
+    rest = hands_ == Knives ? "held" : "";
     magazine = kDaggers;
 }

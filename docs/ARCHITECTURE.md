@@ -68,11 +68,11 @@ how a new version is found, downloaded and installed.
   (45) above the feet is taken up to it, standing or crouched (crouched, about 32). So a plain jump gets higher than its 115. Where two pieces of a wall
   meet, nothing holds the body.
 - **Abilities:** `src/game/abilities/ability_kit.h` is what the application knows of the abilities of any agent, and `kitOf` gives
-  the one of the agent in use (`jett.{h,cpp}`, with the numbers of the game; no video or sound). Before each step of the movement
+  the one of the agent in use (`jett.{h,cpp}` and `chamber.{h,cpp}`, with the numbers of the game; no video or sound). Before each step of the movement
   `push` puts its forces in the `Command`, and `step` runs after it. It says what happened by the names of its events, and
   `ability_view` plays them from the file of the agent (`Jett.abilities`, `Weapon.Abilities.cs`): clips, effects, sounds and what the agent says,
   which goes through the `Narrator` with its priorities and only with the narration on. Another
-  agent is another kit and another `AbilitySet`. `src/app/abilities.cpp` is the player: keys, hands, hits. Smokes are the `veils` of
+  agent is another kit and another `AbilitySet`. A gun that an ability gives is a `Weapon` of its own, next to the bought ones (`App::abilityGun`). `src/app/abilities.cpp` is the player: keys, hands, hits. Smokes are the `veils` of
   `World`: `World::sees` is the sight of the bots, `raycast` still lets bullets through. What is spent comes back
   with the round (`refill`) and with kills, as in the game, unless the player asks for endless ones (`endless_abilities`).
 - **Spike:** `src/game/spike/spike.{h,cpp}` has only the rules (fuse, beeps, defuse, half, explosion) and any drill can have one:

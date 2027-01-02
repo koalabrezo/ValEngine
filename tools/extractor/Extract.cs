@@ -55,6 +55,11 @@ static class Extract {
                 else tasks.Add($"skin\t{l[0]}\t{l[1]}\t{l[2]}");
             }
         }
+        foreach (var a in Weapon.OfAbilities.Select(x => x.Name)) {
+            total++;
+            if (IsReady(Path.Combine(cache, a + ".weapon"), "TRAm")) doneCount++;
+            else tasks.Add($"weapon\t{a}");
+        }
         foreach (var (folder, where) in Originals)
             for (var i = 0; i < 16; i++) {
                 total++;

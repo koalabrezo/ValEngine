@@ -297,7 +297,9 @@ sealed class Stats(DefaultFileProvider game, string weapon) {
             if (Component(category, name) is { Count: > 0 } r)
                 Everything[pre] = [Num(r, "AnimationTime", 2.5f), Num(r, "LoadTime", 1.5f), Num(r, "IntroTime", 0),
                     Num(r, "bReloadFullClip", 1) > 0 ? 0 : 1];
-        Everything[Names.Equip] = [Num(Component(category, "ReadyingState"), "ReadyingTimes[0]", 1)];
+        // the gun of an ultimate has another state for the first time it comes out
+        var summoned = Num(Component(category, "TimedState_SummonCommit"), "TimerLength", 0);
+        Everything[Names.Equip] = [summoned > 0 ? summoned : Num(Component(category, "ReadyingState"), "ReadyingTimes[0]", 1)];
         Everything[Names.StatInstantEquip] = [Num(Component(category, "ReadyingState"), "ReadyingTimes[2]", .2f)];
         Everything[Names.StatQuickEquip] = [Num(Component(category, "ReadyingState"), "ReadyingTimes[1]", .6f), 1];
         Everything[Names.StatSpeed] = [Num(category, "AlwaysMovementRatio", 1)];

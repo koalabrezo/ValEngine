@@ -38,6 +38,9 @@ struct FxModule {
     std::vector<float> f;
     std::vector<std::string> t;
     std::vector<Driven> driven;
+    // Its values are one of two ends and it has a seed: which end goes first is always the same, so that two particles get one each.
+    bool seeded = false;
+    unsigned seed = 0;  // 0 where the game keeps none
 };
 
 struct FxEmitter {
@@ -169,6 +172,7 @@ struct WeaponEffects {
     };
 
     std::vector<Remap> remaps;
+    void readRemaps(FileReader& l, size_t materials);
     int states = 1;
     std::vector<int> wears;
     float elapsed = 0, tLoop = 0, smoothCount = 0;
@@ -352,6 +356,7 @@ private:
         Vec3 last;
         int recovery = 0, tally = 0, banners = 0;
         bool end = false;
+        std::vector<unsigned> seeds;  // one for each module, from the start of each lap
         std::vector<char> went;
         std::vector<P1> ps;
     };
@@ -380,7 +385,7 @@ private:
         bool loose = false, off = false, hidden = false, still = false, kept = false;
     };
 
-    float luck() { return std::uniform_real_distribution<float>(0, 1)(rng_); }
+    float luck();
     float one(const FxCurve& c, float t, float lacking);
     Vec3 three(const FxCurve& c, float t, float lacking);
     void finish(Alive& v, bool all = false);
@@ -404,6 +409,7 @@ private:
     std::map<std::string, float> since_;
     std::string state_;
     int shot_ = 0;  // of the tracer being stepped
+    unsigned* seed_ = nullptr;  // of the module being read, when its luck is always the same
     std::mt19937 rng_{7};
     std::shared_ptr<class BallPaint> balls_;  // only with effects that have one
     void paintBalls(Renderer& v, const Camera& cam) const;

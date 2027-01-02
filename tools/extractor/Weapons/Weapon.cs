@@ -41,6 +41,10 @@ sealed partial class Weapon {
         ("Operator", "SniperRifles/Boltsniper/BoltSniper", "BoltSniperPrimaryAsset"),
         ("Ares", "HvyMachineGuns/LMG/LightMachineGun", "LMGPrimaryAsset"),
         ("Odin", "HvyMachineGuns/HMG/HeavyMachineGun", "HMGPrimaryAsset")];
+    // The ones an ability puts in the hands. They are read like any other, but are not bought, have no skins and belong to an agent.
+    public static readonly (string Name, string Primary, string List)[] OfAbilities =
+        [("Headhunter", "/Game/Characters/Deadeye/S0/Ability_Q/Gun/Gun_Deadeye_Q_Pistol", "Deadeye_Q_Gun_PrimaryAsset"),
+        ("Tour De Force", "/Game/Characters/Deadeye/S0/Ability_X/Gun_Giantslayer/Gun_Deadeye_X_Giantslayer_Prototype_FIreRatePrototype", "Deadeye_X_Gun_PrimaryAsset")];
     // 180 degree rotation: that of the game's reflection point
     const string Weapons = "/Game/Equippables/Guns/", HandReflection =
         "/Game/Blueprints/LightStudio/HDRI/Weapon/Ares_HDRI_FirstPerson.Ares_HDRI_FirstPerson";
@@ -54,6 +58,7 @@ sealed partial class Weapon {
     readonly List<Paint?> paints = [];
     readonly Paints original;
     readonly string primary, list, folder;
+    bool OfAbility => folder == "" && primary != Knife;
     readonly Stats stats;
     readonly List<UObject> category;
 
@@ -70,6 +75,15 @@ sealed partial class Weapon {
             primary = Knife;
             folder = "";
             list = "";
+            stats = new(game, primary);
+            category = [.. stats.Category];
+            return;
+        }
+        var own = OfAbilities.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (own.Name != null) {
+            primary = own.Primary;
+            folder = "";
+            list = primary[..(primary.LastIndexOf('/') + 1)] + own.List;
             stats = new(game, primary);
             category = [.. stats.Category];
             return;
@@ -153,7 +167,7 @@ sealed partial class Weapon {
         string? From(string part, string field = "StateEffects") => Stats.Effect(Stats.Component(category, part), field);
         // Aiming, the Odin points to the same effect as from the hip, and its arms swing would shake the sight at each shot.
         string? OwnAiming() => From("ZoomedFiringState") is {} aiming && aiming != From("FiringState") ? aiming : null;
-        foreach (var (name, fxc) in new[] { (Names.Equip, From("ReadyingState", "ReadyingEffects[0]")),
+        foreach (var (name, fxc) in new[] { (Names.Equip, From("ReadyingState", "ReadyingEffects[0]") ?? From("TimedState_SummonCommit")),
             (Names.Shoot, From("FiringState")), (Names.Reload, From("ReloadState")),
             (Names.Inspect, Stats.Package(Stats.Value(category, "Weapon Inspect"))),
             (Names.ReloadEmpty, From("ReloadStateEmpty")), (Names.ShootAiming, OwnAiming()),
@@ -215,6 +229,7 @@ sealed partial class Weapon {
 
     // List of skins with names, for the app's menu: name, color (chroma) and highest level.
     public void Catalog(string output) {
+        if (OfAbilities.Any(x => x.Primary == primary)) return;
         var lines = Skins().Select(s => $"{s.Name}\t{s.Color}\t{s.Level}").ToList();
         lines.Sort(StringComparer.OrdinalIgnoreCase);
         File.WriteAllLines(output + ".parcial", lines, new UTF8Encoding(false));

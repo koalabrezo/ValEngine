@@ -122,7 +122,10 @@ Controls page) closes and opens them, bullets turn them red and then destroy the
 
 You play as Jett in every mode but the rhythm one: smoke (C, hold to bend it), Updraft (Q), Tailwind (E, then E again to dash) and
 Blade Storm (X, left button for one knife, right button for all of them), and holding the jump key glides. The keys are in the Controls
-page. Smokes also hide you from the bots.
+page. Smokes also hide you from the bots. Chamber, chosen in the Collection, has Trademark (C takes the card, the
+left button places the trap, whose gold ring shows its reach, and "Use Object", looking at it, takes it back), Headhunter (Q, a pistol that aims with the right button),
+Rendezvous (E and the left button place the anchor, then E inside its gold ring, when the sides of the screen glow, takes you back to it) and Tour De Force (X, a sniper rifle: who it kills
+leaves a field on the ground that slows whoever walks on it).
 
 ### Want to change something? Make a mod
 

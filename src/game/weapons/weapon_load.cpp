@@ -233,6 +233,7 @@ std::shared_ptr<Weapon::Package> Weapon::read(ID3D11Device* d, const std::wstrin
             if (!v.empty()) l.copy(v.data(), v.size() * 4);
         }
         q0.num = WeaponStats::assemble(t);
+        if (l.p < l.b.size()) q0.fx.readRemaps(l, q0.mat.size());  // only the gun of an ability has them
     }
     if (!eBase) {
         if (q0.hasJoined = l.one<int>() != 0) q0.joined = readModel(l, d, q0.mat.size());

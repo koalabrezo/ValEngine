@@ -137,8 +137,8 @@ bool App::askMods(const char* name, ModScript::Question& q) {
     return happens;
 }
 
-void App::connectMods() {
-    weapon.onLeave = [this](std::vector<Bullet>& bullets, bool isNew) {
+void App::connectMods(Weapon& w) {
+    w.onLeave = [this, &weapon = w](std::vector<Bullet>& bullets, bool isNew) {
         if (mods.live.empty()) return;
         const Weapon::AimError e = weapon.aimError();
         ModScript::Question q{{{"weapon", weapon.name()}, {"spread", double((e.shot + e.movement) * weapon.spreads)}, {"first", isNew}}, "bullets", {},
@@ -278,7 +278,7 @@ void App::modNews() {
     if (player.onGround) w.fell = 0;
     w.onGround = player.onGround;
     w.alive = alive;
-    const std::string now = hand == 2 ? "Knife" : weapon.name();
+    const std::string now = abilityGun() ? gun().name() : hand == 2 ? "Knife" : weapon.name();
     if (now != w.weapon && !now.empty()) {
         if (!w.weapon.empty()) modEvent("on_weapon", {now});
         w.weapon = now;

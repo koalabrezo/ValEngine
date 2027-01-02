@@ -37,6 +37,7 @@ static class Refresh {
             case "Deathmatch.dm": new Weapon(p).Deathmatch(file); return 0;
             case "Impacts.fx": new Weapon(p).Impacts(file); return 0;
             case "Jett.abilities": new Weapon(p).Abilities("Wushu", file); return 0;
+            case "Chamber.abilities": new Weapon(p).Abilities("Deadeye", file); return 0;
             case "WeaponStats.txt": return Stats.Table(p, file);
             case "surfaces/list.txt": return Weapon.Surfaces(p, data);
             case "banners/list.txt":

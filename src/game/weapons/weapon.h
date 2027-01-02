@@ -78,7 +78,7 @@ public:
 
     // how much of the zoom is already in: in scopes the image only zooms in the final part of the opening
     float openness() const {
-        const WeaponInfo* i = lens() ? findWeapon(item_->name) : nullptr;
+        const WeaponInfo* i = lens() ? findGun(item_->name) : nullptr;
         const float from = i ? i->zoomOf : 0;
         return std::clamp((aim_ - from) / (1 - from), 0.f, 1.f);
     }
@@ -86,7 +86,7 @@ public:
     // the weapon vanishes and the scope border stays
     bool scope() const {
         if (!item_ || num().zoom.empty() || aim_ <= 0 || !lens()) return false;
-        const WeaponInfo* i = findWeapon(item_->name);
+        const WeaponInfo* i = findGun(item_->name);
         return aim_ >= (i ? i->lensAt : 1.f);
     }
 
@@ -114,6 +114,7 @@ public:
     // Where the gun was drawn in the last image, with the horizontal field of view of the hands.
     struct Drawn { Matrix place; float fov; };
     std::optional<Drawn> drawn;
+    void drawLeft(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun, float dt);
     void unseen() { flights_.clear(); requestedFx_.clear(); eject_.clear(); }  // it is not drawn: what the shots left does not wait
     // beyondCamera: while aiming, the crosshair follows the recoil (AdsCrosshairFollows). noScopeDot: whoever draws the scope dot
     // and the crosshair
@@ -430,10 +431,11 @@ private:
         return owner->pieces;
     }
 
+    // the piece that is a scope: with a border, or with only the drawing in the middle and a border of particles (Tour De Force)
     const Piece* lens() const {
         const Package* d;
         for (const Piece& p : pieces(d))
-            if (p.hasScopeFrame) return &p;
+            if (p.hasScopeFrame || !p.traces.empty()) return &p;
         return nullptr;
     }
 
@@ -545,6 +547,7 @@ private:
     };
     std::vector<Flight> flights_;
     void launchFlights(const Particles::WhereIs& where, const Camera& cam, float fov);
+    static void openFrame(struct ModelFrame& q, const Renderer& v, const Camera& cam, const Light& light, float sunVisible, const Vec3& sun);
     void drawAir(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun);
     std::vector<std::pair<std::string, std::array<float, 3>>> requestedFx_;
     std::map<std::string, float> livesFx_;  // effects still living their own time, and how much of it is left

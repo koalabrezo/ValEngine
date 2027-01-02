@@ -22,11 +22,35 @@ bool App::usesAbilities() const { return abilities && !rhythm && !editor && !lev
 
 bool App::abilityInHand() const { return usesAbilities() && abilities->takesHands(); }
 
+const Weapon* App::abilityGun() const {
+    if (!usesAbilities() || abilities->gun.empty()) return nullptr;
+    for (size_t k = 0; k < abilityGunNames.size(); k++)
+        if (abilityGunNames[k] == abilities->gun) return &abilityGuns[k];
+    return nullptr;
+}
+
+// What the hands hold changed: one is put away and the other comes.
+void App::changeHands(AbilityKit::Draw draw) {
+    const std::string now = abilityInHand() ? kAbilityItself : abilityGun() ? abilities->gun : "", was = std::exchange(abilityHolds, now);
+    if (now == was) return;
+    if (was.empty()) {
+        (hand == 2 ? knife : weapon).store(sound);
+        abilityHand = hand;
+        if (settings.autoEquip > 0) pickStrongest();
+    } else if (was != kAbilityItself)
+        for (size_t k = 0; k < abilityGunNames.size(); k++)
+            if (abilityGunNames[k] == was) abilityGuns[k].store(sound);
+    if (now == kAbilityItself) return;
+    Weapon& next = inHand();
+    next.unholster(draw == AbilityKit::Draw::Instant ? Weapon::Draw::Instant : draw == AbilityKit::Draw::Quick ? Weapon::Draw::Quick : Weapon::Draw::Normal);
+    if (!now.empty()) next.bullets = abilities->loaded, next.reserve = 0;
+}
+
 bool App::returnsToUltimate() const { return clicked[ActLastWeapon] && usesAbilities() && heldBefore.wasUltimate(*abilities); }
 
 // Once per frame, after the hand changed. The abilities that only pass by the hands do not count.
 void App::noteHands() {
-    if (!abilityInHand()) heldBefore.holds(hand);
+    if (!abilityInHand() && !abilityGun()) heldBefore.holds(hand);
     else if (abilities->ultimate.active && abilities->slots[AbilityX].held) heldBefore.holds(HeldBefore::kUltimate);
 }
 
@@ -36,10 +60,15 @@ void App::pollAbilities() {
         abilitiesOf = agentInUse;
         abilityView.quiet(hasSound ? &sound : nullptr);
         abilityView.forget();
+        if (abilityGun()) abilityGun()->store(sound);
         abilities = kitOf(agentInUse);
         abilitiesError.clear();
-        if (std::exchange(abilityTook, false)) (hand == 2 ? knife : weapon).unholster();
+        if (!std::exchange(abilityHolds, "").empty()) (hand == 2 ? knife : weapon).unholster();
+        abilityGunNames = abilities ? abilities->guns() : std::vector<std::string>{};
+        abilityGunsError.clear();
+        for (size_t k = 0; k < abilityGunNames.size(); k++) askAbilityGun(k);
     }
+    pollAbilityGuns();
     if (static double checked = 0; readingAbilities && time - checked > .5) {
         checked = time;
         const int r = abilitiesReader.check();
@@ -52,11 +81,52 @@ void App::pollAbilities() {
     else readingAbilities = abilitiesReader.init({"abilities", agentInUse, textOf(file)});
 }
 
+void App::askAbilityGun(size_t which) {
+    if (!hasWeapons) return;
+    for (Weapon& w : abilityGuns) {
+        if (drawsAbilityGuns) break;
+        if (!w.init(renderer, abilityGunsError)) return;
+        connectGun(w);
+        if (impacts.isReady()) connectBullets(w);
+    }
+    drawsAbilityGuns = true;
+    const std::string& name = abilityGunNames[which];
+    if (isCurrent(weaponFile(name))) abilityGuns[which].ask(renderer, name, weaponFile(name).wstring(), L"");
+    else if (!readingAbilityGuns) {
+        std::vector<std::string> args{"weapons", textOf(dataFolder)};
+        for (const std::string& n : abilityGunNames)
+            if (!isCurrent(weaponFile(n))) args.push_back(n);
+        readingAbilityGuns = abilityGunsReader.init(args);
+    }
+}
+
+// Until both are there, the abilities that take them out do nothing.
+void App::pollAbilityGuns() {
+    if (static double checked = 0; readingAbilityGuns && time - checked > .5) {
+        checked = time;
+        const int r = abilityGunsReader.check();
+        if (r) readingAbilityGuns = false;
+        if (r == 2) abilityGunsError = trLater("could not be read from the game");
+        for (size_t k = 0; r == 1 && k < abilityGunNames.size(); k++)
+            if (isCurrent(weaponFile(abilityGunNames[k]))) askAbilityGun(k);
+    }
+    bool all = !abilityGunNames.empty();
+    for (size_t k = 0; k < abilityGunNames.size(); k++) {
+        Weapon& w = abilityGuns[k];
+        w.hands = weapon.hands;
+        const bool comes = w.receive(sound, abilityGunsError) == 1;
+        if (comes && abilityGun() == &w) w.bullets = abilities->loaded, w.reserve = 0;
+        else if (comes) w.store(sound);
+        all = all && w.ready() && w.name() == abilityGunNames[k];
+    }
+    if (abilities) abilities->armed = all;
+}
+
 void App::refillAbilities() {
     if (!abilities) return;
     abilityClicks = {};
     abilities->refill();
-    if (std::exchange(abilityTook, false) && !abilities->takesHands()) (hand == 2 ? knife : weapon).unholster();
+    changeHands(AbilityKit::Draw::Normal);
 }
 
 // Once per frame, before the steps: a click waits for the step that will use it.
@@ -66,6 +136,8 @@ void App::abilityKeys() {
         abilityClicks.clicked[k] |= clicked[ActAbilityC + k];
     }
     abilityClicks.clicked[AbilityX] |= returnsToUltimate();
+    // a door or a rope at hand comes first
+    abilityClicks.use |= clicked[ActUse] && !ropeAtHand() && !(parts.count() && parts.atHand(camera.eye).part >= 0);
     abilityClicks.leaves |= clicked[ActPrimary] || clicked[ActSecondary] || clicked[ActMelee] || clicked[ActLastWeapon]
         || clicked[ActNextWeapon] || clicked[ActPreviousWeapon];
     // the click that chose something in a menu does not throw a knife
@@ -83,12 +155,13 @@ void App::pushAbilities(Command& c, float step) const {
 
 // After each step of the movement.
 void App::stepAbilities(const Command& c) {
+    for (Bot& b : bots.list) b.slowed = 1;
     if (!usesAbilities()) return;
     level.veils().clear();
     AbilityInput in = std::exchange(abilityClicks, [&] {
         AbilityInput next = abilityClicks;
         next.clicked = {};
-        next.leaves = false;
+        next.leaves = next.use = false;
         return next;
     }());
     if (!alive || defuse.since >= 0 || (drill && drill->holds())) in = {};
@@ -99,20 +172,32 @@ void App::stepAbilities(const Command& c) {
     in.eye = player.pos + Vec3{0, 0, player.eye};
     in.look = {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)};
     in.moves = c;
+    if (botsActive())
+        for (size_t k = 0; k < bots.list.size(); k++)
+            if (const Bot& b = bots.list[k]; b.alive) in.foes.push_back({int(k), b.j.pos, b.j.height, bots.head(b)});
     abilities->endless = settings.endlessAbilities > 0;
     const bool wasQuick = abilities->blocksWeapons();
+    if (const Weapon* own = abilityGun(); own && !mode->endlessMagazine(settings) && !(mods.rules[RuleInfiniteAmmo] > 0)) abilities->loaded = own->bullets;
     abilities->step(in, player, level.world(), kStep);
+    if (const auto to = std::exchange(abilities->moved, {})) teleport(*to);
+    for (const int who : std::exchange(abilities->hits, {}))
+        if (size_t(who) < bots.list.size()) bots.list[size_t(who)].j.tag(Tag::FarPellet);  // ForceModule_Tag_Light: ours, the lightest there is here
+    for (Bot& b : bots.list)
+        if (b.alive) b.slowed = abilities->slows(b.j.pos, level.world());
     for (const SmokeCloud& s : abilities->clouds)
         if (s.left() > 0) level.veils().push_back({s.center, s.radius()});
-    const bool takes = abilities->takesHands();
-    if (takes == std::exchange(abilityTook, takes)) return;
-    if (takes) {
-        (hand == 2 ? knife : weapon).store(sound);
-        abilityHand = hand;
-        if (settings.autoEquip > 0) pickStrongest();
-        return;
-    }
-    (hand == 2 ? knife : weapon).unholster(wasQuick ? Weapon::Draw::Quick : Weapon::Draw::Normal);
+    changeHands(abilities->draw(wasQuick));
+    if (Weapon* own = abilityGun()) own->bullets = abilities->loaded;
+}
+
+// Stopped, and looking to the same side.
+void App::teleport(const Vec3& feet) {
+    player.pos = feet;
+    player.vel = {};
+    player.output = player.apex = feet.z + player.height / 2;  // no fall is counted through it
+    player.peakFeet = feet.z;
+    player.smooth = player.smoothSpeed = 0;
+    previousPlayer = player;
 }
 
 // The knives that left in the last steps, and what is seen and heard of everything.
@@ -180,7 +265,7 @@ void App::hudAbilities() {
     h.agent = agentInUse;
     for (size_t k = 0; k < kAbilities; k++) {
         const auto& keys = settings.keys.t[ActAbilityC + k];
-        h.slots[k] = {a.slots[k].charges, a.slots[k].most, a.slots[k].ready, a.slots[k].held, keys[0] ? keys[0] : keys[1]};
+        h.slots[k] = {a.slots[k].charges, a.slots[k].most, a.slots[k].ready, a.slots[k].held, keys[0] ? keys[0] : keys[1], a.slots[k].back, a.slots[k].offers};
     }
     for (size_t k = 0; k < h.uses.size(); k++) {
         const auto& keys = settings.keys.t[k ? ActAim : ActFire];

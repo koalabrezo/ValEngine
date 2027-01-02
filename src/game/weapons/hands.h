@@ -22,14 +22,28 @@ struct OwnMoves {
     std::vector<Driven> driven;
 };
 
+// What drawing a gun of an ability does to a material of the arms: its numbers, frame after frame. The last frame stays while the
+// gun is held.
+struct LitBy {
+    std::string gun;
+    int mat;
+    float step;
+    size_t frames, numbers;
+    std::vector<float> n;
+};
+
 // Model of an agent with its materials: the arms here, the whole body in game/bots/agent_pool.h.
 struct Hands {
     OwnMoves own;
+    std::vector<LitBy> litBy;
     WeaponEffects fx;
     Model model;
     std::vector<MaterialCpu> mat;
     std::vector<P<ID3D11ShaderResourceView>> tex;
-    std::vector<Paint> pin;
+    mutable std::vector<Paint> pin;  // light() changes the numbers of the moment
+
+    // gun: the one held; t: since it began to be drawn, or after the end once it is ready
+    void light(ID3D11DeviceContext* x, const std::string& gun, float t) const;
 };
 
 struct Agent { std::string name, file; };
