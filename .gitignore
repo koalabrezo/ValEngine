@@ -44,3 +44,8 @@ play/
 *.sounds
 *.voices
 *.version
+
+# Made while the Mac version runs
+/shaders/
+_dxmt.log
+.DS_Store

@@ -1,7 +1,5 @@
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
 #include "game/settings/keys.h"
-#include <windows.h>
+#include "platform/virtual_keys.h"
 
 const std::array<ActionInfo, kActionCount> kActionInfos{{{"forward", "Forward", 'W'}, {"back", "Back", 'S'},
     {"left", "Left", 'A'}, {"right", "Right", 'D'}, {"jump", "Jump", VK_SPACE}, {"crouch", "Crouch", VK_LCONTROL},
@@ -108,11 +106,6 @@ std::string keyName(int k) {
     if (k >= VK_F1 && k <= VK_F24) return "F" + std::to_string(k - VK_F1 + 1);
     if ((k >= '0' && k <= '9') || (k >= 'A' && k <= 'Z')) return std::string(1, char(k));
     // The others change place with the keyboard: what is printed on it applies.
-    const UINT c = MapVirtualKeyW(UINT(k), MAPVK_VK_TO_CHAR) & 0x7FFF;
-    if (c > 32) {
-        const wchar_t w = wchar_t(c);
-        char b[8]{};
-        if (WideCharToMultiByte(CP_UTF8, 0, &w, 1, b, 7, nullptr, nullptr)) return b;
-    }
+    if (const std::string printed = printedOnKey(k); !printed.empty()) return printed;
     return "Key " + std::to_string(k);
 }

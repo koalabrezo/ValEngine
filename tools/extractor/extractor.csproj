@@ -16,6 +16,10 @@
   </ItemGroup>
   <!-- CUE4Parse goes on without its native part when it cannot build it; the animations need it -->
   <Target Name="NeedNatives" AfterTargets="Build">
-    <Error Condition="!Exists('$(OutDir)CUE4Parse-Natives.dll')" Text="CUE4Parse-Natives.dll was not built: run tools/dev.ps1 setup" />
+    <PropertyGroup>
+      <NativesFile>CUE4Parse-Natives.dll</NativesFile>
+      <NativesFile Condition="$([MSBuild]::IsOSPlatform('OSX'))">CUE4Parse-Natives.dylib</NativesFile>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(OutDir)$(NativesFile)')" Text="$(NativesFile) was not built: run tools/dev.ps1 setup, or mac/extractor.sh on a Mac" />
   </Target>
 </Project>

@@ -1,9 +1,9 @@
 #include "engine/render/occlusion.h"
+#include "platform/each_part.h"
+#include "platform/four_floats.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <emmintrin.h>
-#include <execution>
 #include <numeric>
 
 namespace {
@@ -167,7 +167,7 @@ void Occlusion::hide(const float vp[16], const Vec3& eye, float width, const std
     std::sort(near_.begin(), near_.end());
     std::array<int, kParts> parts;
     std::iota(parts.begin(), parts.end(), 0);
-    std::for_each(std::execution::par, parts.begin(), parts.end(), [&](int part) {
+    eachPart(parts.begin(), parts.end(), [&](int part) {
         const int top = kHigh * part / kParts, bottom = kHigh * (part + 1) / kParts;
         for (const auto& [away, i] : near_) {
             if (away > 0 && isHidden(boxes[i], width, top, bottom)) continue;
@@ -178,7 +178,7 @@ void Occlusion::hide(const float vp[16], const Vec3& eye, float width, const std
             }
         }
     });
-    std::for_each(std::execution::par, parts.begin(), parts.end(), [&](int part) {
+    eachPart(parts.begin(), parts.end(), [&](int part) {
         for (size_t i = shown.size() * size_t(part) / kParts; i < shown.size() * size_t(part + 1) / kParts; i++)
             if (shown[i] && isHidden(boxes[i], width)) shown[i] = 0;
     });

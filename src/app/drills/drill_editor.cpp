@@ -102,7 +102,7 @@ void DrillEditor::update(const Input& in, const World& world) {
     eye = eye + speed_ * in.dt;
 
     std::array<bool, 260> down{};
-    for (int k : {VK_LBUTTON, VK_RBUTTON, kWheelUp, kWheelDown, int('C'), int('E'), int('Q'), int('X'), int('Z'), int('P'), int('F'), int('G'), VK_DELETE})
+    for (int k : std::initializer_list<int>{VK_LBUTTON, VK_RBUTTON, kWheelUp, kWheelDown, int('C'), int('E'), int('Q'), int('X'), int('Z'), int('P'), int('F'), int('G'), VK_DELETE})
         down[size_t(k)] = in.isDown(k);
     const auto pressed = [&](int k) { return down[size_t(k)] && !wasDown_[size_t(k)]; };
     aim_ = look(dir, world);

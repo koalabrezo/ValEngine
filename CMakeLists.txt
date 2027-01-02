@@ -59,7 +59,8 @@ add_library(val_rules STATIC
   src/game/ui/crosshair.cpp
   src/game/weapons/penetration.cpp
   src/game/weapons/recoil.cpp
-  src/game/weapons/weapon_stats.cpp)
+  src/game/weapons/weapon_stats.cpp
+  src/platform/virtual_keys.cpp)
 target_include_directories(val_rules PUBLIC src PRIVATE "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(val_rules PUBLIC user32)
 

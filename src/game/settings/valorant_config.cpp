@@ -1,7 +1,5 @@
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
 #include "game/settings/valorant_config.h"
-#include <windows.h>
+#include "platform/virtual_keys.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -485,12 +483,16 @@ namespace {
 }
 
 std::filesystem::path valorantConfigFolder() {
+#ifdef _WIN32
     wchar_t* local = nullptr;
     size_t len = 0;
     if (_wdupenv_s(&local, &len, L"LOCALAPPDATA") != 0 || !local) return {};
     const std::filesystem::path dir = std::filesystem::path(local) / L"VALORANT" / L"Saved" / L"Config";
     std::free(local);
     return dir;
+#else
+    return {};  // there is no VALORANT for this system
+#endif
 }
 
 std::vector<std::filesystem::path> valorantAccounts(const std::filesystem::path& configDir) {

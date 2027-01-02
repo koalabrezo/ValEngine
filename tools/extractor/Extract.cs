@@ -33,7 +33,8 @@ static class Extract {
     static int Workers() {
         var n = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
         var m = new Memory { Size = (uint)Marshal.SizeOf<Memory>() };
-        var fit = GlobalMemoryStatusEx(ref m) ? (int)(m.Free >> 31) : 0;
+        var fit = OperatingSystem.IsMacOS() ? (int)((GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2) >> 31)
+            : GlobalMemoryStatusEx(ref m) ? (int)(m.Free >> 31) : 0;
         return Math.Min(n, Math.Max(fit, 5));
     }
 
@@ -161,6 +162,7 @@ static class Extract {
 
     // Windows' own compression: the file takes about a third less space and opens the same. If it fails, it stays at normal size.
     public static void Shrink(string file) {
+        if (OperatingSystem.IsMacOS()) return;
         try {
             using var c = Process.Start(new ProcessStartInfo("compact.exe", ["/c", "/exe:xpress8k", file]) { CreateNoWindow =
                 true, UseShellExecute = false, RedirectStandardOutput = true });

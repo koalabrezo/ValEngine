@@ -95,7 +95,11 @@ int main() {
     testCut();
     Beatmap m;
     m.title = "Canção de teste";
+#ifdef _WIN32
     m.video = pathOf("C:\\Vídeos\\a b.mp4");
+#else
+    m.video = pathOf("/Vídeos/a b.mp4");
+#endif
     m.bpm = 120;
     m.division = 2;
     m.add({OrbType::Hold, 5, .5f, .5f, 1000});
@@ -115,6 +119,9 @@ int main() {
     writes("\xEF\xBB\xBFVALBEAT1\r\nvideo clip.mp4\r\nhold 4 0.5 0.5 700\r\nnonsense\r\ntap 1 2 0.5\r\ntap x\r\n");
     verifies("reads a file written by hand", loadBeatmap(file, r, e) && r.title == "song" && r.video == folder / "clip.mp4"
         && r.orbs.size() == 2 && r.orbs[0].x == 1 && r.orbs[1].hold == 700);
+    std::ofstream(folder / "beside.mp4") << "video";
+    writes("VALBEAT1\nvideo C:\\Somebody\\beside.mp4\n");
+    verifies("finds the video of another computer beside it", loadBeatmap(file, r, e) && r.video == folder / "beside.mp4");
     writes("VALBEAT1\nvideo C:\\V\xED" "deo.mp4\n");
     verifies("another text encoding is an error, not a crash", !loadBeatmap(file, r, e) && !e.empty());
     for (const char* away : {"\\\\val.invalid\\songs\\clip.mp4", "//val.invalid/songs/clip.mp4", "\\\\?\\UNC\\val.invalid\\songs\\clip.mp4", "\\\\.\\pipe\\clip.mp4"}) {

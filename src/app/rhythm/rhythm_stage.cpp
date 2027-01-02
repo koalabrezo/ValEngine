@@ -25,6 +25,9 @@ namespace {
 
     // To the Recycle Bin, never for good without Windows asking.
     bool recycle(const std::filesystem::path& file) {
+#ifdef __APPLE__
+        return trashWithMac(file.string());
+#else
         std::wstring names = file.wstring();
         names.push_back(0);
         SHFILEOPSTRUCTW op{};
@@ -32,6 +35,7 @@ namespace {
         op.pFrom = names.c_str();
         op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
         return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted;
+#endif
     }
 }
 

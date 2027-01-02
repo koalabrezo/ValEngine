@@ -7,6 +7,7 @@
 #include "game/drills/drill.h"
 #include "game/drills/drill_plan.h"
 #include "game/drills/instincts.h"
+#include "platform/dice.h"
 #include <algorithm>
 #include <memory>
 #include <random>
@@ -93,7 +94,7 @@ private:
     bool somebodyGoes(const Actor& less) const;
     bool isNearest(const Actor& a, size_t which) const;  // to the spike, of those with a post
     float shown() const { return end_ == End::Died ? kDead : end_ != End::Exploded ? kShown : downAt_ < 0 ? kExploded : std::min(kExploded, downAt_ + kDead); }
-    float between(float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng_); }
+    float between(float a, float b) { return dice::uniform_real_distribution<float>(a, b)(rng_); }
 
     DrillPlan plan_;
     const World* world_;

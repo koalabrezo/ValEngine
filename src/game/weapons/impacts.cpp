@@ -2,6 +2,7 @@
 #include "game/weapons/impacts_shader.h"
 #include "engine/assets/data_names.h"
 #include "engine/render/shader.h"
+#include "platform/dice.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -355,7 +356,7 @@ void Impacts::addOfSkin(const Pending& b, int category) {
 
 void Impacts::place(const Line& q, const Vec3& p, const Vec3& n, float dist) {
     if (q.tex < 0) return;
-    const float g = (q.baseSpin + std::uniform_real_distribution<float>(-1, 1)(rng_) * q.spinRange) * .0174532925f;
+    const float g = (q.baseSpin + dice::uniform_real_distribution<float>(-1, 1)(rng_) * q.spinRange) * .0174532925f;
     const Vec3 x = sideways(n), y = cross(n, x);
     if (marks_.size() >= kMaxMarks) marks_.erase(marks_.begin());
     // minimum height of 4: the collision model and the drawn one do not always match

@@ -1,4 +1,5 @@
 #include "engine/audio/sound.h"
+#include "platform/dice.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -272,7 +273,7 @@ void Sound::voice(SoundVoice& v, float gain, float side, const SoundEvent* owner
     const int n = int(v.variations.size());
     int i = int(d_->rnd() % unsigned(n));
     if (n > 1 && i == v.last) i = (i + 1) % n;
-    if (v.quieter < v.louder) gain *= std::pow(10.f, std::uniform_real_distribution<float>(v.quieter, v.louder)(d_->rnd) / 20);
+    if (v.quieter < v.louder) gain *= std::pow(10.f, dice::uniform_real_distribution<float>(v.quieter, v.louder)(d_->rnd) / 20);
     v.last = i;
     const Variation& s = v.variations[size_t(i)];
     if (s.pcm.empty()) return;
@@ -309,7 +310,7 @@ void Sound::voice(SoundVoice& v, float gain, float side, const SoundEvent* owner
     if (side != 0) place(o, d_->blend, s.channels, side);
     float ratio = 1;
     if (v.centMax != v.centMin || v.centMin != 0) {
-        ratio = std::pow(2.f, std::uniform_real_distribution<float>(std::min(v.centMin, v.centMax),
+        ratio = std::pow(2.f, dice::uniform_real_distribution<float>(std::min(v.centMin, v.centMax),
             std::max(v.centMin, v.centMax) + 1e-3f)(d_->rnd) / 1200);
         o->SetFrequencyRatio(ratio);
     }

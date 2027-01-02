@@ -3,6 +3,7 @@
 #include "game/ui/language.h"
 #include "app/hud_style.h"
 #include "engine/render/shader.h"
+#include "platform/fonts.h"
 #include <algorithm>
 #include <random>
 #include <cctype>

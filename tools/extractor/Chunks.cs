@@ -13,6 +13,10 @@ static class Chunks {
     [DllImport("cabinet.dll", SetLastError = true)] static extern bool Compress(IntPtr h, ref byte from, nuint n, byte[] to,
         nuint fits, out nuint gave);
     [DllImport("cabinet.dll")] static extern bool CloseCompressor(IntPtr h);
+    // The Mac has no XPRESS: there the chunks are in its own LZFSE, and the app knows both
+    const int Lzfse = 0x801;
+    [DllImport("libcompression.dylib")] static extern nuint compression_encode_buffer(byte[] to, nuint fits, ref byte from, nuint n,
+        IntPtr own, int algorithm);
     static readonly uint[] Table = Rolled();
 
     static uint[] Rolled() {
@@ -52,7 +56,7 @@ static class Chunks {
     [ThreadStatic] static byte[]? cachedLeftover;
 
     static bool GetCompressor(out IntPtr h, out byte[] leftover) {
-        if (cachedCompressor == IntPtr.Zero) {
+        if (cachedCompressor == IntPtr.Zero && !OperatingSystem.IsMacOS()) {
             if (!CreateCompressor(Type, 0, out cachedCompressor)) {
                 h = IntPtr.Zero;
                 leftover = [];
@@ -63,6 +67,12 @@ static class Chunks {
         h = cachedCompressor;
         leftover = cachedLeftover;
         return true;
+    }
+
+    static bool Pack(IntPtr h, Span<byte> p, byte[] leftover, out nuint gave) {
+        if (!OperatingSystem.IsMacOS()) return Compress(h, ref p[0], (nuint)p.Length, leftover, (nuint)leftover.Length, out gave);
+        gave = compression_encode_buffer(leftover, (nuint)leftover.Length, ref p[0], (nuint)p.Length, 0, Lzfse);
+        return gave > 0;
     }
 
     public static void Split(string file, string cache) {
@@ -92,7 +102,7 @@ static class Chunks {
             Directory.CreateDirectory(folder);
             var tmp = $"{target}.{Environment.ProcessId}";
             using (var f = File.Create(tmp))
-                if (Compress(h, ref p[0], (nuint)p.Length, leftover, (nuint)leftover.Length, out var gave)
+                if (Pack(h, p, leftover, out var gave)
                     && gave < (nuint)p.Length)
                     f.Write(leftover, 0, (int)gave);
                 else f.Write(p);

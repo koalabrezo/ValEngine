@@ -141,6 +141,10 @@ Nothing read from the game goes into this repository: not the key, the mappings,
 the table of the weapons that the tests use, `tests/weapon_stats.txt`. `tools/check_clean.ps1` looks for what must not be published, and GitHub
 runs it on every change.
 
+## Mac
+
+It also runs on Macs with Apple silicon, without Wine. There is no download yet: [docs/MAC.md](docs/MAC.md) says how to build it.
+
 ## Helping
 
 Problems and ideas go in [Issues](https://github.com/koalabrezo/ValEngine/issues), and changes in a pull request. Never send a key, a mappings file or anything

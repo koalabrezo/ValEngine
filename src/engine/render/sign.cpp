@@ -1,21 +1,15 @@
 #include "engine/render/sign.h"
 #include "engine/render/sign_shader.h"
+#include "engine/render/outlines.h"
 #include "engine/render/shader.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <d3dcompiler.h>
 
-struct Pt { float x, y; };
-using Outline = std::vector<Pt>;
-
-struct Outlines {
-    std::vector<Outline> shapes;
-    float first = 0;  // width of the first letter
-};
-
+#ifndef __APPLE__
 // The shape of the letters, from a font every Windows has, already in straight lines.
-static Outlines outlinesOf(const std::wstring& text) {
+Outlines outlinesOf(const std::wstring& text) {
     Outlines r;
     const HDC dc = CreateCompatibleDC(nullptr);
     const HFONT font = CreateFontW(-1000, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_TT_ONLY_PRECIS,
@@ -44,6 +38,7 @@ static Outlines outlinesOf(const std::wstring& text) {
     std::erase_if(r.shapes, [](const Outline& c) { return c.size() < 3; });
     return r;
 }
+#endif
 
 bool Sign::init(ID3D11Device* dev, const std::wstring& text, const Vec3& center, float width, float relief, std::string& error) {
     const Outlines letters = outlinesOf(text);
