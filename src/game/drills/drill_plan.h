@@ -3,6 +3,7 @@
 #include "engine/physics/collision.h"
 #include "game/spike/spike.h"
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -58,9 +59,14 @@ struct SavedDrill {
     std::string title;  // with the site
     size_t spots = 0;
     bool defense = false;
-    std::string site, name;  // as in DrillPlan
+    std::string site, name, map;  // as in DrillPlan
+    std::filesystem::file_time_type changed;
+    std::string code;  // of writeDrillCode, from when somebody asks for it until the file changes
 };
-std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const std::string& map);  // by site and name
+using KnownDrills = std::map<std::wstring, SavedDrill>;  // by the path of the file
+// By site and name. known: what the last call read, of every map. Only the files that changed since then are read again: the menu asks every second,
+// and would stop for as long as hundreds of them take.
+std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const std::string& map, KnownDrills& known);
 std::vector<std::string> regionsOf(const std::string& map);  // the parts of a map, as the game calls them: A, B, C, Mid
 std::string siteTitle(const std::string& site);  // A SITE, MID, OTHERS...
 bool comesBefore(const std::string& siteA, const std::string& siteB);  // the letters, Mid and, at the end, the others
