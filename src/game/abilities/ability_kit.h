@@ -103,6 +103,8 @@ public:
     virtual Damage shotDamage() const { return {}; }
     virtual float shotRange() const { return 0; }
     virtual const char* shotCause() const { return ""; }
+    // the event of the world effect a shot leaves where it meets a wall, facing the wall; empty: the mark and the sound of the knife
+    virtual const char* shotImpact() const { return ""; }
     // damage per second to a character that stands with its feet there
     virtual float harm(const Vec3&) const { return 0; }
     // the clips of the file the hands take while they only hold something ("held", "sprint"); empty: the view decides by itself

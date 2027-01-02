@@ -3,6 +3,7 @@
 #pragma once
 #include "engine/audio/sound.h"
 #include "engine/render/ball_paint.h"
+#include "game/abilities/ability_beam.h"
 #include "game/abilities/ability_kit.h"
 #include "game/spike/spike_view.h"
 #include "game/weapons/look_spring.h"
@@ -12,7 +13,7 @@
 
 class AbilityView {
 public:
-    static constexpr const char* kVersion = "TRJ5";
+    static constexpr const char* kVersion = "TRJ6";
     using Ear = SpikeView::Ear;
     using Frame = SpikeView::Frame;
     bool init(Renderer& v, const std::filesystem::path& file, std::string& error);
@@ -26,6 +27,10 @@ public:
     void play(const std::string& event, Sound* sound, const Ear& ear, int id = 0, const Vec3& at = {}, float strength = 1,
         const Vec3& way = {});
     void flies(int which, const Vec3& to, bool sticks);  // what was held goes there, and stays when it hits a wall
+    // The beam that is on (AbilityBeam): how far it reaches along the view, 0 with none; and where it meets something now, which
+    // whoever knows the world gives every frame.
+    float beamReach() const;
+    void beamEnd(const Vec3& at);
 
     // What the agent says of its abilities, and how the game lets it be heard.
     struct Line {
@@ -47,13 +52,15 @@ private:
     struct Data;
     const Clip* clip(const std::string& name) const;
     void start(const Clip* c);
-    void effect(const std::string& name, int id, const Vec3& at, const Vec3& way);
+    void effect(const std::string& name, int id, const Vec3& at, const Vec3& way, float size = 1);
     void shape(const AbilityKit& kit, Sound& sound);
     void turnOff(const std::string& name, int id);
     void frame(Renderer& v, const Frame& f, const Camera& lens, float fov);
     void drawFlights(ID3D11DeviceContext* x, bool translucent);
     void drawWalls(Renderer& v, const AbilityKit& kit);
     bool fog(Renderer& v, const Frame& f, const AbilityKit& kit);
+    void beam(Renderer& v, const Frame& f, const AbilityKit& kit);
+    void beamAir(bool air);
     std::shared_ptr<Data> data_;
     Painter pi_;
     Particles world_, mine_, held_;
@@ -87,4 +94,14 @@ private:
     std::vector<Sounding> sounding_;  // what goes on in the world
     struct Standing { Model model; bool seen = false; };
     std::map<std::pair<int, int>, Standing> walls_;  // the mesh of each wall, by its id and part
+    std::vector<Matrix> posed_;  // the bones of the arms in the last image, in front of the camera of the hands
+    Matrix body_{};
+    // The beam: whether it is on and in the air; where it ends; where it leaves from, its lock and its bone, seen where they show on
+    // the screen in the last image; and how many hits it left.
+    int beam_ = -1;
+    bool beamAir_ = false, beamEnds_ = false, beamPlaced_ = false;
+    Vec3 beamEnd_, beamStart_, beamLock_;
+    Matrix beamRoot_{};
+    BeamGate beamGate_;
+    int beamHits_ = 0;
 };

@@ -1,6 +1,6 @@
 // What is seen and heard of the abilities of an agent. Goes only to the local data folder.
 sealed partial class Weapon {
-    // "TRJ5"; textures; materials; paints; bones of the arms and of what the ability holds in front of them (names,
+    // "TRJ6"; textures; materials; paints; bones of the arms and of what the ability holds in front of them (names,
     // parents and pose); how many things it holds, each one on the bone "Knife" and its number, and their model; for the hands while they hold something (the first word
     // of the name of its clips), the two springs the camera pulls (strength and damping) and the two sets of poses they blend (change per
     // second and degrees); clips: name,
@@ -11,7 +11,11 @@ sealed partial class Weapon {
     // straight ahead and while turning; what the agent says: the events that bring it, its priority, the seconds before it and the
     // seconds it may wait for its turn, its sound and how much the volume of each voice varies; walls made while playing (AbilityWall):
     // name, height, top and end borders, pieces between two points, and for the material of the inside and then of the border, its
-    // number and what the rules change in it: role, and each number it moves, with how (index, times, plus).
+    // number and what the rules change in it: role, and each number it moves, with how (index, times, plus); beams stretched every
+    // frame (AbilityBeam): their event, the one of the air, the bones it sits on and starts from, the event of its hit, the FXC's
+    // "lock" (x, y, z), the share of the way, its reach, the seconds between hits, and for each number of the collection it drives:
+    // role, how many numbers, and each place (material, block, index); what shots leave on walls (AbilityImpact): event and the
+    // curve of its size by distance (distance, size).
     // An effect in the world has "@" and a number after the name, so that two of the same can end apart.
     const int InWorld = 4;
     sealed record AbilityClip(string Name, string Arms, string? Held = null, float Enters = 0, float Leaves = 0, float Rate = 1, bool Repeats = false);
@@ -28,9 +32,20 @@ sealed partial class Weapon {
     // and of its border. Roles: the game's parameters that the rules change while it stands.
     sealed record AbilityWall(string Name, string Actor, string Component, string Inner, string Rim, (string Role, string Parameter)[] Roles,
         (string Parameter, string From)[] Fixed);
+    // A beam that the logic of an FXC stretches every frame (FXC_Sprinter_X_Beam_Ability): on from the event Action until an event
+    // ends it. Its effects of Action show on the ground and those of Air in the air (the FXC hides the first and shows the second
+    // while the movement mode is falling). The effect on the point "Beam" sits at Share of the way from the FXC's "lock" to where
+    // the view meets something within the FXC's TraceDistance, on the bone Root; the numbers of Collection named in Drives get what
+    // the rules and the view know ("start": the bone Start, "end": that point, "ammo": the share of the magazine left). Hit is spawned
+    // at that point, at most once every Every seconds.
+    sealed record AbilityBeam(string Action, string Air, string Fxc, string Root, string Start, string Hit, float Share, float Every,
+        string Collection, (string Role, string Parameter)[] Drives);
+    // What a shot leaves where it meets a wall: the particle of an FXC's ImpactParticleMap, facing the wall, sized by the curve of
+    // its distance.
+    sealed record AbilityImpact(string Action, string Fxc);
     // Held and Alone: null when nothing is held besides the arms
     sealed record AbilitySet(string? Held, string? Alone, int Many, AbilityClip[] Clips, AbilityEvent[] Events, AbilityEffect[] Effects, (string Name, string Equippable)[] Sways, string Tracer,
-        AbilityLine[] Lines, AbilityWall[]? Walls = null);
+        AbilityLine[] Lines, AbilityWall[]? Walls = null, AbilityBeam[]? Beams = null, AbilityImpact[]? Impacts = null);
 
     static AbilitySet Jett() {
         const string root = "/Game/Characters/Wushu/S0/", vfx = root + "VFX/", x = root + "Ability_X/1P/";
@@ -105,8 +120,11 @@ sealed partial class Weapon {
         ]);
     }
     // Neon holds nothing but the arms. "sprint" and "held" are the poses of High Gear and of the gun of Overdrive (Neon::pose).
+    // The gun of Overdrive has no model: WeaponMesh1P and WeaponMesh3P of Gun_Sprinter_X_HeavyLightningGun_Production have no mesh,
+    // its only one is the hidden 3pScreen it keeps from the HMG, and its GunAnims1P are the HMG's clips for a gun that is not there.
+    // What is seen in the hands is the arms and the beam that leaves from them.
     static AbilitySet Neon() {
-        const string root = "/Game/Characters/Sprinter/S0/";
+        const string root = "/Game/Characters/Sprinter/S0/", beam = root + "Ability_X/FXC_Sprinter_X_Beam_Ability";
         string Fp(string folder, string clip) => $"{root}{folder}/1P/Anims/FP_Sprinter_S0_{clip}";
         string S(string name) => "Play_Sprinter_" + name;
         string[] sides = ["East", "West", "North", "South"];
@@ -146,9 +164,11 @@ sealed partial class Weapon {
             new("sprint.start", "sprint.equip", [S("AbilE_Cast")]), new("sprint.back", "sprint.equip"),
             new("slide", "slide", [S("Slide")]), new("slide.held", "slide.held", [S("Slide")]),
             new("beam.summon", "equip", [S("AbilX_Cast")]), new("beam.again", "again", [S("AbilX_ReEquip")]), new("beam.back", "again"),
-            new("beam.start", "fire", [S("AbilX_Loop_Start")]), new("beam.stop", "stop", [S("AbilX_Loop_Stop")], [S("AbilX_Loop_Start")], From.Self, ["beam.start"]),
-            new("beam.overheat", "stop", [S("AbilX_Ammo_Out"), S("AbilX_Loop_Stop")], [S("AbilX_Loop_Start")], From.Self, ["beam.start"]),
-            new("beam.over", "nofuel", null, [S("AbilX_Loop_Start")], From.Self, ["beam.start"]),
+            // the beam's FXC is a continuous effect of the gun, stopped when it stops firing (StopContinuousEffect of FXC_ID_Beam)
+            new("beam.start", "fire", [S("AbilX_Loop_Start")]),
+            new("beam.stop", "stop", [S("AbilX_Loop_Stop")], [S("AbilX_Loop_Start")], From.Self, ["beam.start", "beam.air"]),
+            new("beam.overheat", "stop", [S("AbilX_Ammo_Out"), S("AbilX_Loop_Stop")], [S("AbilX_Loop_Start")], From.Self, ["beam.start", "beam.air"]),
+            new("beam.over", "nofuel", null, [S("AbilX_Loop_Start")], From.Self, ["beam.start", "beam.air"]),
         ],
         [
             new("lane.throw", ParticleNamed("Sprinter_C_Cast_1P_Hand01"), "Held"),
@@ -175,6 +195,12 @@ sealed partial class Weapon {
             new("beam.summon", ParticleNamed("Sprinter_X_Equip_1P_RHand01"), "Held"),
             new("beam.summon", ParticleNamed("Sprinter_X_1P_Equip_HUD01"), "Camera"),
             new("beam.overheat", ParticleNamed("Sprinter_X_OutOfAmmo_1P_LHand01"), "Held"),
+            // FXC_Sprinter_X_Beam_Ability, which the gun plays on R_WeaponPoint of the arms: its beam, its muzzle on the ground and the
+            // scattered one in the air, each where its component is; and the hit it spawns where the beam ends
+            new("beam.start", FromEffect(beam, "ParticleSystem_1P"), "Beam"),
+            new("beam.start", FromEffect(beam, "Sprinter_X_1P_MuzzleFlash01"), "R_WeaponPoint"),
+            new("beam.air", FromEffect(beam, "Sprinter_X_1P_MuzzleFlash01_Scatter"), "R_WeaponPoint"),
+            new("beam.hit", ParticleNamed("Sprinter_X_BeamHit"), World: true),
         ],
         [("held", root + "Ability_X/Gun_Sprinter_X_HeavyLightningGun_Production"), ("sprint", root + "Ability_E/Ability_Sprinter_E_Sprint_Production")],
         root + "Ability_X/Sprinter_X_Tracer_1P_Solo",
@@ -193,10 +219,18 @@ sealed partial class Weapon {
                 root + "VFX/Materials/work/Sprinter_4_wallnew_Inst_Ally.Sprinter_4_wallnew_Inst_Ally",
                 [("open", "SpawnTime"), ("dissolve", "DissolveEnd"), ("tell", "Opacity Layer 4 UVScale Offset V"), ("way", "Rotation")],
                 [("OpenDistancePerSecond", "WallOpenSpeed"), ("IsOpening", "1")]),
-        ]);
+        ],
+        // FXC_Sprinter_X_Beam_Ability: the gun plays it with NameConst(R_WeaponPoint); StartPosition is Mesh1P.GetSocketLocation(R_Index3);
+        // its tick puts ParticleSystem_1P at lock + (BeamEndPoint - lock) * 0.3 and its hit waits on a Delay of 0.1 s
+        [new("beam.start", "beam.air", beam, "R_WeaponPoint", "R_Index3", "beam.hit", .3f, .1f, "Sprinter_X_CustomBeam_Parameter",
+            [("start", "StartPosition"), ("end", "EndPosition"), ("ammo", "Ammo")])],
+        // ImpactEffects of Projectile_Sprinter_HeavyLightningGun
+        [new("beam.impact", root + "Ability_X/FXC_Sprinter_X_LightningGun_Impact")]);
     }
     // written by its name alone: looked for in the effects of the agent
     static string ParticleNamed(string name) => "?" + name;
+    // the particle of a component of an FXC, with its place, turn and size on it
+    static string FromEffect(string fxc, string component) => "&" + fxc + ":" + component;
 
     void WriteWall(BinaryWriter w, AbilityWall wall) {
         var exports = game.LoadPackage(wall.Actor).GetExports().ToList();
@@ -262,6 +296,40 @@ sealed partial class Weapon {
         }
     }
 
+    void WriteBeam(BinaryWriter w, AbilityBeam b, Model arms) {
+        var fxc = Stats.Inheritance(Stats.Standard(game, b.Fxc));
+        var reach = Stats.Num(fxc, "TraceDistance", 0);
+        if (reach <= 0) throw new InvalidDataException("no TraceDistance in " + b.Fxc);
+        if (Effects.Inside(Stats.Value(Stats.Component(fxc, "lock"), "RelativeLocation")) is not CUE4Parse.UE4.Objects.Core.Math.FVector at)
+            throw new InvalidDataException("no lock in " + b.Fxc);
+        foreach (var bone in new[] { b.Root, b.Start })
+            if (!arms.Bones.Contains(bone)) Log.Step("Notice", $"the arms have no {bone}: the beam of {b.Action} is not placed");
+        foreach (var t in new[] { b.Action, b.Air, b.Root, b.Start, b.Hit }) Text(w, t);
+        foreach (var f in new[] { (float)at.X, (float)at.Y, (float)at.Z, b.Share, reach, b.Every }) w.Write(f);
+        w.Write(b.Drives.Length);
+        foreach (var (role, parameter) in b.Drives) {
+            // each block of global values of each material that is this collection
+            var places = new List<(int Mat, int Block, int At)>();
+            var size = 0;
+            for (var m = 0; m < paints.Count; m++)
+                for (var k = 0; k < (paints[m]?.Globals.Count ?? 0); k++)
+                    if (original.Owners.TryGetValue(paints[m]!.Globals[k], out var c) && c.Name == b.Collection && c.Where(parameter) is { At: >= 0 } q) {
+                        places.Add((m, k, q.At));
+                        size = q.Size;
+                    }
+            Text(w, role);
+            w.Write(size);
+            w.Write(places.Count);
+            foreach (var (m, k, q) in places) {
+                w.Write(m);
+                w.Write(k);
+                w.Write(q);
+            }
+            Log.Step(places.Count > 0 ? "Beam" : "Notice", $"{b.Action}: {role} is {parameter} of {b.Collection} in {places.Count} materials");
+        }
+        Log.Step("Beam", $"{b.Action}: on {b.Root} from {b.Start}, lock {at.X} {at.Y} {at.Z}, at {b.Share} of {reach}, {b.Hit} every {b.Every} s");
+    }
+
     public void Abilities(string agent, string output) {
         mats.Largest = 1024;
         var set = agent switch { "Wushu" => Jett(), "Sprinter" => Neon(), _ => throw new InvalidDataException("no abilities known for " + agent) };
@@ -320,17 +388,51 @@ sealed partial class Weapon {
             .GroupBy(f => Path.GetFileNameWithoutExtension(f), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         foreach (var e in set.Effects) {
             var file = e.File;
+            double[] sizes = e.Sizes is {} z ? [.. z.Select(v => (double)(v * e.Scale))] : [e.Scale, e.Scale, e.Scale];
+            double[] spin = e.Yaw == 0 ? [0, 0, 0, 1] : [0, e.Yaw, 0];  // pitch, yaw, roll of an Unreal rotator
+            double[] at = [e.Ahead, 0, 0];
             if (file[0] == '?') {
                 if (!vfx.TryGetValue(file[1..], out var found)) {
                     Log.Step("Notice", "effect not found: " + file[1..]);
                     continue;
                 }
                 file = "/Game/" + found[(found.IndexOf("Content/") + 8)..^7];
+            } else if (file[0] == '&') {
+                var (fxc, name) = (file[1..file.LastIndexOf(':')], file[(file.LastIndexOf(':') + 1)..]);
+                var c = Stats.Component(Stats.Inheritance(Stats.Standard(game, fxc)), name);
+                if (Stats.Package(Stats.Value(c, "Template")) is not {} template) {
+                    Log.Step("Notice", $"no particle in {name} of {Brief(fxc)}");
+                    continue;
+                }
+                file = template;
+                var (place, turn, size) = (Stats.Value(c, "RelativeLocation"), Stats.Value(c, "RelativeRotation"), Stats.Value(c, "RelativeScale3D"));
+                // the beam's place is set every frame (K2_SetWorldLocation): only its turn and size stay
+                if (e.Point != "Beam" && Effects.Inside(place) is CUE4Parse.UE4.Objects.Core.Math.FVector v) at = [v.X, v.Y, v.Z];
+                if (Effects.Inside(turn) is CUE4Parse.UE4.Objects.Core.Math.FRotator r) spin = [r.Pitch, r.Yaw, r.Roll];
+                if (Effects.Inside(size) is CUE4Parse.UE4.Objects.Core.Math.FVector q) sizes = [q.X * e.Scale, q.Y * e.Scale, q.Z * e.Scale];
+                Log.Step("Effect", $"{e.Action}: {Brief(file)} on {e.Point} at {string.Join(" ", at)}, turned {string.Join(" ", spin)}, sized {string.Join(" ", sizes)}");
             }
-            double[] sizes = e.Sizes is {} z ? [.. z.Select(v => (double)(v * e.Scale))] : [e.Scale, e.Scale, e.Scale];
-            double[] spin = e.Yaw == 0 ? [0, 0, 0, 1] : [0, e.Yaw, 0];  // pitch, yaw, roll of an Unreal rotator
             foreach (var k in Enumerable.Range(0, e.World ? InWorld : 1))
-                part.Newer(e.World ? $"{e.Action}@{k}" : e.Action, file, e.Point, [e.Ahead, 0, 0], spin, sizes, 0, 0);
+                part.Newer(e.World ? $"{e.Action}@{k}" : e.Action, file, e.Point, at, spin, sizes, 0, 0);
+        }
+        // what shots leave on walls: every surface of the map should have the same particle; if not, the one of concrete
+        var impacts = new List<(string Action, float[] Curve)>();
+        foreach (var i in set.Impacts ?? []) {
+            object? C(object? v, string n) => Effects.Field(Effects.Inside(v) as CUE4Parse.UE4.Assets.Objects.FStructFallback ?? new(), n);
+            var map = Effects.Map(Stats.Value(Stats.Inheritance(Stats.Standard(game, i.Fxc)), "ImpactParticleMap")).ToList();
+            var files = map.Select(q => Stats.Package(C(q.Item2, "ParticleSystem"))).Distinct().ToList();
+            if (map.Count == 0 || files.Contains(null)) {
+                Log.Step("Notice", "no impact particle in " + Brief(i.Fxc));
+                continue;
+            }
+            var one = map.FirstOrDefault(q => q.Item1.EndsWith("::Concrete")) is { Item1: not null } concrete ? concrete : map[0];
+            if (files.Count > 1) Log.Step("Notice", $"{Brief(i.Fxc)} has {files.Count} impact particles: the one of {one.Item1} is used");
+            if (C(one.Item2, "Orientation")?.ToString()?.EndsWith("Normal") != true)
+                Log.Step("Notice", $"{Brief(i.Fxc)} faces its impact {C(one.Item2, "Orientation")}, it is drawn facing the wall");
+            var file = Stats.Package(C(one.Item2, "ParticleSystem"))!;
+            foreach (var k in Enumerable.Range(0, InWorld)) part.Newer($"{i.Action}@{k}", file, "Camera", [0, 0, 0], [0, 0, 0, 1], [1, 1, 1], 0, 0);
+            impacts.Add((i.Action, PointsOfCurve(C(one.Item2, "ScaleDistance"))));
+            Log.Step("Impact", $"{i.Action}: {Brief(file)}, size by distance {string.Join(" ", impacts[^1].Curve)}");
         }
         if (Tracers.Read(Stats.Inheritance(Stats.Standard(game, set.Tracer))) is {} tracer) {
             Log.Step("Tracer", tracer.ToString() + " " + string.Join(" ", tracer.Effects));
@@ -386,9 +488,17 @@ sealed partial class Weapon {
         }
         w.Write(set.Walls?.Length ?? 0);
         foreach (var wall in set.Walls ?? []) WriteWall(w, wall);
+        w.Write(set.Beams?.Length ?? 0);
+        foreach (var b in set.Beams ?? []) WriteBeam(w, b, arms);
+        w.Write(impacts.Count);
+        foreach (var (action, curve) in impacts) {
+            Text(w, action);
+            w.Write(curve.Length / 2);
+            foreach (var f in curve) w.Write(f);
+        }
         var tmp = output + ".partial";
         using (var o = new BinaryWriter(File.Create(tmp))) {
-            o.Write("TRJ5"u8);
+            o.Write("TRJ6"u8);
             Map.WriteMaterials(o, mats.Textures, allReady);
             Paints.Write(o, paints);
             o.Write(body.ToArray());

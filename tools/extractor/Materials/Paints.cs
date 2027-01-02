@@ -160,6 +160,9 @@ sealed class Paints {
                 }
             return l;
         }
+        // where a parameter sits in the block and how many numbers it has (3 of a vector: its alpha is left); -1 when it is not here
+        public (int At, int Size) Where(string n) => Finds(E, n) is >= 0 and var i ? (i, 1)
+            : Finds(V, n) is >= 0 and var j ? (Ini + j * 4, 3) : (-1, 0);
         public float? Number(float[] l, string n) => Finds(E, n) is >= 0 and var i ? l[i] : null;
         public FLinearColor? Color(float[] l, string n) => Finds(V, n) is >= 0 and var i ? new FLinearColor(l[i = Ini + i * 4],
             l[i + 1], l[i + 2], l[i + 3]) : null;

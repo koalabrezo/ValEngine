@@ -20,6 +20,7 @@ public:
     Damage shotDamage() const override;
     float shotRange() const override;
     const char* shotCause() const override { return "Neon:X"; }
+    const char* shotImpact() const override { return "beam.impact"; }  // FXC_Sprinter_X_LightningGun_Impact, without a mark or a sound
     float harm(const Vec3& feet) const override;
     // during the slide, the pose it came from: its clip is added over it
     const char* pose() const override {

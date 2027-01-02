@@ -112,6 +112,13 @@ void App::playAbilities() {
     if (hits) harmBots();
     abilityView.update(*abilities, hasSound ? &sound : nullptr, {camera.eye, [this](const Vec3& from) { return directionOf(from, camera.eye); }, dt},
         drawAlpha);
+    // the beam that is on follows the view to the first wall or bot it meets (RunBeamTrace)
+    if (const float reach = abilityView.beamReach(); reach > 0) {
+        const Vec3 look{std::cos(camera.yaw) * std::cos(camera.tilt), std::sin(camera.yaw) * std::cos(camera.tilt), std::sin(camera.tilt)};
+        const RayHit wall = level.world().raycast(camera.eye, camera.eye + look * reach);
+        const Hit body = hits ? bots.aimAt(camera.eye, look, reach, drawAlpha) : Hit{};
+        abilityView.beamEnd(beamEnd(camera.eye, look, reach, wall.found ? wall.t * reach : -1, body.found ? body.dist : -1));
+    }
     for (AbilityView::Line& l : std::exchange(abilityView.said, {}))
         if (narrates()) narrator.speak(sound, std::move(l.sound), l.priority, false, l.delay, l.patience);
     for (const AbilityShot& s : std::exchange(abilities->shots, {})) abilityShot(s);
@@ -170,8 +177,14 @@ void App::abilityShot(const AbilityShot& s) {
             if (hit.killed) dead.emplace_back(hit, false);
         } else if (wall.found) {
             if (wall.part >= 0) parts.damage(wall.part, damage.at(b.path.until, 0));
-            impacts.swing(b.from + dir * b.path.until, dot(wall.n, dir) > 0 ? wall.n * -1 : wall.n, dir, 0, "");
-            if (hasSound) surfaceSounds.knife(sound, "", wall.surface, b.path.until);
+            const Vec3 at = b.from + dir * b.path.until, facing = dot(wall.n, dir) > 0 ? wall.n * -1 : wall.n;
+            if (const std::string impact = abilities->shotImpact(); !impact.empty())
+                abilityView.play(impact, hasSound ? &sound : nullptr, {camera.eye, [this](const Vec3& from) { return directionOf(from, camera.eye); }, dt},
+                    s.first + k + 1, at, 1, facing);
+            else {
+                impacts.swing(at, facing, dir, 0, "");
+                if (hasSound) surfaceSounds.knife(sound, "", wall.surface, b.path.until);
+            }
         }
     }
     if ((head || body) && hasSound) sound.play(botRenderer.sounds[head ? 1 : 0]);

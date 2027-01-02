@@ -1,3 +1,4 @@
+#include "game/abilities/ability_beam.h"
 #include "game/abilities/jett.h"
 #include "game/abilities/neon.h"
 #include "game/abilities/wall_mesh.h"
@@ -973,6 +974,39 @@ static void overdrive() {
     verifies("back to the gun after the slide", float(s.kit.slots[AbilityX].held), 1, 1);
 }
 
+// The beam of Overdrive as its effect stretches it (FXC_Sprinter_X_Beam_Ability), and what its shots leave on walls.
+static void overdriveBeam() {
+    const Vec3 eye{0, 0, 100}, look{1, 0, 0};
+    verifies("the beam reaches 6000 when it meets nothing", beamEnd(eye, look, 6000, -1, -1).x, 6000, 6000);
+    verifies("it ends on the first wall", beamEnd(eye, look, 6000, 2000, 3000).x, 2000, 2000);
+    verifies("or on the first bot", beamEnd(eye, look, 6000, 2000, 1500).x, 1500, 1500);
+    verifies("and never beyond its reach", beamEnd(eye, look, 6000, 7000, -1).x, 6000, 6000);
+    verifies("along the view", beamEnd(eye, look, 6000, 2000, -1).z, 100, 100);
+    verifies("its particle at 0.3 of the way from its lock", beamMiddle({10, 0, 0}, {1010, 0, 0}, .3f).x, 310, 310);
+    // its hit: one at once, then one each time 0.1 s have passed since the last, whatever the frame rate
+    for (const float dt : {1 / 60.f, .0042f, .0071f, .0083f}) {
+        BeamGate g;
+        int hits = 0;
+        float t = 0;
+        for (; t < 1 - 1e-4f; t += dt) hits += g.pass(dt, .1f);
+        verifies(dt > .01f ? "hits in a second at 60 images" : "hits in a second at other rates", float(hits), 9, 10);
+    }
+    BeamGate g;
+    verifies("the first hit comes at once", float(g.pass(1 / 60.f, .1f)), 1, 1);
+    verifies("the next one waits", float(g.pass(1 / 60.f, .1f)), 0, 0);
+    // the numbers of its collection, in a block of the material
+    std::vector<float> block(8, 7);
+    verifies("a vector is written where it fits", float(writeGlobal(block, 4, 3, {1, 2, 3})), 1, 1);
+    verifies("its three numbers", block[4] + block[5] * 10 + block[6] * 100, 321, 321);
+    verifies("the alpha stays", block[7], 7, 7);
+    verifies("nothing where it does not fit", float(writeGlobal(block, 6, 3, {9, 9, 9})) + block[6], 3, 3);
+    verifies("a number alone", float(writeGlobal(block, 0, 1, {.5f, 9, 9})) + block[0] + block[1], 8.5f, 8.5f);
+    Neon neon;
+    Jett jett;
+    verifies("Neon's shots leave the lightning's impact", float(std::string(neon.shotImpact()) == "beam.impact"), 1, 1);
+    verifies("Jett's knives leave the knife's, as before", float(std::string(jett.shotImpact()).empty()), 1, 1);
+}
+
 // Each ability right after each other, both ways, on the ground and in the air.
 static void neonPairs() {
     const AbilityKey keys[] = {AbilityC, AbilityQ, AbilityE, AbilityX};
@@ -1076,6 +1110,7 @@ int main() {
     fastLaneWalls();
     relayBolt();
     overdrive();
+    overdriveBeam();
     neonPairs();
     neonRounds();
     std::printf("%d failures\n", failures);

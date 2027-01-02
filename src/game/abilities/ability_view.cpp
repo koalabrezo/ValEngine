@@ -1,6 +1,7 @@
 #include "game/abilities/ability_view.h"
 #include "game/abilities/wall_mesh.h"
 #include "game/weapons/clip_pose.h"
+#include "game/weapons/impacts.h"
 #include "game/weapons/weapon_internal.h"
 #include <cstring>
 #include <cmath>
@@ -27,6 +28,15 @@ namespace {
             if (m.parents[i] >= int(i)) throw std::runtime_error("bones out of order");
             l.copy(&m.base.emplace_back(), sizeof(Bone));
         }
+    }
+
+    // What is in the hands is seen through another lens: the point of the world that shows in the same place of the screen.
+    Vec3 onScreen(const Camera& cam, const Vec3& at) {
+        const Matrix e = eyeOf(cam);
+        const Vec3 p = at - cam.eye;
+        const float k = std::tan(cam.fovH * .00872664626f) / std::tan(kWeaponFov * .00872664626f);
+        const Vec3 ex{e[0], e[1], e[2]}, ey{e[4], e[5], e[6]}, ez{e[8], e[9], e[10]};
+        return cam.eye + ex * dot(p, ex) + ey * (dot(p, ey) * k) + ez * (dot(p, ez) * k);
     }
 
     Matrix facing(const Vec3& at, const Vec3& way) {
@@ -82,6 +92,21 @@ struct AbilityView::Data {
         std::vector<Dial> dials[2];
     };
     std::map<std::string, WallLook> walls;
+    // Beams stretched every frame (AbilityBeam): see the extractor. Bones: of the arms, -1 when they do not have it.
+    struct Beam {
+        std::string action, air, root, start, hit;
+        Vec3 lock;
+        float share = 0, reach = 0, every = 0;
+        int rootBone = -1, startBone = -1;
+        struct Drive {
+            std::string role;
+            int size = 0;
+            std::vector<GlobalPlace> at;
+        };
+        std::vector<Drive> drives;
+    };
+    std::vector<Beam> beams;
+    std::map<std::string, Impacts::Curve> impacts;  // what shots leave on walls: their size by distance
 };
 
 bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::string& error) try {
@@ -172,6 +197,44 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
             }
         }
     }
+    for (size_t left = l.count(48); left > 0; left--) {
+        Data::Beam& b = o->beams.emplace_back();
+        for (std::string* t : {&b.action, &b.air, &b.root, &b.start, &b.hit}) *t = l.text();
+        b.lock.x = l.one<float>();
+        b.lock.y = l.one<float>();
+        b.lock.z = l.one<float>();
+        b.share = l.one<float>();
+        b.reach = l.one<float>();
+        b.every = l.one<float>();
+        if (!std::isfinite(b.lock.x) || !std::isfinite(b.lock.y) || !std::isfinite(b.lock.z) || !(b.share >= 0 && b.share <= 1)
+            || !(b.reach > 0 && b.reach < 1e6f) || !(b.every >= 0 && b.every < 10))
+            throw std::runtime_error("bad beam of an ability");
+        b.rootBone = o->arms.bone(b.root.c_str());
+        b.startBone = o->arms.bone(b.start.c_str());
+        for (size_t n = l.count(12); n > 0; n--) {
+            Data::Beam::Drive& drive = b.drives.emplace_back();
+            drive.role = l.text();
+            drive.size = l.one<int>();
+            if (drive.size < 0 || drive.size > 3) throw std::runtime_error("bad number of a beam");
+            for (size_t q = l.count(12); q > 0; q--) {
+                GlobalPlace g;
+                g.mat = l.one<int>();
+                g.block = l.one<int>();
+                g.at = l.one<int>();
+                if (g.mat < 0 || size_t(g.mat) >= o->mat.size() || g.block < 0 || g.block >= 4 || g.at < 0 || g.at >= 65536)
+                    throw std::runtime_error("bad place of a beam");
+                drive.at.push_back(g);
+            }
+        }
+    }
+    for (size_t left = l.count(8); left > 0; left--) {
+        Impacts::Curve& c = o->impacts[l.text()];
+        for (size_t n = l.count(8); n > 0; n--) {
+            const float x = l.one<float>(), y = l.one<float>();
+            if (!std::isfinite(x) || !std::isfinite(y)) throw std::runtime_error("bad curve of an impact");
+            c.emplace_back(x, y);
+        }
+    }
     for (const auto& [name, e] : o->events) o->ended.insert(e.ends.begin(), e.ends.end());
     for (const auto& [name, e] : o->events)
         for (const auto* list : {&e.stops, &e.starts})
@@ -202,6 +265,8 @@ void AbilityView::forget() {
     flights_.clear();
     sounding_.clear();
     walls_.clear();
+    beam_ = -1;
+    beamPlaced_ = beamEnds_ = false;
     data_.reset();
 }
 
@@ -229,6 +294,8 @@ void AbilityView::quiet(Sound* sound) {
     flights_.clear();
     sounding_.clear();
     walls_.clear();
+    beam_ = -1;
+    beamEnds_ = false;
 }
 
 // A name that begins with "!" is taken away at once, with what it had already left in the air.
@@ -244,15 +311,20 @@ void AbilityView::turnOff(const std::string& name, int id) {
     world_.turnOff(name + '@' + std::to_string(id % kInWorld));
 }
 
-void AbilityView::effect(const std::string& name, int id, const Vec3& at, const Vec3& way) {
+// Where each effect of an event goes by its point: "Held" and the bones of the arms (but their "Camera") in the hands; "Ground" and
+// "Beam" in the world, following the feet and the beam; the rest on the eyes. size: of the effect in the world.
+void AbilityView::effect(const std::string& name, int id, const Vec3& at, const Vec3& way, float size) {
     const std::string there = name + '@' + std::to_string(id % kInWorld);
     bool inHands = false, onEyes = false, onGround = false;
     for (const FxPlace& p : data_->fx.places)
-        if (p.action == name) (p.point == "Held" ? inHands : p.point == "Ground" ? onGround : onEyes) = true;
+        if (p.action == name)
+            (p.point == "Held" ? inHands : p.point == "Ground" || p.point == "Beam" ? onGround : p.point == "Camera" ? onEyes
+                : data_->arms.bone(p.point.c_str()) >= 0 ? inHands : onEyes) = true;
     if (inHands) held_.bind(data_, data_->fx, data_->pin, name, false, {});
     if (onEyes) mine_.bind(data_, data_->fx, data_->pin, name, false, {});
     if (onGround) world_.bind(data_, data_->fx, data_->pin, name, false, {});
-    const Matrix place = dot(way, way) > 1e-6f ? facing(at, way) : Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at.x, at.y, at.z, 1};
+    Matrix place = dot(way, way) > 1e-6f ? facing(at, way) : Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at.x, at.y, at.z, 1};
+    for (size_t i = 0; i < 12; i++) place[i] *= size;
     world_.release(data_, data_->fx, data_->pin, there, place, id, true);
     if (!data_->ended.contains(name)) return;
     for (Particles* p : {&held_, &mine_}) p->keep(name);
@@ -263,7 +335,9 @@ void AbilityView::play(const std::string& event, Sound* sound, const Ear& ear, i
     if (!data_) return;
     if (event == "reset") return quiet(sound);
     if (event == "down") return start(nullptr);
-    effect(event, id, at, way);
+    // what a shot leaves on a wall grows with its distance, as in the game's ScaleDistance
+    const auto impact = data_->impacts.find(event);
+    effect(event, id, at, way, impact == data_->impacts.end() ? 1 : Impacts::at(impact->second, std::sqrt(dot(at - ear.at, at - ear.at))));
     for (const auto& [events, line] : data_->lines)
         if (std::find(events.begin(), events.end(), event) != events.end()) said.push_back(line);
     const auto found = data_->events.find(event);
@@ -271,6 +345,15 @@ void AbilityView::play(const std::string& event, Sound* sound, const Ear& ear, i
     const Data::Event& e = found->second;
     if (!e.clip.empty()) start(clip(e.clip));
     for (const std::string& n : e.ends) turnOff(n, id);
+    for (size_t k = 0; k < data_->beams.size(); k++) {
+        const Data::Beam& b = data_->beams[k];
+        if (std::find(e.ends.begin(), e.ends.end(), b.action) != e.ends.end() && beam_ == int(k)) beam_ = -1;
+        if (event != b.action) continue;
+        // its effects were bound on the ground: in the air the first frame swaps them; its hit comes at once
+        beam_ = int(k);
+        beamAir_ = beamEnds_ = false;
+        beamGate_ = {};
+    }
     if (!sound) return;
     for (int s : e.stops) {
         // the same sound of another one, somewhere else, goes on
@@ -285,6 +368,63 @@ void AbilityView::play(const std::string& event, Sound* sound, const Ear& ear, i
             sound->playFollowed(data_->sounds[size_t(s)], data_->curves[size_t(s)], std::sqrt(dot(d, d)), ear.toward(at), 0, id);
             sounding_.push_back({s, id, at});
         }
+}
+
+float AbilityView::beamReach() const { return data_ && beam_ >= 0 ? data_->beams[size_t(beam_)].reach : 0; }
+
+void AbilityView::beamEnd(const Vec3& at) {
+    beamEnd_ = at;
+    beamEnds_ = true;
+}
+
+// SetHiddenInGame of the FXC while the movement mode is falling: the effects of the ground go at once and those of the air begin,
+// and the other way when the feet are back on it.
+void AbilityView::beamAir(bool air) {
+    const Data::Beam& b = data_->beams[size_t(beam_)];
+    beamAir_ = air;
+    for (Particles* p : {&held_, &mine_, &world_}) p->destroy(air ? b.action : b.air);
+    effect(air ? b.air : b.action, 0, {}, {});
+}
+
+// The beam that is on: its hit where it ends, at most once every so often, and the numbers of its collection in its materials.
+void AbilityView::beam(Renderer& v, const Frame& f, const AbilityKit& kit) {
+    if (beam_ < 0) return;
+    const Data::Beam& b = data_->beams[size_t(beam_)];
+    if (!beamEnds_) {
+        // nobody traced it yet: the end of its reach
+        const Matrix e = eyeOf(f.cam);
+        beamEnd_ = f.cam.eye + Vec3{e[0], e[1], e[2]} * b.reach;
+    }
+    if (sway_.off != beamAir_) beamAir(sway_.off);
+    if (!b.hit.empty() && beamGate_.pass(f.dt, b.every)) effect(b.hit, beamHits_++, beamEnd_, {});
+    std::map<std::pair<int, int>, std::vector<float>> blocks;
+    for (const Data::Beam::Drive& d : b.drives) {
+        std::array<float, 3> value{};
+        if (d.role == "start" && beamPlaced_) value = {beamStart_.x, beamStart_.y, beamStart_.z};
+        else if (d.role == "end") value = {beamEnd_.x, beamEnd_.y, beamEnd_.z};
+        // NormalizeToRange of the magazine from 0 to its size
+        else if (d.role == "ammo" && kit.magazine > 0) value[0] = std::clamp(float(kit.ammo) / float(kit.magazine), 0.f, 1.f);
+        else continue;
+        for (const GlobalPlace& g : d.at) {
+            const Paint& p = data_->pin[size_t(g.mat)];
+            if (!p.exists || p.normalG[g.block].empty()) continue;
+            writeGlobal(blocks.try_emplace({g.mat, g.block}, p.normalG[g.block]).first->second, g.at, d.size, value);
+        }
+    }
+    ID3D11DeviceContext* x = v.ctx();
+    for (const auto& [where, now] : blocks) {
+        Paint& p = data_->pin[size_t(where.first)];
+        auto& living = p.livingG[where.second];
+        if (!living) {
+            const CD3D11_BUFFER_DESC d(UINT(now.size() * 4), D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
+            if (FAILED(v.dev()->CreateBuffer(&d, nullptr, &living))) continue;
+        }
+        D3D11_MAPPED_SUBRESOURCE r;
+        if (FAILED(x->Map(living.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &r))) continue;
+        std::memcpy(r.pData, now.data(), now.size() * 4);
+        x->Unmap(living.Get(), 0);
+        p.aliveG[where.second] = true;
+    }
 }
 
 void AbilityView::flies(int which, const Vec3& to, bool sticks) {
@@ -470,7 +610,17 @@ void AbilityView::drawWalls(Renderer& v, const AbilityKit& kit) {
 
 void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const Vec3& feet) {
     if (!data_) return;
-    world_.step(f.dt, 0, [&](const std::string&, Matrix& at) {
+    beam(v, f, kit);
+    world_.step(f.dt, 0, [&](const std::string& point, Matrix& at) {
+        if (point == "Beam" && beam_ >= 0 && beamPlaced_) {
+            // on the turn of its bone, at a share of the way from its lock to where it ends
+            const Vec3 middle = beamMiddle(beamLock_, beamEnd_, data_->beams[size_t(beam_)].share);
+            at = beamRoot_;
+            at[12] = middle.x;
+            at[13] = middle.y;
+            at[14] = middle.z;
+            return true;
+        }
         at = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, feet.x, feet.y, feet.z, 1};
         return true;
     }, eyeOf(f.cam));
@@ -604,18 +754,15 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
     }
 
     // what was thrown leaves from where it was in the last image: after a kill the hands are already taking out others
-    const auto fromEye = [&](const Matrix& m) {
-        // it is seen through another lens: the point of the world that shows in the same place
-        const Matrix e = eyeOf(f.cam);
-        const Vec3 p = Vec3{m[12], m[13], m[14]} - f.cam.eye;
-        const float k = std::tan(f.cam.fovH * .00872664626f) / std::tan(kWeaponFov * .00872664626f);
-        const Vec3 ex{e[0], e[1], e[2]}, ey{e[4], e[5], e[6]}, ez{e[8], e[9], e[10]};
-        return f.cam.eye + ex * dot(p, ex) + ey * (dot(p, ey) * k) + ez * (dot(p, ez) * k);
-    };
+    const auto fromEye = [&](const Matrix& m) { return onScreen(f.cam, {m[12], m[13], m[14]}); };
     for (Flight& n : flights_) {
         if (std::exchange(n.launched, true)) continue;
-        if (places_.empty()) {
-            // an agent that holds nothing besides the arms (Neon) shoots from the right hand, below the eyes
+        if (places_.empty() && beamPlaced_) {
+            // A gun without a model (Neon's Overdrive) has no muzzle: its tracers leave from the bone its beam is on, where the game
+            // attaches what the arms hold.
+            n.from = Vec3{beamRoot_[12], beamRoot_[13], beamRoot_[14]};
+        } else if (places_.empty()) {
+            // an agent that holds nothing besides the arms shoots from the right hand, below the eyes
             n.from = transformPoint(left_, eyeOf(f.cam));
         } else {
             shown_ = std::clamp(n.which - 1, 0, int(places_.size()) - 1);
@@ -692,7 +839,29 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
     }
     // our choice: what the hands hold nothing but the arms (Neon): what they throw leaves from the right hand, below the eyes
     if (places_.empty()) left_ = {12.f, -14.f, 40.f};
-    held_.step(f.dt, 0, [&](const std::string&, Matrix& at) {
+    posed_ = posed;
+    body_ = body;
+    // the beam, from the bones of this image: where they show on the screen, for the next one
+    beamPlaced_ = false;
+    for (const Data::Beam& b : d.beams)
+        if (b.rootBone >= 0 && b.startBone >= 0) {
+            const Matrix root = posed[size_t(b.rootBone)] * body;
+            const Matrix start = posed[size_t(b.startBone)] * body;
+            beamRoot_ = root;
+            const Vec3 r = onScreen(f.cam, {root[12], root[13], root[14]});
+            beamRoot_[12] = r.x;
+            beamRoot_[13] = r.y;
+            beamRoot_[14] = r.z;
+            beamStart_ = onScreen(f.cam, {start[12], start[13], start[14]});
+            beamLock_ = onScreen(f.cam, transformPoint(b.lock, root));
+            beamPlaced_ = true;
+            break;
+        }
+    held_.step(f.dt, 0, [&](const std::string& point, Matrix& at) {
+        if (const int bone = point == "Held" || point == "Camera" ? -1 : d.arms.bone(point.c_str()); bone >= 0) {
+            at = posed[size_t(bone)] * body;
+            return true;
+        }
         at = inHand;
         const Vec3 from = transformPoint(left_, eyeOf(f.cam));
         at[12] = from.x;
