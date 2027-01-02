@@ -30,6 +30,10 @@ if (args.Length < 1) {
         """);
     return 2;
 }
+if (args[0] == "skin-server") {
+    Console.SetIn(new StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(false)));
+    Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true });
+}
 CUE4Parse.FileProvider.DefaultFileProvider p;
 try {
     p = Game.Open();
@@ -105,7 +109,49 @@ if (args[0] == "skin") {
     Weapon.ConvertSkin(p, args[1], args[2], args[3]);
     return Keep(args[1]);
 }
+if (args[0] == "skin-server") return ServeSkins(p, args.Length > 1 ? int.Parse(args[1]) : 0);
 return StudyCommands.Run(p, args);
+
+// On-demand persistent skin worker: started only when the player requests a skin, keeps PAK/shader/audio caches warm
+// across consecutive requests, and exits automatically after being idle or when the parent process ends.
+int ServeSkins(CUE4Parse.FileProvider.DefaultFileProvider provider, int parentPid) {
+    if (parentPid > 0) {
+        try {
+            var owner = System.Diagnostics.Process.GetProcessById(parentPid);
+            new Thread(() => {
+                owner.WaitForExit();
+                Environment.Exit(0);
+            }) { IsBackground = true }.Start();
+        } catch (ArgumentException) { return 0; }
+    }
+    Console.WriteLine("READY");
+    const int idleTimeoutMs = 90_000;
+    while (true) {
+        using var cts = new CancellationTokenSource(idleTimeoutMs);
+        string? line;
+        try {
+            line = Console.In.ReadLineAsync(cts.Token).AsTask().GetAwaiter().GetResult();
+        } catch (OperationCanceledException) {
+            return 0;
+        }
+        if (line == null || line.Equals("QUIT", StringComparison.OrdinalIgnoreCase)) return 0;
+        if (line.Length == 0) continue;
+        var parts = line.Split('\t');
+        if (parts.Length < 4 || parts[0] != "skin") {
+            Console.WriteLine("DONE\t1\tinvalid request");
+            continue;
+        }
+        Log.Reset();
+        try {
+            Weapon.ConvertSkin(provider, parts[1], parts[2], parts[3]);
+            Versions.Done(parts[1]);
+            Console.WriteLine("DONE\t0");
+        } catch (Exception e) {
+            Console.WriteLine($"Unhandled exception. {e.GetType().FullName}: {e.Message.ReplaceLineEndings(" ")}");
+            Console.WriteLine("DONE\t1");
+        }
+    }
+}
 
 void ReadWeapons(string folder, IEnumerable<string> names) {
     foreach (var a in names) {

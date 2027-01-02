@@ -16,19 +16,20 @@ static class Game {
         var mappings = Settings.NeedFile("VAL_MAPPINGS");
         var paks = PaksFolder();
         Log.Step("Opening the game packages", paks);
+        var mapTask = Task.Run(() => new FileUsmapTypeMappingsProvider(mappings));
         var p = new DefaultFileProvider(paks, SearchOption.TopDirectoryOnly, new VersionContainer(EGame.GAME_Valorant),
             StringComparer.OrdinalIgnoreCase);
-        try {
-            p.MappingsContainer = new FileUsmapTypeMappingsProvider(mappings);
-        } catch (Exception e) {
-            throw new SettingsException($"VAL_MAPPINGS: {mappings} is not a whole file of type mappings ({e.Message})");
-        }
         p.Initialize();
         p.SubmitKey(new FGuid(), key);
         // part of the packages opens without a key, so a wrong one would only show later as missing models
         if (!p.MountedVfs.Any(v => v.IsEncrypted))
             throw new SettingsException("VAL_AES_KEY does not open the installed game: it may be from another version");
         p.PostMount();
+        try {
+            p.MappingsContainer = mapTask.GetAwaiter().GetResult();
+        } catch (Exception e) {
+            throw new SettingsException($"VAL_MAPPINGS: {mappings} is not a whole file of type mappings ({e.Message})");
+        }
         Log.Step("Packages open", $"{p.Files.Count} files listed");
         return p;
     }
@@ -50,6 +51,7 @@ static class Game {
 // Each line says what is being read and why; the engine's reading screen uses the same text.
 static class Log {
     static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+    public static void Reset() => Clock.Restart();
     public static void Step(string reason, string detail) =>
         Console.WriteLine($"[{Clock.Elapsed.TotalSeconds,6:0.0}s] {reason}: {detail}");
 }
