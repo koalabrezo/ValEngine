@@ -372,8 +372,47 @@ int main() {
         for (int i = 0; i < 128; i++) stepMovement(j, q, a, box);
         return j.pos.z;
     };
-    verifies("plain jump does not climb a 130 box", climb(false), -1, 1);
+    verifies("plain jump climbs a 130 box", climb(false), 129, 131);
     verifies("crouch jump climbs a 130 box", climb(true), 129, 131);
+    // the box to the heaven of A, on Ascent: 132.5, standing, or crouching a little before or after the jump
+    const auto crouchesAt = [&](const World& w2, int when) {
+        j = onGround(a, w2);
+        for (int i = 0; i < 128; i++) stepMovement(j, w, a, w2);
+        for (int i = -40; i < 160; i++) {
+            Command q = w;
+            q.jump = i == 0;
+            q.crouch = i >= when;
+            stepMovement(j, q, a, w2);
+        }
+        return j.pos.z;
+    };
+    const World heaven = create({surface, {{150, -500, 0}, {1200, 500, 132.5f}}});
+    for (const int when : {-16, -8, 0, 8, 16, 24, 999}) verifies("jump to the heaven of A", crouchesAt(heaven, when), 131.5f, 133.5f);
+    const World high = create({surface, {{150, -500, 0}, {1200, 500, 170}}});
+    for (const int when : {-16, 0, 16, 999}) verifies("jump does not climb a 170 box", crouchesAt(high, when), -1, 1);
+    // a wall of two pieces, one over the other
+    const World pieces = create({surface, {{150, -500, 0}, {1200, 500, 100}}, {{150, -500, 100}, {1200, 500, 400}}});
+    j = onGround(a, pieces);
+    int caught = 0;
+    for (int i = 0; i < 228; i++) {
+        Command q = w;
+        q.jump = i == 128;
+        stepMovement(j, q, a, pieces);
+        caught += j.onGround && j.pos.z > 5;
+    }
+    verifies("where two pieces of a wall meet nothing holds the fall (steps)", float(caught), 0, 0);
+    // a trim that barely comes out of the wall does not hold who falls along it
+    const World trim = create({surface, {{150, -500, 0}, {1200, 500, 400}}, {{149.95f, -500, 80}, {1200, 500, 87}}});
+    j = onGround(a, trim);
+    for (int i = 0; i < 128; i++) stepMovement(j, w, a, trim);
+    int held = 0;
+    for (int i = 0; i < 80; i++) {
+        Command q = w;
+        q.jump = i == 0;
+        stepMovement(j, q, a, trim);
+        held += j.onGround && j.pos.z > 5;
+    }
+    verifies("a thin trim does not hold the fall (steps)", float(held), 0, 0);
     const World box2 = create({surface, {{150, -500, 0}, {1200, 500, 105}}});
     j = onGround(a, box2);
     for (int i = 0; i < 128; i++) stepMovement(j, w, a, box2);

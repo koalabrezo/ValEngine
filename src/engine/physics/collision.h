@@ -1,6 +1,7 @@
 // Collision of the player capsule with triangles, using a grid on the XY plane.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <utility>
@@ -99,6 +100,10 @@ public:
     // by: from where its triangles were added, after turning (radians) around its hinge
     void movePart(int part, const Vec3& by, bool gone, float turn = 0);
     void partTurns(int part, const Vec3& hinge);  // it turns around the vertical line there, before prepare
+    // A few solids that come and go at any time, apart from the grid. corners: as add(Box) numbers them, x, then y, then z. who: as in add
+    void setLoose(int id, const std::array<Vec3, 8>& corners, int who, int surface = 0);
+    void dropLoose(int id);
+    size_t loose() const { return loose_.size(); }
     std::vector<Stretch> through(Vec3 from, Vec3 until) const;  // every solid that stops bullets, by the order of its start
     // What hides without stopping anything: smoke. Whoever is inside one, or looks into it, sees only a little way.
     struct Veil { Vec3 center; float radius = 0; };
@@ -127,12 +132,20 @@ private:
         Vec3 outside(const Vec3& p) const { return turns ? outwards(p - hinge) + hinge + by : p + by; }
     };
 
+    struct Loose {
+        int id = 0;
+        Box around;
+        std::vector<Tri> tri;
+    };
+    static Tri triangle(const Vec3& a, const Vec3& b, const Vec3& c, int who, int surface, int part);
+
     void joinBodies();
     template <class Visit> void along(const Vec3& from, const Vec3& d, bool withInvisible, float& until, Visit visit) const;
 
     static constexpr float kCell = 200;
     int cell(float v, float base, int n) const;
     std::vector<Tri> tri_;
+    std::vector<Loose> loose_;
     std::vector<Part> parts_{1};  // the first is what never moves
     std::vector<uint32_t> start_, items_;
     float x0_ = 0, y0_ = 0;

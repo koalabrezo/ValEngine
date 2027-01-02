@@ -1,6 +1,7 @@
 #include "app/map_reads.h"
 #include "engine/core/data_versions.h"
 #include "game/rhythm/beatmap.h"
+#include "game/ui/language.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -109,7 +110,7 @@ void MapReads::step() {
     const std::wstring map = queue_.front();
     if (reader_.init({"map", textOf(map), textOf(data_ / (map + L".map"))})) now_ = map;
     else {
-        failures_[map] = reader_.available() ? "the reader did not start" : "the reader was not found";
+        failures_[map] = reader_.available() ? trLater("the reader did not start") : trLater("the reader was not found");
         queue_.erase(queue_.begin());
     }
 }

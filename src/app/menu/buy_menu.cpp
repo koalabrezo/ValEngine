@@ -11,11 +11,6 @@
 namespace {
     constexpr float kTopY = 176, kBottomY = 850, kDetails = 380, kLoadout = 354;
 
-    std::string upper(std::string t) {
-        for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return t;
-    }
-
     template <class... A> std::string line(const char* how, A... a) {
         char b[128];
         std::snprintf(b, sizeof b, how, a...);
@@ -25,7 +20,7 @@ namespace {
     std::string priceOf(const WeaponInfo& w) { return w.price >= 1000 ? line("\xC2\xA4%d,%03d", w.price / 1000, w.price % 1000) : w.price ? line("\xC2\xA4%d", w.price) : tr("FREE"); }
 
     std::string kindOf(const WeaponInfo& w) {
-        const std::string c = upper(tr(w.category));
+        const std::string c = upperCase(tr(w.category));
         return inEnglish() && c.ends_with('S') ? c.substr(0, c.size() - 1) : c;
     }
 
@@ -91,7 +86,7 @@ void App::drawShop() {
             if (std::string(kind) != w->category) {
                 if (*kind) y += kBetween - kGap;
                 kind = w->category;
-                kit.middle(HudArt::Medium, 10, {x + c.wide / 2, y + 9}, upper(tr(kind)), MenuKit::cream());
+                kit.middle(HudArt::Medium, 10, {x + c.wide / 2, y + 9}, upperCase(tr(kind)), MenuKit::cream());
                 y += kHeader;
             }
             bool over = false;
@@ -124,7 +119,7 @@ bool App::shopTile(const WeaponInfo& w, ImVec2 at, ImVec2 size, bool& over) {
         const float k = std::min(size.x * .7f / gun->w, size.y * .5f / gun->h) * (1 + .15f * lit - .06f * held), wide = gun->w * k, tall = gun->h * k;
         art.image(gun, {at.x + (size.x - wide) / 2, at.y + size.y * .4f - tall / 2}, {wide, tall}, HudColor{1, 1, 1, .85f + .15f * lit}, true);
     }
-    const std::string name = upper(tr(w.name)), price = mine ? tr("OWNED") : priceOf(w);
+    const std::string name = upperCase(tr(w.name)), price = mine ? tr("OWNED") : priceOf(w);
     art.text(HudArt::Medium, 11, {right - 12 - art.measure(HudArt::Medium, 11, name).x, at.y + size.y - 24}, name, HudColor{1, 1, 1, .75f});
     art.text(HudArt::Bold, 11, {right - 12 - art.measure(HudArt::Bold, 11, price).x, at.y + size.y - 41}, price, HudColor{1, 1, 1, 1});
     return chosen;
@@ -139,7 +134,7 @@ void App::loadoutCard(ImVec2 at) {
     art.rect(at, {kLoadout, 1}, MenuKit::cream(.6f));
     art.rect({at.x, at.y + kTall}, {kLoadout, 1}, MenuKit::cream(.3f));
     art.cover(art.find("face:" + agentInUse), at, {kTall, kTall});
-    art.text(HudArt::Medium, 12, {at.x + kTall + 14, at.y + 8}, upper(agentName()), HudColor{.93f, .8f, .45f, 1});
+    art.text(HudArt::Medium, 12, {at.x + kTall + 14, at.y + 8}, upperCase(agentName()), HudColor{.93f, .8f, .45f, 1});
     // the secondary one and then the primary
     float x = at.x + kTall + 14;
     for (const int k : {1, 0}) {
@@ -166,7 +161,7 @@ void App::shopStats(const std::string& viewed, ImVec2 at) {
         art.text(face, points, {x, y}, t, c);
         x += art.measure(face, points, t).x + 7;
     };
-    word(HudArt::Bold, 13, at.y + 13, upper(tr(viewed)), MenuKit::cream());
+    word(HudArt::Bold, 13, at.y + 13, upperCase(tr(viewed)), MenuKit::cream());
     word(HudArt::Bold, 13, at.y + 13, "|", MenuKit::cream(.6f));
     word(HudArt::Bold, 13, at.y + 13, kindOf(*w), MenuKit::cream(.6f));
     art.text(HudArt::Medium, 12, {at.x + 15, at.y + 43}, tr("PRIMARY FIRE"), MenuKit::cream(.6f));

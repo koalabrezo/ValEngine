@@ -475,7 +475,42 @@ static void fallZones() {
     verifies("fall zone: opposite AABB corner is safe", float(diag.touches({-400, 6200, 800}, 196)), 0, 0);
 }
 
+// Solids put in the map while it is played: one turned by 45 degrees, which comes, moves and goes.
+static void loose() {
+    const auto box = [](float x, float z = -100) {
+        std::array<Vec3, 8> c;
+        const float half = 50 * std::sqrt(.5f);
+        for (int k = 0; k < 8; k++) {
+            const float a = k & 1 ? 1.f : -1.f, b = k & 2 ? 1.f : -1.f;
+            c[size_t(k)] = {x + (a - b) * half, (a + b) * half, k & 4 ? z + 200 : z};
+        }
+        return c;
+    };
+    const auto at = [](const World& w, bool invisible = false) {
+        const RayHit h = w.raycast({0, 1, 0}, {1000, 1, 0}, invisible);
+        return h.t < 1 ? h.t * 1000 : -1;
+    };
+    World w = create({{slab(800, 900), Hard}});
+    verifies("nothing loose", at(w), 799, 801);
+    w.setLoose(1, box(300), 0);
+    verifies("the corner of a turned one", at(w), 229, 232);
+    verifies("a body inside it is pushed", w.deeper({235, 0, -50}, 20, 100).background, 5, 60);
+    same("a bullet stops in it", shoot(w), "f");
+    w.setLoose(1, box(500), 0);
+    verifies("it moved", at(w), 429, 432);
+    verifies("and left where it was", w.deeper({235, 0, -50}, 20, 100).background, -.01f, .01f);
+    w.setLoose(1, box(500), 1);
+    verifies("only people: a bullet goes on", at(w), 799, 801);
+    verifies("only people: a person does not", at(w, true), 429, 432);
+    w.setLoose(1, box(500), 2);
+    verifies("only bullets: a person goes on", w.deeper({500, 0, -50}, 20, 100).background, -.01f, .01f);
+    verifies("only bullets: a bullet does not", at(w), 429, 432);
+    w.dropLoose(1);
+    verifies("it went", at(w), 799, 801);
+}
+
 int main() {
+    loose();
     walls();
     doors();
     doorsByThemselves();

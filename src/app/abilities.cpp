@@ -18,7 +18,7 @@ namespace {
 }
 
 // Not over the music, which has no ground to move on, nor with the editor or the main menu open.
-bool App::usesAbilities() const { return abilities && !rhythm && !editor && !level.isMenu; }
+bool App::usesAbilities() const { return abilities && !rhythm && !editor && !level.isMenu && !deathmatch(); }
 
 bool App::abilityInHand() const { return usesAbilities() && abilities->takesHands(); }
 
@@ -67,6 +67,8 @@ void App::abilityKeys() {
 void App::pushAbilities(Command& c, float step) const {
     c.jumpHeld = held[ActJump] && alive;
     if (usesAbilities() && alive) abilities->push(c, player, level.world(), step);
+    c.top *= mods.rules[RuleSpeed];
+    c.gravity *= mods.rules[RuleGravity];
 }
 
 // After each step of the movement.
@@ -122,6 +124,7 @@ void App::throwKnives(const AbilityShot& s) {
     const Vec3 x = s.dir, y = Vec3{-std::sin(yaw), std::cos(yaw), 0}, z = cross(x, y);
     std::vector<std::pair<Hit, bool>> dead;
     bool head = false, body = false, isNew = true;
+    mods.cause = kDagger;
     for (int k = 0; k < s.count; k++) {
         // in a burst, one in the middle and the others around it
         const float turn = s.count > 1 && k > 0 ? 6.2831853f * float(k - 1) / float(s.count - 1) : 0, off = k > 0 ? s.spread * .0174532925f : 0;

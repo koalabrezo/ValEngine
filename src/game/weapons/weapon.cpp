@@ -51,6 +51,12 @@ void Weapon::forget(const std::string& name) {
     std::erase_if(stored_, [&](const auto& g) { return g->name == name; });
 }
 
+void Weapon::renumber() {
+    if (!item_) return;
+    num_ = item_->base->num;
+    if (const auto c = changes.find(item_->name); c != changes.end()) changeStats(num_, c->second);
+}
+
 int Weapon::receive(Sound& sound, std::string& error, bool waitFor) {
     if (!reading_.valid()) return -1;
     if (!waitFor && reading_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return 0;
@@ -81,13 +87,16 @@ int Weapon::receive(Sound& sound, std::string& error, bool waitFor) {
         putOut();
         if (item_) ammo_[item_->name] = {bullets, reserve};
         item_ = std::move(isNew);
+        seenOf_ = nullptr;  // another one may be born in the place of one already released
+        pendingOwner_ = ofOthers_ = nullptr;
         side_ = requestedSide_;
         if (!retired_.empty()) {
             if (!silent) sound.muteAll();
             retired_.clear();
         }
         putOut();
-        recoil_.use(&item_->base->num);
+        renumber();
+        recoil_.use(&num_);
         fx_.forget();
         for (const auto& p : {item_->base, item_->skinPack, item_->other})
             if (p) fx_.prepare(p, p->fx, p->pin);

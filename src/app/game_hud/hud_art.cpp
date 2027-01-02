@@ -203,6 +203,7 @@ void HudArt::loadFonts() {
 }
 
 const HudImage* HudArt::find(const std::string& name) const {
+    if (const auto i = own_.find(name); i != own_.end()) return &i->second;
     if (!pack_) return nullptr;
     const auto i = pack_->images.find(name);
     return i == pack_->images.end() ? nullptr : &i->second;

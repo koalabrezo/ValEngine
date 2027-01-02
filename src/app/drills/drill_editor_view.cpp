@@ -79,12 +79,7 @@ namespace {
         }
     };
 
-    std::string plural(size_t n, const char* what) { return std::to_string(n) + " " + what + (!inEnglish() || n == 1 ? "" : "S"); }
-    std::string capitals(std::string t) {
-        for (char& c : t)
-            if (c >= 'a' && c <= 'z') c = char(c - 32);
-        return t;
-    }
+    std::string counted(size_t n, const std::string& what) { return std::to_string(n) + " " + what; }
     std::string shortened(const HudArt& art, HudArt::Face face, float points, std::string text, float width) {
         if (art.measure(face, points, text).x <= width) return text;
         while (!text.empty() && art.measure(face, points, text + "...").x > width) {
@@ -206,15 +201,15 @@ void DrillEditor::drawTitle(GameHud& hud) const {
     HudArt& art = hud.art;
     constexpr float kTop = 24, kHeight = 92, kTitle = 34, kSmall = 11.5f, kGap = 26;
     const float center = art.width() / 2;
-    const std::string title = shortened(art, HudArt::Title, kTitle, capitals(plan.fullTitle()), 700);
+    const std::string title = shortened(art, HudArt::Title, kTitle, upperCase(plan.fullTitle()), 700);
     const auto [least, most] = plan.bots();
-    std::vector<std::string> facts{plural(plan.spots.size(), plan.defense ? tr("PATH") : tr("PLACE"))};
-    if (plan.defense) facts.push_back(plural(size_t(plan.atOnce), tr("BOT")) + tr(" AT ONCE"));
-    else if (!plan.spots.empty()) facts.push_back((least == most ? "" : std::to_string(least) + tr(" TO ")) + plural(size_t(most), tr("BOT")) + tr(" EACH ROUND"));
-    if (plan.spike && plan.defense) facts.push_back(plural(size_t(plan.enemies), tr("BOT")) + tr(" EACH ROUND"));
-    if (plan.spike) facts.push_back(tr("SPIKE, ") + plural(size_t(plan.spike->seconds), tr("SECOND")));
+    std::vector<std::string> facts{counted(plan.spots.size(), plan.defense ? trPlural("PATH", plan.spots.size()) : trPlural("PLACE", plan.spots.size()))};
+    if (plan.defense) facts.push_back(counted(size_t(plan.atOnce), trPlural("BOT", size_t(plan.atOnce))) + tr(" AT ONCE"));
+    else if (!plan.spots.empty()) facts.push_back((least == most ? "" : std::to_string(least) + tr(" TO ")) + counted(size_t(most), trPlural("BOT", size_t(most))) + tr(" EACH ROUND"));
+    if (plan.spike && plan.defense) facts.push_back(counted(size_t(plan.enemies), trPlural("BOT", size_t(plan.enemies))) + tr(" EACH ROUND"));
+    if (plan.spike) facts.push_back(tr("SPIKE, ") + counted(size_t(plan.spike->seconds), trPlural("SECOND", size_t(plan.spike->seconds))));
     else if (plan.defense) facts.push_back(tr("WITHOUT END"));
-    else facts.push_back(plan.seconds ? plural(size_t(plan.seconds), tr("SECOND")) : tr("NO TIME LIMIT"));
+    else facts.push_back(plan.seconds ? counted(size_t(plan.seconds), trPlural("SECOND", size_t(plan.seconds))) : tr("NO TIME LIMIT"));
     float all = kGap * float(facts.size() - 1);
     for (const std::string& f : facts) all += art.measure(HudArt::Medium, kSmall, f, 1).x;
     const float width = std::max({420.f, art.measure(HudArt::Title, kTitle, title).x + 80, all + 60});
@@ -233,7 +228,7 @@ void DrillEditor::drawTitle(GameHud& hud) const {
 
 void DrillEditor::drawCard(GameHud& hud) const {
     HudArt& art = hud.art;
-    constexpr float kLeft = 40, kWidth = 372, kSides = 20, kRow = 46, kHead = 62, kGun = 96, kKeys = 58;
+    constexpr float kLeft = 40, kSides = 20, kRow = 46, kHead = 62, kGun = 96, kKeys = 58;
     struct Line {
         int key;
         const char* does;
@@ -243,12 +238,12 @@ void DrillEditor::drawCard(GameHud& hud) const {
     const DrillSpot* s = selected_ >= 0 && size_t(selected_) < plan.spots.size() ? &plan.spots[size_t(selected_)] : nullptr;
     if (s && plan.defense) {
         const char* kWays[] = {tr("RUNNING"), tr("WALKING"), tr("JUMP AT THE END"), tr("RUNNING")};
-        lines = {{kWheelUp, tr("Weapon"), s->gun < 0 ? tr("ANY") : capitals(tr(gunName(BotGun(s->gun))))}, {'E', tr("Path goes on to there"), plural(s->path.size(), tr("STEP"))},
+        lines = {{kWheelUp, tr("Weapon"), s->gun < 0 ? tr("ANY") : upperCase(tr(gunName(BotGun(s->gun))))}, {'E', tr("Path goes on to there"), counted(s->path.size(), trPlural("STEP", s->path.size()))},
             {'E', tr("On a step, to take it out"), ""}, {'Q', tr("Comes"), kWays[int(s->way)]}, {'C', tr("At the end"), s->crouched ? tr("CROUCHED") : tr("STANDING")},
             {VK_RBUTTON, tr("Aims there, on the way too"), ""}, {VK_LBUTTON, tr("Hold on it or a step, to move"), ""}, {'X', tr("Delete"), ""}};
     } else if (s) {
         const char* kWays[] = {tr("RUNNING"), tr("WALKING"), tr("JUMPING"), tr("TO CROUCH")};
-        lines = {{kWheelUp, tr("Weapon"), s->gun < 0 ? tr("ANY") : capitals(tr(gunName(BotGun(s->gun))))}, {'C', tr("Stance"), s->crouched ? tr("CROUCHED") : tr("STANDING")},
+        lines = {{kWheelUp, tr("Weapon"), s->gun < 0 ? tr("ANY") : upperCase(tr(gunName(BotGun(s->gun))))}, {'C', tr("Stance"), s->crouched ? tr("CROUCHED") : tr("STANDING")},
             {VK_RBUTTON, tr("Look there"), ""}, {'E', s->opens ? tr("Comes out there, or stays") : tr("Come out there"), s->opens ? "" : tr("STAYS")}};
         if (s->opens) lines.push_back({'Q', tr("Comes out"), kWays[int(s->way)]});
         lines.push_back({VK_LBUTTON, tr("Hold to move"), ""});
@@ -257,27 +252,30 @@ void DrillEditor::drawCard(GameHud& hud) const {
         lines = {{VK_LBUTTON, plan.defense ? tr("Place a bot where it comes from") : tr("Place a bot, on the floor or a box"), ""}, {VK_LBUTTON, tr("Hold and drag to turn it"), ""}, {VK_LBUTTON, tr("On a bot, to change it"), ""},
             {'P', tr("You start there, looking this way"), ""}};
     if (!s) lines.push_back({'G', plan.spike ? tr("Spike there; on it, to take it out") : tr("Plant the spike, on a bomb site"), ""});
+    float wide = 372;  // more in the languages that write more
+    for (const Line& l : lines)
+        wide = std::max(wide, 2 * kSides + kKeys + art.measure(HudArt::Regular, 14, l.does).x + (l.now.empty() ? 0 : 16 + art.measure(HudArt::Medium, 13, l.now).x));
     const float height = kHead + (s ? kGun : 0) + kRow * float(lines.size()) + 12, top = 540 - height / 2;
-    hud.drawFrame({kLeft, top}, {kWidth, height}, kGlass);
+    hud.drawFrame({kLeft, top}, {wide, height}, kGlass);
     float y = top + kHead / 2 + 2;
     beside(art, HudArt::Title, 30, {kLeft + kSides, y}, s ? tr("BOT ") + std::to_string(selected_ + 1) : plan.defense ? tr("DEFENSE EDITOR") : tr("DRILL EDITOR"), s ? kMine : kText);
-    if (s && s->opens) beside(art, HudArt::Medium, 11, {kLeft + kWidth - kSides, y}, tr("COMES OUT"), kOpens, true);
-    art.rect({kLeft + kSides, top + kHead - 4}, {kWidth - 2 * kSides, 1}, kText.faded(.25f));
+    if (s && s->opens) beside(art, HudArt::Medium, 11, {kLeft + wide - kSides, y}, tr("COMES OUT"), kOpens, true);
+    art.rect({kLeft + kSides, top + kHead - 4}, {wide - 2 * kSides, 1}, kText.faded(.25f));
     y = top + kHead;
     if (s) {
         const HudImage* gun = s->gun < 0 ? nullptr : art.find(std::string("gun:") + gunName(BotGun(s->gun)));
         if (gun) {
-            const float k = std::min((kWidth - 2 * kSides) / gun->w, (kGun - 22) / gun->h);
-            art.image(gun, {kLeft + (kWidth - gun->w * k) / 2, y + (kGun - gun->h * k) / 2}, {gun->w * k, gun->h * k});
+            const float k = std::min((wide - 2 * kSides) / gun->w, (kGun - 22) / gun->h);
+            art.image(gun, {kLeft + (wide - gun->w * k) / 2, y + (kGun - gun->h * k) / 2}, {gun->w * k, gun->h * k});
         } else
-            art.centered(HudArt::Title, 30, {kLeft + kWidth / 2, y + kGun / 2}, tr("ANY WEAPON"), kText.faded(.6f));
+            art.centered(HudArt::Title, 30, {kLeft + wide / 2, y + kGun / 2}, tr("ANY WEAPON"), kText.faded(.6f));
         y += kGun;
     }
     for (const Line& l : lines) {
         const float middle = y + kRow / 2;
         keyIcon::draw(art, l.key, {kLeft + kSides + (kKeys - 16 - keyIcon::width(art, l.key)) / 2, middle - keyIcon::kHeight / 2});
         beside(art, HudArt::Regular, 14, {kLeft + kSides + kKeys, middle}, l.does, kText);
-        beside(art, HudArt::Medium, 13, {kLeft + kWidth - kSides, middle}, l.now, kMine, true);
+        beside(art, HudArt::Medium, 13, {kLeft + wide - kSides, middle}, l.now, kMine, true);
         y += kRow;
     }
 }
