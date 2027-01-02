@@ -31,6 +31,11 @@ struct Fake : ModHost {
     std::string map() override { return "Ascent"; }
     Score score() override { return {7, 1, 20, 10, 3, 60}; }
     void say(const ModFile&, const std::string& t) override { said.push_back(t); }
+    void setCommand(const ModFile&, const std::string& name, const std::string& about, bool add) override {
+        if (add) commands[name] = about;
+        else commands.erase(name);
+    }
+    std::map<std::string, std::string> commands;
     Player player() override { return me; }
     void setHealth(float h) override { me.health = h; }
     void push(const Vec3& v) override { me.vel = v; }
@@ -165,6 +170,14 @@ int main(int, char**) {
     check(make("", "number n = Bad | 5\n").error.starts_with("mod.txt:3:"), "an error says its line");
     check(!make("", "api = 99\n").error.empty() && !make("", "what\n").error.empty() && !make("", "key k = K | Nothing\n").error.empty(), "what is wrong is refused");
     check(!readMod(all / "none").error.empty(), "a folder without mod.txt");
+    const auto letters = [](size_t n) {
+        std::string t;
+        while (n--) t += "\xD8\xA8";  // two bytes each
+        return t;
+    };
+    write(all / "one/mod.txt", "name = a" + letters(99) + "\nauthor = b" + letters(99) + "\nversion = c" + letters(99) + "\nabout = d" + letters(999) + "\n");
+    m = readMod(all / "one");
+    check(m.name == "a" + letters(29) && m.author == "b" + letters(29) && m.version == "c" + letters(9) && m.about == "d" + letters(199), "what is too long ends in a whole letter");
     check(newModFolder(all, "My Mod! 2").filename() == "my-mod-2" && newModFolder(all, "One").filename() == "one-2" && newModFolder(all, "../..").filename() == "mod", "the folder of a new one");
 
     // paths
@@ -207,7 +220,13 @@ int main(int, char**) {
         return s;
     };
     c.mods.clear();
-    auto s = run("local n = 0\nfunction on_start() game.say('hi') end\nfunction on_kill(k) n = n + 1; game.say(k.weapon .. n .. tostring(k.headshot)) end\nfunction on_update(dt) player.set_health(player.get().health + dt) end");
+    auto s = run("game.say('a' .. ('\xD8\xA8'):rep(300))");
+    check(s->error.empty() && host.said.size() == 1 && host.said[0] == "a" + letters(149), "and so does a message in the chat");
+    s = run("local t = 'a' .. ('\xD8\xA8'):rep(300); print(t); print(t, t, t)");
+    const std::string one = "a" + letters(249);
+    check(s->error.empty() && s->log.size() == 2 && s->log[0] == one && s->log[1] == one + "  " + one, "   and a line of its log");
+    host.said.clear();
+    s = run("local n = 0\nfunction on_start() game.say('hi') end\nfunction on_kill(k) n = n + 1; game.say(k.weapon .. n .. tostring(k.headshot)) end\nfunction on_update(dt) player.set_health(player.get().health + dt) end");
     host.me.health = 50;
     s->event("on_kill", {}, {{"weapon", std::string("Vandal")}, {"headshot", true}});
     s->update(.5f);
@@ -487,6 +506,19 @@ int main(int, char**) {
         check(host.shots.size() == 1 && host.shots[0].dir.y == 1 && host.shots[0].through && host.changed.at("automatic") == 0 && host.told && host.told->go && host.told->fire == ModHost::Order::Never, "a bullet, numbers and an order");
         check(!run("world.block({wide = 5})")->runs() && !run("weapon.set('Vandal', {taste = 1})")->runs() && !run("bots.order(3, {go = 5})")->runs(), "a name nobody knows is said");
         host.said.clear();
+        host.commands.clear();
+        s = run("function on_start() game.command('ping', 'Says pong', function(a) game.say('pong:' .. a) end) end");
+        check(s->runs() && host.commands.size() == 1 && host.commands["ping"] == "Says pong", "game.command registers a chat command");
+        check(s->runCommand("ping", "42") && !host.said.empty() && host.said.back() == "pong:42", "runCommand invokes the Lua handler with args");
+        check(!s->runCommand("unknown", ""), "runCommand ignores unknown names");
+        s = run("function on_start() game.command('tmp', 'Gone soon', function() end) game.command('tmp') end");
+        check(s->runs() && !host.commands.contains("tmp"), "game.command(name) removes a command");
+        check(!run("game.command('bad name', 'No', function() end)")->runs(), "game.command rejects invalid names");
+        s = run("function on_start() game.command('boom', 'Fails', function() error('kaboom') end) end");
+        s->runCommand("boom", "");
+        check(!s->runs() && s->error.find("kaboom") != std::string::npos, "error inside a command stops only the mod");
+        host.said.clear();
+        host.commands.clear();
     }
 
     // everything a mod can call is in the documentation, and every example of it runs

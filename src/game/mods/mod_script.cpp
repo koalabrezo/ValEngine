@@ -1,6 +1,8 @@
 #include "game/mods/mod_script.h"
 #include "game/mods/mod_lists.h"
 #include "game/settings/keys.h"
+#include "game/ui/chat_commands.h"
+#include "game/ui/language.h"
 #include <lauxlib.h>
 #include <lualib.h>
 #include <algorithm>
@@ -262,11 +264,11 @@ struct ModApi {
         for (int k = 1, n = lua_gettop(l); k <= n; k++) {
             size_t size = 0;
             const char* t = luaL_tolstring(l, k, &size);
-            line += (k > 1 ? "  " : "") + std::string(t, std::min<size_t>(size, 500));
+            line += (k > 1 ? "  " : "") + startOf({t, size}, 500);
             lua_pop(l, 1);
         }
         auto& log = me(l).log;
-        log.push_back(line.substr(0, 1000));
+        log.push_back(startOf(line, 1000));
         if (log.size() > 60) log.pop_front();
         return 0;
     }
@@ -292,7 +294,7 @@ struct ModApi {
     // game
     static int time(lua_State* l) { return lua_pushnumber(l, me(l).host_.time()), 1; }
     static int map(lua_State* l) { return lua_pushstring(l, me(l).host_.map().c_str()), 1; }
-    static int say(lua_State* l) { return me(l).host_.say(me(l).file, words(l, 1).substr(0, 300)), 0; }
+    static int say(lua_State* l) { return me(l).host_.say(me(l).file, startOf(words(l, 1), 300)), 0; }
     static int score(lua_State* l) {
         const ModHost::Score s = me(l).host_.score();
         lua_newtable(l);
@@ -895,7 +897,7 @@ struct ModApi {
     }
     static int worldText(lua_State* l) {
         needDraw(l);
-        const std::string t = words(l, 1).substr(0, 500);
+        const std::string t = startOf(words(l, 1), 500);
         const Vec3 at{real(l, 2), real(l, 3), real(l, 4)};
         ModPaint p = paint(l, 5);
         if (lua_isnoneornil(l, 5) || lua_getfield(l, 5, "align") == LUA_TNIL) p.align = 1;
@@ -1051,6 +1053,33 @@ struct ModApi {
         else if (lua_type(l, 2) == LUA_TBOOLEAN) v = lua_toboolean(l, 2) != 0;
         else if (!lua_isnoneornil(l, 2)) v = words(l, 2).substr(0, ModScript::kTextSaved);
         return me(l).host_.send(me(l).file, name, v), 0;
+    }
+    static int command(lua_State* l) {
+        ModScript& m = me(l);
+        const std::string name = ChatCommands::normalizeName(words(l, 1));
+        if (name.empty()) luaL_argerror(l, 1, "a command name uses letters, digits, - and _");
+        if (lua_isnoneornil(l, 2)) {
+            if (const auto it = m.commands_.find(name); it != m.commands_.end()) {
+                luaL_unref(l, LUA_REGISTRYINDEX, it->second);
+                m.commands_.erase(it);
+                m.host_.setCommand(m.file, name, "", false);
+            }
+            return 0;
+        }
+        std::string about;
+        int fnIndex = 2;
+        if (!lua_isfunction(l, 2)) {
+            about = startOf(words(l, 2), ChatCommands::kMaxAbout);
+            fnIndex = 3;
+        }
+        luaL_checktype(l, fnIndex, LUA_TFUNCTION);
+        if (!m.commands_.contains(name) && m.commands_.size() >= ChatCommands::kMaxPerOwner)
+            luaL_error(l, "a mod can register up to %d commands", int(ChatCommands::kMaxPerOwner));
+        if (const auto it = m.commands_.find(name); it != m.commands_.end()) luaL_unref(l, LUA_REGISTRYINDEX, it->second);
+        lua_pushvalue(l, fnIndex);
+        m.commands_[name] = luaL_ref(l, LUA_REGISTRYINDEX);
+        m.host_.setCommand(m.file, name, about, true);
+        return 0;
     }
 
     // windows of the mod: a pointer, and what can be clicked with it
@@ -1432,7 +1461,7 @@ struct ModApi {
     }
     static int text(lua_State* l) {
         paints(l);
-        const std::string t = words(l, 1).substr(0, 2000);
+        const std::string t = startOf(words(l, 1), 2000);
         const float x = real(l, 2), y = real(l, 3);
         return me(l).host_.text(t, x, y, paint(l, 4)), 0;
     }
@@ -1522,7 +1551,7 @@ struct ModApi {
             }
             lua_setglobal(l, name);
         };
-        table("game", {{"time", time}, {"map", map}, {"score", score}, {"say", say}, {"sees", sees}, {"on_screen", onScreen}, {"fps", fps}, {"restart", restart}, {"send", send}, {"date", date}, {"between", between}});
+        table("game", {{"time", time}, {"map", map}, {"score", score}, {"say", say}, {"command", command}, {"sees", sees}, {"on_screen", onScreen}, {"fps", fps}, {"restart", restart}, {"send", send}, {"date", date}, {"between", between}});
         table("place", {{"at", placeNew}, {"join", placeJoin}, {"inverse", placeInverse}, {"point", placePoint}, {"around", placeAround}});
         table("player", {{"get", player}, {"set_health", setHealth}, {"hurt", hurt}, {"push", pushes}, {"teleport", teleport}, {"look", look}, {"set_speed", setSpeed}, {"set_gravity", setGravity}, {"aims_at", aimed}, {"drive", drive}, {"pose", pose}});
         table("bots", {{"list", bots}, {"hurt", hurtBot}, {"set_health", healBot}, {"push", pushBot}, {"teleport", teleportBot}, {"stun", stunBot}, {"doubting", doubting}, {"spawn", callBot}, {"remove", dismissBot}, {"give", armBot}, {"order", order}, {"bone", bone}, {"bones", bones}});
@@ -1762,4 +1791,14 @@ void ModScript::press(const std::string& key, bool isDown) {
     if (!running_ || k == keys_.end() || k->second == isDown) return;
     k->second = isDown;
     event("on_key", {key, isDown});
+}
+
+bool ModScript::runCommand(const std::string& name, const std::string& args) {
+    if (!running_) return false;
+    const auto it = commands_.find(name);
+    if (it == commands_.end()) return false;
+    lua_rawgeti(l_, LUA_REGISTRYINDEX, it->second);
+    push(l_, ModValue{args});
+    call(1);
+    return true;
 }

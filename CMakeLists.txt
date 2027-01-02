@@ -78,6 +78,7 @@ add_library(val_rules STATIC
   src/game/mods/mod_lists.cpp
   src/game/settings/settings.cpp
   src/game/settings/valorant_config.cpp
+  src/game/ui/chat_commands.cpp
   src/game/ui/chat_log.cpp
   src/game/ui/language.cpp
   src/game/ui/crosshair.cpp
@@ -230,7 +231,7 @@ target_link_libraries(fights_check PRIVATE val_engine)
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities mods chat movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code fight_drill spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
+foreach(name language abilities mods chat chat_commands movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code fight_drill spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}" MODS_FOLDER="${CMAKE_SOURCE_DIR}/mods")
