@@ -1,5 +1,7 @@
 #include "game/bots/agent_pool.h"
 #include <algorithm>
+#include <cstring>
+#include <fstream>
 
 static std::shared_ptr<const AgentBody> readAgent(ID3D11Device* d, const std::filesystem::path& file, const std::string& name) {
     auto r = std::make_shared<AgentBody>();
@@ -9,6 +11,7 @@ static std::shared_ptr<const AgentBody> readAgent(ID3D11Device* d, const std::fi
     r->file = name;
     if (const int i = l.one<int>(); i >= 0 && size_t(i) < r->tex.size()) r->portrait = r->tex[size_t(i)];
     r->fx.read(l, d, r->mat.size(), false);
+    readHighlight(l, r->pin);
     return r;
 }
 
@@ -21,6 +24,12 @@ void AgentPool::init(ID3D11Device* d, const std::filesystem::path& folder, unsig
 
 void AgentPool::refresh() {
     known_ = loadAgents(folder_);
+    // one from another version waits until it is read again
+    std::erase_if(known_, [&](const Agent& a) {
+        std::ifstream f((folder_ / (a.file + ".agent")).c_str(), std::ios::binary);
+        char mark[4]{};
+        return !f.read(mark, 4) || std::memcmp(mark, kAgentVersion, 4);
+    });
     if (!only.empty()) std::erase_if(known_, [&](const Agent& a) { return a.name != only && a.file != only; });
 }
 

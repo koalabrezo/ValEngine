@@ -16,11 +16,11 @@ using CUE4Parse.UE4.Objects.Meshes;
 // What every bot shares: the hidden bodies that the game animates, their hitboxes, the clips, the weapon in hand and the sounds. The
 // look of each agent is in Weapon.Agents.cs.
 sealed partial class Weapon {
-    // "TRB8"; textures; materials; paints; stand-in model; the weapons, in the order of All (Weapon.BotGuns.cs);
+    // "TRB9"; textures; materials; paints; stand-in model; the weapons, in the order of All (Weapon.BotGuns.cs);
     // skeleton (names, parents); two bodies (base pose of each bone); boxes (bone, region 0 body 1 head 2 leg, a, b, radius); clips (0 whole
     // 1 added in model space 2 added in bone space, duration, frames, bones it moves, and their poses for each body); names of the clips
-    // (name, which one: weapons share many); sounds. The clips of a weapon have its name before theirs, and "Zoomed" when it is raised to
-    // the eye.
+    // (name, which one: weapons share many); sounds; highlight (Weapon.Agents.cs). The clips of a weapon have its name before theirs, and
+    // "Zoomed" when it is raised to the eye.
     const string Tp = "/Game/Characters/_Core/3P/Anims/TP_Core_", Death = "/Game/Characters/_Core/Death/3P/Anims/TP_Core_Death_",
         CoreModels = "/Game/Characters/_Core/3P/Models/";
 
@@ -96,9 +96,10 @@ sealed partial class Weapon {
         WriteSounds(w, ["Play_Hit_Confirm_Body", "Play_Hit_Confirm_Head", "Play_UI_KillBanner_Base_1"]);
         // how each weapon sounds when an enemy shoots, with the volume by distance
         foreach (var samples in shots.GetAwaiter().GetResult()) samples.WriteTo(w.BaseStream);
+        WriteHighlight(w);
         var tmp = output + ".parcial";
         using (var f = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
-            f.Write("TRB8"u8);
+            f.Write("TRB9"u8);
             Map.WriteMaterials(f, mats.Textures, allReady);
             Paints.Write(f, paints);
             body.WriteTo(f.BaseStream);

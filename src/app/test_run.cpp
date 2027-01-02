@@ -35,6 +35,7 @@ void App::testSettings() {
     for (char m : test.botsMode)
         if (m >= '0' && m <= '4') settings.botsMode = float(m - '0');
     if (has('s')) settings.outline = 0;
+    settings.outlineColor = has('u') ? 1.f : has('y') ? 2.f : 0.f;
     if (has('h')) settings.showHud = 0;
     if (has('m')) settings.showChat = 0;
     if (has('b')) settings.killBanner = 0;

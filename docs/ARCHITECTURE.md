@@ -207,6 +207,10 @@ reflection. Textures are read with anisotropy, which the game sets apart from th
 their full size: on Low the game only shrinks them when they do not fit in its memory limit. There is no bloom outside the rhythm mode. On the screen the light comes in a straight line and is cut at white (`tone` in
 `renderer_shader.h`), except in the rhythm mode.
 Weapons, hands and agents use the game's own Low programs; `PaintFrame::air` gives them the stored light of the place.
+The highlight of the enemies is part of those programs: the files of the bots keep, for each material and color, its own numbers with the
+switch for an enemy on (`Paint.OnEnemy`), and `Paints::bind` uses them. So its edge, its reach with distance and its strength in the light of the place
+come from the game and have no settings. What the game may still change from its own code while it plays is not known. It fades on a fallen
+enemy, which here keeps the color of the body, and materials the game leaves out, such as eyes and weapons, have none.
 
 The key and the type mappings of the game come from `.env` (see `.env.example`), which stays out of the repository like everything
 read from the game. A game update may require new ones. A feature that needs game data reads it from the installed game when it is

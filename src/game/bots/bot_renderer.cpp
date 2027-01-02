@@ -110,6 +110,7 @@ bool BotRenderer::init(Renderer& v, const std::wstring& file, BotSkeleton& skele
     }
     tex_ = createTextures(v.dev(), ts);
     pin_ = Paints::create(v.dev(), pt, tex_);
+    readHighlight(l, pin_);
     pi_.init(v.dev());
     auto c = [](HRESULT hr) { if (FAILED(hr)) throw std::runtime_error("Direct3D refused a bot resource"); };
     const auto bv = compileModel("vsC", "vs_5_0"), bp = compileModel("psC", "ps_5_0");
@@ -175,6 +176,14 @@ void BotRenderer::drawGun(ID3D11DeviceContext* x, const Gun& gun, const Bot& b, 
         os.fill(on);
         for (bool t : {false, true}) pi_.draw(x, p.model, os, mat_, tex_, pin, on, t);
     }
+}
+
+// A fallen enemy loses most of its highlight: whole for 1 s, down to .3 at 3 s if the body is still there, by the curve of
+// the game (FXC_CorpseReplace), which also takes color from the body: not done here.
+static float highlightLeft(const Bot& b) {
+    if (b.alive) return 1;
+    const float s = std::clamp((b.tDeath - 1) / 2, 0.f, 1.f), down = s * s * (3 - 2 * s);
+    return 1 - .7f * down - .019f * (s * s * s - s * s);
 }
 
 void BotRenderer::hold(BotGun which, HeldGun own) {
@@ -429,10 +438,12 @@ void BotRenderer::draw(Renderer& v, const Scene* scene, const Bots& bots, float 
         const Model& body = agent ? agent->model : body_;
         const auto& bodyMaterials = agent ? agent->mat : mat_;
         const auto bodyBones = copyPose(body, agent ? agent->from : from_, g);
+        // not on the player's own body nor on the weapon
+        const Highlight edge{highlight.color, highlight.on && which ? highlightLeft(b) : 0};
         const bool shielded = which && b.alive && shield && shield->on(which - 1);
         if (shielded) drawShield(v, body, bodyBones, pe, shield->since[which - 1]);
         else for (bool t : {false, true})
-            pi_.draw(x, body, bodyBones, bodyMaterials, agent ? agent->tex : tex_, agent ? agent->pin : pin_, pe, t);
+            pi_.draw(x, body, bodyBones, bodyMaterials, agent ? agent->tex : tex_, agent ? agent->pin : pin_, pe, t, nullptr, nullptr, &edge);
         const Gun& gun = guns_[size_t(b.gun)];
         const Matrix hand = gun.model.inverse[size_t(gun.root)] * g[size_t(hand_)];
         if (b.defuses && defuser.model) {
@@ -447,17 +458,6 @@ void BotRenderer::draw(Renderer& v, const Scene* scene, const Bots& bots, float 
             wear(which, b, agent, g).draw(v, pi_.originals, cam);
             pi_.bind(x);
             pi_.models(x);
-        }
-        if (which && b.alive && highlight.on && highlight.strength > 0) {
-            // game colors, in linear light and 2.5 times stronger
-            static const Vec3 colors[] = {{2.5f, .0631f, 0}, {.9907f, .0053f, 1.9374f}, {2.5f, 2.5f, 0}};
-            const Vec3 color = colors[std::clamp(highlight.color, 0, 2)];
-            const float pes = b.ant.pos.z + (b.j.pos.z - b.ant.pos.z) * k,
-                r[8] = {color.x, color.y, color.z, highlight.strength, highlight.width, highlight.distant ? 1.f : 0.f, pes, 0};
-            std::memcpy(q.mark, r, sizeof r);
-            pi_.climb(x, pi_.cb.Get(), &q, sizeof q);
-            pi_.highlight(x, body, bodyBones, bodyMaterials);
-            // not the weapon: in the game only the material of the characters has it
         }
         if (b.alive && b.tFlash < .045f)
             flashes.push_back({transformPoint(gun.barrel, hand), b.tFlash, float(b.nShot) * 2.4f});
