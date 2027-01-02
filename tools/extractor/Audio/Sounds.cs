@@ -8,18 +8,251 @@ using System.Reflection;
 
 // Finds the sounds (.wem) a game event plays.
 sealed partial class Sounds(DefaultFileProvider game) {
-    readonly WwiseProvider wwise = new(game, @"C:\Riot Games\VALORANT\live\ShooterGame\Content\WwiseAudio");
-    readonly Dictionary<string, string> where = game.Files.Keys.Where(k => k.Contains("/WwiseAudio/Events/")
-        && k.EndsWith(".uasset")).GroupBy(k => Path.GetFileNameWithoutExtension(k), StringComparer.OrdinalIgnoreCase)
-        .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-    public List<(string Name, byte[] Data)> Event(string name) {
-        if (!where.TryGetValue(name, out var c)) {
-            Log.Step("Notice", $"event {name} does not exist");
-            return [];
+    static readonly MethodInfo GetHierarchiesMethod = typeof(WwiseProvider).GetMethod("GetHierarchiesById",
+        BindingFlags.NonPublic | BindingFlags.Instance)!;
+    static readonly FieldInfo EncodedMediaField = typeof(WwiseProvider).GetField("_wwiseEncodedMedia",
+        BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    readonly FastCache cache = FastCache.For(game);
+    Dictionary<string, string> where => cache.EventPaths;
+
+    WwiseProvider EnsureFallbackWwise() {
+        lock (cache.WwiseGate)
+            return cache.FallbackWwise ??= new WwiseProvider(game, @"C:\Riot Games\VALORANT\live\ShooterGame\Content\WwiseAudio");
+    }
+
+    void LoadBankPath(string relPath) {
+        var norm = relPath.Replace('\\', '/').TrimStart('/');
+        lock (cache.WwiseGate)
+            if (!cache.LoadedWwiseBanks.Add(norm)) return;
+        if (cache.FindBnk(norm) is not {} full) return;
+        using var ar = new FWwiseArchive(full, game.SaveAsset(full));
+        var wr = new WwiseReader(ar, new WwiseArchiveSource());
+        lock (cache.WwiseGate) {
+            foreach (var h in wr.Hierarchies ?? []) {
+                if (!cache.WwiseHierarchies.TryGetValue(h.Data.Id, out var list))
+                    cache.WwiseHierarchies[h.Data.Id] = list = [];
+                list.Add(h);
+            }
+            if (wr.WwiseEncodedMedias != null)
+                foreach (var (mk, mv) in wr.WwiseEncodedMedias)
+                    if (uint.TryParse(mk, out var mid)) cache.WwiseBankMedia.TryAdd(mid, mv.GetData());
         }
-        var e = game.LoadPackage(c).GetExports().OfType<UAkAudioEvent>().First();
-        return [.. wwise.ExtractAudioEventSounds(e).Select(s => (Path.GetFileName(s.OutputPath), s.GetData()))
+    }
+
+    bool EnsureEventLoaded(string name, bool logMissing = true) {
+        if (!where.TryGetValue(name, out var c)) {
+            if (logMissing) Log.Step("Notice", $"event {name} does not exist");
+            return false;
+        }
+        lock (cache.WwiseGate)
+            if (cache.LoadedWwiseEvents.Contains(name)) return true;
+        var e = game.LoadPackage(c).GetExports().OfType<UAkAudioEvent>().FirstOrDefault();
+        if (e?.EventCookedData is {} cd && cd.EventLanguageMap != null) {
+            var matched = false;
+            void LoadEntry(FWwiseEventCookedData entry) {
+                foreach (var sb in entry.SoundBanks ?? []) {
+                    if (sb.SoundBankPathName.Text is { Length: > 0 } sp) LoadBankPath(sp);
+                    if (sb.PackagedFile?.PathName is { Text.Length: > 0 } pp) LoadBankPath(pp.Text);
+                }
+                foreach (var leaf in entry.SwitchContainerLeaves ?? [])
+                    foreach (var sb in leaf.SoundBanks ?? []) {
+                        if (sb.SoundBankPathName.Text is { Length: > 0 } sp) LoadBankPath(sp);
+                        if (sb.PackagedFile?.PathName is { Text.Length: > 0 } pp) LoadBankPath(pp.Text);
+                    }
+            }
+            foreach (var kv in cd.EventLanguageMap) {
+                if (kv.Value is not {} entry) continue;
+                var lang = kv.Key.LanguageName.Text;
+                if (lang is "SFX" or "" or "None" || lang.Equals("en-US", StringComparison.OrdinalIgnoreCase)) {
+                    matched = true;
+                    LoadEntry(entry);
+                }
+            }
+            if (!matched)
+                foreach (var kv in cd.EventLanguageMap)
+                    if (kv.Value is {} entry) {
+                        LoadEntry(entry);
+                        break;
+                    }
+        }
+        LoadBankPath($"Event/{name}.bnk");
+        LoadBankPath($"Event/en-US/{name}.bnk");
+        var rootId = WwiseFnv.GetHash(name);
+        bool hasRoot;
+        lock (cache.WwiseGate) {
+            hasRoot = cache.WwiseHierarchies.ContainsKey(rootId);
+            if (hasRoot) cache.LoadedWwiseEvents.Add(name);
+        }
+        if (!hasRoot) {
+            EnsureFallbackWwise();
+            lock (cache.WwiseGate) cache.LoadedWwiseEvents.Add(name);
+        }
+        return true;
+    }
+
+    public List<(string Name, byte[] Data)> Event(string name) {
+        if (!EnsureEventLoaded(name)) return [];
+        var rootId = WwiseFnv.GetHash(name);
+        var ids = new List<uint>();
+        var seenIds = new HashSet<uint>();
+        var visited = new HashSet<uint>();
+        void Collect(uint id) {
+            if (id == 0 || !visited.Add(id)) return;
+            foreach (var h in Node(id).Take(1))
+                switch (h.Data) {
+                    case HierarchyEvent ev:
+                        foreach (var a in ev.EventActionIds) Collect(a);
+                        break;
+                    case HierarchyEventAction a:
+                        if (a.EventActionType.ToString().StartsWith("Play")) Collect(a.ReferencedId);
+                        break;
+                    case HierarchySwitchContainer sc:
+                        foreach (var sp in sc.SwitchPackages)
+                            foreach (var y in sp.NodeIds ?? []) Collect(y);
+                        break;
+                    case HierarchyLayerContainer lc:
+                        foreach (var x in lc.ChildIds) Collect(x);
+                        break;
+                    case HierarchyRandomSequenceContainer rc:
+                        foreach (var x in rc.ChildIds) Collect(x);
+                        break;
+                    case BaseHierarchyMusic mc:
+                        foreach (var x in mc.ChildIds) Collect(x);
+                        break;
+                    case HierarchyMusicTrack mt:
+                        foreach (var p in mt.Playlist)
+                            if (seenIds.Add(p.SourceId)) ids.Add(p.SourceId);
+                        break;
+                    case HierarchySoundSfxVoice sv:
+                        if (seenIds.Add(sv.Source.SourceId)) ids.Add(sv.Source.SourceId);
+                        break;
+                }
+        }
+        Collect(rootId);
+        if (ids.Count > 0) {
+            var res = new List<(string, byte[])>(ids.Count);
+            foreach (var id in ids)
+                if (Audio(id, logMissing: false) is { Length: > 44 } d)
+                    res.Add(($"{id}.wem", d));
+            return res;
+        }
+        var e = game.LoadPackage(where[name]).GetExports().OfType<UAkAudioEvent>().First();
+        return [.. EnsureFallbackWwise().ExtractAudioEventSounds(e).Select(s => (Path.GetFileName(s.OutputPath), s.GetData()))
             .Where(s => s.Item2.Length > 44)];
+    }
+
+    // Loads banks for all requested events and decodes all referenced uncached Wwise Vorbis streams in parallel.
+    public void PreloadAudio(IReadOnlyList<string> events, int layeredFrom = int.MaxValue) {
+        if (events.Count == 0) return;
+        Initial();
+        var ids = new HashSet<uint>();
+        var visited = new HashSet<uint>();
+        void CollectVoiceIds(uint id) {
+            if (id == 0 || !visited.Add(id)) return;
+            foreach (var h in Node(id).Take(1))
+                switch (h.Data) {
+                    case HierarchyEvent ev:
+                        foreach (var a in ev.EventActionIds) CollectVoiceIds(a);
+                        break;
+                    case HierarchyEventAction a:
+                        if (a.EventActionType.ToString().StartsWith("Play")) CollectVoiceIds(a.ReferencedId);
+                        break;
+                    case HierarchyMusicSegment c:
+                        foreach (var x in c.ChildIds) CollectVoiceIds(x);
+                        break;
+                    case HierarchyMusicRandomSequenceContainer c:
+                        if (c.ChildIds.Length > 0) CollectVoiceIds(c.ChildIds[0]);
+                        break;
+                    case HierarchyMusicTrack t:
+                        foreach (var p in t.Playlist) ids.Add(p.SourceId);
+                        break;
+                    case HierarchySwitchContainer c: {
+                        var target = c.GroupId == Group1P ? Enemy ? EnemyThirdPerson : FirstPerson : c.GroupId == HitGroup
+                            ? Shooter : c.DefaultSwitch;
+                        if (Surface is {} s && c.GroupId == SurfaceGroup) target = SurfaceNames[s];
+                        else if (Surface != null && c.GroupId == TeamGroup) target = Self;
+                        if (Choices.TryGetValue(c.GroupId, out var tied)) target = tied;
+                        foreach (var x in c.SwitchPackages.Where(x => x.SwitchId == target))
+                            foreach (var y in x.NodeIds ?? []) CollectVoiceIds(y);
+                        break;
+                    }
+                    case HierarchyLayerContainer c:
+                        foreach (var x in c.ChildIds) CollectVoiceIds(x);
+                        break;
+                    case HierarchyRandomSequenceContainer c when Whole && c.TransitionMode.ToString() == "TriggerRate"
+                        && c.PlaylistFlags.ToString().Contains("IsContinuous") && c.LoopCount == 1:
+                        foreach (var x in c.ChildIds) CollectVoiceIds(x);
+                        break;
+                    case HierarchyRandomSequenceContainer c when c.ChildIds.All(x => Datum(x) is HierarchySoundSfxVoice):
+                        foreach (var x in c.ChildIds) CollectVoiceIds(x);
+                        break;
+                    case HierarchyRandomSequenceContainer c:
+                        if (c.ChildIds.Length > 0) CollectVoiceIds(c.ChildIds[0]);
+                        break;
+                    case HierarchySoundSfxVoice s:
+                        ids.Add(s.Source.SourceId);
+                        break;
+                }
+        }
+        void CollectLayerIds(uint id, bool varies) {
+            if (id == 0 || !visited.Add(id)) return;
+            foreach (var h in Node(id).Take(1))
+                switch (h.Data) {
+                    case HierarchyEvent ev:
+                        foreach (var a in ev.EventActionIds) CollectLayerIds(a, varies);
+                        break;
+                    case HierarchyEventAction a when a.EventActionType.ToString().StartsWith("Play"):
+                        CollectLayerIds(a.ReferencedId, varies);
+                        break;
+                    case HierarchyLayerContainer c:
+                        foreach (var x in c.ChildIds) CollectLayerIds(x, varies);
+                        break;
+                    case HierarchyRandomSequenceContainer c when c.PlaylistFlags.ToString().Contains("IsContinuous"):
+                        foreach (var x in c.ChildIds) CollectLayerIds(x, varies);
+                        break;
+                    case HierarchyRandomSequenceContainer c when c.ChildIds.Length > 0:
+                        if (varies) foreach (var x in c.ChildIds) CollectLayerIds(x, varies);
+                        else CollectLayerIds(c.ChildIds[0], varies);
+                        break;
+                    case HierarchySoundSfxVoice s:
+                        ids.Add(s.Source.SourceId);
+                        break;
+                }
+        }
+        for (var k = 0; k < events.Count; k++) {
+            var s = events[k];
+            if (!EnsureEventLoaded(s, logMissing: false)) continue;
+            visited.Clear();
+            if (k >= layeredFrom) CollectLayerIds(WwiseFnv.GetHash(s), s.Contains("ModelViewer"));
+            else CollectVoiceIds(WwiseFnv.GetHash(s));
+        }
+        var raw = new List<(uint Id, byte[] Data)>();
+        foreach (var id in ids) {
+            if (known.ContainsKey(id) || cache.DecodedWems.ContainsKey(id)) continue;
+            if (Audio(id, logMissing: false) is { Length: > 44 } d) raw.Add((id, d));
+        }
+        if (raw.Count == 0) return;
+        Parallel.ForEach(raw, item => {
+            try {
+                var (pcm, c, rate) = WwiseVorbis.Read(item.Data);
+                cache.DecodedWems.TryAdd(item.Id, new Variant(pcm, c, rate));
+            } catch {}
+        });
+    }
+
+    Variant? Decode(uint id) {
+        if (known.TryGetValue(id, out var one)) return one;
+        if (cache.DecodedWems.TryGetValue(id, out one)) {
+            if (Ambient) known[id] = one;
+            return one;
+        }
+        if (Audio(id) is not { Length: > 44 } d) return null;
+        var (p, c, t) = WwiseVorbis.Read(d);
+        var v = new Variant(p, c, t);
+        cache.DecodedWems.TryAdd(id, v);
+        if (Ambient) known[id] = v;
+        return v;
     }
     // The game's spectrum meter: level in dB, every 1/60 s, of a frequency band of the action's music.
     readonly Dictionary<string, List<Voice>> loadedOnes = [];
@@ -135,8 +368,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
     static readonly uint Shooter = WwiseFnv.GetHash("Shooter");  // hit sound: who fired, who took it or who spectates
     // Property ids in this Wwise version: 0 volume (dB), 2 pitch (cents), 5 bus volume, 6 gain (dB), 59 delay (s).
     object? Datum(uint id) => Node(id).Select(h => (object?)h.Data).FirstOrDefault()
-        ?? (Initial() is {} && ofInit.TryGetValue(id, out var d) ? d : null);
-    readonly Dictionary<uint, object> ofInit = [];  // the buses are only in the Init bank, which no event loads
+        ?? (Initial() is {} && cache.InitObjects.TryGetValue(id, out var d) ? d : null);
     static float Prop(BaseHierarchy b, int id) => b.PropBundle.Props.Where(p => p.Id == id).Select(p => p.Value.f32)
         .FirstOrDefault();
     // What the app moves while the sound of a fall plays, so it stays out of its volume (src/app/ropes.cpp).
@@ -181,16 +413,17 @@ sealed partial class Sounds(DefaultFileProvider game) {
         return db;
     }
     // The audio of a sound: loose in the Media folder, or inside a bank already loaded.
-    readonly Dictionary<string, string> looseParts = game.Files.Keys.Where(k => k.Contains("/WwiseAudio/Media/")
-        && k.EndsWith(".wem")).GroupBy(k => Path.GetFileNameWithoutExtension(k))
-        .ToDictionary(g => g.Key, g => g.FirstOrDefault(k => k.Contains("/en-US/")) ?? g.First());  // the narration is always in English
-    byte[]? Audio(uint id) {
-        if (looseParts.TryGetValue(id.ToString(), out var c)) return game.SaveAsset(c);
-        var dic = (System.Collections.IDictionary)typeof(WwiseProvider).GetField("_wwiseEncodedMedia",
-            BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(wwise)!;
-        var k = id.ToString();
-        if (dic.Contains(k)) return (byte[]?)dic[k]!.GetType().GetMethod("GetData")!.Invoke(dic[k], null);
-        Log.Step("Notice", $"audio {id} not found");
+    byte[]? Audio(uint id, bool logMissing = true) {
+        if (cache.FindWem(id) is {} c) return game.SaveAsset(c);
+        lock (cache.WwiseGate) {
+            if (cache.WwiseBankMedia.TryGetValue(id, out var embedded)) return embedded;
+            if (cache.FallbackWwise != null) {
+                var dic = (System.Collections.IDictionary)EncodedMediaField.GetValue(cache.FallbackWwise)!;
+                var k = id.ToString();
+                if (dic.Contains(k)) return (byte[]?)dic[k]!.GetType().GetMethod("GetData")!.Invoke(dic[k], null);
+            }
+        }
+        if (logMissing) Log.Step("Notice", $"audio {id} not found");
         return null;
     }
     // The bus of the HRTF is the one in third-order ambisonics with Resonance Audio. A few events choose by whether it is on: the steps of an enemy
@@ -260,13 +493,21 @@ sealed partial class Sounds(DefaultFileProvider game) {
     Dictionary<uint, float>? initial;
     Dictionary<uint, float> Initial() {
         if (initial != null) return initial;
-        initial = [];
-        using var ar = new FWwiseArchive("Init", game.SaveAsset(game.Files.Keys.First(k => k.EndsWith("/WwiseAudio/Init.bnk"))));
-        var init = new WwiseReader(ar, new WwiseArchiveSource());
-        foreach (var r in init.GlobalSettings?.RTPCRampingParams ?? []) initial[r.RtpcId] = r.Value;
-        foreach (var h in init.Hierarchies ?? []) ofInit[h.Data.Id] = h.Data;
-        Log.Step("Init bank read",
-            $"{initial.Count} parameters, {ofInit.Count} objetos: {string.Join(' ', (init.Hierarchies ?? []).GroupBy(h => h.Type).Select(g => $"{g.Key}={g.Count()}"))}");
+        lock (cache.WwiseGate) {
+            if (cache.InitParams == null) {
+                var map = new Dictionary<uint, float>();
+                var initPath = cache.FindInitBnk()
+                    ?? game.Files.Keys.First(k => k.EndsWith("/WwiseAudio/Init.bnk", StringComparison.OrdinalIgnoreCase));
+                using var ar = new FWwiseArchive("Init", game.SaveAsset(initPath));
+                var init = new WwiseReader(ar, new WwiseArchiveSource());
+                foreach (var r in init.GlobalSettings?.RTPCRampingParams ?? []) map[r.RtpcId] = r.Value;
+                foreach (var h in init.Hierarchies ?? []) cache.InitObjects[h.Data.Id] = h.Data;
+                cache.InitSummary = $"{map.Count} parameters, {cache.InitObjects.Count} objetos: {string.Join(' ', (init.Hierarchies ?? []).GroupBy(h => h.Type).Select(g => $"{g.Key}={g.Count()}"))}";
+                cache.InitParams = map;
+                Log.Step("Init bank read", cache.InitSummary);
+            }
+            initial = cache.InitParams;
+        }
         return initial;
     }
     // A node and all those above it.
@@ -279,7 +520,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
         BaseHierarchyMusic x => x.ContainerHierarchy, _ => null };
     // Study: everything that affects a sound's volume, from the sound itself to the output.
     public void Volumes(string evt) {
-        Event(evt);
+        EnsureEventLoaded(evt);
         var sheets = new List<uint>();
         void Descend(uint id) {
             foreach (var h in Node(id).Take(1))
@@ -385,7 +626,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
     public (HashSet<uint> Plays, Dictionary<uint, float> Stops) Actions(string evt) {
         var (plays, stops) = (new HashSet<uint>(), new Dictionary<uint, float>());
         if (!where.ContainsKey(evt)) return (plays, stops);
-        Event(evt);
+        EnsureEventLoaded(evt);
         foreach (var a in Node(WwiseFnv.GetHash(evt)).Take(1).Select(h => h.Data).OfType<HierarchyEvent>().SelectMany(e => e.EventActionIds)
             .SelectMany(x => Node(x).Take(1)).Select(h => h.Data).OfType<HierarchyEventAction>()) {
             if (a.EventActionType.ToString().StartsWith("Play")) plays.Add(a.ReferencedId);
@@ -395,7 +636,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
     }
     static float Fade(HierarchyEventAction a) => a.PropBundle.Props.Where(p => p.Id == 16).Select(p => p.Value.u32 / 1000f).FirstOrDefault();
     public List<Voice> Voices(string evt) {
-        Event(evt);
+        EnsureEventLoaded(evt);
         KnowsSurface = false;
         falls = evt.Contains("KillPlaneFalling");
         var r = new List<Voice>();
@@ -466,8 +707,8 @@ sealed partial class Sounds(DefaultFileProvider game) {
         // Music track: each part enters at its instant, with the ends trimmed (times in ms).
         void Track(HierarchyMusicTrack t) {
             foreach (var p in t.Playlist)
-                if (Audio(p.SourceId) is { Length: > 44 } d) {
-                    var (pcm, c, rate) = WwiseVorbis.Read(d);
+                if (Decode(p.SourceId) is {} dec) {
+                    var (pcm, c, rate) = (dec.Pcm, dec.Channels, dec.Rate);
                     int A(double ms) => (int)(ms / 1000 * rate) * c;
                     var i = Math.Clamp(A(p.BeginTrimOffset), 0, pcm.Length);
                     var f = Math.Clamp(pcm.Length + A(p.EndTrimOffset), i, pcm.Length);
@@ -482,11 +723,8 @@ sealed partial class Sounds(DefaultFileProvider game) {
             var v = new List<Variant>();
             var circles = false;  // the sound itself repeats without end (property 58, Loop, at zero): music
             foreach (var i in ids)
-                if (Node(i).First().Data is HierarchySoundSfxVoice s
-                    && (known.TryGetValue(s.Source.SourceId, out var one) ? one : Audio(s.Source.SourceId) is { Length: > 44 } d
-                        && WwiseVorbis.Read(d) is var (p, c, t) ? new(p, c, t) : null) is {} variant) {
+                if (Node(i).First().Data is HierarchySoundSfxVoice s && Decode(s.Source.SourceId) is {} variant) {
                     v.Add(variant);
-                    if (Ambient) known[s.Source.SourceId] = variant;
                     circles |= s.BaseParams.PropBundle.Props.Any(q => q.Id == 58 && q.Value.u32 == 0);
                 }
             if (v.Count == 0) return;
@@ -542,14 +780,21 @@ sealed partial class Sounds(DefaultFileProvider game) {
     }
 
     // The structure of the event: what plays together, what is rolled and at what volume.
-    IEnumerable<Hierarchy> Node(uint id) => (IEnumerable<Hierarchy>)typeof(WwiseProvider).GetMethod("GetHierarchiesById",
-        BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(wwise, [id])!;
+    IEnumerable<Hierarchy> Node(uint id) {
+        lock (cache.WwiseGate) {
+            if (cache.WwiseHierarchies.TryGetValue(id, out var list) && list.Count > 0)
+                return list;
+            if (cache.FallbackWwise != null)
+                return (IEnumerable<Hierarchy>)GetHierarchiesMethod.Invoke(cache.FallbackWwise, [id])!;
+        }
+        return [];
+    }
     static string Props(BaseHierarchy b) => string.Join(" ",
         b.PropBundle.Props.Select(p => $"p{p.Id}={p.Value.f32:0.##}")
         .Concat(b.PropBundle.PropRanges.Select(p => $"r{p.Id}={p.Min.f32:0.##}..{p.Max.f32:0.##}")))
         + $" bus={b.OverrideBusId} parent={b.DirectParentId} rtpc={b.RtpcList.Length} states={b.StateGroups.Length} max={b.AdvSettingsParams?.MaxNumInstance} {b.AdvSettingsParams?.AdvSettingsFlags}";
     public void Tree(string evt) {
-        Event(evt);
+        EnsureEventLoaded(evt);
         Tree(WwiseFnv.GetHash(evt), 0, []);
     }
     void Tree(uint id, int level, HashSet<uint> seen) {

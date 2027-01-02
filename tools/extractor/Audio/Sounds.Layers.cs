@@ -17,7 +17,7 @@ sealed partial class Sounds {
 
     // varies: every recording a random container may choose, not only the first one
     public List<Voice> Layers(string evt, bool varies = false) {
-        Event(evt);
+        EnsureEventLoaded(evt);
         var r = new List<Voice>();
         // returns how long it lasts, in seconds
         float Walk(uint id, float at, float db) {
@@ -49,21 +49,24 @@ sealed partial class Sounds {
                         }
                     return lasts;
                 }
-                case HierarchySoundSfxVoice s when Audio(s.Source.SourceId) is { Length: > 44 } d: {
+                case HierarchySoundSfxVoice s when Decode(s.Source.SourceId) is {} dec: {
                     var b = s.BaseParams;
                     var chain = Chain(b).ToList();
                     float Sum(int k) => chain.Sum(q => Prop(q, k));
                     float Varies(int k, bool most) => chain.Sum(q => q.PropBundle.PropRanges.Where(p => p.Id == k)
                         .Select(p => most ? p.Max.f32 : p.Min.f32).FirstOrDefault());
-                    var (pcm, channels, rate) = WwiseVorbis.Read(d);
+                    var (channels, rate) = (dec.Channels, dec.Rate);
+                    var hp = Sum(4);
+                    var lp = Sum(3);
+                    var pcm = hp > 0 || lp > 0 ? (short[])dec.Pcm.Clone() : dec.Pcm;
                     var cents = Sum(2);
                     var ratio = MathF.Pow(2, cents / 1200);
                     // the pitch comes first and the filter after it: here, the other way around
-                    if (Sum(4) > 0) Filter(pcm, channels, Cutoff(HighPass, Sum(4)) / ratio / rate, true);
-                    if (Sum(3) > 0) Filter(pcm, channels, Cutoff(LowPass, Sum(3)) / ratio / rate, false);
+                    if (hp > 0) Filter(pcm, channels, Cutoff(HighPass, hp) / ratio / rate, true);
+                    if (lp > 0) Filter(pcm, channels, Cutoff(LowPass, lp) / ratio / rate, false);
                     var volume = Itself(b) + Inherited(b.DirectParentId, b.OverrideBusId) + db;
                     r.Add(new(volume, at + Sum(59), cents + Varies(2, false), cents + Varies(2, true), [new(pcm, channels, rate)], []));
-                    Log.Step("Layer read", $"{evt}: {volume:0.0} dB, {cents:0} cents, high-pass {Sum(4):0}, low-pass {Sum(3):0}, at {at * 1000:0} ms");
+                    Log.Step("Layer read", $"{evt}: {volume:0.0} dB, {cents:0} cents, high-pass {hp:0}, low-pass {lp:0}, at {at * 1000:0} ms");
                     return pcm.Length / (float)Math.Max(1, channels * rate) / ratio;
                 }
             }
