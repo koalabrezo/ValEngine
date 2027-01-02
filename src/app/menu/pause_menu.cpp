@@ -124,8 +124,12 @@ void App::matchSide() {
     const std::string title = upperCase(drill || editor ? drillTitle : levelTitle());
     kit.sideTitle(editor ? tr("EDITING") : tr("PLAYING"), title);
     if (!editor && kit.side(tr("RESTART"))) restartMatch();
-    if (!options.preview && kit.side(tr("CHANGE MODE"))) go(L"Menu");
+    if (!options.preview && kit.side(tr("CHANGE MODE"))) {
+        program.playlist.stop();
+        go(L"Menu");
+    }
     if (kit.side(tr("QUIT GAME"))) kit.ask("quit");
+    if (!editor) playlistMatchSide();
     if (!options.preview) updateButton(true);
     kit.sideGap(18);
     if (kit.confirm("quit", tr("QUIT GAME"), tr("Close ValEngine? Your settings and your weapons are saved."), tr("QUIT"))) ui.quit = true;
@@ -138,14 +142,15 @@ void App::matchPage() {
     std::vector<const char*> names;
     if (own) names.push_back(own);
     const bool hasOptions = takesDrills() && !editor;
-    if (hasOptions) names.insert(names.end(), {tr("DEFENSE"), tr("DEATHMATCH"), tr("OPTIONS")});
+    if (hasOptions) names.insert(names.end(), {tr("DEFENSE"), tr("DEATHMATCH"), tr("PLAYLIST"), tr("OPTIONS")});
     names.push_back(tr("SKIN TEST"));
     int& sub = subpage[MatchPage];
     sub = std::clamp(sub, 0, int(names.size()) - 1);
     kit.subtabs(names, sub);
     if (sub == int(names.size()) - 1) return skinTestRows();
-    if (sub == 2) return deathmatchPage();
-    if (sub == 3) {
+    if (hasOptions && sub == 2) return deathmatchPage();
+    if (hasOptions && sub == 3) return matchPlaylistPage();
+    if (hasOptions && sub == 4) {
         kit.beginList("options", MenuKit::kUnderSubtabs);
         kit.section(tr("DRILLS"));
         drillRows();

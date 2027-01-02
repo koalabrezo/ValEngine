@@ -28,6 +28,15 @@ namespace {
 void App::startChat() {
     chat.keepIn(test.on ? test.folder / L"chat.txt" : dataFolder / L"chat.log");
     chat.say(Channel::System, "ValEngine " + options.version + tr(" on ") + (inEnglish() ? mapName(level.name) : levelTitle()), time);
+    if (!level.isMenu && program.playlist.active()) {
+        if (const PlaylistStep* st = program.playlist.current()) {
+            const std::string dur = st->seconds > 0 ? " (" + formatPlaylistTime(st->seconds) + ")" : "";
+            chat.say(Channel::System,
+                tr("Playlist \"") + program.playlist.playlist.title + "\" (" + std::to_string(program.playlist.index + 1) + "/"
+                    + std::to_string(program.playlist.playlist.steps.size()) + "): " + stepTitle(*st) + dur,
+                time);
+        }
+    }
 }
 
 void App::chatDrill() {
@@ -60,6 +69,7 @@ void App::updateChat() {
     chatReaders();
     chatErrors();
     chatRounds();
+    stepPlaylistTimer();
     if (std::exchange(chatUpdate, updateReady()) != chatUpdate && chatUpdate)
         chat.say(Channel::System, tr("A new version is ready: Esc, then Update and restart"), time);
     if (hasSound && gameHud.art.ready() && chat.last() != chatHeard) {

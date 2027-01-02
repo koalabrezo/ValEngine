@@ -50,6 +50,7 @@ add_library(val_rules STATIC
   src/game/drills/defense_drill.cpp
   src/game/drills/drill_code.cpp
   src/game/drills/drill_plan.cpp
+  src/game/drills/playlist.cpp
   src/game/drills/instincts.cpp
   src/game/drills/spike_routes.cpp
   src/game/drills/walker.cpp
@@ -161,6 +162,7 @@ add_executable(ValEngine WIN32
   src/app/drills/drill_editor.cpp
   src/app/drills/drill_editor_view.cpp
   src/app/drills/drills_tab.cpp
+  src/app/drills/playlists_ui.cpp
   src/app/file_picker.cpp
   src/app/bot_orders.cpp
   src/app/mod_bridge.cpp
@@ -222,7 +224,7 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities mods chat movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
+foreach(name language abilities mods chat movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code playlist spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}" MODS_FOLDER="${CMAKE_SOURCE_DIR}/mods")
