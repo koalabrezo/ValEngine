@@ -118,6 +118,8 @@ public:
     ID3D11ShaderResourceView* reflection() const { return item_ ? item_->base->reflection.Get() : nullptr; }
     // Called on every shot with all its bullets. The receiver marks those that hit someone. false: fragments of the same shot.
     std::function<void(std::vector<Bullet>&, const Damage&, bool isNew)> onShoot;
+    // Firing error and movement error (in degrees) of the shot that just left the barrel.
+    std::function<void(float firing, float movement)> onShotError;
     // The faces each bullet crossed before stopping or hitting someone; when connected, the simple mark is not used.
     std::function<void(const Bullet&, const Touch&)> onImpact;
     // How the weapon in hand goes through walls; without it the first one stops the bullet.

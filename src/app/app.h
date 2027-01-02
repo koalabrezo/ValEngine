@@ -37,6 +37,7 @@
 #include "game/ui/countdown.h"
 #include "game/ui/kill_banner.h"
 #include "game/weapons/impacts.h"
+#include "game/weapons/shooting_error.h"
 #include "game/weapons/skins.h"
 #include "game/weapons/weapon.h"
 #include <atomic>
@@ -592,6 +593,7 @@ private:
     bool readingAgents = false;
     void pollAgents();
     Scoreboard scoreboard;
+    ShootingErrorLog shootingError;
     bool readingHands = false;
     std::vector<Agent> agents;
     std::string agentInUse = "Wushu", agentLoading;  // Wushu: the name Jett has in the files

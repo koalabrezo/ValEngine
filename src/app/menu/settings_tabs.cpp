@@ -180,6 +180,7 @@ void App::videoPage() {
     fps(tr("Max FPS in Menus"), settings.menuFps);
     kit.section(tr("STATS"));
     kit.onOff(tr("Show FPS and Speed"), settings.showInfo);
+    kit.onOff(tr("Shooting Error"), settings.shootingError, tr("Shows firing error in orange and movement error in blue for each shot."));
     kit.endList();
 }
 

@@ -40,6 +40,7 @@ void App::changeMatch(const DrillPlan* plan) {
     restartBots();
     if (weapon.ready()) weapon.reset();
     weapon.clearKills();
+    shootingError.clear();
     bots.rules = editor ? editor->rehearsal.rules() : mode->botRules(settings, true);
 }
 

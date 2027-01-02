@@ -169,3 +169,49 @@ void GameHud::drawStats(const std::vector<std::pair<std::string, std::string>>& 
         x += width + 10.5f;
     }
 }
+
+// VALORANT-style top-right Shooting Error graph: orange (firing/recoil error) + blue (movement error) stacked per shot.
+void GameHud::drawShootingError(const ShootingErrorLog& log) {
+    constexpr float kWidth = 224, kHeight = 70, kHeader = 16, kPadX = 6, kPadTop = 4, kPadBot = 6, kBarW = 3.5f;
+    constexpr HudColor kPanel{.025f, .032f, .042f, .62f}, kHead{.7917f, .7917f, .7917f, .10f}, kBorder{1, 1, 1, .12f};
+    constexpr HudColor kTitle{.8125f, .8125f, .8125f}, kGrid{1, 1, 1, .06f}, kAxis{1, 1, 1, .18f};
+    // Linear RGB matching VALORANT's orange firing-error bars (#FF9E2C) and blue movement-error bars (#3399FF).
+    constexpr HudColor kFiring{1.f, .34f, .025f, .95f}, kMovement{.033f, .318f, 1.f, .95f};
+
+    const float x = art.width() - kWidth - 16, y = 20;
+    art.rect({x, y}, {kWidth, kHeight}, kPanel);
+    art.rect({x, y}, {kWidth, kHeader}, kHead);
+    art.rect({x, y}, {kWidth, 1}, kBorder);
+    art.rect({x, y + kHeight - 1}, {kWidth, 1}, kBorder);
+    art.rect({x, y}, {1, kHeight}, kBorder);
+    art.rect({x + kWidth - 1, y}, {1, kHeight}, kBorder);
+
+    const std::string title = tr("SHOOTING ERROR");
+    const ImVec2 ts = art.measure(HudArt::Regular, 9, title);
+    art.text(HudArt::Regular, 9, {x + kPadX, y + (kHeader - ts.y) / 2}, title, kTitle);
+
+    const float plotX = x + kPadX, plotW = kWidth - kPadX * 2;
+    const float plotTop = y + kHeader + kPadTop, plotBot = y + kHeight - kPadBot, plotH = plotBot - plotTop;
+    for (const float frac : {.25f, .5f, .75f})
+        art.rect({plotX, plotBot - plotH * frac}, {plotW, 1}, kGrid);
+    art.rect({plotX, plotBot}, {plotW, 1}, kAxis);
+
+    for (const ShootingErrorLog::Bar& b : log.bars(now_)) {
+        const float cx = plotX + b.x * plotW;
+        const float left = std::clamp(cx - kBarW * .5f, plotX, plotX + plotW - kBarW);
+        const float right = std::min(plotX + plotW, left + kBarW);
+        const float w = right - left;
+        if (w <= 0) continue;
+
+        float fireH = b.firing * plotH;
+        float moveH = b.movement * plotH;
+        if (b.firing > 0 && fireH < 2.f) fireH = 2.f;
+        if (b.movement > 0 && moveH < 2.f) moveH = 2.f;
+        if (fireH + moveH > plotH) {
+            fireH = std::min(fireH, plotH);
+            moveH = std::max(0.f, plotH - fireH);
+        }
+        if (fireH > 0) art.rect({left, plotBot - fireH}, {w, fireH}, kFiring);
+        if (moveH > 0) art.rect({left, plotBot - fireH - moveH}, {w, moveH}, kMovement);
+    }
+}

@@ -25,7 +25,7 @@ struct Settings {
     float vsync = 0;  // 1: lock presentation to monitor refresh rate (eliminates tearing)
     float showHud = 1;  // off: only the crosshair and the kill banner stay
     float showChat = 1;  // off: no message comes up; its key still opens the chat, also without the HUD
-    float showInfo = 1, volume = 0.5f;
+    float showInfo = 1, shootingError = 0, volume = 0.5f;
     float musicVolume = .6f, musicOffset = 0;  // rhythm mode; offset in ms: positive for sound that reaches the ear late
     float musicVideo = 0, editorVideo = 1;  // the video of the song: behind the orbs while playing, and in the beatmap editor
     float editorSnap = 0;  // beatmap editor: orbs stick to the beat grid; off, orbs go exactly where they are put

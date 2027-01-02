@@ -45,6 +45,7 @@ template <class F> static void fields(Settings& a, F f) {
     f("show_hud", a.showHud, 0.f, 1.f);
     f("show_chat", a.showChat, 0.f, 1.f);
     f("show_info", a.showInfo, 0.f, 1.f);
+    f("shooting_error", a.shootingError, 0.f, 1.f);
     f("bots_weapon", a.botsGun, -1.f, 19.f);
     f("bots_rank", a.botsRank, 0.f, 8.f);
     f("deathmatch_goal", a.deathmatchGoal, 5.f, 100.f);

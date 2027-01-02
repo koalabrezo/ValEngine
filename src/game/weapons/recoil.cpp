@@ -98,7 +98,9 @@ float Recoil::errorShare(const ShotState& e, bool alt) const {
 std::array<float, 3> Recoil::errors(const ShotState& e, bool alt) const {
     const int k = which(e, alt);
     const Stability& s = stabilityOf(k);
-    const float mov = std::max(m_[size_t(k)].moveError, movementError(s, e, state(s, e))), total = error(e, alt);
+    const size_t i = state(s, e);
+    const float landing = e.onGround ? curveValue(s.falloff, sinceGround_) * curveValue(s.movement[InAir], 0) : 0;
+    const float mov = std::max(m_[size_t(k)].moveError, movementError(s, e, i)) + landing, total = error(e, alt);
     return {std::max(0.f, total - mov), mov, total};
 }
 

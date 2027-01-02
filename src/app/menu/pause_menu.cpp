@@ -113,6 +113,7 @@ void App::restartMatch() {
     ui.menuOpen = false;
     if (weapon.ready()) weapon.reset();
     if (rhythm) rhythm->restart();
+    shootingError.clear();
     weapon.clearKills();
     restartBots();
 }
