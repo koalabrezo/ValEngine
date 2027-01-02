@@ -3,6 +3,7 @@
 // while it sprays. Reaction is what it does with its feet about the same news, instead of going on as if nothing had happened.
 #pragma once
 #include "game/drills/awareness.h"
+#include "game/drills/peek.h"
 #include "game/drills/walker.h"
 #include <functional>
 #include <optional>
@@ -34,7 +35,8 @@ public:
     Command fight(const Bot& b, const World& world, bool crouched, float dt);
     // To the side where part of it is out of a corner, until it sees what is past it. Empty: nothing to clear, or no room.
     std::optional<Command> clears(const Bot& b, const World& world) const;
-    void calm() { began_ = false; }  // the fight is over
+    void duck(float seconds) { ducksFor_ = seconds; }  // comes out crouching: once, when the fight begins
+    void calm() { began_ = false; ducksFor_ = 0; }  // the fight is over
 private:
     bool open(const Bot& b, const World& world, const Vec3& right, float side) const;  // room to step to that side
     void seekFrom(const Vec3& eyes, float yaw);
@@ -56,9 +58,11 @@ private:
     int place_ = -1, aimedAt_ = -1;
     Vec3 aimedFrom_;
     float turnsIn_ = 0, slow_ = .3f;  // seconds until it takes notice
+    float luck_ = .5f;  // whether it moves while it aims, against how well it plays
     bool keen_ = true;  // also turns its back to what it watches for steps far away
     Vec3 from_;  // where the fight began
     bool began_ = false, ducks_ = false, blocked_ = false;
+    float ducksFor_ = 0;  // seconds it stays crouched from when the fight begins
     float side_ = 1, since_ = 0, every_ = .3f;  // of the sidesteps: which way, for how long, and until it turns
     unsigned step_ = 0;
 };
@@ -89,7 +93,8 @@ public:
     bool flees() const { return hides_ && does_ == Goes; }
     bool pushes() const { return does_ == Goes && !hides_; }
     Command move(const Bot& b, float dt);
-    float faces(const Vec3& pos) const { return run_.faces(pos); }  // ahead
+    float faces(const Vec3& pos) const { return peek_.on() ? peek_.yaw(pos) : run_.faces(pos); }  // ahead
+    bool hides() const { return does_ == Goes && peek_.hides(); }  // only came to look: it does not stop to fight
     std::optional<float> posted() const { return does_ == Holds && away_ && hides_ ? std::optional(posted_) : std::nullopt; }
 private:
     void hold(float seconds) { does_ = Holds, left_ = seconds; }
@@ -97,6 +102,7 @@ private:
     float posted_ = 0;  // where it looks from there: to who shot
     Does does_ = Nothing;
     SpikeRun run_;
-    bool away_ = false, sawIt_ = false;
+    Peek peek_;
+    bool away_ = false, sawIt_ = false, backs_ = false;
     float left_ = 0, lost_ = 0;  // seconds until it goes on, and since it lost sight of the player
 };

@@ -41,6 +41,7 @@ struct BotRules {
     float pace = 1;  // times the speed of each one
     float health = 1;  // times what each one begins with
     std::vector<BotGun> guns{BotGun::Vandal};  // each one that appears rolls one of these; a pilot may give another
+    float skill = .375f;  // from 0, Iron, to 1, Radiant: how well they move
     bool headshotOnly = false;  // only headshots deal damage to bots
 };
 
@@ -87,14 +88,17 @@ struct Bot {
     float holds = 0;
     BotGun gun = BotGun::Vandal;
     std::optional<BotGun> loaded;  // the one the magazine is of
-    float tReload = 99;
+    float tReload = 99, reloadLasts = 0;
+    bool reloads() const { return tReload < reloadLasts; }
     // what a pilot decides
     bool holdsFire = false, zoomed = false, dozes = false;  // dozes: notices nobody
     bool defuses = false;  // the spike, with the device in its hands
     bool busy = false;  // on a rope, or with a door in the way: it is not stuck
     float tBreaks = 0;  // seconds until its next shot at that door
     float nods = 0;  // while it looks where the pilot says, how far up or down
+    float reacts = 0;  // seconds from seeing somebody until it may shoot
     float ready = 1;  // lifelike: times the reaction, by how far off the aim was when it saw the player
+    float skill = .375f;  // the same, from 0 to 1, as in BotRules
     bool dissolves = false;  // killed by the explosion of the spike
     float dazed = 0;  // seconds it neither aims nor shoots, and walks slowly
     std::optional<float> faces;  // looks there and not at the player; one that has to notice the player looks there again after losing it

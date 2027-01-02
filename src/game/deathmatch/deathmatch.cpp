@@ -319,6 +319,7 @@ std::optional<Vec3> Deathmatch::appear(size_t which, const std::vector<Bot>&, co
     a.prepares = between(kPrepares, kPrepares + .7f);
     a.instincts.begin(rng_);
     a.senses.begin(rng_);
+    a.roams = between(3, 14);
     actors_[which] = a;
     return s.feet;
 }
@@ -326,14 +327,17 @@ std::optional<Vec3> Deathmatch::appear(size_t which, const std::vector<Bot>&, co
 // Where it goes next: after who got away, to a pack when it is hurt, to the shots, or to anywhere.
 bool Deathmatch::plan(Actor& a, const Bot& b) {
     constexpr float kFollows = 2500, kPacks = 1400, kHunts = 4000, kFar = 7000, kLeast = 1200;  // cm
-    constexpr float kHurt = 110, kOld = 4;  // life, and seconds
+    constexpr float kHurt = 110, kOld = 4, kRoams = 18;  // life, and seconds
     if (planned_ || ways_->empty()) return false;
     planned_ = true;  // one way is found in each step
+    a.holds.reset();
     const auto goes = [&](const Vec3& to, float most) {
         const Vec3 d = to - b.j.pos;
         SpikeRun run;
         if (!run.begin(*ways_, *world_, ways_->begin(b.j.pos, to, most), std::atan2(d.y, d.x))) return false;
         a.run = std::move(run);
+        a.fails = 0;
+        a.peek.forget();
         return true;
     };
     if (std::exchange(a.chases, false) && goes(b.guess, kFollows)) return true;
@@ -345,17 +349,26 @@ bool Deathmatch::plan(Actor& a, const Bot& b) {
         a.huntsAt = a.senses.at();
         return true;
     }
+    if (a.roams <= 0 && between(0, 1) < (isSniper(a.gun) ? .45f : .25f) + .1f * b.skill && hold(a, b) && goes(a.holds->at, kPacks)) {
+        a.roams = kRoams * between(.8f, 1.4f);
+        held++;
+        heldOff += a.holds->off;
+        return true;
+    }
+    a.holds.reset();  // no way there
     // somewhere else; the better ones, more to where the shots are
     const bool follows = sinceNoise_ < kOld && between(0, 1) < senseSkill(rank_).hunts;
     const Vec3* best = nullptr;
+    const float far = kFar * (1 + .5f * float(std::min(a.fails, 6)));  // from some places everything is far
     for (int tries = 0, found = 0; tries < 12 && found < (follows ? 4 : 1); tries++) {
         const Vec3& to = starts_[rng_() % starts_.size()].feet;
         const float d = away(to, b.j.pos);
-        if (d < kLeast || d > kFar * .7f) continue;
+        if (d < kLeast || d > far * .7f) continue;
         found++;
         if (!best || away(to, noiseAt_) < away(*best, noiseAt_)) best = &to;
     }
-    if (best && goes(*best, kFar)) return true;
+    if (best && goes(*best, far)) return true;
+    a.fails++;
     a.rests = .1f;  // looking for a way costs a lot: it tries again a little later
     return false;
 }
@@ -374,21 +387,74 @@ void Deathmatch::sense(size_t which, Bot& b, float dt) {
             a.hunts = true;
             a.sneaks = between(0, 1) < skill.sneaks;
             a.run.reset();
+            a.peek.forget();
             a.rests = 0;
         } else if (far < Senses::kNear && int(rng_() % 100) < kWaits) {
             a.run.reset();
+            a.peek.forget();
             a.rests = between(.8f, 2.2f);
         }
     }
     if (!a.senses.knows()) a.hunts = a.sneaks = false;
-    else if (a.hunts && a.run && away(a.senses.at(), a.huntsAt) > kChanged) a.run.reset();
+    else if (a.hunts && a.run && away(a.senses.at(), a.huntsAt) > kChanged) a.run.reset(), a.peek.forget();
     a.quiet = a.sneaks && far < kQuiet;
     const bool rests = !a.run || a.run->there();
     if (!rests) a.looks = a.run->faces(b.j.pos);
+    if (a.peek.on()) {
+        // the aim is already where somebody would be
+        b.faces = a.looks = a.peek.yaw(b.j.pos);
+        b.nods = a.pitch = a.peek.pitch(b.j.pos);
+        return;
+    }
+    if (a.holds && rests && !a.senses.knows()) {
+        // its eyes do not leave the angle
+        const Vec3 d = a.holds->watches - b.j.pos - Vec3{0, 0, kEyes};
+        b.faces = a.looks = std::atan2(d.y, d.x);
+        b.nods = a.pitch = std::atan2(d.z, std::max(100.f, std::hypot(d.x, d.y)));
+        return;
+    }
     const Senses::Look look = a.senses.look(*world_, *ways_, a.feet, a.looks, rests, skill, dt, rng_);
     b.faces = look.yaw;
     if (look.pitch) a.pitch = *look.pitch;
     b.nods = a.pitch;
+}
+
+// A place nearby to wait for whoever comes out of a corner: far from that corner, which shows them before they see it, and never in the
+// open to the rest of the way. Off the line they come along, they have to turn to find it: the better ones look for that.
+bool Deathmatch::hold(Actor& a, const Bot& b) {
+    constexpr float kOnTheWay = .3f, kOff = .45f, kLeast = 700, kMost = 2400, kWalks = 1200, kFar = 5000;  // radians; cm
+    const int here = ways_->nearest(b.j.pos);
+    const Vec3 from = a.senses.knows() ? a.senses.at() : starts_[rng_() % starts_.size()].feet;
+    const std::vector<int> way = ways_->route(ways_->nearest(from), here, kFar);
+    const Vec3 up{0, 0, kEyes};
+    // the last point of the way that is not seen from here, and the one after it: there they come out
+    size_t out = way.size();
+    for (size_t i = way.size(); i-- > 1;)
+        if (!world_->isOpen(ways_->at(way[i]) + up, ways_->at(here) + up)) { out = i; break; }
+    if (out + 4 >= way.size()) return false;
+    const Vec3 corner = ways_->at(way[out + 1]), on = ways_->at(way[std::min(way.size() - 1, out + 4)]), before = ways_->at(way[out - 1]);
+    const float line = std::atan2(on.y - corner.y, on.x - corner.x);
+    const bool off = between(0, 1) < .15f + .5f * b.skill;
+    std::optional<Vec3> best;
+    float most = 0;
+    for (int tries = 0; tries < (off ? 140 : 50); tries++) {
+        int p = here;
+        for (int steps = int(rng_() % 17); steps > 0 && !ways_->around(p).empty(); steps--) p = ways_->around(p)[rng_() % ways_->around(p).size()];
+        const Vec3& at = ways_->at(p);
+        const float d = flat(at, corner), turn = std::fabs(std::remainder(std::atan2(at.y - corner.y, at.x - corner.x) - line, 6.2831853f));
+        if (d < kLeast || d > kMost || flat(at, b.j.pos) > kWalks || (off ? turn < kOff : turn > kOnTheWay)) continue;
+        if (!world_->isOpen(at + up, corner + up) || world_->isOpen(at + up, before + up)) continue;
+        if (const float note = std::min(d, 1600.f) * between(.6f, 1); note > most) most = note, best = at;
+    }
+    if (!best) return false;
+    a.holds = Actor::Hold{*best, corner + up, between(1, 2.8f), off};
+    return true;
+}
+
+// The corner it is getting to, if there is one.
+void Deathmatch::peek(Actor& a, const Bot& b) {
+    if (!a.run || a.run->there() || a.peek.on()) return;
+    if (a.peek.begin(b, *world_, a.run->path(), a.run->next(), a.senses.knows() ? std::optional(a.senses.at()) : std::nullopt, rng_)) peeks[a.peek.style()]++;
 }
 
 void Deathmatch::prepare(size_t which, Bot& b, float dt) {
@@ -402,6 +468,7 @@ void Deathmatch::prepare(size_t which, Bot& b, float dt) {
         b.before = b.motion;
     }
     a.prepares = std::max(0.f, a.prepares - dt);
+    a.roams -= dt;
     if (a.prepares <= 0 && (horizontalSpeed(b.j) > 10 || b.tFlash < .1f)) b.safe = 0;
     if (b.tFlash < dt * 1.5f) makeNoise(int(which) + 1, a.feet, Noise::kShot);
     else if (b.j.onGround && horizontalSpeed(b.j) > Noise::kRuns) makeNoise(int(which) + 1, a.feet, Noise::kSteps);
@@ -414,16 +481,30 @@ void Deathmatch::prepare(size_t which, Bot& b, float dt) {
     if (b.life < std::exchange(a.life, b.life) && !sees && b.foe != Bot::kNobody && !holds())
         a.senses.told(b.foe + 1, b.foe < 0 ? feet_ : actors_[size_t(b.foe)].feet);
     if (sees) {
-        if (a.lost > .5f) a.swings = rng_() % 100 < 35 ? between(.25f, .5f) : between(0, .2f);
+        if (a.lost > .5f) {
+            // one that came out on purpose knows how far it goes; the others run on, the worse they are the longer
+            a.swings = a.peek.on() ? a.peek.carries() : rng_() % 100 < 35 ? between(.25f, .5f) * (1 - .6f * b.skill) : between(0, .2f) * (1 - .6f * b.skill);
+            if (a.peek.on() && a.peek.crouches()) a.instincts.duck(between(.4f, .6f));
+            a.backs = false;
+        }
         a.lost = 0;
         a.swings -= dt;
-        a.run.reset();
+        const bool loses = b.reloads() || (b.life < 75 && b.motion.hit < .2f);
+        if (b.seesPlayer && loses && !a.backs && !a.peek.on() && a.run) {
+            // reloading, or losing: back behind the corner, to come out in another way
+            a.backs = true;
+            if (between(0, 1) < .1f + .6f * b.skill) a.peek.fallBack(b, *world_);
+        }
+        if (!a.peek.hides() && a.peek.on() && a.swings <= 0) a.peek.settle();
+        if (!a.peek.on() && !a.peek.usable()) a.run.reset();
     } else {
-        constexpr float kGivesUp = .6f;
-        if (a.lost < kGivesUp && a.lost + dt >= kGivesUp) {
+        const float givesUp = .34f - .24f * b.skill;
+        if (a.lost < givesUp && a.lost + dt >= givesUp) {
             a.instincts.calm();
-            a.chases = b.foe != Bot::kNobody && rng_() % 100 < 60;
-            a.rests = a.chases ? 0 : between(0, .8f);
+            if (!a.peek.on()) a.run.reset(), a.peek.forget();
+            a.holds.reset();  // not twice from the same place
+            a.chases = !a.run && b.foe != Bot::kNobody && rng_() % 100 < 60;
+            a.rests = a.chases ? 0 : between(0, .45f - .35f * b.skill);
         }
         a.lost += dt;
     }
@@ -441,27 +522,39 @@ Command Deathmatch::drive(size_t which, const Bot& b, float dt) {
     still.yaw = b.yaw;
     if (which >= actors_.size() || !actors_[which].alive || holds() || actors_[which].prepares > 0) return still;
     Actor& a = actors_[which];
-    constexpr float kStays = .6f;  // seconds after losing sight of someone
+    const float stays = .34f - .24f * b.skill;  // seconds after losing sight of someone
+    if (a.peek.on() && a.run && (a.peek.hides() || !b.fights())) {
+        Command c = a.peek.move(b, dt);
+        if (a.peek.takePassed()) a.run->pass(a.peek.corner());
+        c.walk |= a.quiet && !a.peek.hides();
+        return c;
+    }
     if (b.fights() && b.j.onGround && a.swings > 0) {
         // not yet stopped: it goes on the way it was going
         const float speed = horizontalSpeed(b.j);
-        if (speed < 60) return still;
+        if (speed < 60) {
+            a.swings = 0;
+            return a.instincts.fight(b, *world_, false, dt);
+        }
         Command c = still;
         c.forward = (b.j.vel.x * std::cos(b.yaw) + b.j.vel.y * std::sin(b.yaw)) / speed;
         c.side = (b.j.vel.y * std::cos(b.yaw) - b.j.vel.x * std::sin(b.yaw)) / speed;
         return c;
     }
     if (b.fights() && b.j.onGround) return a.instincts.fight(b, *world_, false, dt);
-    if (a.lost < kStays && b.j.onGround) return still;
+    if (a.lost < stays && b.j.onGround) return still;
     if (a.run && (a.run->there() || a.run->stuck())) {
+        const bool got = a.holds && a.run->there();
         a.run.reset();
-        a.rests = rng_() % 100 < 55 ? 0 : between(.4f, 2.2f);
+        if (!got) a.holds.reset();
+        a.rests = got ? a.holds->lasts : rng_() % 100 < unsigned(65 + 27 * b.skill) ? 0 : between(.25f, 1.5f - .8f * b.skill);
     }
     if (!a.run) {
         if ((a.rests -= dt) > 0 || !b.j.onGround || !plan(a, b)) return still;
     }
     constexpr unsigned kEach = 8;  // steps: what is ahead of each one is looked at little by little, all at once it would be seen in the frame
-    if (a.run->looks() && a.step % kEach == which % kEach) a.run->look();
+    if (a.run->looks() && (a.step % kEach == which % kEach || a.run->path().size() < a.run->next() + 2)) a.run->look();  // a peek needs the corner and what is after it
+    if (peek(a, b); a.peek.on()) return a.peek.move(b, dt);
     Command c = a.run->move(b, dt);
     c.walk |= a.quiet;
     return c;

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 #include <map>
 static int failures = 0;
 
@@ -225,6 +226,7 @@ int main() {
         DrillPlan one = p;
         one.spots = {p.spots[4]};
         one.few = one.many = 100;
+        one.seconds = 0;
         Match g(one, m, 3);
         g.player.pos = {2600, -300, 1};
         g.run(9);
@@ -234,7 +236,8 @@ int main() {
         verifies("until hitting it", float(g.shots), 1, 200);
         // out of its sight, it goes back to what it watched
         g.player.pos = {1500, -3990, -1500};
-        g.run(5);
+        // one that left its place because of the shots first waits for who shot, up to 9 s
+        g.run(14);
         verifies("and goes back to its side after losing the player", std::fabs(std::remainder(g.bots.list[0].yaw - kHalf, 2 * kHalf)), 0, .05f);
     }
 
@@ -269,10 +272,21 @@ int main() {
         verifies("comes out when the player passes", nearest, 0, 100);
         verifies("   jumping only if told to", float(highest > 60), way == int(OpenWay::Jump), way == int(OpenWay::Jump));
         if (!s.crouched) verifies("   crouching only if told to", float(lowest < 160), way == int(OpenWay::Crouch), way == int(OpenWay::Crouch));
-        verifies("   and shoots", float(g.shots), 1, 200);
-        g.player.pos = {900, 780, 1};
-        g.run(8);
-        verifies("goes back after losing the player", std::fabs(g.bots.list[0].j.pos.y - 400), 0, 30);
+        // now and then it only shows a shoulder, or goes to look for the player: one draw alone says nothing
+        int shoots = 0, returns = 0;
+        for (unsigned seed = 1; seed <= 60; seed++) {
+            Match h(one, m, seed);
+            h.player.pos = {900, 780, 1};
+            h.run(8);
+            h.player.pos = {-500, -100, 1};
+            h.run(4);
+            shoots += h.shots > 0;
+            h.player.pos = {900, 780, 1};
+            h.run(8);
+            returns += std::fabs(h.bots.list[0].j.pos.y - 400) < 30;
+        }
+        verifies("   and most of the times it shoots", float(shoots), 36, 60);
+        verifies("most of the times it goes back after losing the player", float(returns), 36, 60);
     }
 
     // the aim: where it waits, what it hears, and what that is worth
@@ -371,7 +385,7 @@ int main() {
         one.few = one.many = 100;
         one.seconds = 0;
         const WallRules soft{{.8f}, {{0, 1}, {100, 0}}};
-        int blind[2]{}, through = 0, never = 0;
+        int blind[2]{}, through = 0, never = 0, peeked = 0;
         float longest = 0;
         for (int crosses = 0; crosses < 2; crosses++)
             for (unsigned k = 1; k <= 20; k++) {
@@ -393,8 +407,14 @@ int main() {
                 h.bots.crosses = g.bots.crosses;
                 h.player.pos = {500, 500, 1};
                 h.player.vel = {0, 520, 0};
-                h.run(8);
-                never += h.blind;
+                // one that looks around the corner may see the player there, and then it is no longer only what it heard
+                bool saw = false;
+                for (int i = 0; i < 8 * 128 && !saw; i++) {
+                    h.run(1 / 128.f);
+                    saw = std::any_of(h.bots.list.begin(), h.bots.list.end(), [](const Bot& b) { return b.seesPlayer; });
+                    never += std::exchange(h.blind, 0);
+                }
+                peeked += saw;
             }
         std::printf("     %d shots through the wall, %d of them hit\n", blind[1], through);
         verifies("shoots through the wall at who went behind it", float(blind[1]), 40, 400);
@@ -402,6 +422,7 @@ int main() {
         verifies("   for a moment only", longest, .1f, 2);
         verifies("   not through one that stops the bullet", float(blind[0]), 0, 0);
         verifies("   nor at who it only heard", float(never), 0, 0);
+        verifies("   and most of the times it does not go to look", float(peeked), 0, 12);
     }
 
     // shot at through a wall, without seeing who shoots
