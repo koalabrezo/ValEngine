@@ -662,6 +662,8 @@
 {"You deleted this drill. Unsubscribe and subscribe again to get it back.", "Você apagou este drill. Cancele a inscrição e inscreva-se de novo para recuperá-lo."},
 {"paths", "caminhos"},
 {"places", "posições"},
+{"vote", "voto"},
+{"votes", "votos"},
 {"by ", "por "},
 {"It needs a GitHub account, which is free, and your name there is shown as the author. Nothing is sent before you confirm it in the browser.", "Precisa de uma conta do GitHub, que é grátis, e o seu nome lá aparece como autor. Nada é enviado antes de você confirmar no navegador."},
 {"Nobody shared a drill yet. Yours can be the first, in PUBLISH.", "Ninguém compartilhou um drill ainda. O seu pode ser o primeiro, em PUBLICAR."},

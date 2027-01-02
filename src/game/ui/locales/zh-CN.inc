@@ -672,6 +672,8 @@
 {"You deleted this drill. Unsubscribe and subscribe again to get it back.", "你删除了此训练。取消订阅后重新订阅即可找回。"},
 {"paths", "条路线"},
 {"places", "个位置"},
+{"vote", "票"},
+{"votes", "票"},
 {"It needs a GitHub account, which is free, and your name there is shown as the author. Nothing is sent before you confirm it in the browser.", "需要一个免费的 GitHub 账号，你在那里的名字会显示为作者。在浏览器中确认之前，不会发送任何内容。"},
 {"Nobody shared a drill yet. Yours can be the first, in PUBLISH.", "还没有人分享训练。你的可以成为第一个，在“发布”中分享。"},
 {"PUBLISH opens a page in your browser that is already filled in: press Create there, and everybody sees the drill here in a few minutes. Publishing again with the same name updates it.", "“发布”会在浏览器中打开一个已填好的页面：在那里点击 Create，几分钟后所有人都能在这里看到这个训练。用相同的名称再次发布即可更新。"},
