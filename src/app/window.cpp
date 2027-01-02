@@ -38,7 +38,33 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_INPUT:
             ui.mouse.read(l);  // what the buffer did not take
             break;
+        case WM_CHAR:
+            if (ui.chatTyping && w >= 32 && w != 127) {
+                // what is past the first 65536, as an emoji, comes in two halves
+                static wchar_t first = 0;
+                if (IS_HIGH_SURROGATE(w)) {
+                    first = wchar_t(w);
+                    return 0;
+                }
+                const wchar_t both[2]{std::exchange(first, wchar_t(0)), wchar_t(w)};
+                const bool pair = both[0] && IS_LOW_SURROGATE(w);
+                char utf8[8]{};
+                const int n = WideCharToMultiByte(CP_UTF8, 0, pair ? both : both + 1, pair ? 2 : 1, utf8, sizeof utf8, nullptr, nullptr);
+                if (n > 0) ui.chatChars.append(utf8, size_t(n));
+                return 0;
+            }
+            break;
         case WM_KEYDOWN:
+            if (ui.chatTyping) {
+                const bool repeat = (l & (1 << 30)) != 0;
+                if (w == VK_BACK) ui.chatKeys.push_back(UiState::ChatKey::Back);
+                else if (w == VK_UP) ui.chatKeys.push_back(UiState::ChatKey::Up);
+                else if (w == VK_DOWN) ui.chatKeys.push_back(UiState::ChatKey::Down);
+                else if (!repeat && w == VK_RETURN) ui.chatKeys.push_back(UiState::ChatKey::Enter);
+                else if (!repeat && w == VK_ESCAPE) ui.chatKeys.push_back(UiState::ChatKey::Escape);
+                else if (!repeat && w == VK_TAB) ui.chatKeys.push_back(UiState::ChatKey::Tab);
+                return 0;
+            }
             if (l & (1 << 30)) return 0;
             if (w == VK_ESCAPE) {
                 if (ui.captureAction >= 0) ui.captureAction = -1;

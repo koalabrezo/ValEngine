@@ -31,6 +31,11 @@ struct Fake : ModHost {
     std::string map() override { return "Ascent"; }
     Score score() override { return {7, 1, 20, 10, 3, 60}; }
     void say(const ModFile&, const std::string& t) override { said.push_back(t); }
+    void setCommand(const ModFile&, const std::string& name, const std::string& about, bool add) override {
+        if (add) commands[name] = about;
+        else commands.erase(name);
+    }
+    std::map<std::string, std::string> commands;
     Player player() override { return me; }
     void setHealth(float h) override { me.health = h; }
     void push(const Vec3& v) override { me.vel = v; }
@@ -501,6 +506,19 @@ int main(int, char**) {
         check(host.shots.size() == 1 && host.shots[0].dir.y == 1 && host.shots[0].through && host.changed.at("automatic") == 0 && host.told && host.told->go && host.told->fire == ModHost::Order::Never, "a bullet, numbers and an order");
         check(!run("world.block({wide = 5})")->runs() && !run("weapon.set('Vandal', {taste = 1})")->runs() && !run("bots.order(3, {go = 5})")->runs(), "a name nobody knows is said");
         host.said.clear();
+        host.commands.clear();
+        s = run("function on_start() game.command('ping', 'Says pong', function(a) game.say('pong:' .. a) end) end");
+        check(s->runs() && host.commands.size() == 1 && host.commands["ping"] == "Says pong", "game.command registers a chat command");
+        check(s->runCommand("ping", "42") && !host.said.empty() && host.said.back() == "pong:42", "runCommand invokes the Lua handler with args");
+        check(!s->runCommand("unknown", ""), "runCommand ignores unknown names");
+        s = run("function on_start() game.command('tmp', 'Gone soon', function() end) game.command('tmp') end");
+        check(s->runs() && !host.commands.contains("tmp"), "game.command(name) removes a command");
+        check(!run("game.command('bad name', 'No', function() end)")->runs(), "game.command rejects invalid names");
+        s = run("function on_start() game.command('boom', 'Fails', function() error('kaboom') end) end");
+        s->runCommand("boom", "");
+        check(!s->runs() && s->error.find("kaboom") != std::string::npos, "error inside a command stops only the mod");
+        host.said.clear();
+        host.commands.clear();
     }
 
     // everything a mod can call is in the documentation, and every example of it runs

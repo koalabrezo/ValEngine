@@ -3,15 +3,19 @@
 #include "engine/core/raw_mouse.h"
 #include <windows.h>
 #include <string>
+#include <vector>
 
 class Renderer;
 
 struct UiState {
+    enum class ChatKey { Back, Enter, Escape, Tab, Up, Down };
     Renderer* renderer = nullptr;
     bool quit = false, menuOpen = false, shopOpen = false,  // shopOpen: the buy menu
-        focused = true, ready = false;
+        chatTyping = false, focused = true, ready = false;
     RawMouse mouse;
     long wheel[2]{};  // turns up and down since the last frame
+    std::string chatChars;
+    std::vector<ChatKey> chatKeys;
     int captureAction = -1, captureSlot = 0;  // key being chosen in the menu
     bool captureReleased = false;
     int captureRest = 0;  // frames in which the mouse button just chosen is not yet a click of the menu

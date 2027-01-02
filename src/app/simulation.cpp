@@ -44,7 +44,20 @@ void App::readKeys() {
         if (test.mouse) mouseX = std::exchange(test.mouse, 0);
         if (test.mouseDown) mouseY = std::exchange(test.mouseDown, 0);
     }
-    const bool typing = ui.shopOpen && ImGui::GetIO().WantTextInput;
+    const bool chatActive = chatOpen && chatShows() && !ui.menuOpen && !ui.shopOpen;
+    if (!chatActive) {
+        chatOpen = false;
+        chatDraft.clear();
+        chatCommands.resetHistoryCursor();
+        ui.chatChars.clear();
+        ui.chatKeys.clear();
+    }
+    ui.chatTyping = chatActive;
+    if (chatActive) {
+        mouseX = mouseY = 0;
+        stepChatInput();
+    }
+    const bool typing = chatOpen || (ui.shopOpen && ImGui::GetIO().WantTextInput);
     const bool isOpen = ui.shopOpen || ui.menuOpen;
     if (isOpen && !windowWasOpen) {
         ImGui::GetIO().ClearInputKeys();
@@ -76,7 +89,14 @@ void App::readKeys() {
         clicked[q] = valid[q] && (turned || fresh);
     }
     wasPressed = pressed;
-    if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
+    if (!chatActive && clicked[ActChat] && chatShows()) {
+        chatOpen = true;
+        chatDraft.clear();
+        chatCommands.resetHistoryCursor();
+        ui.chatChars.clear();
+        ui.chatKeys.clear();
+        ui.chatTyping = true;
+    }
     modKeys();
     if (pressed[VK_LBUTTON] || pressed[VK_RBUTTON]) ui.captureRest = ui.captureRest ? 3 : 0;
     else if (ui.captureRest) ui.captureRest--;
