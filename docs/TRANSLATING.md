@@ -15,6 +15,7 @@ Nobody has to translate everything. A text that a file does not have shows in En
 | Brazilian Portuguese | [`pt-BR.inc`](../src/game/ui/locales/pt-BR.inc) |
 | Spanish | [`es.inc`](../src/game/ui/locales/es.inc) |
 | French | [`fr.inc`](../src/game/ui/locales/fr.inc) |
+| Turkish | [`tr.inc`](../src/game/ui/locales/tr.inc) |
 
 ## In the browser, without installing anything
 

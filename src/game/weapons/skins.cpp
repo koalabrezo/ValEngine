@@ -210,7 +210,7 @@ std::string screenLogLine(const std::string& l) {
     if (d.starts_with(": ")) d = d.substr(2);
     d = d.substr(0, d.find_first_of(" ,:;"));
     const bool name = d.size() > 4 && (d.find('_') != d.npos || d.find('/') != d.npos);
-    return moment + at + (name ? ": " + d : "");
+    return moment + tr(at) + (name ? ": " + d : "");
 }
 
 void GameReader::readLog() {
