@@ -224,7 +224,7 @@ void App::modKeys() {
             for (const ModOption& o : s.file.options)
                 if (o.kind == ModOption::Key) {
                     const int key = int(m.choices.value(s.file, o));
-                    s.press(o.id, key > 0 && pressed[size_t(key)]);
+                    s.press(o.id, key > 0 && pressed[size_t(key)] && !chatOpen && !typed[size_t(key)]);
                 }
             s.update(dt);
             m.grabs |= s.grabs;
@@ -237,7 +237,10 @@ void App::modKeys() {
         // with the buy menu open the game goes on, and who was moved by a mod waits where it is
         else if (playing() && s.rules[RuleOwnMovement] > 0) m.rules[RuleOwnMovement] = 1;
         m.changed |= std::exchange(s.keeps, false);
-        if (!s.error.empty() && !std::exchange(l.told, true)) chat.say(ChatLog::Channel::Error, tr("The mod ") + s.file.name + tr(" stopped. ") + tr(s.error), time);
+        if (!s.error.empty() && !std::exchange(l.told, true)) {
+            chatCommands.forgetOwner(id);
+            chat.say(ChatLog::Channel::Error, tr("The mod ") + s.file.name + tr(" stopped. ") + tr(s.error), time);
+        }
     }
     if (m.changed && time - m.wrote > 2) {
         m.wrote = time;

@@ -363,18 +363,15 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
     // Aiming: hold or toggle. Toggling goes through every zoom level; holding stays in the first one, as in the game.
     const int levels = int(n.zoom.size());
     const bool ofScope = lens() != nullptr, toggle = ofScope ? b.toggleScope : b.toggleAim;
-    if (!levels) wanted_ = 0;
-    else if (reloading() || equipping()) {
-        if (attachedTo) wanted_ = 0;
-        else if (!toggle)
-            wanted_ = b.aim;
-    }
-    if (levels && !attachedTo) {
+    if (!levels || attachedTo || reloading()) wanted_ = 0;
+    else if (equipping() && !toggle)
+        wanted_ = b.aim;
+    if (levels && !attachedTo && !reloading()) {
         if (!toggle) wanted_ = b.aim;
         else if (clickedAim)
             wanted_ = (wanted_ + 1) % (levels + 1);
     }
-    const bool target = wanted_ > 0 && !attachedTo && closes_ <= 0;
+    const bool target = wanted_ > 0 && !attachedTo && !reloading() && closes_ <= 0;
     if (target && action_ == names::kInspect) cut(true);
     if (target) level_ = wanted_ - 1;
     tSight_ += dt;

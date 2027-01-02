@@ -145,8 +145,20 @@ namespace {
     };
 }
 
-bool parseCode(const std::string& code, Crosshair& c, std::string& error) {
+// The code in the middle of a message: from a 0 that is not the end of another number to the first space or quote. Empty: there is none.
+static std::string codeIn(const std::string& text) {
+    for (size_t at = text.find("0;"); at != text.npos; at = text.find("0;", at + 1)) {
+        if (at && (std::isalnum(static_cast<unsigned char>(text[at - 1])) || text[at - 1] == '.' || text[at - 1] == ';')) continue;
+        const std::string code = text.substr(at, text.find_first_of(" \t\r\n\"'`", at) - at);
+        if ((code + ';').find(";P;") != code.npos) return code;  // the game always writes this section
+    }
+    return {};
+}
+
+bool parseCode(const std::string& text, Crosshair& c, std::string& error, bool loose) {
     std::vector<std::string> p(1);
+    const std::string code = loose ? codeIn(text) : text;
+    bool skips = false;  // in a section it does not know
     for (char q : code)
         if (q == ';') p.emplace_back();
         else if (!std::isspace(static_cast<unsigned char>(q)))
@@ -164,6 +176,7 @@ bool parseCode(const std::string& code, Crosshair& c, std::string& error) {
     for (size_t i = 1; i < p.size();) {
         if (p[i] == "P" || p[i] == "A" || p[i] == "S") {
             s = p[i][0];
+            skips = false;
             if (!views.insert(s).second) {
                 error = tr("Section ") + p[i] + tr(" appears twice");
                 return false;
@@ -171,6 +184,17 @@ bool parseCode(const std::string& code, Crosshair& c, std::string& error) {
             i++;
             continue;
         }
+        // a section of a newer version of the game: read as an option, it would take the letter of the next one for a value
+        if (p[i].size() == 1 && std::isupper(static_cast<unsigned char>(p[i][0]))) {
+            skips = true;
+            i++;
+            continue;
+        }
+        if (skips) {
+            i++;
+            continue;
+        }
+        if (loose && (i + 1 >= p.size() || p[i].empty())) break;
         if (i + 1 >= p.size() || p[i].empty()) {
             error = tr("Incomplete code near \"") + p[i] + "\"";
             return false;
@@ -180,7 +204,7 @@ bool parseCode(const std::string& code, Crosshair& c, std::string& error) {
         l.value = p[i + 1];
         section(l, s, n);
         if (!l.found) n.others.push_back({std::string(1, s) + ":" + p[i], p[i + 1]});
-        else if (!l.suits) {
+        else if (!l.suits && !loose) {
             error = tr("Invalid value: ") + p[i] + ";" + p[i + 1];
             return false;
         }

@@ -288,6 +288,7 @@ void AttackDrill::react(Actor& a, const Bot& b, float dt) {
     if (posted) home = routes_.posts()[a.post].at;
     else if (!spike_ || a.turn == Actor::Cannot) home = at == Opener::Out ? *a.as.opens : a.as.pos;
     const bool wasAway = a.reaction.away();
+    if (a.fire.moves(b, leaves && !a.reaction.flees(), dt)) a.reaction.flee(b, mind_, shooter_, rng_);
     a.reaction.step(b, mind_, a.instincts, leaves, home, dt, rng_);
     if (a.reaction.away() && !home && a.reaction.does() == Reaction::Nothing) {
         a.tries = std::max(a.tries, 1);
@@ -395,10 +396,11 @@ void AttackDrill::prepare(size_t which, Bot& b, float dt) {
     b.gun = a.gun;
     const bool plays = !holds() && end_ == End::None, runs = a.reaction.does() == Reaction::Goes || a.reaction.does() == Reaction::Returns;
     a.feet = b.j.pos;
+    if (stays(a)) b.lowers = b.leans = 0;
     if (plays) mind_.look(b);
     if (a.turn == Actor::Waits || a.turn == Actor::Cannot)
-        a.instincts.watch(b, mind_, (a.reaction.away() || a.tries ? b.j.pos : a.as.looksFrom()) + Vec3{0, 0, kEyes}, runs ? a.reaction.faces(b.j.pos) : s.yaw,
-            runs ? 0 : level_[a.spot], plays);
+        a.instincts.watch(b, mind_, (a.reaction.away() || a.tries ? b.j.pos : a.as.looksFrom()) + Vec3{0, 0, kEyes}, runs ? a.reaction.faces(b.j.pos) : a.reaction.posted().value_or(s.yaw),
+            runs || a.reaction.posted() ? 0 : level_[a.spot], plays, a.reaction.pushes());
     if (!a.placed) {
         a.placed = true;
         b.yaw = b.gaze = b.motion.look = b.motion.feet = s.yaw;
@@ -415,7 +417,7 @@ void AttackDrill::prepare(size_t which, Bot& b, float dt) {
     react(a, b, dt);
     if (a.reaction.away()) {
         const float ahead = a.reaction.faces(b.j.pos);
-        if (a.turn == Actor::Holds) a.instincts.watch(b, mind_, b.j.pos + Vec3{0, 0, kEyes}, ahead, 0, true);
+        if (a.turn == Actor::Holds) a.instincts.watch(b, mind_, b.j.pos + Vec3{0, 0, kEyes}, ahead, 0, true, a.reaction.pushes());
         return;
     }
     Opener& o = a.opener;
@@ -467,7 +469,9 @@ Command AttackDrill::drive(size_t which, const Bot& b, float dt) {
         return c;
     }
     if (a.reaction.away() && end_ == End::None) {
-        const bool fights = b.fights() && b.j.onGround;
+        const bool fights = b.fights() && b.j.onGround && !a.reaction.hides();
+        if (!fights && a.reaction.does() == Reaction::Holds)
+            if (const auto step = a.instincts.clears(b, *world_)) return *step;
         return fights ? a.instincts.fight(b, *world_, false, dt) : a.reaction.move(b, dt);
     }
     if (a.turn == Actor::Goes || a.turn == Actor::Defuses || a.turn == Actor::Holds || a.tries) {
@@ -481,7 +485,19 @@ Command AttackDrill::drive(size_t which, const Bot& b, float dt) {
     const bool stands = a.opener.state == Opener::Out || (a.opener.state == Opener::Hidden && !a.as.opens);
     if (stands && b.fights() && b.j.onGround && end_ == End::None)
         return a.instincts.fight(b, *world_, a.opener.state == Opener::Out ? a.as.way == OpenWay::Crouch : a.as.crouched, dt);
+    if (stands && !holds() && end_ == End::None && !(a.opener.state == Opener::Hidden && a.as.crouched))
+        if (const auto step = a.instincts.clears(b, *world_)) return *step;
     return a.opener.move(a.as, b, dt);
+}
+
+void AttackDrill::bullet(const Vec3& from, const Vec3& dir) {
+    if (holds() || end_ != End::None) return;
+    shooter_ = from - Vec3{0, 0, kEyes};
+    for (Actor& a : actors_) if (a.came && !a.dead) a.fire.bullet(*world_, a.feet, from, dir, rng_);
+}
+
+void AttackDrill::hit(size_t which) {
+    if (which < actors_.size() && !holds() && end_ == End::None) actors_[which].fire.hit(rng_);
 }
 
 void AttackDrill::died(size_t which) {

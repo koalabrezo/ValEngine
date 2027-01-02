@@ -350,6 +350,12 @@ void App::pollSkinText() {
 }
 
 void App::pollReaders() {
+    if (hasWeapons)
+        reader.prepareSkins(ui.menuOpen && page == CollectionPage && !shelf.agents && extracting != 0, time);
+    // Let an explicit equip request get ahead of background jobs without
+    // interrupting their writes or restarting them afterwards.
+    for (auto* job : {&voicesReader, &bannerReader, &agentsReader, &surfacesReader, &handsReader, &impactsReader, &skinTextReader})
+        job->background(request.reading);
     pollSkinText();
     if (extracting == 0 && isTime(extractionChecked, time)) {
         extracting = extractor.check();
@@ -359,7 +365,7 @@ void App::pollReaders() {
             triedSkinText = false;
         }
     }
-    if (request.reading && isTime(readChecked, time, .1)) {
+    if (request.reading && isTime(readChecked, time, .04)) {
         const int r = reader.check();
         if (r == 1) {
             const Request done = std::exchange(request, {});
@@ -506,6 +512,7 @@ void App::pollWeapons() {
     if (k == 1 && hand != 2) knife.store(sound);
     if (k == 2) weaponNotice = tr("Could not use it: ") + knifeError;
     changeHand();
+    noteHands();
     std::string e;
     const int r = weapon.receive(sound, e);
     if (r == 1) {

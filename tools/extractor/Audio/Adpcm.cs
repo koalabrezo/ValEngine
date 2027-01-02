@@ -9,17 +9,16 @@ static class Adpcm {
         // whole blocks, so that it goes around without a gap
         var blocks = Math.Max(1, (int)Math.Round((double)n * Rate / rate / Block));
         var all = new short[channels][];
-        for (var c = 0; c < channels; c++) all[c] = Stretch(pcm, c, channels, n, blocks * Block);
+        var table = Filter((double)n / (blocks * Block));
+        for (var c = 0; c < channels; c++) all[c] = Stretch(pcm, c, channels, n, blocks * Block, table);
         var size = (7 + (Block - 2) / 2) * channels;
         var r = new byte[blocks * size];
         for (var b = 0; b < blocks; b++) PackBlock(all, b * Block, r.AsSpan(b * size, size));
         return r;
     }
 
-    // Another rate, as if the sound went around: what comes before its start is its end.
-    static short[] Stretch(short[] pcm, int c, int channels, int n, int wanted) {
-        const int taps = 32, phases = 512;
-        var step = (double)n / wanted;
+    const int taps = 32, phases = 512;
+    static float[] Filter(double step) {
         var cut = Math.Min(1, 1 / step) * .95;
         var table = new float[(phases + 1) * taps];
         for (var p = 0; p <= phases; p++) {
@@ -32,16 +31,29 @@ static class Adpcm {
             }
             for (var t = 0; t < taps; t++) table[p * taps + t] /= (float)sum;
         }
+        return table;
+    }
+
+    // Another rate, as if the sound went around: what comes before its start is its end.
+    static short[] Stretch(short[] pcm, int c, int channels, int n, int wanted, float[] table) {
+        var step = (double)n / wanted;
         var r = new short[wanted];
         for (var i = 0; i < wanted; i++) {
             var at = i * step;
             var whole = (int)at;
             var row = (int)((at - whole) * phases + .5) * taps;
             float y = 0;
-            for (var t = 0; t < taps; t++) {
-                var k = whole + t - (taps / 2 - 1);
-                if (k < 0 || k >= n) k = (k % n + n) % n;
-                y += pcm[k * channels + c] * table[row + t];
+            var start = whole - (taps / 2 - 1);
+            // Only the ends wrap. Keep the exact accumulation order and
+            // rounding of the original 32 taps for every sample.
+            if (start >= 0 && start + taps <= n) {
+                var k = start * channels + c;
+                for (var t = 0; t < taps; t++, k += channels) y += pcm[k] * table[row + t];
+            } else {
+                for (var t = 0; t < taps; t++) {
+                    var k = ((start + t) % n + n) % n;
+                    y += pcm[k * channels + c] * table[row + t];
+                }
             }
             r[i] = (short)Math.Clamp(MathF.Round(y), -32768, 32767);
         }
@@ -60,7 +72,7 @@ static class Adpcm {
                 long off = 0;
                 for (var i = 2; i < 6; i++) off += Math.Abs(x[i] - (x[i - 1] * First[p] + x[i - 2] * Second[p] >> 8));
                 var start = (int)Math.Clamp(off / 16, 16, 32767);
-                var error = Try(x, p, start, nibbles);
+                var error = Try(x, p, start, nibbles, least);
                 if (error >= least) continue;
                 (least, predictor, delta) = (error, p, start);
                 nibbles.CopyTo(best);
@@ -77,15 +89,17 @@ static class Adpcm {
         static void Put(Span<byte> to, int at, int v) => (to[at], to[at + 1]) = ((byte)v, (byte)(v >> 8));
     }
 
-    static long Try(ReadOnlySpan<short> x, int p, int delta, Span<byte> nibbles) {
+    static long Try(ReadOnlySpan<short> x, int p, int delta, Span<byte> nibbles, long best) {
         int one = x[1], two = x[0];
+        int a = First[p], b = Second[p];
         long error = 0;
         for (var i = 2; i < Block; i++) {
-            var guess = one * First[p] + two * Second[p] >> 8;
+            var guess = one * a + two * b >> 8;
             var off = x[i] - guess;
             var q = Math.Clamp((off + (off >= 0 ? delta / 2 : -delta / 2)) / delta, -8, 7);
             var y = Math.Clamp(guess + q * delta, -32768, 32767);
             error += (long)(x[i] - y) * (x[i] - y);
+            if (error >= best) return error;  // later squared errors can only add to it
             nibbles[i] = (byte)(q & 15);
             (two, one) = (one, y);
             delta = Math.Max(16, Adapt[q & 15] * delta >> 8);
