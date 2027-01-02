@@ -15,7 +15,7 @@ namespace {
     constexpr float kBeforeSlide = .6f;  // State_EquipDelay
     constexpr float kSlideResume = .2f, kSlideBuffer = .1f, kSlideFrom = 300, kSlideAhead = -.2f;  // IsGoingForward: 2D dot with the facing
     constexpr float kSlideCrouch = 2;  // Buff_Sprinter_CrouchSlide, MovementBonusCrouch
-    constexpr float kSlideSpeed = 1200, kSlidePull = 100000, kSlideBrakes = 100000;  // FM_Sprinter_SlideDash; the player's own push (x0.1) is left out
+    constexpr float kSlideSpeed = 1200, kSlidePull = 100000, kSlideBrakes = 100000, kSlidePush = .1f;  // FM_Sprinter_SlideDash; the player's own push is x0.1
     // Ability_Sprinter_4_Wall (Fast Lane) and GameObject_Sprinter_4_Wall
     constexpr float kLaneHands = .3f + .7f;  // Cast Delay, then UnequipDelay
     constexpr float kLaneMost = 4500, kLaneEvery = 125, kLaneDrop = 20000, kLaneApart = 350 / 2.f, kLaneHigh = 675, kLanePadding = 125;
@@ -230,6 +230,7 @@ void Neon::push(Command& c, const Player& p, const World&, float dt) const {
     // our choice: the bonus is of the acceleration too; without it the friction holds the run at 3675 / 4.75 = 774 uu/s
     if (sprint_ && p.onGround && !c.crouch && !c.walk) c.top *= kRun, c.accel *= kRun;
     if (!slides) return;
+    c.accel *= kSlidePush;
     if (p.onGround) c.top *= kSlideCrouch;
     const float now = p.vel.x * slideWay_.x + p.vel.y * slideWay_.y;
     c.force = c.force + slideWay_ * (toward(now, kSlideSpeed, kSlidePull * dt) / dt);

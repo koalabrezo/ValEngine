@@ -75,7 +75,7 @@ that one who smokes or moves costs much less than one who builds.
 
 ## Neon: what is still open
 
-- The strafe limit of High Gear (`ForceModule_Sprinter_E_StrafeReduction`) and the player's own push during the slide (x0.1) are left out.
+- The strafe limit of High Gear (`ForceModule_Sprinter_E_StrafeReduction`) is left out.
 - The player's own concussion and the blindness inside Fast Lane (`FXC_Sprinter_4_Tunnel_Blind`) are only events: nothing on screen or aim.
 - Fast Lane hurts only the bots, the wall goes level at the height of the eyes whatever the pitch, and the wall uses the game's
   `Sprinter_C_Dolorean` particle system at its start: the ground decals along the line and the telegraph are not read yet.
