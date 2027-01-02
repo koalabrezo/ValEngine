@@ -72,7 +72,11 @@ second near something (`harm`, bots only); how the weapon comes back (`draw`); a
 `Ends`); the pose of the hands (`pose`); the arms, read from the agent's own folder, and a set without anything held besides them;
 walls made while playing along a line on the floor (`AbilityKit::walls`, `wall_mesh.h`), drawn with the game's own materials, whose
 shape and numbers come from the `AbilityWall` of the agent in `Weapon.Abilities.cs`: the numbers the rules change (`open`, `dissolve`,
-`tell`, `way`) are found in each material by the extractor, which warns when a material does not have one.
+`tell`, `way`) are found in each material by the extractor, which warns when a material does not have one; a beam
+(`AbilityBeam` in `Weapon.Abilities.cs`, `ability_beam.h`) that stretches from a bone of the arms to where the view meets a wall or a
+bot, passing its start, end and fuel to the materials through the game's Material Parameter Collection, with a world effect at the end
+every so often and another effect while in the air; effects on a bone of the arms or on the beam (point `Beam`); and the world effect a
+shot leaves on a wall (`shotImpact`, `AbilityImpact`), sized by the distance curve of its `FXC_`.
 
 Things that are aimed on the map, turrets and traps do not exist yet. They are new pieces, and it is worth choosing the next agent knowing
 that one who smokes or moves costs much less than one who builds.
@@ -100,8 +104,15 @@ that one who smokes or moves costs much less than one who builds.
   - The dart's first-person offset comes up at a steady pace: the logic of `Comp_Projectile_CosmeticProjectileOffset` is not read.
 - The first-person casts, the Relay Bolt projectile, windup and blast, the slide and the Overdrive effects come from the game's VFX
   files; where each one sits is still to be checked by eye against the game.
-- The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`); its effects are the tracer and the `Sprinter_X_1P_*`
-  particles of the file.
+- The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`).
+- Overdrive has no gun model to hold: `Gun_Sprinter_X_HeavyLightningGun_Production` has neither `WeaponMesh1P` nor `WeaponMesh3P`
+  (both null); its only mesh is a hidden HMG screen and its `GunAnims1P` are HMG leftovers. The game attaches the beam
+  (`FXC_Sprinter_X_Beam_Ability`) to the arms at `R_WeaponPoint`, and so does the engine; the tracers leave from there too (our choice,
+  as there is no muzzle).
+- What the beam leaves out: the trace does not skip allied walls (`IgnoreAllyWallPenetrationComponent`); the `Ammo` instance parameter
+  of `Sprinter_X_1P_MuzzleFlash01` is not passed (the materials' `Ammo` in the collection is); the start and the particle are placed
+  from the last frame's arms, through the weapon lens (`onScreen`); `FXC_Sprinter_X_CharacterImpact` (a hit on a body) is not read.
+  The data has no effect for an empty tank besides the events.
 - Her voice lines (`Play_VO_Sprinter_E04_*`): the events are found, but the audio files they name are not in the installed game's
   `WwiseAudio/Media` folders nor in its banks (the same happens to Jett's lines), so the reader gets no audio from them.
 - High Gear speeds up the acceleration with the run (x1.35): without it the friction of this movement stops the run at 774 uu/s.
