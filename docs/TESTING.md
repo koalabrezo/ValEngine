@@ -72,7 +72,7 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_SONG_VIDEO` | `1` shows the video of the song, in the game and in the editor; without it, the map |
 | `VAL_UPDATE` | `1` with the menu open presses the update button at 2 s. Only in a separate copy of the project |
 | `VAL_UPDATE_FROM` | `http://127.0.0.1:<port>` in the place of the releases of GitHub, with `/latest/download/update.txt` and `/download/v<version>/`. Only when the game is in a folder called `play` |
-| `VAL_PICTURES` | the files that ADD PICTURES of the workshop adds, separated by `\|` |
+| `VAL_WORKSHOP` | `http://127.0.0.1:<port>/workshop.json` in the place of the list of the workshop |
 | `VAL_REFRESH` | `1` reads again the old files of `build/data`, which the tests leave alone |
 | `VAL_CLICKS` | mouse over the menus: `button from until x0 y0 x1 y1 ...`. Button `2` is the wheel: `2 from until x y notches alt`. `menu.txt` has the sounds asked for, by their number in `HudArt::Sounds`, and how loud they got. What is chosen is kept in `settings.ini`, in the folder of the results |
 | `VAL_MATCH`, `VAL_KILLS` | match state (`m` MVP, `u` last kill, `l` kills loop from 1 to 5, other: started) and kills, for skins that react |

@@ -151,11 +151,10 @@ foreach(name val_update val_install)
 endforeach()
 target_link_libraries(val_update PUBLIC winhttp bcrypt)
 
-# What people share: the lists they publish, what the player follows of them, and the pictures.
-add_library(val_workshop STATIC src/workshop/json.cpp src/workshop/library.cpp src/workshop/pictures.cpp src/workshop/publish.cpp src/workshop/shared.cpp
-  src/workshop/source.cpp)
+# The drills that people share: the list of them, and what the player chose of it.
+add_library(val_workshop STATIC src/workshop/json.cpp src/workshop/library.cpp src/workshop/source.cpp)
 target_compile_definitions(val_workshop PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(val_workshop PUBLIC val_rules val_update windowscodecs ole32)
+target_link_libraries(val_workshop PUBLIC val_rules val_update)
 
 add_executable(ValEngine WIN32
   src/app/abilities.cpp

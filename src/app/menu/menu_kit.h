@@ -70,14 +70,12 @@ public:
     bool dropdown(const char* name, int& current, const std::vector<std::string>& options, const char* hint = nullptr,
         const std::vector<unsigned>& colors = {});
     bool text(const char* name, char* text, size_t size, const char* empty = "", const char* hint = nullptr);
-    bool writing(const char* name, char* text, size_t size, float tall);  // several lines, in a row this tall
     bool color(const char* name, unsigned& rgba);  // 0xRRGGBBAA, written as in the web; the sample opens a picker
     // A number with a button at each side; step: what each one adds
     bool stepper(const char* name, float& v, float least, float most, float step, int decimals, const char* hint = nullptr, const char* unit = "");
     int buttons(const std::vector<const char*>& names, const std::vector<const char*>& hints = {}, unsigned off = 0);  // a row of them; as in actions
     int keys(const char* name, const std::string& first, const std::string& second, int listening);  // the slot clicked, -1: none; +2: to clear it
     int actions(const std::string& name, const std::string& detail, const std::vector<const char*>& buttons, unsigned off = 0);  // the button pressed; off: bits of the ones that cannot be
-    bool pick(const std::string& name, const std::string& detail, bool& on);  // a row to choose, with its mark on the left; true: it changed
     bool settled() const { return settled_; }  // the last control has just been let go with another value
     void enabled(bool on);  // for the rows that follow
     void inside(bool on) { inside_ = on; }  // the rows that follow depend on the one above

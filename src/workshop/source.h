@@ -1,4 +1,5 @@
-// A list that somebody publishes: a workshop.json wherever they want, with what it has beside it (docs/WORKSHOP.md). Only rules: nothing here uses the network.
+// The list of the drills that people share: one for everybody, in a repository of GitHub that only has that (docs/WORKSHOP.md). Each drill is an issue there,
+// and a robot writes the list. Only rules: nothing here uses the network.
 #pragma once
 #include <cstdint>
 #include <optional>
@@ -7,67 +8,37 @@
 
 namespace workshop {
 
-inline constexpr uint64_t kLargestList = 2 << 20, kLargestPicture = 1 << 20, kLargestVideo = 500 << 20;
-inline constexpr size_t kMostItems = 2000, kMostSources = 50;
+inline constexpr char kList[] = "https://raw.githubusercontent.com/koalabrezo/ValEngine-Workshop/list/workshop.json";
+inline constexpr char kRepository[] = "https://github.com/koalabrezo/ValEngine-Workshop";
+inline constexpr uint64_t kLargestList = 2 << 20;
+inline constexpr size_t kMostItems = 2000, kLongestTitle = 63, kLongestAuthor = 31, kLongestAbout = 2000;
+inline constexpr size_t kLongestLink = 2000;  // Windows cuts the ones that are longer
 
-// Songs, and the pictures of everything, would have Windows open inside the game a video or a JPEG made by a stranger. Until there is a closed place for that,
-// they are not read, shown nor published: only drills, which are a text that the game checks. The tests turn it on.
-inline bool withSongs = false;
-
-struct File {
-    std::string url, sha256;  // in small letters
-    uint64_t size = 0;
-    bool operator==(const File&) const = default;
-};
-
-enum class Kind { Drill, Song, Other };  // Other: of a newer version of the game
-
-struct Item {
-    std::string source, id;  // source: the address of its list
-    Kind kind = Kind::Other;
-    std::string title, author, about;
-    std::string cover;  // the small picture of the cards; may be empty
-    std::vector<std::string> pictures;
-    std::string code, map;  // of a drill; map: the name of its file
+struct Item {  // a drill
+    std::string id, title, author, about, code;
+    std::string map;  // the name of its file; this and what follows is what the code says, and not what the list says of it
     bool defense = false;
-    int parts = 0;  // places of a drill
-    File file, video;  // of a song
-    // what a website counts, as it says it; empty vote: it does not
-    std::string vote;  // the page where one votes
+    int parts = 0;  // its places
+    std::string page;  // its issue, where one votes
     int votes = 0, against = 0, week = 0;  // week: for it, in the last seven days
     long long updated = 0;
-    std::string key() const { return source + '#' + id; }
-    std::string content() const { return kind == Kind::Drill ? code : file.sha256 + video.sha256; }  // another one is a new version
-    uint64_t size() const { return file.size + video.size; }
 };
 
-struct List {
-    std::string name;
-    std::vector<Item> items;  // the ones that are not as they should be are left out
-    std::vector<std::string> sources;  // other lists that this one recommends
-};
-
-// What the player writes, as the address of a list: a repository of GitHub, whose latest release has it, or the address of a list that GitHub keeps. Empty: it is neither.
-// local: also http, of this computer, for tests and for who develops.
-std::string addressOf(const std::string& typed, bool local = false);
-std::optional<List> readList(const std::string& json, const std::string& address, bool local = false);  // none: it is not a list
-
-std::string itemJson(const Item& item);  // as it is in a list, with the addresses as they are
-
-// What a website opens the game with: valengine://workshop?source=<address>&item=<id>. It only says what to show.
-struct Link {
-    std::string address, item;  // item: may be empty
-};
-std::optional<Link> readLink(const std::string& text, bool local = false);
-
-// Two lists that are in the same place are of the same person: a large website has its things in several, and may move them from one to another.
-bool sameOwner(const std::string& listA, const std::string& listB);
+std::optional<std::vector<Item>> readList(const std::string& json);  // without the ones that are not as they should be; none: it is not a list
+std::string itemJson(const Item& item);  // as it is in a list
 
 // Trending: the votes of this week first. They say how good something is when there are enough of them: nine of ten is more than one of one.
 enum class Order { Trending, Votes, Newest, Name };
 void sortBy(Order order, std::vector<const Item*>& items);
 
-bool isHash(const std::string& text);  // SHA-256
-bool isId(const std::string& text);
+// The page that shares a drill, already filled in: one only has to confirm. whole: with the code, which fits nearly always; without it, it has to be pasted there.
+struct Share {
+    std::string link;
+    bool whole = true;
+};
+Share shareLink(const std::string& title, const std::string& code);
+
+// A text to be shown: no control characters, whole letters only, and no longer than most. lines: it may have more than one.
+std::string clean(const std::string& text, size_t most, bool lines = false);
 
 }

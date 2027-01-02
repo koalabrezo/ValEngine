@@ -2,14 +2,12 @@
 // touch the one being played. play/next is a new version, left ready by the update button of the game or by tools/dev.ps1 publish: it goes in here, when
 // the game is not open, and the one before comes back if it does not open.
 //   "ValEngine.exe" [map] [wait]     wait: the update button of the game, which is closing
-//   "ValEngine.exe" valengine://...   a link of a website: the game reads it from local/workshop.link, also when it is already open
 #include "update/install.h"
 #include <windows.h>
 #include <shellapi.h>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -58,8 +56,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     fs::path root = fs::path(self).parent_path();
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    std::wstring map = argc > 1 ? argv[1] : L"Menu", link;  // no map: the main menu
-    if (map.starts_with(L"valengine:")) link = std::exchange(map, L"Menu");
+    const std::wstring map = argc > 1 ? argv[1] : L"Menu";  // no map: the main menu
     const bool wait = argc > 2 && std::wstring(argv[2]) == L"wait";
     LocalFree(argv);
 
@@ -73,25 +70,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     installNext(root, wait);
     fs::path game = root / L"play" / L"ValEngine.exe";
     if (!fs::exists(game, e)) game = root / L"build" / L"Release" / L"ValEngine.exe";
-    if (!fs::exists(game, e)) game = root / L"Release" / L"ValEngine.exe";  // opened from "build", by tools/dev.ps1 workshop
     if (!fs::exists(game, e)) {
         MessageBoxW(nullptr, L"The rest of the game is not next to this file.\n\n"
             L"Extract the whole .zip to a folder and open \"ValEngine\" from there.", L"ValEngine", MB_ICONINFORMATION);
         return 1;
-    }
-    if (!link.empty()) {
-        // only the letters of an address; the game checks the rest
-        std::string text;
-        for (const wchar_t c : link.substr(0, 3000)) text += c > 32 && c < 127 ? char(c) : '_';
-        fs::create_directories(root / L"local", e);
-        std::ofstream(root / L"local" / L"workshop.link", std::ios::trunc) << text << '\n';
-        if (inUse(game)) {
-            if (const HWND window = FindWindowW(L"ValEngine", nullptr)) {
-                if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
-                SetForegroundWindow(window);
-            }
-            return 0;
-        }
     }
     HANDLE process = open(game, root, map);
     if (update::isOnTrial(root) && !opens(process, root)) {

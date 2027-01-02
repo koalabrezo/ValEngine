@@ -132,11 +132,10 @@ menu and press CREATE, or read [the documentation](docs/MODS.md). To share one, 
 
 ### Workshop
 
-The Workshop page of the menu has the drills of other people, with a description and votes. There is no central server: everybody keeps theirs, for
-free, in a repository of GitHub, and you add the links you want, such as `github.com/name/repository`. Only what you choose is downloaded, and a new
-version of it waits for your click. The game only connects when you open that page.
+The WORKSHOP page of the menu has the drills that people share, in one list for everybody. **SUBSCRIBE** puts one with yours, and a new version of it
+waits for your click. The game only connects when you open that page.
 
-To share yours, **PUBLISH** makes a folder ready to be put online. [How it works](docs/WORKSHOP.md).
+To share one of yours, press **PUBLISH** beside it: a page of GitHub opens already filled in, and you press Create. [How it works](docs/WORKSHOP.md).
 
 ### Planned
 

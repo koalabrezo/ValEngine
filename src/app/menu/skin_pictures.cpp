@@ -37,29 +37,29 @@ namespace {
         for (int k = 0; k < 6; k++) bits |= static_cast<unsigned long long>(b[2 + k]) << 8 * k;
         for (int i = 0; i < 16; i++) out[i][3] = static_cast<unsigned char>(a[bits >> 3 * i & 7]);
     }
-}
 
-// The game keeps these pictures in a single size: the smaller ones are made here, or the thin lines would flicker in the small tiles.
-void addSmaller(TextureCpu& t) {
-    while (std::max(t.w >> t.mips.size(), t.h >> t.mips.size()) > 8) {
-        const std::vector<unsigned char>& big = t.mips.back();
-        const int n = int(t.mips.size()), bw = std::max(1, t.w >> (n - 1)), bh = std::max(1, t.h >> (n - 1));
-        const int w = std::max(1, t.w >> n), h = std::max(1, t.h >> n);
-        std::vector<unsigned char> half(size_t(w) * size_t(h) * 4);
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++) {
-                int sum[4]{};
-                for (int k = 0; k < 4; k++) {
-                    const auto* p = (&big[(size_t(std::min(2 * y + k / 2, bh - 1)) * size_t(bw)
-                        + size_t(std::min(2 * x + k % 2, bw - 1))) * 4]);
-                    for (int q = 0; q < 3; q++) sum[q] += p[q] * p[3];  // what is not seen has no color to give
-                    sum[3] += p[3];
+    // The game keeps these pictures in a single size: the smaller ones are made here, or the thin lines would flicker in the small tiles.
+    void addSmaller(TextureCpu& t) {
+        while (std::max(t.w >> t.mips.size(), t.h >> t.mips.size()) > 8) {
+            const std::vector<unsigned char>& big = t.mips.back();
+            const int n = int(t.mips.size()), bw = std::max(1, t.w >> (n - 1)), bh = std::max(1, t.h >> (n - 1));
+            const int w = std::max(1, t.w >> n), h = std::max(1, t.h >> n);
+            std::vector<unsigned char> half(size_t(w) * size_t(h) * 4);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    int sum[4]{};
+                    for (int k = 0; k < 4; k++) {
+                        const auto* p = (&big[(size_t(std::min(2 * y + k / 2, bh - 1)) * size_t(bw)
+                            + size_t(std::min(2 * x + k % 2, bw - 1))) * 4]);
+                        for (int q = 0; q < 3; q++) sum[q] += p[q] * p[3];  // what is not seen has no color to give
+                        sum[3] += p[3];
+                    }
+                    unsigned char* p = &half[(size_t(y) * size_t(w) + size_t(x)) * 4];
+                    for (int q = 0; q < 3; q++) p[q] = static_cast<unsigned char>(sum[3] ? sum[q] / sum[3] : 0);
+                    p[3] = static_cast<unsigned char>(sum[3] / 4);
                 }
-                unsigned char* p = &half[(size_t(y) * size_t(w) + size_t(x)) * 4];
-                for (int q = 0; q < 3; q++) p[q] = static_cast<unsigned char>(sum[3] ? sum[q] / sum[3] : 0);
-                p[3] = static_cast<unsigned char>(sum[3] / 4);
-            }
-        t.mips.push_back(std::move(half));
+            t.mips.push_back(std::move(half));
+        }
     }
 }
 

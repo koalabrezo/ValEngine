@@ -436,16 +436,8 @@ private:
     bool drillNoticeShows() const { return !drillNotice.empty() && time - drillNoticeAt < 10; }
     // workshop/workshop_tab.cpp
     void workshopPage();
-    std::filesystem::path songsFolder() const { return dataFolder.parent_path() / L"beatmaps"; }
-    std::vector<WorkshopPage::Thing> workshopThings() const;
-    std::string packForWorkshop(const WorkshopPage::Thing& thing, workshop::Draft& draft) const;
-    std::shared_ptr<workshop::Library> library();
-    bool isInProject() const;
-    void pollLink();
     void keepDrills();
     unsigned drillsSeen = 0;  // the revision of the library whose drills were kept
-    double linkAt = 0;
-    bool startsSong = false;  // the rhythm room opens playing
     void loadoutCard(ImVec2 at);
     bool updateReady();  // a new version is in play/next: downloaded, or left there by tools/dev.ps1 publish
     void startUpdater();

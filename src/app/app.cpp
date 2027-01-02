@@ -104,7 +104,7 @@ int App::run(HINSTANCE instance) {
     mode = makeGameMode(level);
     kit.say = [this](MenuKit::Cue cue) { say(cue); };
     pictures.init(renderer.dev(), dataFolder / L"icons");
-    if ((rhythm && !startsSong) || level.isMenu) ui.menuOpen = true;  // to pick a song, or where to go
+    if (rhythm || level.isMenu) ui.menuOpen = true;  // to pick a song, or where to go
     backToStart();
     if (!level.isMenu) startBots();
     if (test.on) testSettings();
@@ -255,26 +255,9 @@ bool App::startRhythm() {
     if (!level.screen) return true;
     std::string e;
     rhythm = std::make_unique<RhythmStage>();
-    const auto entryOf = [songs = library()](const std::filesystem::path& song) -> std::optional<workshop::Library::Entry> {
-        for (auto& e : songs->view().entries)
-            if (e.item.kind == workshop::Kind::Song && songs->songOf(e) == song) return e;
-        return {};
-    };
-    const auto songState = [entryOf](const std::filesystem::path& song) -> std::string {
-        const auto f = entryOf(song);
-        if (!f || (f->state != workshop::Library::State::Waiting && f->state != workshop::Library::State::Downloading)) return "";
-        return "downloading, " + std::to_string(f->done * 100 / std::max<uint64_t>(1, f->item.video.size)) + "%";
-    };
-    const auto download = [entryOf, songs = library()](const std::filesystem::path& song) {
-        if (const auto f = entryOf(song)) songs->download(f->item.key());
-    };
-    if (!rhythm->init(renderer, *level.screen, songsFolder(), {dataFolder.parent_path() / L"workshop", songState, download}, window, e)) {
+    if (!rhythm->init(renderer, *level.screen, dataFolder.parent_path() / L"beatmaps", window, e)) {
         message(e, "Rhythm mode not loaded", MB_ICONERROR);
         return false;
-    }
-    if (!options.drill.empty()) {
-        rhythm->play(options.drill);  // a song, chosen in the workshop
-        startsSong = true;
     }
     if (!test.song.empty()) rhythm->openForTest(test.song, test.songFrom, test.menu && test.editor, test.newSong);
     return true;
@@ -383,7 +366,6 @@ bool App::frame() {
     advanceClock();
     pollReaders();
     if (!options.preview) pollUpdater();
-    pollLink();
     pollSpike();
     pollAbilities();
     pollWeapons();

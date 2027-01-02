@@ -1,99 +1,68 @@
 #include "workshop/source.h"
 #include "game/drills/drill_code.h"
 #include "workshop/json.h"
-#include "workshop/shared.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <set>
 
 namespace workshop {
 
 namespace {
-    bool isPlain(unsigned char c) { return c < 128 && std::isalnum(c); }
-    bool onlyHas(const std::string& s, const char* others) {
-        return std::all_of(s.begin(), s.end(), [&](char c) { return isPlain(static_cast<unsigned char>(c)) || std::string(others).find(c) != std::string::npos; });
+    // How many bytes the letter at this place has; 0: it is not UTF-8.
+    size_t letterAt(const std::string& s, size_t at) {
+        const unsigned char c = static_cast<unsigned char>(s[at]);
+        const size_t n = c < 0x80 ? 1 : c >= 0xC2 && c < 0xE0 ? 2 : c >= 0xE0 && c < 0xF0 ? 3 : c >= 0xF0 && c < 0xF5 ? 4 : 0;
+        if (!n || at + n > s.size()) return 0;
+        for (size_t k = 1; k < n; k++)
+            if ((static_cast<unsigned char>(s[at + k]) & 0xC0) != 0x80) return 0;
+        const unsigned char next = n > 1 ? static_cast<unsigned char>(s[at + 1]) : 0;
+        if ((c == 0xE0 && next < 0xA0) || (c == 0xED && next > 0x9F) || (c == 0xF0 && next < 0x90) || (c == 0xF4 && next > 0x8F)) return 0;
+        return n;
     }
 
-    // Only files that GitHub keeps: whoever publishes is not told who reads them, and nothing leads to another server or to a device of the house.
-    // Its pages (github.io) are out, since they may send to the server of their owner. local: also this computer.
-    bool isAddress(const std::string& url, bool local) {
-        static const std::string kGitHub = "https://github.com/", kRaw = "https://raw.githubusercontent.com/";
-        if (url.size() > 1000) return false;
-        if (local && url.starts_with("http://127.0.0.1:")) {
-            const size_t end = url.find('/', 17);
-            return end != std::string::npos && onlyHas(url.substr(17), "/._~%-+=&?");
+    bool isPlain(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+    bool isId(const std::string& s) { return !s.empty() && s.size() <= 40 && std::all_of(s.begin(), s.end(), isPlain); }
+
+    // It is opened in the browser, so only an issue of the repository of the list.
+    bool isPage(const std::string& url) {
+        static const std::string kIssues = std::string(kRepository) + "/issues/";
+        return url.starts_with(kIssues) && url.size() > kIssues.size() && url.size() < kIssues.size() + 12
+            && url.find_first_not_of("0123456789", kIssues.size()) == std::string::npos;
+    }
+
+    // For the value of an address.
+    std::string escaped(const std::string& text) {
+        std::string s;
+        for (const char c : text) {
+            if (isPlain(c) || c == '-' || c == '.' || c == '_') s += c;
+            else s += '%', s += "0123456789ABCDEF"[static_cast<unsigned char>(c) >> 4], s += "0123456789ABCDEF"[c & 15];
         }
-        const bool raw = url.starts_with(kRaw);
-        if (!raw && !url.starts_with(kGitHub)) return false;
-        const std::string path = url.substr((raw ? kRaw : kGitHub).size());
-        if (!onlyHas(path, "/._~%-+=&?") || path.find("..") != std::string::npos || path.find("%2e") != std::string::npos || path.find("%2E") != std::string::npos) return false;
-        const size_t owner = path.find('/'), name = owner == std::string::npos ? owner : path.find('/', owner + 1);
-        if (name == std::string::npos || !isId(path.substr(0, owner)) || !isId(path.substr(owner + 1, name - owner - 1))) return false;
-        const std::string rest = path.substr(name + 1);
-        return raw || rest.starts_with("releases/download/") || rest.starts_with("releases/latest/download/") || rest.starts_with("raw/");
-    }
-
-    // Beside the list, or anywhere else when it is whole.
-    std::string near(const std::string& list, const std::string& url, bool local) {
-        if (isAddress(url, local)) return url;
-        if (url.empty() || url.size() > 300 || !onlyHas(url, "/._~%-+") || url[0] == '/' || url.find("..") != std::string::npos) return "";
-        return list.substr(0, list.find_last_of('/', list.find('?')) + 1) + url;
-    }
-
-    File fileOf(const Json& j, const std::string& list, uint64_t most, bool local) {
-        File f{near(list, j["url"].text, local), j["sha256"].text, 0};
-        const double size = j["size"].number;
-        if (f.url.empty() || !isHash(f.sha256) || !(size >= 1 && size <= double(most))) return {};
-        f.size = uint64_t(size);
-        return f;
+        return s;
     }
 }
 
-bool sameOwner(const std::string& a, const std::string& b) {
-    const auto folder = [](const std::string& s) { return s.substr(0, s.find_last_of('/', s.find('?')) + 1); };
-    return folder(a) == folder(b);
-}
-
-bool isHash(const std::string& s) {
-    return s.size() == 64 && std::all_of(s.begin(), s.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
-}
-
-bool isId(const std::string& s) { return !s.empty() && s.size() <= 150 && onlyHas(s, "._-"); }
-
-std::string addressOf(const std::string& typed, bool local) {
-    std::string s = typed;
-    std::erase_if(s, [](char c) { return static_cast<unsigned char>(c) <= ' '; });
-    if (s.find("://") == std::string::npos) s = "https://" + s;
-    s = s.substr(0, s.find('#'));
-    if (s.starts_with("https://www.github.com/")) s.erase(8, 4);
-    if (s.starts_with("https://github.com/")) {
-        const std::string rest = s.substr(19);
-        const size_t bar = rest.find('/');
-        if (bar == std::string::npos) return "";
-        const std::string owner = rest.substr(0, bar);
-        std::string name = rest.substr(bar + 1, rest.find('/', bar + 1) - bar - 1);
-        if (rest.find("/releases/download/") == std::string::npos && rest.find("/releases/latest/download/") == std::string::npos && rest.find("/raw/") == std::string::npos) {
-            if (name.ends_with(".git")) name.resize(name.size() - 4);
-            if (owner.empty() || name.empty() || name == "." || name == ".." || !onlyHas(owner, "-") || !onlyHas(name, "._-")) return "";
-            return "https://github.com/" + owner + '/' + name + "/releases/latest/download/workshop.json";
+std::string clean(const std::string& text, size_t most, bool lines) {
+    std::string out;
+    for (size_t at = 0; at < text.size();) {
+        const size_t n = letterAt(text, at);
+        if (!n) {
+            at++;
+            continue;
         }
+        const unsigned char c = static_cast<unsigned char>(text[at]);
+        const bool control = (c < 32 && !(lines && c == '\n')) || c == 127 || (n == 2 && c == 0xC2 && static_cast<unsigned char>(text[at + 1]) < 0xA0);
+        // the marks that turn the direction of a text around
+        const std::string letter = text.substr(at, n);
+        const bool turns = n == 3 && ((letter >= "\xE2\x80\xAA" && letter <= "\xE2\x80\xAE") || (letter >= "\xE2\x81\xA6" && letter <= "\xE2\x81\xA9"));
+        at += n;
+        if (control || turns) continue;
+        if (out.size() + n > most) break;
+        out += letter;
     }
-    // the address of a list itself, or of its folder
-    if (const size_t at = s.find('/', s.find("://") + 3); at == std::string::npos) s += "/workshop.json";
-    else if (s.back() == '/') s += "workshop.json";
-    else if (!s.substr(0, s.find('?')).ends_with(".json")) s += "/workshop.json";
-    return isAddress(s, local) ? s : "";
-}
-
-// It is opened in the browser, so only an issue of GitHub.
-static bool isVotePage(const std::string& url) {
-    static constexpr char kGitHub[] = "https://github.com/";
-    if (!url.starts_with(kGitHub) || url.size() > 300) return false;
-    const size_t name = url.find('/', sizeof kGitHub - 1), issues = name == std::string::npos ? name : url.find('/', name + 1);
-    if (issues == std::string::npos || url.compare(issues, 8, "/issues/") != 0 || !isId(url.substr(name + 1, issues - name - 1))
-        || !isId(url.substr(sizeof kGitHub - 1, name - sizeof kGitHub + 1))) return false;
-    const std::string number = url.substr(issues + 8);
-    return !number.empty() && number.find_first_not_of("0123456789") == std::string::npos;
+    while (!out.empty() && (out.back() == ' ' || out.back() == '\n')) out.pop_back();
+    return out;
 }
 
 void sortBy(Order order, std::vector<const Item*>& items) {
@@ -112,96 +81,50 @@ void sortBy(Order order, std::vector<const Item*>& items) {
     });
 }
 
-std::optional<List> readList(const std::string& json, const std::string& address, bool local) {
+std::optional<std::vector<Item>> readList(const std::string& json) {
     if (json.size() > kLargestList) return {};
     const auto all = Json::read(json);
     if (!all || (*all)["valengine"].number < 1 || (*all)["items"].kind != Json::Kind::List) return {};
-    List r;
-    r.name = clean((*all)["name"].text, kLongestTitle);
+    std::vector<Item> items;
+    std::set<std::string> ids;
     for (const Json& j : (*all)["items"].list) {
-        if (r.items.size() == kMostItems) break;
+        if (items.size() == kMostItems) break;
         Item i;
-        i.source = address;
         i.id = j["id"].text;
         i.title = clean(j["title"].text, kLongestTitle);
         i.author = clean(j["author"].text, kLongestAuthor);
         i.about = clean(j["about"].text, kLongestAbout, true);
-        if (!isId(i.id) || i.title.empty() || std::any_of(r.items.begin(), r.items.end(), [&](const Item& o) { return o.id == i.id; })) continue;
-        if (withSongs) i.cover = near(address, j["cover"].text, local);
-        for (const Json& p : j["pictures"].list)
-            if (const std::string url = near(address, p.text, local); withSongs && !url.empty() && i.pictures.size() < kMostPictures) i.pictures.push_back(url);
-        if (isVotePage(j["vote"].text)) {
+        i.code = j["code"].text;
+        DrillPlan plan;
+        std::string why;
+        // another kind is of a newer version of the game
+        if (j["kind"].text != "drill" || !isId(i.id) || i.title.empty() || !readDrillCode(i.code, plan, why) || plan.spots.empty() || !ids.insert(i.id).second) continue;
+        i.map = plan.map;
+        i.defense = plan.defense;
+        i.parts = int(plan.spots.size());
+        if (isPage(j["vote"].text)) {
             const auto count = [&](const char* name) { return int(std::clamp(j[name].number, 0., 1e6)); };
-            i.vote = j["vote"].text;
+            i.page = j["vote"].text;
             i.votes = count("votes");
             i.against = count("against");
             i.week = std::min(count("week"), i.votes);
         }
         i.updated = (long long)(std::clamp(j["updated"].number, 0., 1e12));
-        const std::string& kind = j["kind"].text;
-        if (kind == "drill") {
-            // what the code says, and not what the list says of it
-            DrillPlan plan;
-            std::string why;
-            i.code = j["code"].text;
-            if (readDrillCode(i.code, plan, why) && !plan.spots.empty()) {
-                i.kind = Kind::Drill;
-                i.map = plan.map;
-                i.defense = plan.defense;
-                i.parts = int(plan.spots.size());
-            }
-        } else if (kind == "song") {
-            if (!withSongs) continue;
-            i.file = fileOf(j["file"], address, kLongestSong, local);
-            i.video = fileOf(j["video"], address, kLargestVideo, local);
-            if (i.file.url.empty() || i.video.url.empty()) continue;
-            i.kind = Kind::Song;
-        } else if (kind.empty()) continue;
-        r.items.push_back(std::move(i));
+        items.push_back(std::move(i));
     }
-    for (const Json& s : (*all)["sources"].list)
-        if (const std::string a = addressOf(s.text, local); !a.empty() && a != address && r.sources.size() < kMostSources
-            && std::find(r.sources.begin(), r.sources.end(), a) == r.sources.end()) r.sources.push_back(a);
-    return r;
+    return items;
 }
 
 std::string itemJson(const Item& i) {
-    std::string s = "{\"id\": " + inQuotes(i.id) + ", \"kind\": " + (i.kind == Kind::Drill ? "\"drill\"" : "\"song\"") + ", \"title\": " + inQuotes(i.title)
-        + ", \"author\": " + inQuotes(i.author) + ", \"about\": " + inQuotes(i.about) + ", \"cover\": " + inQuotes(i.cover) + ", \"pictures\": [";
-    for (size_t k = 0; k < i.pictures.size(); k++) s += (k ? ", " : "") + inQuotes(i.pictures[k]);
-    s += "]";
-    if (i.kind == Kind::Drill)
-        return s + ", \"map\": " + inQuotes(i.map) + ", \"side\": " + (i.defense ? "\"defense\"" : "\"attack\"") + ", \"parts\": " + std::to_string(i.parts)
-            + ", \"code\": " + inQuotes(i.code) + "}";
-    const auto file = [](const File& f) { return "{\"url\": " + inQuotes(f.url) + ", \"size\": " + std::to_string(f.size) + ", \"sha256\": " + inQuotes(f.sha256) + "}"; };
-    return s + ", \"file\": " + file(i.file) + ", \"video\": " + file(i.video) + "}";
+    return "{\"id\": " + inQuotes(i.id) + ", \"kind\": \"drill\", \"title\": " + inQuotes(i.title) + ", \"author\": " + inQuotes(i.author) + ", \"about\": " + inQuotes(i.about)
+        + ", \"code\": " + inQuotes(i.code) + ", \"vote\": " + inQuotes(i.page) + ", \"votes\": " + std::to_string(i.votes) + ", \"against\": " + std::to_string(i.against)
+        + ", \"week\": " + std::to_string(i.week) + ", \"updated\": " + std::to_string(i.updated) + "}";
 }
 
-std::optional<Link> readLink(const std::string& text, bool local) {
-    static const std::string kStart = "valengine://workshop";
-    if (text.size() > 3000 || !text.starts_with(kStart)) return {};
-    std::string rest = text.substr(kStart.size());
-    if (rest.starts_with("/")) rest.erase(0, 1);  // browsers add it
-    if (!rest.starts_with("?")) return {};
-    Link link;
-    for (size_t at = 1; at < rest.size();) {
-        const size_t end = std::min(rest.find('&', at), rest.size()), same = rest.find('=', at);
-        if (same < end) {
-            std::string value;
-            for (size_t k = same + 1; k < end; k++) {
-                if (rest[k] != '%') value += rest[k];
-                else if (k + 2 < end && std::isxdigit(static_cast<unsigned char>(rest[k + 1])) && std::isxdigit(static_cast<unsigned char>(rest[k + 2])))
-                    value += char(std::stoi(rest.substr(k + 1, 2), nullptr, 16)), k += 2;
-                else return {};
-            }
-            const std::string name = rest.substr(at, same - at);
-            if (name == "source") link.address = addressOf(value, local);
-            else if (name == "item") link.item = value;
-        }
-        at = end + 1;
-    }
-    if (link.address.empty() || (!link.item.empty() && !isId(link.item))) return {};
-    return link;
+Share shareLink(const std::string& title, const std::string& code) {
+    const std::string form = std::string(kRepository) + "/issues/new?template=drill.yml&title=" + escaped(clean(title, kLongestTitle));
+    const std::string whole = form + "&code=" + escaped(code);
+    return whole.size() <= kLongestLink ? Share{whole, true} : Share{form, false};
 }
 
 }
