@@ -9,7 +9,7 @@ namespace {
 
 constexpr double kStateInterval = 1.0 / 30.0;  // 30 Hz state updates
 constexpr double kPingInterval = 2.0;
-constexpr double kPeerTimeout = 8.0;
+constexpr double kPeerTimeout = 45.0;
 constexpr double kConnectTimeout = 6.0;
 constexpr double kJoinRetryInterval = 0.5;
 
@@ -84,7 +84,7 @@ void Session::pushError(const std::string& text) {
     events_.push_back({RoomEvent::Kind::Error, "", text, {}});
 }
 
-bool Session::host(uint16_t port, const std::string& map, const std::string& playerName, const std::string& agent, std::string& error) {
+bool Session::host(uint16_t port, const std::string& map, const std::string& playerName, const std::string& agent, std::string& error, Access access) {
     leave("restarting");
     if (!ensureWsa()) {
         error = "Winsock initialization failed";
@@ -102,7 +102,7 @@ bool Session::host(uint16_t port, const std::string& map, const std::string& pla
 
     sockaddr_in bindAddr{};
     bindAddr.sin_family = AF_INET;
-    bindAddr.sin_addr.s_addr = INADDR_ANY;
+    bindAddr.sin_addr.s_addr = access == Access::Loopback ? htonl(INADDR_LOOPBACK) : INADDR_ANY;
     bindAddr.sin_port = htons(port);
     if (bind(s, reinterpret_cast<const sockaddr*>(&bindAddr), sizeof bindAddr) != 0) {
         closesocket(s);
@@ -120,10 +120,17 @@ bool Session::host(uint16_t port, const std::string& map, const std::string& pla
     if (!map.empty()) currentMap_ = map.substr(0, kMaxMapLen);
     peers_.clear();
     netInfo_ = {};
-    if (const auto lan = localLanIpv4()) netInfo_.lan = Endpoint{*lan, port};
-    netFuture_ = std::async(std::launch::async, [port] { return discoverAndForward(port); });
-
-    pushNotice("Private room started on UDP " + std::to_string(port) + " — code: " + shareCode() + " (checking UPnP/external IP...)");
+    if (access != Access::Loopback) {
+        if (const auto lan = localLanIpv4()) netInfo_.lan = Endpoint{*lan, port};
+    }
+    if (access == Access::Router) {
+        netFuture_ = std::async(std::launch::async, [port] { return discoverAndForward(port); });
+        netInfo_.note = "Checking router. Wait for the Internet code before sharing.";
+    } else {
+        netFuture_ = {};
+        netInfo_.note = "LAN or VPN. On VPN share your VPN IPv4 and port.";
+    }
+    pushNotice("Private room started on UDP " + std::to_string(port) + " | LAN code: " + lanCode());
     return true;
 }
 

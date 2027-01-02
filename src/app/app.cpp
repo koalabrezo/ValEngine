@@ -106,6 +106,11 @@ int App::run(HINSTANCE instance) {
     hands = !test.on || !test.keys.empty() || test.mouse || test.mouseDown;
     startClock();
     startChat();
+    if (test.on && level.hasMap && !test.roomTest.empty()) {
+        program.net.setName(test.roomTest);
+        if (test.roomTest == "host") hostPrivateRoom(43779);
+        if (test.roomTest == "guest") joinPrivateRoom("127.0.0.1:43779");
+    }
     if (test.on && !test.drill.empty()) {
         const auto file = drillsFolder() / (test.drill + ".drill");
         placeCamera();

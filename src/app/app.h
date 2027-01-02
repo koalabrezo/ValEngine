@@ -551,6 +551,8 @@ private:
     bool chatOpen = false, chatFocus = false, chatUpdate = false;
     char chatInput[256]{};
     char roomCodeBuf[64]{};
+    bool roomRouter = false;
+    std::string roomError;
     char roomNameBuf[32]{};
     std::vector<uint8_t> netRemoteIds;
     struct ChatJob {

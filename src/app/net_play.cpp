@@ -2,6 +2,7 @@
 // floating nameplates, and PvP shot/hit syncing.
 #include "app/app.h"
 #include "net/chat_command.h"
+#include "app/map_reads.h"
 #include "net/room_code.h"
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,10 @@
 #include <cstring>
 
 namespace {
+    bool roomMap(const std::string& name) {
+        for (const auto& map : gameMaps()) if (textOf(map.first) == name) return true;
+        return false;
+    }
     std::wstring toWide(const std::string& s) {
         return std::wstring(s.begin(), s.end());
     }
@@ -17,25 +22,42 @@ namespace {
 void App::hostPrivateRoom(uint16_t port) {
     const std::string targetMap = level.isMenu ? (program.map.empty() ? "Ascent" : textOf(program.map)) : textOf(level.name);
     std::string err;
-    if (!program.net.host(port, targetMap, program.net.localName(), agentInUse, err)) {
+    roomError.clear();
+    if (!roomMap(targetMap) || !std::filesystem::is_regular_file(dataFolder / (toWide(targetMap) + L".map")) || drill || editor || rhythm) {
+        roomError = "Pick a map in Play > Maps, then open Private Room.";
+        chat.say(ChatLog::Channel::Error, roomError, time);
+        return;
+    }
+    const auto access = test.on ? net::Access::Loopback : roomRouter ? net::Access::Router : net::Access::Local;
+    if (!program.net.host(port, targetMap, program.net.localName(), agentInUse, err, access)) {
+        roomError = err;
         chat.say(ChatLog::Channel::Error, "Could not host room: " + err, time);
         return;
     }
     const std::string code = program.net.shareCode();
-    if (!code.empty() && ImGui::GetCurrentContext()) ImGui::SetClipboardText(code.c_str());
+    if (!test.on && !roomRouter && !code.empty() && ImGui::GetCurrentContext()) ImGui::SetClipboardText(code.c_str());
     netRemoteIds.clear();
     bots.list.clear();
     if (level.isMenu) go(toWide(targetMap));
+    else ui.menuOpen = false;
 }
 
 void App::joinPrivateRoom(const std::string& target) {
     std::string err;
+    roomError.clear();
+    if (drill || editor || rhythm) {
+        roomError = "Leave the solo mode before joining a room.";
+        chat.say(ChatLog::Channel::Error, roomError, time);
+        return;
+    }
     if (!program.net.join(target, program.net.localName(), agentInUse, err)) {
+        roomError = err;
         chat.say(ChatLog::Channel::Error, "Could not join room: " + err, time);
         return;
     }
     netRemoteIds.clear();
     bots.list.clear();
+    if (!level.isMenu) ui.menuOpen = false;
 }
 
 void App::leavePrivateRoom() {
@@ -137,7 +159,11 @@ void App::pollNet() {
     local.name = program.net.localName();
     local.agent = agentInUse;
 
-    program.net.poll(time, local);
+    program.net.poll(now(), local);
+    if (program.net.mode() == net::Mode::Offline) {
+        netRemoteIds.clear();
+        bots.list.clear();
+    }
 
     for (const auto& ev : program.net.takeEvents()) {
         switch (ev.kind) {
@@ -145,16 +171,25 @@ void App::pollNet() {
                 chat.say(ChatLog::Channel::Room, ev.text, time);
                 break;
             case net::RoomEvent::Kind::Error:
+                roomError = ev.text;
                 chat.say(ChatLog::Channel::Error, ev.text, time);
                 break;
             case net::RoomEvent::Kind::Chat:
                 chat.say(ChatLog::Channel::Room, ev.sender + ": " + ev.text, time);
                 break;
             case net::RoomEvent::Kind::MapChange:
-                if (!ev.text.empty() && (level.isMenu || textOf(level.name) != ev.text)) {
+                if (!roomMap(ev.text) || !std::filesystem::is_regular_file(dataFolder / (toWide(ev.text) + L".map"))) {
+                    roomError = "Map unavailable. Load the host map in Play > Maps first.";
+                    program.net.leave("map unavailable");
+                    chat.say(ChatLog::Channel::Error, roomError, time);
+                    return;
+                }
+                if (level.isMenu || textOf(level.name) != ev.text) {
                     go(toWide(ev.text));
                     return;
                 }
+                respawn();
+                if (test.on && !test.roomTest.empty()) program.net.sendChat("ready");
                 break;
             case net::RoomEvent::Kind::Shot: {
                 const net::ShotEventPkt& s = ev.shot;
@@ -175,7 +210,7 @@ void App::pollNet() {
                         surfaceSounds.shotMuffle(detourTo(from, ear)));
                 }
                 // Apply damage if we were hit
-                if (s.targetId == program.net.localId() && alive && s.damage > 0) {
+                if (s.targetId == program.net.localId() && life > 0 && s.damage > 0 && s.damage <= 10000) {
                     life -= s.damage;
                     gameHud.hurt(from, time);
                     if (life <= 0) {
@@ -308,10 +343,13 @@ void App::privateRoomRows() {
 
     const net::Mode m = program.net.mode();
     if (m == net::Mode::Offline) {
-        kit.note("Create a room hosted on your PC and share the room code with friends, or paste a friend's code to join. You can also use /host, /join <code>, and /leave in chat.");
-        if (const int act = kit.actions("Host on this PC", "Opens a UDP room (port 27777) and tries UPnP automatically.", {"CREATE ROOM"}); act == 0) {
+        if (!roomError.empty()) kit.note(roomError);
+        kit.note("Private PvP only. Pick a map first. Share codes privately: they contain your IP and port.");
+        const std::wstring map = level.isMenu ? (program.map.empty() ? L"Ascent" : program.map) : level.name;
+        for (const auto& entry : gameMaps()) if (entry.first == map) kit.note("Map: " + entry.second);
+        kit.onOff("Internet via UPnP", roomRouter, "Requests a 1-hour port mapping on your router and looks up your public IP. Leave off for LAN or VPN.");
+        if (const int act = kit.actions("Host on this PC", roomRouter ? "UDP 27777. Wait for the Internet code." : "LAN / VPN only. UDP 27777.", {"CREATE ROOM"}); act == 0) {
             hostPrivateRoom(net::kDefaultPort);
-            if (!level.isMenu) ui.menuOpen = false;
         }
         kit.section("JOIN A FRIEND");
         kit.text("Room Code or IP", roomCodeBuf, sizeof roomCodeBuf, "VAL-XXXX-XXXX-XXXX or ip:port");
@@ -322,7 +360,6 @@ void App::privateRoomRows() {
             }
             if (roomCodeBuf[0] != '\0') {
                 joinPrivateRoom(roomCodeBuf);
-                if (!level.isMenu) ui.menuOpen = false;
             }
         }
     } else {

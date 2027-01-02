@@ -70,6 +70,7 @@ struct TestOptions {
     std::wstring song;  // beatmap of the rhythm mode
     double songFrom = 0;
     bool songVideo = false;
+    std::string roomTest;  // two local --test instances only
     std::string drill;  // one made in the editor: the name of its file; with editor, opens it there
     std::string clipboard;  // what was copied before; the one of the computer is never touched
     bool setup = false;  // reads what is missing before the map, as outside the tests

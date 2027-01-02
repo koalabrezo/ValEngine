@@ -101,6 +101,7 @@ void App::drawMenu() {
 }
 
 void App::go(const std::wstring& map, const std::filesystem::path& toPlay) {
+    if (map == L"Menu" && program.net.mode() != net::Mode::Offline) leavePrivateRoom();
     if (editor) editor->save();
     if (map != L"Menu") say(HudArt::MapEntered);  // it goes on while the place opens
     program.next = Program::Next{map, toPlay};
@@ -133,6 +134,7 @@ void App::matchSide() {
 void App::matchPage() {
     matchSide();
     if (!hasWeapons) return;
+    if (program.net.mode() != net::Mode::Offline) return privateRoomRows();
     const char* own = rhythm ? tr("SONGS") : editor ? tr("DRILL") : takesDrills() ? tr("ATTACK") : level.isSkinsRange ? tr("BOTS") : nullptr;
     std::vector<const char*> names;
     if (own) names.push_back(own);

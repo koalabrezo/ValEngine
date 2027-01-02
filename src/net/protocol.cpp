@@ -1,6 +1,7 @@
 #include "net/protocol.h"
 #include <algorithm>
 #include <cstring>
+#include <cmath>
 
 namespace net {
 namespace {
@@ -62,7 +63,7 @@ struct Reader {
         uint32_t bits = 0;
         if (!u32(bits)) return false;
         std::memcpy(&v, &bits, sizeof v);
-        return true;
+        return std::isfinite(v) && std::abs(v) <= 1.e7f;
     }
     bool str(std::string& s, size_t limit) {
         uint8_t n = 0;

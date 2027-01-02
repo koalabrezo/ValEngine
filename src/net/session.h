@@ -33,6 +33,8 @@ struct RoomEvent {
     ShotEventPkt shot;
 };
 
+enum class Access { Local, Router, Loopback };
+
 class Session {
 public:
     Session();
@@ -40,7 +42,7 @@ public:
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
 
-    bool host(uint16_t port, const std::string& map, const std::string& playerName, const std::string& agent, std::string& error);
+    bool host(uint16_t port, const std::string& map, const std::string& playerName, const std::string& agent, std::string& error, Access access = Access::Local);
     bool join(const std::string& target, const std::string& playerName, const std::string& agent, std::string& error);
     void leave(const std::string& reason = "left");
 

@@ -95,6 +95,7 @@ namespace {
         t.songVideo = isOn("VAL_SONG_VIDEO");
         t.editor = isOn("VAL_EDITOR");
         t.drill = env("VAL_DRILL");
+        t.roomTest = env("VAL_ROOM_TEST");
         t.clipboard = env("VAL_CLIPBOARD");
         t.newSong = isOn("VAL_NEW_SONG");
     }

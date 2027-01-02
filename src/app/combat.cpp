@@ -92,6 +92,17 @@ void App::backToStart() {
     dropDefuse(false);
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
+    // Keep solo spawn untouched. Room members take different map spawns, including on respawn.
+    const auto& starts = level.map.spawnPoints;
+    if (program.net.active() && program.net.localId() > 1 && starts.size() > 1 && !test.hasPosition) {
+        const auto& start = starts[(program.net.localId() - 1) % starts.size()];
+        const auto floor = level.world().raycast(start.pos + Vec3{0, 0, 50}, start.pos - Vec3{0, 0, 300}, true);
+        if (floor.found) {
+            player.pos = start.pos + Vec3{0, 0, 50 - 350 * floor.t};
+            previousPlayer = shown = player;
+            yaw = start.yaw;
+        }
+    }
     pitch = 0;
     bots.rise();
     refillAbilities();
@@ -208,6 +219,7 @@ void App::knifeSwing(const KnifeSwing& g, int which) {
         }
         return;
     }
+    if (program.net.active()) netPlayerShot({Bullet{knifeEye, knifeDir, {}}}, {c});
     knife.struck();
     scoreboard.kill(c);
     hitEffect(c, where, knifeDir, 1);

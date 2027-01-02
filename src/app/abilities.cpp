@@ -132,6 +132,7 @@ void App::throwKnives(const AbilityShot& s) {
         b.path.until = wall.found ? wall.t * kDaggerRange : kDaggerRange;
         const Hit hit = botsActive() && !(drill && drill->wait() > 0)
             ? bots.shoot(b.from, dir, b.path.until, damage, drawAlpha, &b.path, s.count > 1) : Hit{};
+        if (hit.found && program.net.active()) netPlayerShot({b}, {hit});
         scoreboard.shot(hit, std::exchange(isNew, false));
         const float reach = hit.found ? hit.dist : b.path.until;
         abilityView.flies(s.first + k + 1, b.from + dir * reach, !hit.found && wall.found);
