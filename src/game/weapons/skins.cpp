@@ -23,40 +23,141 @@ GameReader::GameReader(fs::path cache, const wchar_t* log) : cache_(std::move(ca
 
 GameReader::~GameReader() { stop(); }
 
-// only the extractor this app started
+// Only the extractor this app started. A waiting session normally exits on EOF.
 void GameReader::stop() {
+    if (send_) CloseHandle(std::exchange(send_, nullptr));
+    if (replies_) CloseHandle(std::exchange(replies_, nullptr));
     if (process_) {
-        TerminateProcess(process_, 1);
-        WaitForSingleObject(process_, 2000);  // until then it holds its files
-        CloseHandle(process_);
-        process_ = nullptr;
+        if (WaitForSingleObject(process_, 0) == WAIT_TIMEOUT) {
+            TerminateProcess(process_, 1);
+            WaitForSingleObject(process_, 2000);  // until then it holds its files
+        }
+        CloseHandle(std::exchange(process_, nullptr));
     }
+    pending_.clear();
+    begun_ = low_ = false;
+}
+
+void GameReader::background(bool low) {
+    if (!process_ || low_ == low) return;
+    if (SetPriorityClass(process_, low ? IDLE_PRIORITY_CLASS : BELOW_NORMAL_PRIORITY_CLASS)) low_ = low;
+}
+
+// Keep the package, shader and audio directories while browsing. Release them
+// after leaving the Collection and do not loop on a missing or old extractor.
+void GameReader::prepareSkins(bool inCollection, double time) {
+    if (running() || exe_.empty()) return;
+    if (send_ && WaitForSingleObject(process_, 0) != WAIT_TIMEOUT) stop();
+    if (!inCollection) {
+        attempted_ = false;
+        if (send_ && time - lastVisit_ >= 30) stop();
+        return;
+    }
+    lastVisit_ = time;
+    if (send_ || std::exchange(attempted_, true)) return;
+    MEMORYSTATUSEX m{};
+    m.dwLength = sizeof m;
+    if (GlobalMemoryStatusEx(&m) && m.ullAvailPhys < (1536ull << 20)) return;
+    const auto folder = cache_.u8string();
+    start({"skin-session", std::string(folder.begin(), folder.end())}, true);
 }
 
 bool GameReader::init(const std::vector<std::string>& args) {
-    if (process_ || exe_.empty()) return false;
+    if (running() || exe_.empty()) return false;
+    if (send_) {
+        if (args.size() == 4 && args[0] == "skin") {
+            const std::string line = args[2] + '\t' + args[3] + '\n';
+            DWORD sent = 0;
+            // One outstanding request, smaller than the empty input pipe.
+            if (line.size() <= 4096 && line.find_first_of("\r\n") == line.size() - 1
+                && WriteFile(send_, line.data(), DWORD(line.size()), &sent, nullptr) && sent == line.size()) {
+                pending_ = args;
+                begun_ = false;
+                lines_.clear();
+                result_ = 0;
+                SetPriorityClass(process_, NORMAL_PRIORITY_CLASS);
+                return true;
+            }
+        }
+        stop();
+    }
+    return start(args, false);
+}
+
+bool GameReader::start(const std::vector<std::string>& args, bool session) {
     std::wstring cmd = L"\"" + exe_.wstring() + L"\"";
     for (const auto& a : args) {
         if (a.find('"') != std::string::npos) return false;
         cmd += L" \"" + fs::path(std::u8string(a.begin(), a.end())).wstring() + L"\"";
     }
     SECURITY_ATTRIBUTES s{sizeof s, nullptr, TRUE};
-    HANDLE f = CreateFileW(log_.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &s, CREATE_ALWAYS, 0, nullptr);
+    const auto log = session ? cache_ / L"skin-session.log" : log_;
+    HANDLE f = CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &s, CREATE_ALWAYS, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;
     STARTUPINFOW si{};
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdOutput = si.hStdError = f;
+    HANDLE input = nullptr, output = nullptr;
+    // Never pass the parent's pipe ends to other readers.
+    const bool pipes = !session || (CreatePipe(&input, &send_, &s, 8192)
+        && SetHandleInformation(send_, HANDLE_FLAG_INHERIT, 0)
+        && CreatePipe(&replies_, &output, &s, 4096)
+        && SetHandleInformation(replies_, HANDLE_FLAG_INHERIT, 0));
+    if (session) {
+        si.hStdInput = input;
+        si.hStdOutput = output;
+    }
     PROCESS_INFORMATION pi{};
-    const BOOL ok = CreateProcessW(exe_.c_str(), cmd.data(), nullptr, nullptr, TRUE,
-        CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi);
+    const DWORD priority = !args.empty() && args.front() == "skin" ? NORMAL_PRIORITY_CLASS : BELOW_NORMAL_PRIORITY_CLASS;
+    const bool ok = pipes && CreateProcessW(exe_.c_str(), cmd.data(), nullptr, nullptr, TRUE,
+        CREATE_NO_WINDOW | priority, nullptr, nullptr, &si, &pi);
+    if (input) CloseHandle(input);
+    if (output) CloseHandle(output);
     CloseHandle(f);
-    if (!ok) return false;
+    if (!ok) {
+        stop();
+        return false;
+    }
     CloseHandle(pi.hThread);
     process_ = pi.hProcess;
-    lines_.clear();
-    result_ = 0;
+    low_ = false;
+    if (!session) {
+        lines_.clear();
+        result_ = 0;
+    }
     return true;
+}
+
+int GameReader::checkSession() {
+    if (pending_.empty()) return -1;
+    DWORD available = 0;
+    while (PeekNamedPipe(replies_, nullptr, 0, nullptr, &available, nullptr)) {
+        if (!available) {
+            if (WaitForSingleObject(process_, 0) != WAIT_TIMEOUT) break;
+            if (begun_) readLog();
+            return 0;
+        }
+        char message = 0;
+        DWORD got = 0;
+        if (!ReadFile(replies_, &message, 1, &got, nullptr) || !got) break;
+        if (message == 'R') continue;  // worker ready
+        if (message == 'B') { begun_ = true; continue; }
+        if (begun_ && (message == '1' || message == '2')) {
+            readLog();
+            pending_.clear();
+            SetPriorityClass(process_, BELOW_NORMAL_PRIORITY_CLASS);
+            if (message == '2') stop();
+            return result_ = message - '0';
+        }
+        break;
+    }
+    // A lost session, or an older reader that does not know this command.
+    // Retry once with the original command and its normal success checks.
+    const auto args = std::move(pending_);
+    stop();
+    if (start(args, false)) return 0;
+    return result_ = 2;
 }
 
 // The log file keeps the extractor's full messages. The screen shows the step and, from the detail, only game names and paths;
@@ -120,6 +221,7 @@ void GameReader::readLog() {
 }
 
 int GameReader::check() {
+    if (send_) return checkSession();
     if (!process_) return -1;
     readLog();
     if (WaitForSingleObject(process_, 0) == WAIT_TIMEOUT) return 0;

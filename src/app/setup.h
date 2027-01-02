@@ -27,6 +27,7 @@ public:
     bool finished() const;
     bool failed() const;  // nothing else is running, and something went wrong
     const std::optional<std::string>& blocked() const { return blocked_; }  // why nothing at all can be read: no key, no mappings, no VALORANT
+    const std::string& misnamedEnv() const { return misnamedEnv_; }  // when blocked: the .env file with another name, if there is one
     float progress() const;
     std::list<Job> jobs;
 private:
@@ -34,4 +35,5 @@ private:
     double checked_ = 0;
     bool opened_ = false;  // a reader already opened the packages of the game
     std::optional<std::string> blocked_;
+    std::string misnamedEnv_;
 };

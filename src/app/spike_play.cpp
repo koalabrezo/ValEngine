@@ -58,9 +58,15 @@ void App::letDefuse() {
 // after an ability. Chosen as the hands are taken, so a weapon that has to be read from the disk is ready by the time they are free.
 void App::pickStrongest() {
     const int best = loadout[0].empty() ? 1 : 0;
-    if (hand == best || loadout[size_t(best)].empty() || request.reading) return;
+    if (hand == best || loadout[size_t(best)].empty()) return;
     if (slotOf(wantedWeapon) == best) hand = best;
-    else use(loadout[size_t(best)], std::string(skinInUse[loadout[size_t(best)]]));
+    else {
+        const std::string& name = loadout[size_t(best)];
+        if (request.reading && !isCurrent(weaponFile(name))) return;
+        const std::string& color = skinInUse[name];
+        const Skin* skin = color.empty() ? nullptr : findSkin(name, color);
+        use(name, !request.reading || (skin && isCurrent(skinFile(dataFolder, *skin), "TRAt")) ? color : "");
+    }
     changeHand();
     weapon.store(sound);
 }

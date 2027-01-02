@@ -2,7 +2,9 @@
 #include "game/rhythm/auto_map.h"
 #include "game/rhythm/rhythm_game.h"
 #include "game/rhythm/spectrum.h"
+#include "own_temp.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -82,7 +84,7 @@ static void testCut() {
     verifies("the end gives way to a start after it", m.start == 20 && m.end == 0);
     m.endAt(6);
     verifies("and the start to an end before it", m.start == 0 && m.end == 6);
-    const auto file = std::filesystem::temp_directory_path() / "val_rhythm_cut" / "song.beatmap";
+    const auto file = ownTemp("val_rhythm_cut") / "song.beatmap";
     m.startAt(2.5);
     Beatmap r;
     std::string e;
@@ -90,7 +92,18 @@ static void testCut() {
     std::filesystem::remove_all(file.parent_path());
 }
 
+static void testSound() {
+    SoundTrack t;
+    const std::vector<float> s{1, 0, 1, 0, 0, 1, 0, 1};  // left and right, 48000 per second
+    verifies("a piece of sound goes to its time", addSound(t, .5, s.data(), 4, 2, 48000) && t.rate == 24000 && t.middle.size() == 12003
+        && t.middle[12000] == .5f && t.side[12000] == .5f && t.side[12001] == -.5f && t.middle[11999] == 0);
+    const size_t had = t.middle.size();
+    for (const double far : {kLongestSound, 1e7, 9e11, double(NAN)})
+        verifies("a time out of any song takes no memory", !addSound(t, far, s.data(), 4, 2, 48000) && t.middle.size() == had);
+}
+
 int main() {
+    testSound();
     testAutoMap();
     testCut();
     Beatmap m;
@@ -105,7 +118,7 @@ int main() {
     verifies("orbs stay in time order", m.orbs[0].time == 2 && m.orbs[3].time == 8);
     verifies("snap to half beats", std::fabs(m.snap(2.13) - 2.25) < 1e-9 && std::fabs(m.snap(2.12) - 2) < 1e-9);
 
-    const auto folder = std::filesystem::temp_directory_path() / "val_rhythm_tests";
+    const auto folder = ownTemp("val_rhythm_tests");
     const auto file = folder / "song.beatmap";
     Beatmap r;
     std::string e;
@@ -121,6 +134,18 @@ int main() {
         writes((std::string("VALBEAT1\nvideo ") + away + "\n").c_str());
         verifies("a video of another computer is only looked for beside the beatmap", loadBeatmap(file, r, e) && r.video == folder / "clip.mp4");
     }
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "VALBEAT1\n";
+        for (int i = 50000; i > 0; i--) out << "tap " << i / 2 << (i % 2 ? " 0.25" : " 0.75") << " 0.5\n";  // two at each time
+    }
+    const auto from = std::chrono::steady_clock::now();
+    const bool read = loadBeatmap(file, r, e);
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
+    std::printf("     50000 orbs in %.2f s\n", took);
+    verifies("a long file opens at once", read && r.orbs.size() == 50000 && took < 2);
+    verifies("   in time order, and the ones together as they were", std::is_sorted(r.orbs.begin(), r.orbs.end(), [](const Orb& a, const Orb& b) { return a.time < b.time; })
+        && r.orbs[1].time == 1 && r.orbs[1].x == .25f && r.orbs[2].x == .75f && r.orbs[1].id != r.orbs[2].id);
     std::filesystem::remove_all(folder);
     verifies("refuses another file", !loadBeatmap(file, r, e) && !e.empty());
 

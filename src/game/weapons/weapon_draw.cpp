@@ -855,7 +855,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
             effect(names::kSight);
         } else if (n == names::kSightClose) {
             fx_.turnOff(names::kSightOpen);
-            fx_.turnOff(names::kSight);
+            fx_.erase(names::kSight);  // the sight of the game stops it with ForceKill: nothing of it stays on the released weapon
             effect(n);
         } else {
             if (num().knife.exists) fx_.destroy(names::kInspect);

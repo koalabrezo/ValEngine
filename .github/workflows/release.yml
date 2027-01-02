@@ -14,6 +14,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # check_clean.ps1 also looks at the history
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x

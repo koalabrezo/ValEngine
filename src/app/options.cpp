@@ -33,6 +33,14 @@ namespace {
         t.time = number("VAL_TIME", 3);
         t.limit = 180 + 2 * t.time;
         t.fixedStep = number("VAL_DT");
+        if (const std::string polling = env("VAL_POLLING"); !polling.empty()) {
+            t.polling = std::clamp(std::atof(polling.c_str()), 0., 60.);
+            t.pollsAsBefore = polling.find("before") != std::string::npos;
+        }
+        if (t.polling > 0) {
+            t.visible = true;
+            t.fixedStep = 0;
+        }
         t.volume = t.visible ? float(number("VAL_VOLUME")) : 0;
         if (const std::string eye = env("VAL_EYE"); !eye.empty()) {
             float yaw = 0, tilt = 0;

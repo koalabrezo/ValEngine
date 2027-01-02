@@ -10,30 +10,62 @@ namespace {
     constexpr float kRad = .0174532925f;
 }
 
-void App::readKeys() {
-    if (playing() && !test.on && !ui.shopOpen) {
+void App::holdCursor() {
+    if (!playing() || ui.shopOpen || (test.on && !pollsMouse())) cursor.release(window);
+    else if (!test.pollsAsBefore) cursor.hold(window);
+    else {
         RECT r;
         GetClientRect(window, &r);
         MapWindowPoints(window, nullptr, reinterpret_cast<POINT*>(&r), 2);
         ClipCursor(&r);
-    } else if (!ui.unattended) ClipCursor(nullptr);
+    }
+}
 
-    mouseX = std::exchange(ui.mouseX, 0);
-    mouseY = std::exchange(ui.mouseY, 0);
-    if (test.on) mouseX = mouseY = 0;
+// Each question goes to Windows, so only what some action uses is asked, unless any key may be the one: a mod may ask for all of them.
+void App::lookAtKeys() {
+    pressed = {};
+    if ((test.on && !pollsMouse()) || !ui.focused) return;
+    const auto look = [&](int q) { pressed[size_t(q)] = (GetAsyncKeyState(q) & 0x8000) != 0; };
+    if (editor || ui.captureAction >= 0 || !mods.live.empty() || test.pollsAsBefore) {
+        for (int q = 1; q < 255; q++) look(q);
+        return;
+    }
+    for (const auto& keys : settings.keys.t)
+        for (const int q : keys)
+            if (q > 0 && q < 255) look(q);
+    for (const int q : {VK_F6, VK_LBUTTON, VK_RBUTTON}) look(q);  // drillKeys, and the rest after choosing a key
+}
+
+void App::readKeys() {
+    holdCursor();
+    mouseX = std::exchange(ui.mouse.x, 0);
+    mouseY = std::exchange(ui.mouse.y, 0);
+    if (test.on && !pollsMouse()) mouseX = mouseY = 0;
     if (elapsed() > 2) {
         if (test.mouse) mouseX = std::exchange(test.mouse, 0);
         if (test.mouseDown) mouseY = std::exchange(test.mouseDown, 0);
     }
-    const bool typing = ui.shopOpen && ImGui::GetIO().WantTextInput;
+    const bool chatActive = chatOpen && chatShows() && !ui.menuOpen && !ui.shopOpen;
+    if (!chatActive) {
+        chatOpen = false;
+        chatDraft.clear();
+        chatCommands.resetHistoryCursor();
+        ui.chatChars.clear();
+        ui.chatKeys.clear();
+    }
+    ui.chatTyping = chatActive;
+    if (chatActive) {
+        mouseX = mouseY = 0;
+        stepChatInput();
+    }
+    const bool typing = chatOpen || (ui.shopOpen && ImGui::GetIO().WantTextInput);
     const bool isOpen = ui.shopOpen || ui.menuOpen;
     if (isOpen && !windowWasOpen) {
         ImGui::GetIO().ClearInputKeys();
         ImGui::GetIO().ClearInputMouse();
     }
     windowWasOpen = isOpen;
-    for (int q = 1; q < 255; q++)
-        pressed[size_t(q)] = !test.on && ui.focused && (GetAsyncKeyState(q) & 0x8000) != 0;
+    lookAtKeys();
     for (int q = 0; q < 2; q++) {
         const long turns = std::exchange(ui.wheel[q], 0);
         // with the chat open the wheel is only its own
@@ -43,19 +75,34 @@ void App::readKeys() {
     }
     for (const FakeKey& q : test.keys)
         if (elapsed() >= q.from && elapsed() < q.until) pressed[size_t(q.k)] = true;
+    if (!pressed[size_t(ui.chatWaits)]) ui.chatWaits = 0;
+    for (size_t q = 0; q < pressed.size(); q++) typed[q] = pressed[q] && (chatOpen || typed[q]);
     valid = held = clicked = {};
     for (size_t q = 0; q < kActionCount; q++) {
-        bool turned = false;
+        bool turned = false, fresh = false;
         for (int tc : settings.keys.t[q])
-            if (tc && pressed[size_t(tc)]) (isWheel(tc) ? turned : held[q]) = true;
+            if (tc && pressed[size_t(tc)]) {
+                (isWheel(tc) ? turned : held[q]) = true;
+                if (isWheel(tc) || !wasPressed[size_t(tc)]) fresh = true;
+            }
         valid[q] = held[q] || turned;
         // with the buy menu open the player still walks, as in the game; the mouse and the other keys are of the menu
         const bool moves = q <= ActWalk || q == ActShop;
         if (typing || ui.menuOpen || (ui.shopOpen && !moves)) valid[q] = held[q] = false;
-        clicked[q] = valid[q] && (turned || !wasValid[q]);
+        clicked[q] = valid[q] && (turned || fresh);
     }
-    wasValid = valid;
-    if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
+    wasPressed = pressed;
+    if (!chatActive && clicked[ActChat] && chatShows()) {
+        chatOpen = true;
+        chatDraft.clear();
+        chatCommands.resetHistoryCursor();
+        ui.chatChars.clear();
+        ui.chatKeys.clear();
+        ui.chatTyping = true;
+        ui.chatWaits = 0;
+        for (const int k : settings.keys.t[ActChat])
+            if (k > 0 && k < 255 && pressed[size_t(k)]) ui.chatWaits = k;
+    }
     modKeys();
     if (pressed[VK_LBUTTON] || pressed[VK_RBUTTON]) ui.captureRest = ui.captureRest ? 3 : 0;
     else if (ui.captureRest) ui.captureRest--;
@@ -63,15 +110,24 @@ void App::readKeys() {
     if (!ui.menuOpen && hasWeapons && clicked[ActShop]) ui.shopOpen = !ui.shopOpen && !editor && mayBuy();
 }
 
-// Choosing a key in the menu: waits for everything to be released and takes the first.
+// Choosing a key in the menu: ignores keys already held when capture starts and takes the first newly pressed key.
 void App::captureKey() {
+    if (!ui.menuOpen) {
+        ui.captureAction = -1;
+        return;
+    }
+    if (!ui.captureReleased) {
+        captureHeld = pressed;
+        ui.captureReleased = true;
+        return;
+    }
     int which = 0;
-    for (int q = 1; q < kKeyCount; q++)
-        if (pressed[size_t(q)] && q != VK_SHIFT && q != VK_CONTROL && q != VK_MENU && q != VK_ESCAPE && !which)
+    for (int q = 1; q < kKeyCount; q++) {
+        if (!pressed[size_t(q)]) captureHeld[size_t(q)] = false;
+        else if (!captureHeld[size_t(q)] && q != VK_SHIFT && q != VK_CONTROL && q != VK_MENU && q != VK_ESCAPE && !which)
             which = q;
-    if (!ui.menuOpen) ui.captureAction = -1;
-    else if (!ui.captureReleased) ui.captureReleased = !which;
-    else if (which) {
+    }
+    if (which) {
         if (ui.captureAction < kActionCount) settings.keys.bind(ui.captureAction, ui.captureSlot, which);
         else if (const ModFile* f = modFile(mods.open))  // of a mod
             if (const ModOption* o = f->option(mods.keyOf)) setMod(*f, *o, float(which));
@@ -92,20 +148,27 @@ Command App::handsCommand() {
     slowly = c.walk = walks.step(valid[ActWalk], settings.toggleWalk > 0);
     c.crouch = crouches.step(valid[ActCrouch], settings.toggleCrouch > 0);
     if (clicked[ActJump] && alive) jumpRequested = true;
-    if (hasWeapons && !request.reading && alive && defuse.since < 0 && !(usesAbilities() && abilities->blocksWeapons())) {
+    if (hasWeapons && alive && defuse.since < 0 && !(usesAbilities() && abilities->blocksWeapons())) {
+        const auto equip = [&](int slot) {
+            const std::string& name = loadout[size_t(slot)];
+            if (name.empty() || (request.reading && !isCurrent(weaponFile(name)))) return;
+            const std::string& color = skinInUse[name];
+            const Skin* skin = color.empty() ? nullptr : findSkin(name, color);
+            use(name, !request.reading || (skin && isCurrent(skinFile(dataFolder, *skin), "TRAt")) ? color : "");
+        };
         const int turn = int(clicked[ActNextWeapon]) - int(clicked[ActPreviousWeapon]), wanted = turn
             ? slotAfter(hand, turn, settings.cycleWraps > 0, {!loadout[0].empty(), !loadout[1].empty(), true}) : -1;
         for (int q = 0; q < 2; q++)
             if ((clicked[size_t(ActPrimary + q)] || wanted == q) && hand != q) {
-                use(loadout[size_t(q)], skinInUse[loadout[size_t(q)]]);
+                equip(q);
                 break;
             }
         if (clicked[ActMelee] || wanted == 2) hand = 2;
-        else if (clicked[ActLastWeapon]) {
+        else if (clicked[ActLastWeapon] && !returnsToUltimate()) {
             // with an ability in the hands, the last weapon is the one that was there before it
             const int last = usesAbilities() && abilityTook ? abilityHand : lastHand;
             if (last == 2) hand = 2;
-            else if (last != hand && !loadout[size_t(last)].empty()) use(loadout[size_t(last)], skinInUse[loadout[size_t(last)]]);
+            else if (last != hand && !loadout[size_t(last)].empty()) equip(last);
         }
     }
     return c;

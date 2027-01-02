@@ -20,7 +20,12 @@ static partial class KillBanners {
         public bool Outside => Vis == "Collapsed";
         public bool Vanishes => Vis is "Collapsed" or "Hidden";
         public float? LFixed, AFixed;
-        public int Step = -1;
+        public bool Measured;
+        public bool Moved = true;
+        public M LocalMatrix;
+        public List<(Part Child, float X, float Y, float L, float A)>? Layout;
+        public Context? Retained;
+        public Part? Sprite;
         public (float L, float A) Measure;
         public Animated? Fx;
         public Frames? Roll;
@@ -101,6 +106,7 @@ static partial class KillBanners {
                             if (Packages.File(e["Value"]) is {} fb) p.Roll.States[(string)e["Key"]!] = fb;
                         var im = p.Names["FrameImage"];
                         im.Tex = null;
+                        im.Sprite = p;
                         if (V("ColorTint") is {} c) im.Color = Color(c);
                         if (V("SizeOverride") is {} t && (N(t["X"]) != 0 || N(t["Y"]) != 0)) {
                             var s = p.Names["AlternateSizer"];
@@ -167,12 +173,13 @@ static partial class KillBanners {
     }
 
     // ---- size and place of each part, as Slate does
-    [ThreadStatic] static int step;  // the size of each part is valid for one step of the animation
-
+    // The panel tree, visibility and the layout slots are fixed once Play has
+    // attached its extras and pins. Tracks move the rendered part inside its
+    // slot, change its opacity or change its tint, never its desired size.
     static (float L, float A) Wanted(Part p) {
-        if (p.Step != step) {
+        if (!p.Measured) {
             p.Measure = TakeMeasure(p);
-            p.Step = step;
+            p.Measured = true;
         }
         return p.Measure;
     }
@@ -259,6 +266,7 @@ static partial class KillBanners {
         public float RollStart;
         public int Since;
         public List<float[]> V = [];
+        public List<(float, float[])> Keys = [];
     }
 
     sealed class Context {
@@ -274,18 +282,29 @@ static partial class KillBanners {
             exits(p, m, l, a, op, c);
             return;
         }
-        if (p.Fx != null) c = new() { Fx = p.Fx };
+        if (p.Fx != null) c = p.Retained ??= new() { Fx = p.Fx };
         if (p.Type == "RetainerBox" && c != null) {
-            c = new() { Op = op, Fx = c.Fx, Inv = m.Turns ? M.I : new M(1f / Math.Max(l, 1e-3f), 0, 0, 1f / Math.Max(a, 1e-3f), 0,
-                0).Times(m.Inverse()) };
+            c = p.Retained ??= new() { Fx = c.Fx };
+            c.Op = op;
+            c.Inv = m.Turns ? M.I : new M(1f / Math.Max(l, 1e-3f), 0, 0, 1f / Math.Max(a, 1e-3f), 0, 0).Times(m.Inverse());
             op = 1;
         }
-        void Um(Part f, float x, float y, float fl, float fa) => Draw(f, m.Times(Local(f, x, y, fl, fa)), fl, fa, op, c, exits);
+        if (p.Layout == null) Arrange(p, l, a);
+        foreach (var (child, x, y, width, height) in p.Layout!) {
+            if (child.Moved) {
+                child.LocalMatrix = Local(child, x, y, width, height);
+                child.Moved = false;
+            }
+            Draw(child, m.Times(child.LocalMatrix), width, height, op, c, exits);
+        }
+    }
+
+    static void Arrange(Part p, float l, float a) {
+        p.Layout = new(p.Children.Count);
         var box = p.Type is "HorizontalBox" or "VerticalBox";
         var lying = p.Type == "HorizontalBox";
         float runs = 0, leftover = 0, weights = 0;
         if (box) {
-            var q = Wanted(p);
             leftover = lying ? l : a;
             foreach (var (f, s) in p.Children)
                 if (!f.Outside) {
@@ -302,7 +321,7 @@ static partial class KillBanners {
             var g = s;
             if (p.Type == "CanvasPanel") {
                 var t = Screen(f, s);
-                Um(f, s.X0 * l + s.X - s.Ax * t.L, s.Y0 * a + s.Y - s.Ay * t.A, t.L, t.A);
+                p.Layout.Add((f, s.X0 * l + s.X - s.Ax * t.L, s.Y0 * a + s.Y - s.Ay * t.A, t.L, t.A));
                 continue;
             }
             float x = g.E, y = g.C, dl = l - g.E - g.D, da = a - g.C - g.B;
@@ -324,7 +343,7 @@ static partial class KillBanners {
             var fa = v == 3 ? da : Math.Min(q.A, da);
             if (h is 1 or 2) x += (dl - fl) * h / 2;
             if (v is 1 or 2) y += (da - fa) * v / 2;
-            Um(f, x, y, fl, fa);
+            p.Layout.Add((f, x, y, fl, fa));
         }
     }
 }

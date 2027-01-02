@@ -10,6 +10,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # check_clean.ps1 also looks at the history
       - name: No key and nothing of the game
         shell: powershell
         run: tools/check_clean.ps1

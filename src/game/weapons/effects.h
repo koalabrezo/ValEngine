@@ -305,6 +305,7 @@ public:
     void turnOff(const std::string& action);  // stops emitting; what is already in the air finishes
     void turnOff(int rider);  // the same, for what was released with that number
     void destroy(const std::string& action) { std::erase_if(living_, [&](const Alive& v) { return v.place->action.starts_with(action); }); }
+    void erase(const std::string& action) { std::erase_if(living_, [&](const Alive& v) { return v.place->action == action; }); }  // only this one
     bool has(const std::string& action) const;  // whether some effect of the action is still emitting
     void finishUp(const std::string& action);  // the animation ended by itself: what repeats endlessly stops; the rest runs to its end
     void step(float dt, int state, const WhereIs& where, const Matrix& camera);

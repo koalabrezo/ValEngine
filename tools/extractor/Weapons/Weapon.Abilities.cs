@@ -590,11 +590,11 @@ sealed partial class Weapon {
         w.Write(set.Posts?.Length ?? 0);
         foreach (var post in set.Posts ?? []) WritePost(w, post);
         var tmp = output + ".partial";
-        using (var o = new BinaryWriter(File.Create(tmp))) {
+        using (var o = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             o.Write("TRJ7"u8);
             Map.WriteMaterials(o, mats.Textures, allReady);
             Paints.Write(o, paints);
-            o.Write(body.ToArray());
+            body.WriteTo(o.BaseStream);
         }
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{k}: {n}");

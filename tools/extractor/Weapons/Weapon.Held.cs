@@ -110,17 +110,30 @@ sealed partial class Weapon {
         return r;
     }
 
+    // The arms' bone of the same name. Only Skeleton and Root exist in both, and no animation moves those in the arms.
+    Model? armsOfCopy;
+    Pose? OfArms(string bone) {
+        var a = armsOfCopy ??= Open("/Game/Characters/Wushu/S0/1P/Models/FP_Wushu_S0_Skelmesh");
+        var k = Array.FindIndex(a.Bones, b => b.Equals(bone, StringComparison.OrdinalIgnoreCase));
+        return k < 0 ? null : a.Base[k];
+    }
+
+    static bool Near(Pose a, Pose b) => MathF.Abs(Quaternion.Dot(a.R, b.R)) >= .9999f && (a.T - b.T).Length() <= .05f;
+
     // The animation program of a knife can leave bones out of the branches it animates: those keep the model's own pose. It is
-    // what turns the kunai of Kuronami a quarter turn in the hand.
-    Pose[][] Masked(Pose[][] q, bool additive, Model m, string? graph) {
+    // what turns the kunai of Kuronami a quarter turn in the hand. The other weapons, which are parts attached to the arms, copy the
+    // arms' bone of the same name instead (CopyPoseFromMesh): without it, the Arcane gauntlets left the shoulder turned away.
+    Pose[][] Masked(Pose[][] q, bool additive, Model m, string? graph, bool onArms = false) {
         if (graph == null) return q;
         var w = new Graph(game, graph).Weights(m.Bones, m.Parents);
         if (w.All(x => x == 1) || w.All(x => x == 0)) return q;
+        var still = m.Base.Select((b, i) => onArms && w[i] <= 0 && OfArms(m.Bones[i]) is {} o && !Near(o, b) ? o : b).ToArray();
+        for (var i = 0; i < w.Length; i++)
+            if (still[i] != m.Base[i]) Log.Step("Bone copied from the arms", $"{m.Name}: {m.Bones[i]}");
         var r = q.Select(f => f.Select((p, i) => w[i] > 0 ? p : additive ? new(Quaternion.Identity, Vector3.Zero, Vector3.Zero)
-            : m.Base[i]).ToArray()).ToArray();
+            : still[i]).ToArray()).ToArray();
         if (!additive && q.Length > 0)
-            foreach (var i in Enumerable.Range(0, w.Length).Where(i => w[i] <= 0
-                && (MathF.Abs(Quaternion.Dot(q[0][i].R, m.Base[i].R)) < .9999f || (q[0][i].T - m.Base[i].T).Length() > .05f)))
+            foreach (var i in Enumerable.Range(0, w.Length).Where(i => w[i] <= 0 && !Near(q[0][i], still[i])))
                 Log.Step("Bone the program does not animate", $"{m.Name}: {m.Bones[i]}");
         return r;
     }
@@ -158,14 +171,14 @@ sealed partial class Weapon {
             static bool Local(UAnimSequence a) => a.AdditiveAnimType == EAdditiveAnimationType.AAT_LocalSpaceBase;
             if (idle != null) {
                 var (q, ad, dur) = Animate(idle, o.M);
-                Anim(Names.Idle, Masked(q, ad, o.M, o.Graph), ad, Local(idle), dur, 0, 0, 0);
+                Anim(Names.Idle, Masked(q, ad, o.M, o.Graph, true), ad, Local(idle), dur, 0, 0, 0);
             }
             foreach (var (name, mo, pace) in o.Plays) {
                 var (q, ad, dur, back) = Assemble(mo, o.M, name.StartsWith(Names.Inspect));
                 float Blend(string field) => Montage(game.LoadPackage(mo))?.GetOrDefault<FStructFallback>(field)
                     ?.GetOrDefault("BlendTime", .25f) ?? .25f;
-                Anim(name, Masked(q, ad, o.M, o.Graph), ad, Sequence(mo) is {} s && Local(s), dur / pace, back < 0 ? back : back / pace, Blend("BlendIn"),
-                    Blend("BlendOut"));
+                Anim(name, Masked(q, ad, o.M, o.Graph, true), ad, Sequence(mo) is {} s && Local(s), dur / pace,
+                    back < 0 ? back : back / pace, Blend("BlendIn"), Blend("BlendOut"));
             }
             Log.Step("Other weapon", $"{o.Slot} {o.M.Name} at {o.Point}{(o.Follows ? ", follows the main one" : "")}");
         }

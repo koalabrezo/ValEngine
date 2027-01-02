@@ -61,6 +61,9 @@ struct TestOptions {
     bool refresh = false;  // reads again what is of an older version
     std::string updateFrom;  // where the new versions are, instead of GitHub: http://127.0.0.1:<port>
     bool update = false;  // presses the update button at 2 s
+    double polling = 0;  // above 0: seconds of each run of PollingRun
+    bool pollsAsBefore = false;  // with the cursor free and every key read, to compare
+    bool pollsUnbuffered = false;  // this run of PollingRun reads the mouse one message at a time, to compare
     double shotAt = 2.8;
     double dieAt = 0;  // VAL_DIE: the player falls at this second, and stays there
     std::vector<std::string> hear;  // where the steps come from, one after the other

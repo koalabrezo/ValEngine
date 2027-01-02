@@ -257,28 +257,41 @@ std::vector<int> Ways::route(int from, int to, float most, bool sound) const {
 }
 
 std::vector<Vec3> Ways::walk(const World& world, const Vec3& from, const Vec3& to, float most) const {
-    constexpr size_t kAhead = 14;
-    const std::vector<int> all = route(nearest(from), nearest(to), most);
+    Walk w = begin(from, to, most);
     std::vector<Vec3> r;
-    if (all.empty()) return r;
-    r.push_back(at(all[0]));
-    for (size_t i = 0; i + 1 < all.size();) {
-        size_t next = i + 1;
-        if (!between(all[i], all[next])) {
-            size_t last = next;  // as far as one walks without a portal or a rope
-            while (last + 1 < all.size() && last - i < kAhead && !between(all[last], all[last + 1])) last++;
-            // farther each time while it is straight, and then back by halves: each try walks the whole way again
-            for (size_t step = 1, grows = 1; step;) {
-                const size_t to = std::min(last, next + step);
-                const bool goes = to > next && straight(world, at(all[i]), at(all[to])) && !meetsPortal(at(all[i]), at(all[to]));
-                if (goes) next = to;
-                else grows = 0;
-                step = goes && grows ? step * 2 : step / 2;
-            }
-        }
-        r.push_back(at(all[i = next]));
-    }
+    if (w.points.empty()) return r;
+    r.push_back(at(w.points[0]));
+    while (!w.whole())
+        if (look(world, w)) r.push_back(at(w.points[w.corner]));
     return r;
+}
+
+bool Ways::look(const World& world, Walk& w) const {
+    constexpr size_t kAhead = 14;
+    const std::vector<int>& all = w.points;
+    if (w.whole()) return false;
+    const size_t i = w.corner;
+    if (!w.step) {
+        w.next = w.last = i + 1;
+        if (!between(all[i], all[w.next])) {
+            // as far as one walks without a portal or a rope
+            while (w.last + 1 < all.size() && w.last - i < kAhead && !between(all[w.last], all[w.last + 1])) w.last++;
+            w.step = 1;
+            w.grows = true;
+        }
+    }
+    // farther each time while it is straight, and then back by halves: each try walks the whole way again, so only one of them at a time
+    for (bool tried = false; w.step && !tried;) {
+        const size_t to = std::min(w.last, w.next + w.step);
+        tried = to > w.next;
+        const bool goes = tried && straight(world, at(all[i]), at(all[to])) && !meetsPortal(at(all[i]), at(all[to]));
+        if (goes) w.next = to;
+        else w.grows = false;
+        w.step = goes && w.grows ? w.step * 2 : w.step / 2;
+    }
+    if (w.step) return false;
+    w.corner = w.next;
+    return true;
 }
 
 float Ways::detour(const World& world, const Vec3& ear, const Vec3& sound) const {

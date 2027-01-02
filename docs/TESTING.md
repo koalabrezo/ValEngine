@@ -75,6 +75,7 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_REFRESH` | `1` reads again the old files of `build/data`, which the tests leave alone |
 | `VAL_CLICKS` | mouse over the menus: `button from until x0 y0 x1 y1 ...`. Button `2` is the wheel: `2 from until x y notches alt`. `menu.txt` has the sounds asked for, by their number in `HudArt::Sounds`, and how loud they got. What is chosen is kept in `settings.ini`, in the folder of the results |
 | `VAL_MATCH`, `VAL_KILLS` | match state (`m` MVP, `u` last kill, `l` kills loop from 1 to 5, other: started) and kills, for skins that react |
+| `VAL_POLLING` | `10`: seconds of each run of the game with a mouse that moves, see "Mouse of 8000 Hz". Shows the window and **moves the cursor** |
 | `VAL_HEAR` | `ahead right behind left above below turn`: the step of a bot five meters away, from each side in turn, always the same one; in `turn` the head goes around once while it sounds. `hear.wav` has the left and right output, at full volume and without letting it out, and `hear.txt` the second of each step and whether HRTF worked. Without `VAL_DT` |
 | `VAL_VOLUMES` | `<sound effects> <voice-over>`, from 0 to 1, on top of `VAL_VOLUME` |
 | `VAL_HRTF`, `VAL_SPEAKERS` | `1` turns the HRTF on; `1` is mono |
@@ -87,6 +88,37 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_TRACE` | pose of every frame in `trace.txt` |
 
 `chat.txt`, in the folder of the results, has what the chat said.
+
+## Mouse of 8000 Hz
+
+`raw_mouse` in the automatic tests checks the sums without any mouse. For the whole way through Windows there is `build/Release/polling_probe.exe`,
+which reads with the code of the game, with the buffer off, on, and changing in every frame, and with the cursor free, as in the menus, and held, as while
+playing:
+
+```powershell
+build/Release/polling_probe.exe 500 3        # at 500 FPS, 3 s each: sends known counts at 1000, 2000, 4000 and 8000 Hz
+build/Release/polling_probe.exe real 500 10  # sends nothing: reads the mouse that is moved by hand
+```
+
+It opens a small window, needs it in front and **moves the cursor** inside it, so only run it when nobody is using the computer. It stops as soon as
+another window comes to the front, and never clicks. Each line has the counts sent and received, which must be the same, and the milliseconds that reading took in
+each frame. Off is how the game read the mouse before; only the tests can turn it off. What it sends is made by Windows, without USB or a driver: it proves that no
+count is lost, not how a real mouse of 8000 Hz feels or what it costs. For that, use `real` with one, and the FPS in the game while it moves.
+`moves to the window per frame` are the messages of the cursor: with it held they must be close to 0.
+
+The game itself, with nobody using the computer:
+
+```powershell
+$env:VAL_POLLING = '10'; $env:VAL_FULLSCREEN = '1'
+powershell -ExecutionPolicy Bypass -File tools/dev.ps1 run Ascent <folder> 500
+```
+
+Eight runs of 10 s: 0 (no mouse), 1000, 4000 and 8000 Hz, each with the buffer off and on. It opens in front, or waits 15 s for a click on
+it, moves the view to one side and back, at the same pace whatever the rate, never clicks, and ends by itself or as soon as another window comes to the
+front. `measurement.txt` has for each run the mean FPS, the FPS of the slowest 1% and .1% of the frames, the longest frame, and the milliseconds per frame of
+the messages with the mouse (`input_ms`) and of the cursor and the keys (`keys_ms`). `VAL_POLLING="10 before"` leaves the cursor free and asks for every
+key, as the game did before, to compare the two with the same program. It uses the standard settings, not the ones of the person: the FPS limit is the
+number after the folder (`0`: none), and the other variables change the rest. To repeat, compare runs of the same place and limit, with no build going on.
 
 ## Study commands
 
