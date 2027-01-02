@@ -1,6 +1,7 @@
 // Plays sounds with XAudio2: each event adds several voices, and each voice rolls a variation without repeating the last.
 #pragma once
 #include "engine/audio/direction.h"
+#include "engine/audio/muffle.h"
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -36,14 +37,6 @@ struct SoundEvent {
     float goes = 0;  // seconds it takes to go when it is stopped; 0: an instant
     int most = 0;  // how many voices at once, and the oldest leaves; 0: any
 };
-
-// What the air and the walls take from a sound: two low passes and a high shelf. Hz and dB; from kClear up nothing is taken.
-struct Muffle {
-    static constexpr float kClear = 18000;
-    float dull = kClear, low = kClear, high = kClear, gain = 0;
-    bool clear() const { return dull >= kClear && low >= kClear && (high >= kClear || gain > -.1f); }
-};
-std::vector<short> muffled(const Variation& s, const Muffle& m);
 
 class Sound {
 public:

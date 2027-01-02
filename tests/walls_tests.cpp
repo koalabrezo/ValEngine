@@ -6,11 +6,13 @@
 #include "game/maps/portals.h"
 #include "game/player/footsteps.h"
 #include "game/weapons/penetration.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <random>
 #include <string>
+#include <vector>
 
 static int failures = 0;
 
@@ -551,6 +553,67 @@ static void loose() {
     verifies("it went", at(w), 799, 801);
 }
 
+// What is left out of a cell, with doors and with all that only stops some. A world with only two triangles has next to nothing to leave out, so
+// what all of those find is what the whole has to find.
+static void pieces() {
+    std::mt19937 rng(3);
+    const auto u = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+    World whole;
+    std::vector<World> each(200);
+    constexpr int kParts = 3;
+    for (size_t i = 0; i < each.size(); i++) {
+        const Vec3 p{u(-500, 500), u(-500, 500), u(-900, 900)};
+        const auto near1 = [&] { return p + Vec3{u(-150, 150), u(-150, 150), u(-150, 150)}; };
+        const Vec3 a = near1(), b = near1(), c = near1(), d = near1();
+        const int who = int(rng() % 3), part = i % 4 ? -1 : int(rng() % kParts);
+        for (World* w : {&whole, &each[i]}) w->add(a, b, c, who, int(i) + 1, part), w->add(a, c, d, who, int(i) + 1, part);
+    }
+    const auto all = [&](auto f) { f(whole), std::for_each(each.begin(), each.end(), f); };
+    all([](World& w) {
+        w.partReaches(0, {300, 0, 0});
+        w.partTurns(2, {100, 50, 0});
+        w.prepare();
+    });
+    int rays = 0, grounds = 0, rayHits = 0, groundHits = 0;
+    for (int round = 0; round < 4; round++) {
+        // up and down it goes farther than anybody was told before prepare
+        all([&](World& w) {
+            w.movePart(0, {100.f * float(round), 0, 0}, false);
+            w.movePart(1, {0, 0, -700.f * float(round)}, round == 2);
+            w.movePart(2, {}, false, .5f * float(round));
+        });
+        for (int k = 0; k < 400; k++) {
+            const Vec3 from{u(-600, 600), u(-600, 600), u(-1500, 1000)}, until = k % 3 ? Vec3{u(-600, 600), u(-600, 600), u(-1500, 1000)} : from - Vec3{0, 0, u(50, 900)};
+            const bool invisible = k % 2;
+            RayHit nearest;
+            GroundContact deepest;
+            for (const World& w : each) {
+                if (const RayHit h = w.raycast(from, until, invisible); h.found && (!nearest.found || h.t < nearest.t)) nearest = h;
+                if (const GroundContact g = w.deeper(from, 42, 180); g.background > deepest.background) deepest = g;
+            }
+            const RayHit h = whole.raycast(from, until, invisible);
+            const GroundContact g = whole.deeper(from, 42, 180);
+            rays += h.found != nearest.found || h.t != nearest.t || h.surface != nearest.surface || h.part != nearest.part;
+            grounds += g.found != deepest.found || std::fabs(g.background - deepest.background) > .011f;  // two at the same place are one
+            rayHits += h.found;
+            groundHits += g.found;
+        }
+    }
+    verifies("a ray finds the same as piece by piece", float(rays), 0, 0);
+    verifies("   and it found something many times", float(rayHits), 400, 1600);
+    verifies("so does a body", float(grounds), 0, 0);
+    verifies("   and it too", float(groundHits), 200, 1600);
+    for (int who = 0; who < 3; who++) {
+        World w;
+        w.add(Box{{100, -200, 0}, {120, 200, 300}}, who);
+        w.prepare();
+        const std::string of = who == 0 ? "a wall" : who == 1 ? "one only for the player" : "one only for bullets and sight";
+        verifies((of + ": a bullet stops").c_str(), float(w.raycast({0, 0, 100}, {300, 0, 100}).found), who != 1, who != 1);
+        verifies("   and so does what the player does", float(w.raycast({0, 0, 100}, {300, 0, 100}, true).found), who != 2, who != 2);
+        verifies("   and a body", float(w.deeper({80, 0, 50}, 42, 180).found), who != 2, who != 2);
+    }
+}
+
 // A window of glass, one of the same glass painted on a wall, and a simple pane, whose collision is cut along the other diagonal.
 static void glass() {
     constexpr int kGlass = 8;
@@ -671,6 +734,7 @@ static void byPlace() {
 }
 
 int main() {
+    pieces();
     loose();
     byPlace();
     walls();

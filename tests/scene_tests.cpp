@@ -1,4 +1,5 @@
 #include "engine/render/occlusion.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -20,6 +21,89 @@ static std::vector<Vec3> sheet(const TurnedBox& b) {
 }
 
 static TurnedBox upright(const Vec3& center, float x, float y, float z) { return {center, {{x, 0, 0}, {0, y, 0}, {0, 0, z}}}; }
+
+// The same as Occlusion in the simplest way: every triangle and every point, one after the other.
+static std::vector<char> plainly(const float vp[16], const Vec3& eye, float width, const std::vector<std::vector<Vec3>>& pieces,
+    const std::vector<TurnedBox>& boxes) {
+    constexpr int kWide = 256, kHigh = 144;
+    constexpr float kNear = 5;
+    struct Corner { float x, y, w; };
+    const auto project = [&](const Vec3& p, float one) {
+        const auto line = [&](int i, float room) { return vp[i] * room * p.x + vp[i + 1] * room * p.y + vp[i + 2] * room * p.z + vp[i + 3] * room * one; };
+        return Corner{line(0, 1 - 2.f / kWide), line(4, 1 - 2.f / kHigh), line(12, 1)};
+    };
+    std::vector<float> depth(size_t(kWide) * kHigh);
+    for (const auto& piece : pieces) {
+        float whole = 0;
+        const auto normal = [&](size_t i) { return cross(piece[i + 1] - piece[i], piece[i + 2] - piece[i]); };
+        const auto area = [&](size_t i) { return std::sqrt(dot(normal(i), normal(i))) * .5f; };
+        for (size_t i = 0; i < piece.size(); i += 3) whole += area(i);
+        for (size_t i = 0; i < piece.size() && whole >= 40000; i += 3) {
+            const Vec3 q = piece[i] - eye;
+            if (area(i) < 1500 || area(i) < dot(q, q) * .002f || dot(normal(i), q) <= 0) continue;
+            const Corner a[3] = {project(piece[i], 1), project(piece[i + 1], 1), project(piece[i + 2], 1)};
+            float x[4], y[4], z[4], det = 0, nearest = 0;
+            int n = 0, second = 1;
+            const auto add = [&](float ax, float ay, float aw) {
+                x[n] = (ax / aw + 1) * .5f * kWide;
+                y[n] = (1 - ay / aw) * .5f * kHigh;
+                z[n] = kNear / aw;
+                nearest = std::max(nearest, z[n++]);
+            };
+            for (int k = 0; k < 3; k++) {
+                const Corner &b = a[k], &c = a[(k + 1) % 3];
+                if (b.w >= kNear) add(b.x, b.y, b.w);
+                if ((b.w >= kNear) == (c.w >= kNear)) continue;
+                const float t = (kNear - b.w) / (c.w - b.w);
+                add(b.x + (c.x - b.x) * t, b.y + (c.y - b.y) * t, kNear);
+            }
+            for (int k = 1; k + 1 < n; k++)
+                if (const float d = (x[k] - x[0]) * (y[k + 1] - y[0]) - (x[k + 1] - x[0]) * (y[k] - y[0]); std::fabs(d) > std::fabs(det)) {
+                    det = d;
+                    second = k;
+                }
+            if (std::fabs(det) < 6) continue;
+            const float x1 = x[second] - x[0], y1 = y[second] - y[0], z1 = z[second] - z[0], x2 = x[second + 1] - x[0], y2 = y[second + 1] - y[0],
+                z2 = z[second + 1] - z[0], zx = (z1 * y2 - z2 * y1) / det, zy = (x1 * z2 - x2 * z1) / det;
+            for (int r = 0; r < kHigh; r++) {
+                float lo = 1e9f, hi = -1e9f;
+                for (int k = 0; k < n; k++) {
+                    const int o = (k + 1) % n, up = y[k] < y[o] ? k : o, down = up == k ? o : k;
+                    if (float(r) < y[up] - .5f || float(r) >= y[down] - .5f) continue;
+                    const float slope = (x[down] - x[up]) / (y[down] - y[up]), at = x[up] + (.5f - y[up]) * slope + slope * float(r);
+                    lo = std::min(lo, at);
+                    hi = std::max(hi, at);
+                }
+                for (int c = 0; c < kWide; c++) {
+                    if (float(c) + .5f <= lo || float(c) + .5f > hi) continue;
+                    float& d = depth[size_t(r * kWide + c)];
+                    const float middle = z[0] + zx * (float(c) + .5f - x[0]) + zy * (float(r) + .5f - y[0]);
+                    d = std::max(d, std::min(middle - (std::fabs(zx) + std::fabs(zy)) * .5f, nearest));
+                }
+            }
+        }
+    }
+    std::vector<char> shown;
+    for (const TurnedBox& box : boxes) {
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, closest = 1e9f;
+        for (int k = 0; k < 8; k++) {
+            const float i = k & 1 ? 1.f : -1.f, j = k & 2 ? 1.f : -1.f, l = k & 4 ? 1.f : -1.f;
+            const Corner c = project(box.center + box.half[0] * i + box.half[1] * j + box.half[2] * l, 1);
+            closest = std::min(closest, c.w);
+            x0 = std::min(x0, c.x / c.w);
+            x1 = std::max(x1, c.x / c.w);
+            y0 = std::min(y0, c.y / c.w);
+            y1 = std::max(y1, c.y / c.w);
+        }
+        bool seen = closest < kNear;
+        if (!seen && x0 <= 1 && x1 >= -1 && y0 <= 1 && y1 >= -1 && std::max(x1 - x0, (y1 - y0) * kHigh / kWide) * .5f * width >= .5f)
+            for (int r = std::max(0, int((1 - y1) * .5f * kHigh - 1)); r <= std::min(kHigh - 1, int((1 - y0) * .5f * kHigh + 1)); r++)
+                for (int c = std::max(0, int((x0 + 1) * .5f * kWide - 1)); c <= std::min(kWide - 1, int((x1 + 1) * .5f * kWide + 1)); c++)
+                    seen |= depth[size_t(r * kWide + c)] < kNear / closest * 1.003f;
+        shown.push_back(seen);
+    }
+    return shown;
+}
 
 int main() {
     // at the origin, looking at +x, 90 degrees wide
@@ -81,6 +165,40 @@ int main() {
     verifies("hidden among the walls", float(hidden), 3000, 12000);
     // the only ones: seen through a slit thinner than one point of the small image
     verifies("hidden, but a clear ray reaches it", float(wrong), 0, 2);
+    // the same as the plain way, with pieces of any number of triangles, from anywhere, with some of them through the camera
+    int other = 0, covered = 0, changing = 0;
+    for (int turn = 0; turn < 40; turn++) {
+        const float yaw = any(0, 6.28f), c = std::cos(yaw), d = std::sin(yaw);
+        const Vec3 eye{any(-900, 900), any(-900, 900), any(-200, 200)};
+        const float turned[16] = {-d, c, 0, d * eye.x - c * eye.y, 0, 0, ratio, -ratio * eye.z, 0, 0, 0, 5, c, d, 0, -c * eye.x - d * eye.y};
+        std::vector<std::vector<Vec3>> pieces;
+        std::vector<TurnedBox> boxes;
+        Occlusion o;
+        for (int k = 0; k < 240; k++) {
+            const Vec3 at{any(-3000, 3000), any(-3000, 3000), any(-400, 400)};
+            const float large = k < 120 ? any(50, 500) : any(5, 60);
+            boxes.push_back(upright(at, large, large, large));
+            std::vector<Vec3> corners;
+            for (int t = k < 120 ? int(any(0, 90)) : 0; t > 0; t--) {
+                const Vec3 a = at + Vec3{any(-.5f, .5f), any(-.5f, .5f), any(-.5f, .5f)} * large;
+                for (int i = 0; i < 3; i++) corners.push_back(a + Vec3{any(-.5f, .5f), any(-.5f, .5f), any(-.5f, .5f)} * large);
+            }
+            o.addPiece(corners);
+            pieces.push_back(corners);
+        }
+        std::vector<char> shown(boxes.size(), 1), again = shown;
+        o.hide(turned, eye, 1920, boxes, shown);
+        o.hide(turned, eye, 1920, boxes, again);
+        const auto expected = plainly(turned, eye, 1920, pieces, boxes), open = plainly(turned, eye, 1920, {}, boxes);
+        changing += shown != again;
+        for (size_t i = 0; i < boxes.size(); i++) {
+            other += shown[i] != expected[i];
+            covered += open[i] && !expected[i];
+        }
+    }
+    verifies("hidden by pieces in the plain way", float(covered), 300, 3000);
+    verifies("different from the plain way", float(other), 0, 0);
+    verifies("different the second time", float(changing), 0, 0);
     // steps: a floor that has no type gives way to the one under it, and is the default one when there is none
     World steps;
     const auto floor = [&](float x, float z, int surface) { steps.add({x, 0, z}, {x, 100, z}, {x + 100, 0, z}, 0, surface); };

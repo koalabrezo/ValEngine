@@ -18,7 +18,12 @@ Watched watched(const DrillSpot& spot, const Vec3& start, const World& world);
 struct Walker {
     size_t next = 0;  // point of the path it is going to
     bool there = false, stuck = false;  // stuck: could not go on, and stays where it is
-    Command move(const DrillSpot& spot, const Bot& b, float dt);
+    // rest: of a path that is still being found
+    struct Rest {
+        virtual bool whole() const = 0;  // the path has all of its points
+        virtual void find() = 0;  // adds the next one
+    };
+    Command move(const DrillSpot& spot, const Bot& b, float dt, Rest* rest = nullptr);
     float faces(const DrillSpot& spot, const Watched& watch, const Vec3& pos) const;  // where it looks, from pos
     float nods(const DrillSpot& spot, const Watched& watch, const Vec3& pos) const;  // and how far up or down
 private:
@@ -37,11 +42,27 @@ public:
     static constexpr float kSpeed = 480;  // cm per second, with some to spare
     bool begin(const SpikeRoutes& routes, const Vec3& from);  // false: there is no way
     bool begin(std::vector<Vec3> path, float yaw);  // to somewhere else, looking there to that side
+    // Only the start of it: the corners are found as it gets to them, or a bit before with look. Both must outlive the run.
+    bool begin(const Ways& ways, const World& world, Ways::Walk walk, float yaw);
+    bool looks() const { return !rest_.whole(); }  // there are corners to find
+    void look() { rest_.look(way_.path); }
     bool there() const { return walker_.there; }
     bool stuck() const { return walker_.stuck; }
-    Command move(const Bot& b, float dt) { return walker_.move(way_, b, dt); }
+    Command move(const Bot& b, float dt);
     float faces(const Vec3& pos) const;  // ahead
 private:
+    struct Corners {
+        const Ways* ways = nullptr;
+        const World* world = nullptr;
+        Ways::Walk walk;
+        bool whole() const { return walk.whole(); }
+        bool look(std::vector<Vec3>& path) {
+            const bool found = ways->look(*world, walk);
+            if (found) path.push_back(ways->at(walk.points[walk.corner]));
+            return found;
+        }
+    };
     Walker walker_;
     DrillSpot way_;
+    Corners rest_;
 };

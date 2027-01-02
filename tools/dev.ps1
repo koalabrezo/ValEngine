@@ -212,7 +212,11 @@ function Publish-Build {
     $version = Step-Version
     Copy-Item "$root\VERSION" "$staging\app\version.txt" -Force
     $extractor = "$root\tools\extractor\bin\Release\net10.0"
-    if (Test-Path $extractor) { Copy-Item "$extractor\*" "$staging\app\extractor" -Recurse -Force }
+    # the extractor of a release has its own .NET, and does not open with the settings of one that uses the installed .NET: there, only what is ours goes
+    $settings = "$player\play\extractor\extractor.runtimeconfig.json"
+    $ownNet = (Test-Path $settings) -and (Select-String $settings -Pattern '"includedFrameworks"' -Quiet)
+    $sent = if ($ownNet) { "$extractor\extractor.dll", "$extractor\CUE4Parse*.dll" } else { "$extractor\*" }
+    if (Test-Path $extractor) { Copy-Item $sent "$staging\app\extractor" -Recurse -Force }
     if ($player -ne $root) { Update-Launchers }
     $theirs = Get-Files $data; $mine = Get-Files $copy; $known = Read-List
     foreach ($p in $mine.Keys) {

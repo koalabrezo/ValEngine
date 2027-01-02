@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <tuple>
 
 namespace {
     constexpr float kEyes = 165;
@@ -89,18 +90,33 @@ void Deathmatch::countSights() {
     sights_[i] = n;
 }
 
-// Where the fewest see it and nobody is close; of those, the far ones from where it died are more likely.
+// Whether one of the others sees now who would stand there: countSights is some tenths of a second late.
+bool Deathmatch::exposed(int who, const Vec3& feet) const {
+    const auto sees = [&](const Vec3& from) {
+        for (const float height : {kEyes, 100.f, 30.f})
+            if (world_->sees(from + Vec3{0, 0, kEyes}, feet + Vec3{0, 0, height})) return true;
+        return false;
+    };
+    if (who != 0 && !down_ && sees(feet_)) return true;
+    for (int k = 0; k < kBots; k++)
+        if (k + 1 != who && actors_[size_t(k)].alive && sees(actors_[size_t(k)].feet)) return true;
+    return false;
+}
+
+// Where the fewest see it and nobody is close, with as much room around as there is; of those, the far ones from where it died are more
+// likely.
 Deathmatch::Stand Deathmatch::choose(int who, const Vec3* fell) {
-    constexpr float kClose = 1000;  // cm: ours, in the place of the distance of engagement of each weapon
+    constexpr float kClose = 1000, kRoom = 2500, kStep = 500;  // cm: ours, in the place of the distance of engagement of each weapon
     std::vector<size_t> open;
     if (!fell) open = {first_[size_t(who) % first_.size()]};
     else {
-        std::pair<bool, int> best{true, 99};
+        std::tuple<bool, int, int> best{true, 99, 99};
         for (size_t i = 0; i < starts_.size(); i++) {
             const Vec3& at = starts_[i].feet;
-            bool near = !down_ && who != 0 && away(at, feet_) < kClose;
-            for (int k = 0; k < kBots; k++) near |= k + 1 != who && actors_[size_t(k)].alive && away(at, actors_[size_t(k)].feet) < kClose;
-            const std::pair<bool, int> now{near, sights_[i]};
+            float nearest = !down_ && who != 0 ? away(at, feet_) : kRoom;
+            for (int k = 0; k < kBots; k++)
+                if (k + 1 != who && actors_[size_t(k)].alive) nearest = std::min(nearest, away(at, actors_[size_t(k)].feet));
+            const std::tuple<bool, int, int> now{nearest < kClose, sights_[i], int(std::ceil(std::max(0.f, kRoom - nearest) / kStep))};
             if (now > best) continue;
             if (now < best) open.clear();
             best = now;
@@ -110,7 +126,15 @@ Deathmatch::Stand Deathmatch::choose(int who, const Vec3* fell) {
     std::vector<double> weights;
     for (const size_t i : open) weights.push_back(fell ? weightOf(away(starts_[i].feet, *fell)) : 1);
     if (std::accumulate(weights.begin(), weights.end(), 0.) <= 0) weights.assign(open.size(), 1);
-    const FreeStart& s = starts_[open[std::discrete_distribution<size_t>(weights.begin(), weights.end())(rng_)]];
+    const auto pick = [&] { return std::discrete_distribution<size_t>(weights.begin(), weights.end())(rng_); };
+    size_t i = pick();
+    for (int tries = 0; fell && tries < 4 && open.size() > 1 && exposed(who, starts_[open[i]].feet); tries++) {
+        open.erase(open.begin() + std::ptrdiff_t(i));
+        weights.erase(weights.begin() + std::ptrdiff_t(i));
+        if (std::accumulate(weights.begin(), weights.end(), 0.) <= 0) weights.assign(open.size(), 1);
+        i = pick();
+    }
+    const FreeStart& s = starts_[open[i]];
     return {s.feet, s.yaws.empty() ? 0 : s.yaws[rng_() % s.yaws.size()]};
 }
 
@@ -308,8 +332,8 @@ bool Deathmatch::plan(Actor& a, const Bot& b) {
     const auto goes = [&](const Vec3& to, float most) {
         const Vec3 d = to - b.j.pos;
         SpikeRun run;
-        if (!run.begin(ways_->walk(*world_, b.j.pos, to, most), std::atan2(d.y, d.x))) return false;
-        a.run = run;
+        if (!run.begin(*ways_, *world_, ways_->begin(b.j.pos, to, most), std::atan2(d.y, d.x))) return false;
+        a.run = std::move(run);
         return true;
     };
     if (std::exchange(a.chases, false) && goes(b.guess, kFollows)) return true;
@@ -436,6 +460,8 @@ Command Deathmatch::drive(size_t which, const Bot& b, float dt) {
     if (!a.run) {
         if ((a.rests -= dt) > 0 || !b.j.onGround || !plan(a, b)) return still;
     }
+    constexpr unsigned kEach = 8;  // steps: what is ahead of each one is looked at little by little, all at once it would be seen in the frame
+    if (a.run->looks() && a.step % kEach == which % kEach) a.run->look();
     Command c = a.run->move(b, dt);
     c.walk |= a.quiet;
     return c;

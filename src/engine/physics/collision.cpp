@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <emmintrin.h>
 #include <future>
 #include <numeric>
 #include <unordered_map>
@@ -74,13 +75,19 @@ int World::cell(float v, float base, int n) const {
     return at > 0 ? int(std::min(at, float(n - 1))) : 0;
 }
 
-// What is past the limits of an Item stays at them, on both sides of the comparison: nothing that meets is left out.
-World::Around World::around(int x, int y, const Vec3& min, const Vec3& max) const {
+// What is past the limits stays at them, both for what there is and for what is asked: nothing that meets is left out.
+World::Around World::around(size_t cell, const Box& b) const {
     const auto down = [](float v, float least, float most) { return int(std::floor(std::clamp(v, least, most))); };
     const auto up = [](float v, float least, float most) { return int(std::ceil(std::clamp(v, least, most))); };
-    const float left = x0_ + float(x) * kCell, back = y0_ + float(y) * kCell;
-    return {down(min.z, -32768, 32767), up(max.z, -32768, 32767), down(min.x - left, 0, 255), up(max.x - left, 0, 255),
-        down(min.y - back, 0, 255), up(max.y - back, 0, 255)};
+    const float left = x0_ + float(cell % nx_) * kCell, back = y0_ + float(cell / nx_) * kCell;
+    return {down(b.min.z, -32768, 32767), up(b.max.z, -32768, 32767), down(b.min.x - left, 0, 255), up(b.max.x - left, 0, 255),
+        down(b.min.y - back, 0, 255), up(b.max.y - back, 0, 255)};
+}
+
+// The ends are turned around, so that farther is less: of what is asked, asks gives the other end of each.
+World::Place World::has(const Around& a) {
+    return {uint32_t(uint16_t(a.low)) | uint32_t(uint16_t(~a.high)) << 16,
+        uint32_t(a.x0) | uint32_t(255 - a.x1) << 8 | uint32_t(a.y0) << 16 | uint32_t(255 - a.y1) << 24};
 }
 
 // Triangles with a corner in the same place belong together.
@@ -151,22 +158,62 @@ void World::prepare() {
             }
             const int ax = cell(xs[0], x0_, nx_), bx = cell(xs[1], x0_, nx_), ay = cell(ys[0], y0_, ny_), by = cell(ys[1], y0_, ny_);
             for (int y = ay; y <= by; y++)
-                for (int x = ax; x <= bx; x++) f(x, y, i);
+                for (int x = ax; x <= bx; x++) f(size_t(y) * nx_ + x, i);
         }
     };
     start_.assign(size_t(nx_) * ny_ + 1, 0);
-    each([&](int x, int y, uint32_t) { start_[size_t(y) * nx_ + x + 1]++; });
+    each([&](size_t c, uint32_t) { start_[c + 1]++; });
     for (size_t i = 1; i < start_.size(); i++) start_[i] += start_[i - 1];
-    items_.resize(start_.back());
+    for (auto* all : {&items_, &heights_, &sides_}) all->assign(start_.back() + 3, 0);  // they are read by fours
     auto pos = start_;
-    each([&](int x, int y, uint32_t i) {
+    each([&](size_t c, uint32_t i) {
         const Tri& t = tri_[i];
-        Item& to = items_[pos[size_t(y) * nx_ + x]++];
-        to = {i, -32768, 32767, 0, 255, 0, 255};
-        if (t.part) return;  // it moves
-        const Around a = around(x, y, {t.xmin, t.ymin, t.zmin}, {t.xmax, t.ymax, t.zmax});
-        to = {i, int16_t(a.low), int16_t(a.high), uint8_t(a.x0), uint8_t(a.x1), uint8_t(a.y0), uint8_t(a.y1)};
+        const uint32_t k = pos[c]++;
+        const Place p = has(around(c, {{t.xmin, t.ymin, t.zmin}, {t.xmax, t.ymax, t.zmax}}));
+        items_[k] = i | (t.who == 1 ? kNotSeen : t.who == 2 ? kNotSolid : 0);
+        heights_[k] = p.heights;
+        sides_[k] = p.sides;
     });
+    moving_.clear();
+    holdsMoving_.assign(size_t(nx_) * ny_, false);
+    if (parts_.size() == 1) return;
+    for (size_t c = 0; c + 1 < start_.size(); c++)
+        for (uint32_t k = start_[c]; k < start_[c + 1]; k++)
+            if (const unsigned char part = tri_[items_[k] & kWhich].part) {
+                if (holdsMoving_[c] && moving_.back().until == k && moving_.back().part == part) moving_.back().until++;
+                else moving_.push_back({k, k + 1, part});
+                holdsMoving_[c] = true;
+            }
+}
+
+// Visits those of items_ from i to end that meet what is near, in their order, without those with the mark of without.
+template <class Visit> void World::those(uint32_t i, uint32_t end, const Around& near, uint32_t without, Visit visit) const {
+    const Place most = asks(near);
+    const __m128i heights = _mm_set1_epi32(int(most.heights)), sides = _mm_set1_epi32(int(most.sides)), marks = _mm_set1_epi32(int(without));
+    const auto four = [&](const std::vector<uint32_t>& from) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(&from[i])); };
+    for (; i < end; i += 4) {
+        const __m128i apart = _mm_or_si128(_mm_subs_epu8(four(sides_), sides), _mm_cmpgt_epi16(four(heights_), heights)),
+            out = _mm_or_si128(apart, _mm_and_si128(four(items_), marks));
+        unsigned left = unsigned(_mm_movemask_ps(_mm_castsi128_ps(_mm_cmpeq_epi32(out, _mm_setzero_si128()))));
+        if (end - i < 4) left &= (1u << (end - i)) - 1;
+        for (; left; left &= left - 1) visit(tri_[items_[i + uint32_t(std::countr_zero(left))] & kWhich]);
+    }
+}
+
+// The same for a whole cell. box(part) says what is asked as seen by a part: the box moves instead of the triangles.
+template <class Ask, class Visit> void World::between(size_t cell, uint32_t without, Ask box, Visit visit) const {
+    uint32_t i = start_[cell];
+    const uint32_t end = start_[cell + 1];
+    if (i == end) return;
+    const Around still = around(cell, box(parts_[0]));
+    if (holdsMoving_[cell])
+        for (auto m = std::lower_bound(moving_.begin(), moving_.end(), i, [](const Moving& a, uint32_t at) { return a.from < at; });
+            m != moving_.end() && m->from < end; ++m) {
+            those(i, m->from, still, without, visit);
+            if (const Part& part = parts_[m->part]; !part.gone) those(m->from, m->until, around(cell, box(part)), without, visit);
+            i = m->until;
+        }
+    those(i, end, still, without, visit);
 }
 
 static Vec3 nearTri(Vec3 p, Vec3 a, Vec3 b, Vec3 c) {
@@ -241,13 +288,12 @@ GroundContact World::deeper(Vec3 pes, float radius, float height) const {
         } else d = d * (1 / dist);
         r = {background, part.outwards(d), touched, std::fabs(f.z), true};
     };
+    const auto body = [&](const Part& part) {
+        const Vec3 p = part.inside(pes);
+        return Box{p - Vec3{radius, radius, 0}, p + Vec3{radius, radius, height}};
+    };
     for (int y = ay; y <= by; y++)
-        for (int x = ax; x <= bx; x++) {
-            const size_t c = size_t(y) * nx_ + x;
-            const Around near = around(x, y, pes - Vec3{radius, radius, 0}, pes + Vec3{radius, radius, height});
-            for (uint32_t i = start_[c]; i < start_[c + 1]; i++)
-                if (near.meets(items_[i])) touch(tri_[items_[i].tri]);
-        }
+        for (int x = ax; x <= bx; x++) between(size_t(y) * nx_ + x, kNotSolid, body, touch);
     for (const Loose& l : loose_) {
         const Box& b = l.around;
         if (b.min.x > pes.x + radius || b.max.x < pes.x - radius || b.min.y > pes.y + radius || b.max.y < pes.y - radius || b.min.z > pes.z + height || b.max.z < pes.z) continue;
@@ -305,16 +351,19 @@ template <class Visit> void World::along(const Vec3& from, const Vec3& d, bool w
         const float n0 = a0 + da * s0, n1 = a0 + da * s1, a1 = std::min(n0, n1) - kRoom, a2 = std::max(n0, n1) + kRoom,
             b1 = std::min(m0, m1) - kRoom, b2 = std::max(m0, m1) + kRoom;
         const Vec3 least{byX ? a1 : b1, byX ? b1 : a1, low}, most{byX ? a2 : b2, byX ? b2 : a2, high};
+        const auto box = [&](const Part& part) {
+            if (&part == &parts_[0]) return Box{least, most};
+            const Vec3 a = part.inside(from), b = a + part.inwards(d);  // all of the ray: the stretch is of the cells, not of where the part is now
+            return Box{{std::min(a.x, b.x) - kRoom, std::min(a.y, b.y) - kRoom, low - part.by.z},
+                {std::max(a.x, b.x) + kRoom, std::max(a.y, b.y) + kRoom, high - part.by.z}};
+        };
         for (int j = lowest; j <= highest; j++) {
             const size_t c = byX ? size_t(j) * nx_ + k : size_t(k) * nx_ + j;
-            const Around near = around(byX ? k : j, byX ? j : k, least, most);
-            for (uint32_t i = start_[c]; i < start_[c + 1]; i++) {
-                if (!near.meets(items_[i])) continue;
-                const Tri& t = tri_[items_[i].tri];
+            between(c, withInvisible ? kNotSolid : kNotSeen, box, [&](const Tri& t) {
                 const Part& part = parts_[t.part];
-                if (t.zmax + part.by.z < low || t.zmin + part.by.z > high || t.who == (withInvisible ? 2 : 1) || part.gone) continue;
+                if (t.zmax + part.by.z < low || t.zmin + part.by.z > high || t.who == (withInvisible ? 2 : 1) || part.gone) return;
                 meet(t, part);
-            }
+            });
         }
         if (k == last) break;
     }

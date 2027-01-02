@@ -13,6 +13,35 @@
 #include <xaudio2.h>
 #include <xaudio2fx.h>
 
+// A sound behind a wall or far away. Filtering a long one whole takes longer than an image, so it is done while it plays, a piece at a time
+// and always some ahead of what is heard. What it reads must outlive it, as with any other sound.
+struct Muffled {
+    static constexpr UINT32 kAhead = 4;  // pieces that wait, each of a tenth of a second
+    Muffled(const Variation& s, const Muffle& m, size_t from)
+        : filter(m, s.rate, s.channels), sound(s.pcm.data()), all(s.pcm.size()), piece(size_t(s.rate / 10) * size_t(s.channels)),
+          samples(std::make_unique_for_overwrite<short[]>(all)) {
+        filter.run(sound, samples.get(), done = from);
+    }
+    bool isWhole() const { return done >= all; }
+    void more(IXAudio2SourceVoice* to, int pieces) {
+        for (; pieces > 0 && !isWhole(); pieces--) {
+            const size_t n = std::min(piece, all - done);
+            filter.run(sound + done, samples.get() + done, n);
+            XAUDIO2_BUFFER b{};
+            b.AudioBytes = UINT32(n * sizeof(short));
+            b.pAudioData = reinterpret_cast<const BYTE*>(samples.get() + done);
+            done += n;
+            if (isWhole()) b.Flags = XAUDIO2_END_OF_STREAM;
+            to->SubmitSourceBuffer(&b);
+        }
+    }
+private:
+    Muffler filter;
+    const short* sound;
+    size_t all, piece, done = 0;
+    std::unique_ptr<short[]> samples;  // it is played from here, so it stays where it is
+};
+
 struct Sound::Data {
     struct Voice {
         IXAudio2SourceVoice* v;
@@ -41,7 +70,7 @@ struct Sound::Data {
             if (goes > 0) left = t;
             else vanishes = quickly;
         }
-        std::unique_ptr<std::vector<short>> own;  // what it plays, when it is not the sound as it was read
+        std::unique_ptr<Muffled> muffled;  // what it plays, when it is not the sound as it was read
     };
 
     // missing: -1 endless
@@ -234,46 +263,6 @@ void Sound::shape(const SoundEvent& e, const std::vector<float>& gains, const st
     }
 }
 
-namespace {
-    // Second order filters, in the usual forms (Audio EQ Cookbook).
-    struct Filter {
-        float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-        static Filter lowPass(float hz, float rate) {
-            const float w = 6.2831853f * std::min(hz, rate * .49f) / rate, c = std::cos(w), alpha = std::sin(w) * .70710678f, n = 1 / (1 + alpha);
-            return {(1 - c) / 2 * n, (1 - c) * n, (1 - c) / 2 * n, -2 * c * n, (1 - alpha) * n};
-        }
-        static Filter highShelf(float hz, float db, float rate) {
-            const float w = 6.2831853f * std::min(hz, rate * .49f) / rate, c = std::cos(w), a = std::pow(10.f, db / 40),
-                k = 2 * std::sqrt(a) * std::sin(w) * .70710678f, n = 1 / ((a + 1) - (a - 1) * c + k);
-            return {a * ((a + 1) + (a - 1) * c + k) * n, -2 * a * ((a - 1) + (a + 1) * c) * n, a * ((a + 1) + (a - 1) * c - k) * n,
-                2 * ((a - 1) - (a + 1) * c) * n, ((a + 1) - (a - 1) * c - k) * n};
-        }
-        void run(std::vector<float>& v, size_t channels) const {
-            for (size_t ch = 0; ch < channels; ch++) {
-                float z1 = 0, z2 = 0;
-                for (size_t i = ch; i < v.size(); i += channels) {
-                    const float x = v[i], y = b0 * x + z1;
-                    z1 = b1 * x - a1 * y + z2;
-                    z2 = b2 * x - a2 * y;
-                    v[i] = y;
-                }
-            }
-        }
-    };
-}
-
-std::vector<short> muffled(const Variation& s, const Muffle& m) {
-    std::vector<float> v(s.pcm.begin(), s.pcm.end());
-    const float rate = float(s.rate);
-    const size_t channels = size_t(std::max(1, s.channels));
-    for (const float hz : {m.dull, m.low})
-        if (hz < Muffle::kClear) Filter::lowPass(hz, rate).run(v, channels);
-    if (m.high < Muffle::kClear && m.gain < 0) Filter::highShelf(m.high, m.gain, rate).run(v, channels);
-    std::vector<short> r(v.size());
-    std::transform(v.begin(), v.end(), r.begin(), [](float x) { return short(std::clamp(x, -32768.f, 32767.f)); });
-    return r;
-}
-
 static float volumeAt(const std::vector<float>& c, float dist) {
     const float x = std::clamp(dist / 250, 0.f, float(c.size() - 1));
     const size_t k = size_t(x), n = std::min(k + 1, c.size() - 1);
@@ -381,16 +370,20 @@ void Sound::voice(SoundVoice& v, float gain, const Direction& toward, const Soun
         if (FAILED(o->SubmitSourceBuffer(&z))) break;
         lacking -= q;
     }
-    std::unique_ptr<std::vector<short>> own;
-    if (!muffle.clear()) own = std::make_unique<std::vector<short>>(muffled(s, muffle));
-    XAUDIO2_BUFFER b{};
-    b.Flags = XAUDIO2_END_OF_STREAM;
-    b.AudioBytes = UINT32(s.pcm.size() * 2);
-    b.pAudioData = reinterpret_cast<const BYTE*>((own ? *own : s.pcm).data());
-    b.PlayBegin = gone;
+    std::unique_ptr<Muffled> muffled;
     const bool loops = repeats && circles(v);
-    if (loops) b.LoopCount = XAUDIO2_LOOP_INFINITE;
-    o->SubmitSourceBuffer(&b);
+    if (!muffle.clear() && !loops) {
+        muffled = std::make_unique<Muffled>(s, muffle, size_t(gone) * size_t(s.channels));
+        muffled->more(o, 2);
+    } else {
+        XAUDIO2_BUFFER b{};
+        b.Flags = XAUDIO2_END_OF_STREAM;
+        b.AudioBytes = UINT32(s.pcm.size() * 2);
+        b.pAudioData = reinterpret_cast<const BYTE*>(s.pcm.data());
+        b.PlayBegin = gone;
+        if (loops) b.LoopCount = XAUDIO2_LOOP_INFINITE;
+        o->SubmitSourceBuffer(&b);
+    }
     o->SetVolume(v.enters > 0 ? 0 : v.gain * gain);
     if (around) surround(o, d_->sphere, s.channels, toward);
     else if (toward.right != 0) place(o, sd.pOutputVoice, s.channels, toward.right);
@@ -416,7 +409,7 @@ void Sound::voice(SoundVoice& v, float gain, const Direction& toward, const Soun
         fresh.crosses = v.crosses;
         fresh.exits = now() + v.lag + lag + v.recovery;
     }
-    fresh.own = std::move(own);
+    fresh.muffled = std::move(muffled);
     d_->voices.push_back(std::move(fresh));
 }
 
@@ -518,6 +511,10 @@ void Sound::update(float volume) {
         }
         XAUDIO2_VOICE_STATE s;
         v.v->GetState(&s, XAUDIO2_VOICE_NOSAMPLESPLAYED);
+        if (v.muffled && !v.muffled->isWhole()) {
+            if (s.BuffersQueued < Muffled::kAhead) v.muffled->more(v.v, s.BuffersQueued ? 1 : 2);
+            return false;
+        }
         if (s.BuffersQueued) return false;
         v.v->DestroyVoice();
         return true;
