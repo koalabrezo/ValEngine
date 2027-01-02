@@ -28,3 +28,9 @@
 - Rechecked every initial enemy mark in all 203 drills against installed map geometry and moved player starts or replaced exposed marks as needed. All 7,600 candidate marks and fixed retake site/support counts were preserved.
 - Separated the post-plant player start from the planted spike and varied initial bot yaw rather than targeting the exact spawn.
 - Rebuilt and round-trip validated all 203 import codes.
+
+## Structure off-angles
+
+- Added 1678 candidate placements on validated elevated structures, including box tops and raised platforms. 1811 total structure-marked positions across 180 drills, spanning all nine maps and 20 bombsites. All previous 7,600 candidate marks and protected starts remain.
+- Attack draws favor one structure angle most rounds, and always select one in dedicated elevated drills when available. Balanced 1v5 retakes favor structure positions without changing the three/four site and one/two support allocation.
+- Added VALDRILL3 structure metadata with version 1 and 2 compatibility; tested native round-trip, attack draw and defense allocation.

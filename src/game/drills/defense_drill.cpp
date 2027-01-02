@@ -134,6 +134,12 @@ std::optional<size_t> DefenseDrill::draw(const std::vector<Bot>& list, const Vec
         }
         auto& pool = spread.empty() ? eligible : spread;
         if (pool.empty()) return {};
+        // The first candidate in each group may be a deliberately cheeky box top.
+        if (came_ == 0 || (wantSupport && came_ == plan_.enemies - supportQuota_)) {
+            std::vector<size_t> perches;
+            for (size_t i : pool) if (plan_.spots[i].perch) perches.push_back(i);
+            if (!perches.empty() && rng_() % 100 < 80) return perches[rng_() % perches.size()];
+        }
         if (wantSupport && supportQuota_ == 2 && spike_) {
             bool alreadyHigh = false;
             for (const Actor& a : actors_) if (a.alive && plan_.spots[a.spot].support

@@ -18,6 +18,7 @@ struct DrillSpot {
     int gun = 13;  // see BotGun; -1: any of them
     bool crouched = false;  // while it waits
     bool support = false;  // nearby Heaven/entry position, rather than a bombsite core mark
+    bool perch = false;  // validated box top or small elevated structure
     std::optional<Vec3> opens;  // hides at pos and comes out to here when the player can be seen from it
     OpenWay way = OpenWay::Run;
     std::vector<Vec3> path;  // of a defense: where it goes from pos, one after the other; it stays at the last one

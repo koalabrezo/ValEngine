@@ -1,13 +1,14 @@
 ValEngine - Competitive site, entry and 1v5 retake drills
 
 203 drills across nine installed competitive maps: 143 attack and 60 defense. All 20 bombsites have three 1v5 retakes and dedicated tight-corner and entrance-angle attack drills.
-7,600 candidate bot placements across the pack (some are reused between profiles).
-All defense drills in this pack are 1v5 clutches: the spike starts planted, five enemies spawn at the start: three or four among 22 site-core positions and one or two among 12 nearby support positions per scenario (such as close entrances, elevated angles or the immediate back of site). There are no marching paths and no infinite respawns. Clear the bombsite and defuse to win.
+9,278 candidate bot placements across the pack (some are reused between profiles).
+All defense drills in this pack are 1v5 clutches: the spike starts planted, five enemies spawn at the start: three or four among at least 22 site-core positions and one or two among at least 12 nearby support positions per scenario (such as close entrances, elevated angles or the immediate back of site). There are no marching paths and no infinite respawns. Clear the bombsite and defuse to win.
 Attack includes tight bombsite corners, entrance angles, entry clearing, vertical and off-angle practice, rotations, post-plant and mid control.
-All 203 scenarios start with protection from every initial candidate enemy position. Post-plant player starts are separate from the planted spike, and bots have varied initial viewing angles instead of all facing an exact player spawn. The number of candidate positions and the 1v5 allocation are preserved.
+All 203 scenarios start with protection from every initial candidate enemy position. Post-plant player starts are separate from the planted spike, and bots have varied initial viewing angles instead of all facing an exact player spawn. All prior candidate positions and the 1v5 allocation are preserved.
+Added 1,678 candidate marks on validated box tops, containers and smaller raised structures, across all 20 bombsites. The runtime gives these marked off-angles frequent draws; dedicated elevated drills draw one every round where a valid mark exists.
 
 Install: back up your current drills directory, then copy the .drill files in this folder's drills subdirectory into ValEngine/drills/.
-Alternatively, import one code at a time from Codes.txt through the main menu. Balanced retakes use VALDRILL2 codes and require the updated executable. Select the map, attack/defense and region.
+Alternatively, import one code at a time from Codes.txt through the main menu. Drills with structure marks use VALDRILL3 codes and require the updated executable; earlier VALDRILL1 and VALDRILL2 remain supported. Select the map, attack/defense and region.
 
 Map / attack / 1v5 defense / total:
 Abyss / 15 / 6 / 21

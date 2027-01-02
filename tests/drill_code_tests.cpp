@@ -19,7 +19,7 @@ static bool same(const DrillPlan& a, const DrillPlan& b) {
     if (r && a.spike) r = near(a.spike->pos, b.spike->pos) && a.enemies == b.enemies && std::fabs(a.spike->seconds - b.spike->seconds) < .01f;
     for (size_t i = 0; r && i < a.spots.size(); i++) {
         const DrillSpot &s = a.spots[i], &q = b.spots[i];
-        r = near(s.pos, q.pos) && std::fabs(s.yaw - q.yaw) < .001f && s.gun == q.gun && s.crouched == q.crouched && s.way == q.way && s.support == q.support
+        r = near(s.pos, q.pos) && std::fabs(s.yaw - q.yaw) < .001f && s.gun == q.gun && s.crouched == q.crouched && s.way == q.way && s.support == q.support && s.perch == q.perch
             && s.opens.has_value() == q.opens.has_value() && (!s.opens || near(*s.opens, *q.opens)) && s.path.size() == q.path.size();
         for (size_t k = 0; r && k < s.path.size(); k++) r = near(s.path[k], q.path[k]);
     }
@@ -63,6 +63,10 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < balanced.spots.size(); ++i) balanced.spots[i].support = i % 3 == 0;
     const std::string balancedCode = writeDrillCode(balanced);
     verifies("balanced retake code preserves site and support marks", balancedCode.starts_with("VALDRILL2-") && readDrillCode(balancedCode, q, why) && same(balanced, q));
+    DrillPlan perched = balanced;
+    perched.spots[0].perch = true;
+    const auto perchedCode = writeDrillCode(perched);
+    verifies("structure off-angle code preserves perch and support", perchedCode.starts_with("VALDRILL3-") && readDrillCode(perchedCode, q, why) && same(perched, q));
     verifies("with a message around it", readDrillCode("look at this: " + code + "\nnice one", q, why) && same(p, q));
     verifies("with words right after it", readDrillCode(code + " nice one", q, why) && same(p, q));
     std::string broken = code;
@@ -76,7 +80,7 @@ int main(int argc, char** argv) {
         return !readDrillCode(text, kept, why) && !why.empty() && same(kept, d);
     };
     verifies("refuses what is not a code", refused("hello") && refused("") && refused("VALDRILL") && refused("VALDRILL1-"));
-    verifies("refuses one of a newer version", refused("VALDRILL3-" + code.substr(10)) && why.find("newer") != std::string::npos);
+    verifies("refuses one of a newer version", refused("VALDRILL4-" + code.substr(10)) && why.find("newer") != std::string::npos);
     bool all = true;
     for (size_t n = 0; n < code.size(); n++) all &= refused(code.substr(0, n));
     verifies("refuses one cut anywhere", all);

@@ -133,6 +133,21 @@ int main() {
     two.reset(1);
     verifies("nobody inside another", float(two.drawn().size()), 1, 1);
 
+    {
+        DrillPlan perched = p;
+        perched.title = "Elevated and off-angle clear";
+        perched.spots[0].perch = true;
+        AttackDrill d(perched, m);
+        int has = 0, count = 0;
+        for (unsigned seed = 1; seed <= 40; ++seed) {
+            d.reset(seed);
+            has += std::find(d.drawn().begin(), d.drawn().end(), 0) != d.drawn().end();
+            count += d.drawn().size() >= 2 && d.drawn().size() <= 4;
+        }
+        verifies("elevated drill includes a structure angle every round", float(has), 40, 40);
+        verifies("   without increasing the enemy count", float(count), 40, 40);
+    }
+
     // three crowded corners: each of them gets its share in every round
     {
         DrillPlan crowd = p;

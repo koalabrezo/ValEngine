@@ -85,6 +85,7 @@ bool loadPlan(DrillPlan& plan, const std::filesystem::path& file) {
         else if (what == "enemies") s >> p.enemies;
         else if (what == "balance") p.balancedRetake = true;
         else if (what == "support" && !p.spots.empty()) p.spots.back().support = true;
+        else if (what == "perch" && !p.spots.empty()) p.spots.back().perch = true;
         else if (what == "spike") {
             SpikeSpot q;
             if (s >> q.pos.x >> q.pos.y >> q.pos.z >> q.yaw >> q.seconds) p.spike = q;
@@ -143,6 +144,7 @@ bool savePlan(const DrillPlan& p, const std::filesystem::path& file) {
         out << "spot ";
         place(s.pos) << ' ' << s.yaw << ' ' << s.gun << ' ' << s.crouched << ' ' << int(s.way) << '\n';
         if (s.support) out << "support\n";
+        if (s.perch) out << "perch\n";
         for (const Vec3& v : s.path) {
             out << "path ";
             place(v) << '\n';

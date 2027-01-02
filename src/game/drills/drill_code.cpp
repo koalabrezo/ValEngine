@@ -10,7 +10,7 @@
 // take _ and * for bold and italic.
 namespace {
     constexpr const char* kTag = "VALDRILL";
-    constexpr int kVersion = 2;
+    constexpr int kVersion = 3;
     constexpr const char* kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     constexpr float kCoordinate = 10, kAngle = 1000, kSeconds = 100, kFarthest = 1e6f;
     constexpr size_t kLongestTitle = 63, kLongestMap = 32;
@@ -86,7 +86,7 @@ namespace {
         }
     };
 
-    DrillPlan readPlan(const std::string& bytes) {
+    DrillPlan readPlan(const std::string& bytes, int version) {
         Reader r{bytes};
         DrillPlan p;
         const uint64_t has = r.count();
@@ -122,7 +122,10 @@ namespace {
             s.gun = (look & 31) - 1;
             s.crouched = look & Crouched;
             s.support = (look & Support) != 0;
-            const uint64_t way = r.count(DrillPlan::kMostSteps * kOpenWays + kOpenWays - 1);
+            const uint64_t encoded = r.count(DrillPlan::kMostSteps * kOpenWays + kOpenWays - 1 + (version >= 3 ? 128 : 0));
+            s.perch = (encoded & 128) != 0;
+            const uint64_t way = encoded & 127;
+            if (way > DrillPlan::kMostSteps * kOpenWays + kOpenWays - 1) throw std::runtime_error("too many steps");
             s.way = OpenWay(way % kOpenWays);
             s.pos = r.place();
             before = r.last;
@@ -164,7 +167,7 @@ std::string writeDrillCode(const DrillPlan& p) {
     for (const DrillSpot& s : p.spots) {
         w.last = before;
         w.bytes += char(s.gun + 1 | (s.crouched ? Crouched : 0) | (s.opens ? Opens : 0) | (s.support ? Support : 0));
-        w.count(s.path.size() * kOpenWays + uint64_t(s.way));
+        w.count(s.path.size() * kOpenWays + uint64_t(s.way) + (s.perch ? 128 : 0));
         w.place(s.pos);
         before = w.last;
         w.number(s.yaw, kAngle);
@@ -176,7 +179,8 @@ std::string writeDrillCode(const DrillPlan& p) {
     const uint32_t sum = sumOf(w.bytes);
     for (int k = 0; k < 4; k++) all.bytes += char(sum >> 8 * k & 255);
     all.bytes += w.bytes;
-    std::string code = kTag + std::to_string(p.balancedRetake ? kVersion : 1) + "-";
+    const bool hasPerch = std::any_of(p.spots.begin(), p.spots.end(), [](const DrillSpot& s) { return s.perch; });
+    std::string code = kTag + std::to_string(hasPerch ? 3 : p.balancedRetake ? 2 : 1) + "-";
     uint32_t held = 0;
     int bits = 0;
     for (const char c : all.bytes) {
@@ -220,7 +224,7 @@ bool readDrillCode(const std::string& text, DrillPlan& plan, std::string& error)
         // what comes after the drill is something else that was written there
         const std::string bytes = all.substr(head.at, size);
         if (bytes.size() != size || sumOf(bytes) != sum) throw std::runtime_error("incomplete");
-        plan = readPlan(bytes);
+        plan = readPlan(bytes, version);
         return true;
     } catch (const std::exception&) {
         error = "This drill code is incomplete or was changed. Copy all of it again.";

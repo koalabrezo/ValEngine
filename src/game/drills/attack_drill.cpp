@@ -101,7 +101,18 @@ void AttackDrill::begin() {
     std::shuffle(all.begin(), all.end(), rng_);
     all = plan_.places(all);
     const auto [least, most] = plan_.bots(all.size());
-    spread(all, size_t(std::uniform_int_distribution<int>(least, most)(rng_)));
+    const size_t count = size_t(std::uniform_int_distribution<int>(least, most)(rng_));
+    spread(all, count);
+    // Include a genuine structure off-angle in most rounds, without increasing the enemy count.
+    std::vector<size_t> perches;
+    for (size_t i : all) if (plan_.spots[i].perch) perches.push_back(i);
+    const bool hasPerch = std::any_of(drawn_.begin(), drawn_.end(), [&](size_t i) { return plan_.spots[i].perch; });
+    if (!perches.empty() && !drawn_.empty() && !hasPerch && (plan_.title.find("Elevated") != std::string::npos || rng_() % 100 < 80)) {
+        const size_t at = perches[rng_() % perches.size()];
+        const auto near = [&](size_t i) { return flat(plan_.spots[i].pos, plan_.spots[at].pos); };
+        const auto replace = std::min_element(drawn_.begin(), drawn_.end(), [&](size_t a, size_t b) { return near(a) < near(b); });
+        if (replace != drawn_.end()) *replace = at;
+    }
     std::shuffle(drawn_.begin(), drawn_.end(), rng_);
     for (size_t i : drawn_) {
         Actor a;

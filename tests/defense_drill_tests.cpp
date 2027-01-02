@@ -320,13 +320,14 @@ int main() {
         for (int i = 0; i < 16; ++i) {
             DrillSpot s;
             s.support = i >= 8;
+            s.perch = i == 0;
             s.pos = {s.support ? 2100.f + (i % 4) * 300.f : -1300.f + (i % 4) * 250.f,
                      200.f + ((i % 8) / 4) * 350.f, 1};
             s.yaw = kHalf;
             balanced.spots.push_back(s);
         }
         DefenseDrill drill(balanced, m, waysOf(p, m));
-        int mixed = 0, one = 0, two = 0;
+        int mixed = 0, one = 0, two = 0, perched = 0;
         for (unsigned seed = 1; seed <= 40; ++seed) {
             drill.reset(seed);
             drill.tick(4);
@@ -337,6 +338,7 @@ int main() {
                 if (!pos) break;
                 Bot b; b.alive = true; b.j.pos = *pos; list.push_back(b);
                 supports += pos->x > 1900;
+                perched += pos->x == -1300.f && pos->y == 200.f;
             }
             mixed += list.size() == 5 && supports >= 1 && supports <= 2;
             one += supports == 1; two += supports == 2;
@@ -344,6 +346,7 @@ int main() {
         verifies("every balanced retake draws three or four core and one or two supports", float(mixed), 40, 40);
         verifies("some rounds draw one support", float(one > 0), 1, 1);
         verifies("some rounds draw two supports", float(two > 0), 1, 1);
+        verifies("most retakes include a marked structure angle", float(perched), 25, 40);
     }
     // A real 1v5 retake: five enemies hold their randomized spots, with
     // the spike already planted and no replenishment after an enemy dies.
