@@ -1,6 +1,10 @@
 #include "game/drills/instincts.h"
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <queue>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace {
@@ -61,22 +65,61 @@ void Instincts::begin(std::mt19937& rng) {
     step_ = rng() % 16;
 }
 
-// Where the player would come into sight from the place they should be in: that place, the corner of the way from it to here, or the
-// opening nearest to it. Empty when it is behind a wall on the side the bot already watches, with nothing better to look at.
+// Where the player would come into sight from the place they should be in: that place or, whichever way they go from it, the first point
+// that can be seen from here, through a window as well as through a door. Empty when it is behind a wall on the side the bot already
+// watches, with nothing better to look at.
 std::optional<Vec3> Instincts::opening(const Awareness& mind, const Vec3& eyes, float yaw) const {
-    constexpr float kFar = 5000, kWide = 1.9f;  // cm; radians: a corner farther to the side than this says little of where they are
+    constexpr float kFar = 9000, kAround = 2200, kClose = 80, kBit = 350;  // cm of walking; kBit: as good as the nearest one
+    constexpr size_t kMost = 1200;
     const World& world = mind.world();
-    const Vec3 up{0, 0, kEyes}, at = mind.ways().at(place_) + up;
+    const Ways& ways = mind.ways();
+    const Vec3 up{0, 0, kEyes}, at = ways.at(place_) + up;
+    if (world.isOpen(eyes, at)) return at;
+    const Vec3 to = eyes - up;  // of two that are as near, the one on their way here
+    const auto flat = [](const Vec3& p, const Vec3& q) { return std::hypot(p.x - q.x, p.y - q.y); };
+    std::priority_queue<std::pair<float, int>, std::vector<std::pair<float, int>>, std::greater<>> next;
+    std::unordered_map<int, float> walked{{place_, 0.f}};
+    next.push({0.f, place_});
+    std::optional<Vec3> best;
+    float first = 1e9f, least = 1e9f;
+    for (size_t tried = 0; !next.empty() && tried < kMost; tried++) {
+        const auto [far, i] = next.top();
+        next.pop();
+        if (far > std::min(kAround, first + kBit)) break;
+        if (far > walked[i]) continue;
+        if (const Vec3 p = ways.at(i) + up; flat(p, eyes) > kClose && world.isOpen(eyes, p)) {
+            first = std::min(first, far);
+            if (const float worth = far + flat(p, to) * .5f; worth < least) least = worth, best = p;
+            continue;  // past it they are already in sight
+        }
+        for (int k : ways.around(i)) {
+            const float then = far + flat(ways.at(i), ways.at(k));
+            if (const auto known = walked.find(k); known == walked.end() || then < known->second - .01f) walked[k] = then, next.push({then, k});
+        }
+    }
+    if (best) return best;
+    for (int i : ways.route(place_, ways.nearest(eyes - up), kFar))
+        if (const Vec3 p = ways.at(i) + up; away(p - eyes) > kClose && world.isOpen(eyes, p)) return p;
     if (const auto beside = comesOut(world, eyes, at)) return beside;
-    const auto side = [&](const Vec3& p) { return std::atan2(p.y - eyes.y, p.x - eyes.x); };
-    const auto apart = [](float a, float b) { return std::fabs(std::remainder(a - b, 6.2831853f)); };
-    for (int i : mind.ways().route(place_, mind.ways().nearest(eyes - up), kFar))
-        if (const Vec3 p = mind.ways().at(i) + up; away(p - eyes) > 200 && apart(side(p), side(at)) < kWide && world.isOpen(eyes, p)) return p;
-    if (apart(side(at), yaw) < kView) return {};
+    if (std::fabs(std::remainder(std::atan2(at.y - eyes.y, at.x - eyes.x) - yaw, 6.2831853f)) < kView) return {};
     return towards(world, eyes, at);
 }
 
-void Instincts::watch(Bot& b, const Awareness& mind, const Vec3& eyes, float yaw, float pitch, bool looks) {
+std::optional<Vec3> Instincts::ahead(const Awareness& mind, const Vec3& eyes, const Vec3& vel, bool goes) const {
+    constexpr float kFar = 9000, kClose = 80, kSoon = .6f;  // cm; seconds
+    const World& world = mind.world();
+    const Ways& ways = mind.ways();
+    const Vec3 up{0, 0, kEyes}, at = ways.at(place_) + up;
+    if (std::hypot(vel.x, vel.y) < 100) return {};
+    for (const float t : {kSoon / 3, kSoon * 2 / 3, kSoon})
+        if (const Vec3 next = eyes + Vec3{vel.x, vel.y, 0} * t; world.isOpen(eyes, next) && world.isOpen(next, at)) return at;
+    if (goes)
+        for (int i : ways.route(place_, ways.nearest(eyes - up), kFar))
+            if (const Vec3 p = ways.at(i) + up; away(p - eyes) > kClose && world.isOpen(eyes, p)) return p;
+    return {};
+}
+
+void Instincts::watch(Bot& b, const Awareness& mind, const Vec3& eyes, float yaw, float pitch, bool looks, bool goes) {
     constexpr float kFar = 3500, kFloor = 450, kClose = 1400, kTold = .25f, kMoves = 60;  // cm; kTold: seconds more to hear it from another one
     const Awareness::News* news = looks ? mind.news() : nullptr;
     if (!news) {
@@ -105,7 +148,8 @@ void Instincts::watch(Bot& b, const Awareness& mind, const Vec3& eyes, float yaw
         place_ = mind.expected(place_);
         if (place_ < 0) aim_.reset(), aimedAt_ = -1;
         else if (place_ != aimedAt_ || away(eyes - aimedFrom_) > kMoves) {
-            aim_ = opening(mind, eyes, yaw);
+            aim_ = ahead(mind, eyes, b.j.vel, goes);
+            if (!aim_) aim_ = opening(mind, eyes, yaw);
             aimedAt_ = place_;
             aimedFrom_ = eyes;
         }
@@ -138,9 +182,9 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
             does_ = run_.begin(mind.ways().walk(mind.world(), b.j.pos, *home), yaw) ? Returns : Nothing;
         }
     }
-    if (does_ == Goes && (run_.there() || run_.stuck())) hold(between(1, 2.5f));
+    if (does_ == Goes && (run_.there() || run_.stuck())) hold(hides_ ? between(5, 9) : between(1, 2.5f));
     if (does_ == Returns && (run_.there() || run_.stuck())) does_ = Nothing, away_ = false;
-    if (!news || !b.j.onGround || *news == Awareness::Defuse) return;
+    if (!news || !b.j.onGround || *news == Awareness::Defuse || flees()) return;
     // of each 100, by kind of news: how many go for it, and how many wait for them where they are
     struct Share { int goes, holds; };
     constexpr Share kShares[] = {{8, 40}, {12, 45}, {0, 0}, {32, 40}, {50, 32}};
@@ -153,6 +197,7 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
             run_ = run;
             does_ = Goes;
             away_ = true;
+            hides_ = false;
             return;
         }
     }
@@ -166,8 +211,92 @@ Command Reaction::move(const Bot& b, float dt) {
     return c;
 }
 
+void UnderFire::hit(std::mt19937& rng) {
+    if (wants_ > 0) return;
+    soon_ = std::uniform_real_distribution<float>(.12f, .3f)(rng);
+    wants_ = 1.5f;
+}
+
+void UnderFire::bullet(const World& world, const Vec3& feet, const Vec3& from, const Vec3& dir, std::mt19937& rng) {
+    constexpr float kClose = 110, kWall = 400, kAgain = 2.5f;  // cm from its body; cm from it, the wall that stops it; seconds
+    const Vec3 body = feet + Vec3{0, 0, 120}, d = body - from;
+    const float along = dot(d, dir);
+    if (along < 0 || away(from + dir * along - body) > kClose) return;
+    if (const RayHit wall = world.raycast(from, from + dir * along); wall.found && (1 - wall.t) * along > kWall) return;
+    past_ = since_ < kAgain ? past_ + 1 : 1;
+    since_ = 0;
+    if (past_ >= 2) past_ = 0, hit(rng);
+}
+
+bool UnderFire::moves(const Bot& b, bool may, float dt) {
+    since_ += dt;
+    if (wants_ <= 0) return false;
+    wants_ -= dt;
+    soon_ -= dt;
+    if (b.fights()) wants_ = 0;  // it has who shoots in sight, and shoots back
+    if (wants_ <= 0 || soon_ > 0 || !may || !b.j.onGround) return false;
+    wants_ = 0;
+    return true;
+}
+
+bool Reaction::flee(const Bot& b, const Awareness& mind, const Vec3& from, std::mt19937& rng) {
+    constexpr float kMost = 1100, kWalks = 1600, kFloor = 250, kLine = 140, kLeast = 130;  // cm; kLine: from the line of the shots
+    const Ways& ways = mind.ways();
+    const World& world = mind.world();
+    const Vec3 up{0, 0, Instincts::kEyes}, chest{0, 0, 100}, feet = b.j.pos;
+    const auto flat = [](const Vec3& p, const Vec3& q) { return std::hypot(p.x - q.x, p.y - q.y); };
+    const int here = ways.nearest(feet);
+    const float far = flat(from, feet);
+    if (here < 0 || far < 1) return false;
+    const Vec3 line{(feet.x - from.x) / far, (feet.y - from.y) / far, 0};
+    std::vector<std::pair<int, float>> near{{here, 0.f}};
+    std::unordered_set<int> known{here};
+    std::optional<Vec3> best;
+    float least = 1e9f;
+    for (size_t i = 0; i < near.size(); i++) {
+        const auto [at, walked] = near[i];
+        const Vec3 p = ways.at(at);
+        for (int k : ways.around(at))
+            if (const float then = walked + flat(ways.at(k), p); then < kMost && std::fabs(ways.at(k).z - feet.z) < kFloor && known.insert(k).second) near.push_back({k, then});
+        const Vec3 d = p - from;
+        if (flat(p, feet) < kLeast || std::fabs(d.x * line.y - d.y * line.x) < kLine) continue;
+        // in sight of who shoots is worse than far, but better than to stay
+        const float worth = walked + (world.sees(from + up, p + up) || world.sees(from + up, p + chest) ? 900 : 0) + std::max(0.f, far - flat(p, from)) * .6f
+            + std::uniform_real_distribution<float>(0, 220)(rng);
+        if (worth < least) least = worth, best = p;
+    }
+    if (!best) return false;
+    SpikeRun run;
+    const float yaw = std::atan2(from.y - best->y, from.x - best->x);
+    if (!run.begin(ways.walk(world, feet, *best, kWalks), yaw)) return false;
+    run_ = run;
+    posted_ = yaw;
+    does_ = Goes;
+    away_ = hides_ = true;
+    return true;
+}
+
+bool Instincts::open(const Bot& b, const World& world, const Vec3& right, float side) const {
+    constexpr float kAhead = 75;  // cm, to look for a wall or an edge
+    const Vec3 p = b.j.pos + right * (side * kAhead), low{0, 0, 40}, chest{0, 0, 100};
+    return !world.raycast(b.j.pos + chest, p + chest, true).found && !world.raycast(b.j.pos + low, p + low, true).found
+        && world.raycast(p + low, p - low, true).found;
+}
+
+std::optional<Command> Instincts::clears(const Bot& b, const World& world) const {
+    if (b.leans == 0 || b.fights() || !b.j.onGround) return {};
+    const Vec3 right{-std::sin(b.yaw), std::cos(b.yaw), 0};
+    if (!open(b, world, right, b.leans)) return {};
+    Command c;
+    c.yaw = b.yaw;
+    c.side = b.leans;
+    constexpr float kBurst = .16f;  // from standing still, over before a foot sounds
+    c.walk = b.leanFor > kBurst;
+    return c;
+}
+
 Command Instincts::fight(const Bot& b, const World& world, bool crouched, float dt) {
-    constexpr float kStops = .13f, kRoom = 95, kAhead = 75;  // seconds before the next shot; cm to each side; and to look for a wall or an edge
+    constexpr float kStops = .13f, kRoom = 95;  // seconds before the next shot; cm to each side
     Command c;
     c.yaw = b.yaw;
     if (!began_) began_ = true, from_ = b.j.pos, since_ = 0;
@@ -181,13 +310,8 @@ Command Instincts::fight(const Bot& b, const World& world, bool crouched, float 
         since_ = 0;
     }
     if (++step_ % 8 == 0 || since_ == 0) {
-        const auto open = [&](float side) {
-            const Vec3 p = b.j.pos + right * (side * kAhead), low{0, 0, 40}, chest{0, 0, 100};
-            return !world.raycast(b.j.pos + chest, p + chest, true).found && !world.raycast(b.j.pos + low, p + low, true).found
-                && world.raycast(p + low, p - low, true).found;
-        };
-        blocked_ = !open(side_);
-        if (blocked_ && open(-side_)) side_ = -side_, since_ = 0, blocked_ = false;
+        blocked_ = !open(b, world, right, side_);
+        if (blocked_ && open(b, world, right, -side_)) side_ = -side_, since_ = 0, blocked_ = false;
     }
     if (!blocked_) c.side = side_;
     return c;
