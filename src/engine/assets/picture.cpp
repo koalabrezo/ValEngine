@@ -57,3 +57,24 @@ std::optional<TextureCpu> readPicture(const std::filesystem::path& file, int mos
     addSmaller(t);
     return t;
 }
+
+bool savePicture(const std::filesystem::path& file, int w, int h, const std::vector<unsigned char>& pixels) {
+    const Com com;
+    P<IWICImagingFactory> f;
+    P<IWICBitmap> whole;
+    P<IWICFormatConverter> converted;
+    P<IWICStream> out;
+    P<IWICBitmapEncoder> encoder;
+    P<IWICBitmapFrameEncode> frame;
+    WICPixelFormatGUID format = GUID_WICPixelFormat24bppBGR;
+    return w > 0 && h > 0 && pixels.size() == size_t(w) * size_t(h) * 4
+        && SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f)))
+        && SUCCEEDED(f->CreateBitmapFromMemory(UINT(w), UINT(h), GUID_WICPixelFormat32bppBGR, UINT(w) * 4, UINT(pixels.size()), const_cast<BYTE*>(pixels.data()), &whole))
+        && SUCCEEDED(f->CreateFormatConverter(&converted))
+        && SUCCEEDED(converted->Initialize(whole.Get(), format, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))
+        && SUCCEEDED(f->CreateStream(&out)) && SUCCEEDED(out->InitializeFromFilename(file.c_str(), GENERIC_WRITE))
+        && SUCCEEDED(f->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, &encoder)) && SUCCEEDED(encoder->Initialize(out.Get(), WICBitmapEncoderNoCache))
+        && SUCCEEDED(encoder->CreateNewFrame(&frame, nullptr)) && SUCCEEDED(frame->Initialize(nullptr)) && SUCCEEDED(frame->SetSize(UINT(w), UINT(h)))
+        && SUCCEEDED(frame->SetPixelFormat(&format)) && SUCCEEDED(frame->WriteSource(converted.Get(), nullptr)) && SUCCEEDED(frame->Commit())
+        && SUCCEEDED(encoder->Commit());
+}

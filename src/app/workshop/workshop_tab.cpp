@@ -28,7 +28,7 @@ void App::workshopPage() {
         const auto folder = root / L"local", file = folder / L"workshop.json";
         const bool isTest = !test.workshop.empty();
         program.library = isTest ? std::make_shared<workshop::Library>(folder, file, test.workshop, true) : std::make_shared<workshop::Library>(folder, file);
-        program.workshop = std::make_unique<WorkshopPage>(program.library);
+        program.workshop = std::make_unique<WorkshopPage>(program.library, std::make_unique<DrillPhotos>(renderer.dev(), options.exe, dataFolder, folder / L"photos"));
     }
     keepDrills();
     WorkshopPage::Local local;

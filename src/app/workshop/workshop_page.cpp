@@ -3,6 +3,7 @@
 #include "game/drills/drill_code.h"
 #include "game/ui/language.h"
 #include <algorithm>
+#include <iterator>
 
 using workshop::Item;
 using Entry = workshop::Library::Entry;
@@ -45,7 +46,12 @@ void WorkshopPage::draw(MenuKit& kit, const Local& local, int& sub) {
         seen_ = now;
         view_ = library_->view();
         plans_.clear();
+        std::vector<std::pair<std::string, std::string>> all;
+        for (const Entry& e : view_.entries) all.emplace_back(e.item.code, e.item.map);
+        for (const Item& i : view_.items) all.emplace_back(i.code, i.map);
+        photos_->others(std::move(all));
     }
+    photos_->step();
     if (!open_.empty() && !itemOf(open_)) open_.clear();
     if (!open_.empty()) return detail(kit, local);
     kit.subtabs({tr("BROWSE"), tr("SUBSCRIBED"), tr("PUBLISH")}, sub);
@@ -115,12 +121,17 @@ void WorkshopPage::cards(MenuKit& kit, const Local& local, const std::vector<con
     kit.endArea(under + (tall + kGap) * float((int(items.size() - large) + columns - 1) / columns));
 }
 
-// Of the drill itself. While the minimaps were not read from the game, the one of its map.
-void WorkshopPage::picture(MenuKit& kit, const Item& i, ImVec2 at, ImVec2 size, float light, float zoom) {
+const DrillPlan& WorkshopPage::planOf(const Item& i) {
     const auto [plan, isNew] = plans_.try_emplace(i.code);
     std::string why;
     if (isNew) readDrillCode(i.code, plan->second, why);
-    if (!drawDrillPicture(kit.art, plan->second, at, size, light)) kit.art.cover(kit.art.find("mode:" + i.map), at, size, {light, light, light}, zoom);
+    return plan->second;
+}
+
+bool WorkshopPage::photo(MenuKit& kit, const Item& i, ImVec2 at, ImVec2 size, float light, float zoom) {
+    const HudImage* const taken = photos_->of(i.code, i.map);
+    kit.art.cover(taken ? taken : kit.art.find("mode:" + i.map), at, size, {light, light, light}, zoom);
+    return taken;
 }
 
 void WorkshopPage::card(MenuKit& kit, const Local& local, const Item& i, ImVec2 at, ImVec2 size, int place) {
@@ -130,7 +141,11 @@ void WorkshopPage::card(MenuKit& kit, const Local& local, const Item& i, ImVec2 
     ImGui::PopID();
     const float w = kit.warm(), light = .8f + .2f * w, high = size.x * 9 / 16;
     art.rect(at, size, MenuKit::dark(.9f));
-    picture(kit, i, at, {size.x, high}, light, 1 + .04f * w);
+    if (photo(kit, i, at, {size.x, high}, light, 1 + .04f * w)) {
+        // the minimap in a corner of it
+        const ImVec2 small{size.x * .36f, high * .46f}, corner{at.x + size.x - small.x - 10, at.y + high - small.y - 10};
+        if (drawDrillPicture(art, planOf(i), corner, small)) kit.border(corner, small, MenuKit::cream(.5f));
+    } else drawDrillPicture(art, planOf(i), at, {size.x, high}, light);
     if (place) {
         const std::string text = "#" + std::to_string(place) + tr(" THIS WEEK");
         const float wide = art.measure(HudArt::Medium, 9, text).x + 20;
@@ -161,45 +176,75 @@ void WorkshopPage::detail(MenuKit& kit, const Local& local) {
     HudArt& art = kit.art;
     const Item i = *itemOf(open_);
     const Entry* const found = entryOf(open_);
-    constexpr float kTopY = 128, kGap = 24, kStep = 62;
-    const float all = kit.width() - 2 * kSide, wide = all * .64f, infoX = kSide + wide + 36, infoWide = all - wide - 36;
-    const ImVec2 at{kSide, kTopY}, size{wide, kBottom - kTopY};
-    art.rect(at, size, MenuKit::dark(.85f));
-    picture(kit, i, at, size, 1, 1);
-    kit.border(at, size, MenuKit::cream(.25f));
+    const DrillPlan& plan = planOf(i);
+    constexpr float kTopY = 128, kGap = 14, kFacts = 78, kAbout = 96, kTallest = kBottom - kTopY - kFacts - kAbout - 2 * kGap;
+    const float all = kit.width() - 2 * kSide, wide = std::min(all * .62f, kTallest * 16 / 9), infoX = kSide + wide + 36, infoWide = all - wide - 36;
 
-    float y = kTopY;
-    y += kit.paragraph(HudArt::Title, 27, {infoX, y}, infoWide, i.title, MenuKit::cream()) + 8;
-    art.text(HudArt::Medium, 11, {infoX, y}, kit.shortened(HudArt::Medium, 11, whereOf(local, i.map, i.defense) + places(i), infoWide), MenuKit::green());
-    y += 26;
-    if (!i.author.empty()) art.text(HudArt::Regular, 11, {infoX, y}, tr("by ") + i.author, MenuKit::cream(.6f));
-    if (const int votes = i.votes + i.against; !i.page.empty()) {
-        y += 26;
-        art.text(HudArt::Medium, 11, {infoX, y}, !votes ? tr("NOBODY VOTED YET") : std::to_string((100 * i.votes + votes / 2) / votes) + tr("% LIKE IT, ") + std::to_string(votes) + (votes == 1 ? tr(" VOTE") : tr(" VOTES"))
-            + (i.week ? ", " + std::to_string(i.week) + tr(" THIS WEEK") : ""), MenuKit::cream(.85f));
+    // on the left, where it is, how it is played and what its author says
+    const ImVec2 at{kSide, kTopY}, size{wide, wide * 9 / 16};
+    art.rect(at, size, MenuKit::dark(.85f));
+    photo(kit, i, at, size);
+    kit.border(at, size, MenuKit::cream(.25f));
+    const auto [least, most] = plan.bots();
+    const std::pair<std::string, std::string> facts[]{
+        {tr(i.defense ? "PATHS" : "PLACES"), std::to_string(i.parts)},
+        {tr("BOTS"), i.defense ? std::to_string(plan.atOnce) + tr(" at a time") : least == most ? std::to_string(least) : std::to_string(least) + " - " + std::to_string(most)},
+        {tr("TIME"), plan.seconds ? std::to_string(plan.seconds) + " s" : tr("No limit")},
+        {tr("SPIKE"), plan.spike ? tr("Planted") : tr("None")}};
+    float y = kTopY + size.y + kGap;
+    const float across = (wide - kGap * 3) / 4;
+    for (size_t k = 0; k < std::size(facts); k++) {
+        const float x = kSide + (across + kGap) * float(k);
+        art.rect({x, y}, {across, kFacts}, MenuKit::dark(.8f));
+        art.rect({x, y}, {3, kFacts}, MenuKit::green(.8f));
+        art.text(HudArt::Medium, 9, {x + 18, y + 14}, kit.shortened(HudArt::Medium, 9, facts[k].first, across - 28), MenuKit::cream(.55f));
+        art.text(HudArt::Medium, 15, {x + 18, y + 36}, kit.shortened(HudArt::Medium, 15, facts[k].second, across - 28), MenuKit::cream());
     }
+    y += kFacts + kGap;
+    kit.beginArea("about", {kSide, y}, {wide, kBottom - y});
+    kit.endArea(kit.paragraph(HudArt::Regular, 11.5f, {kSide, kit.areaTop()}, wide - 8, i.about.empty() ? tr("No description.") : i.about, MenuKit::cream(i.about.empty() ? .5f : .85f)) + 4);
+
+    // on the right, what it is, what can be done with it, and its minimap in all that is left
+    y = kTopY - 6;
+    y += kit.paragraph(HudArt::Title, 30, {infoX, y}, infoWide, i.title, MenuKit::cream()) + 6;
+    art.text(HudArt::Medium, 11, {infoX, y}, kit.shortened(HudArt::Medium, 11, whereOf(local, i.map, i.defense), infoWide), MenuKit::green());
+    y += 26;
+    std::string who = i.author.empty() ? "" : tr("by ") + i.author;
+    if (const int votes = i.votes + i.against; !i.page.empty())
+        who += (who.empty() ? "" : "   ") + (!votes ? tr("NOBODY VOTED YET") : std::to_string((100 * i.votes + votes / 2) / votes) + tr("% LIKE IT, ") + std::to_string(votes) + (votes == 1 ? tr(" VOTE") : tr(" VOTES"))
+            + (i.week ? ", " + std::to_string(i.week) + tr(" THIS WEEK") : ""));
+    if (!who.empty()) art.text(HudArt::Regular, 11, {infoX, y}, kit.shortened(HudArt::Regular, 11, who, infoWide), MenuKit::cream(.7f));
     y += 38;
 
-    const std::string cannot = found ? local.plays(*found) : "", told = found && found->hasNew ? tr("Its author published another version.") : cannot;
-    const int rows = (found ? 2 + found->hasNew : 1) + !i.page.empty();
-    const float first = kBottom - 54 - kStep * float(rows - 1), notice = first - 70;
-    kit.beginArea("about", {infoX, y}, {infoWide, notice - y - kGap / 2});
-    kit.endArea(kit.paragraph(HudArt::Regular, 11.5f, {infoX, kit.areaTop()}, infoWide - 8, i.about.empty() ? tr("No description.") : i.about, MenuKit::cream(.85f)) + 4);
-    if (!told.empty()) kit.paragraph(HudArt::Regular, 11, {infoX, notice}, infoWide, told, MenuKit::cream(.8f));
-
-    const ImVec2 button{infoWide, 54};
-    if (!i.page.empty()) {
-        if (kit.button(tr("VOTE"), {infoX, kBottom - 54 - (found ? kStep : 0)}, button)) kit.ask("vote");
-        if (kit.confirm("vote", tr("VOTE"), tr("Your browser opens its page in GitHub. Put a thumb up or down under the text, with your account, which is free: one vote for each. It counts here in about an hour."), tr("OPEN THE PAGE"))) local.browser(i.page);
-    }
+    const std::string cannot = found ? local.plays(*found) : "";
+    const ImVec2 button{infoWide, 56}, half{(infoWide - kGap) / 2, 46};
     if (!found) {
-        if (kit.button(tr("SUBSCRIBE"), {infoX, first}, button, MenuKit::Look::Green)) library_->subscribe(i);
-        return;
+        if (kit.button(tr("SUBSCRIBE"), {infoX, y}, button, MenuKit::Look::Green)) library_->subscribe(i);
+    } else if (kit.button(tr("PLAY"), {infoX, y}, button, MenuKit::Look::Green, cannot.empty())) return local.play(*found);
+    y += button.y + 10;
+    if (found && found->hasNew) {
+        if (kit.button(tr("UPDATE"), {infoX, y}, {infoWide, half.y})) library_->update(open_);
+        y += half.y + 10;
     }
-    if (kit.button(tr("PLAY"), {infoX, first}, button, MenuKit::Look::Green, cannot.empty())) return local.play(*found);
-    if (found->hasNew && kit.button(tr("UPDATE"), {infoX, first + kStep}, button)) library_->update(open_);
-    if (kit.button(tr("UNSUBSCRIBE"), {infoX, kBottom - 54}, button)) kit.ask("unsubscribe");
-    if (kit.confirm("unsubscribe", tr("UNSUBSCRIBE"), tr("Stop following \"") + i.title + tr("\"? The drill stays in its map, and is yours now."), tr("UNSUBSCRIBE"))) library_->unsubscribe(open_);
+    if (found && kit.button(tr("UNSUBSCRIBE"), {infoX, y}, i.page.empty() ? ImVec2{infoWide, half.y} : half)) kit.ask("unsubscribe");
+    if (!i.page.empty() && kit.button(tr("VOTE"), {found ? infoX + half.x + kGap : infoX, y}, found ? half : ImVec2{infoWide, half.y})) kit.ask("vote");
+    if (found || !i.page.empty()) y += half.y + 10;
+    if (found && kit.confirm("unsubscribe", tr("UNSUBSCRIBE"), tr("Stop following \"") + i.title + tr("\"? The drill stays in its map, and is yours now."), tr("UNSUBSCRIBE"))) library_->unsubscribe(open_);
+    if (kit.confirm("vote", tr("VOTE"), tr("Your browser opens its page in GitHub. Put a thumb up or down under the text, with your account, which is free: one vote for each. It counts here in about an hour."), tr("OPEN THE PAGE"))) local.browser(i.page);
+    if (const std::string told = found && found->hasNew ? tr("Its author published another version.") : cannot; !told.empty())
+        y += kit.paragraph(HudArt::Regular, 11, {infoX, y}, infoWide, told, MenuKit::cream(.8f)) + 8;
+
+    y += 8;
+    const ImVec2 map{infoWide, kBottom - 30 - y};
+    if (map.y < 80 || !drawDrillPicture(art, plan, {infoX, y}, map)) return;
+    kit.border({infoX, y}, map, MenuKit::cream(.25f));
+    float x = infoX;
+    const std::pair<std::string, HudColor> marks[]{{tr("START"), MenuKit::green()}, {tr("BOTS"), MenuKit::red()}};
+    for (const auto& [name, color] : marks) {
+        art.diamond({x + 6, kBottom - 9}, 6, color, true);
+        art.text(HudArt::Medium, 9.5f, {x + 20, kBottom - 17}, name, MenuKit::cream(.7f));
+        x += art.measure(HudArt::Medium, 9.5f, name).x + 48;
+    }
 }
 
 // The drills of the player. Sharing one opens its page already filled in, and what is in the list with the same code is shared already.

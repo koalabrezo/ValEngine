@@ -461,20 +461,20 @@ bool Renderer::present(bool vsync) {
     return !failed(sc_->Present(vsync ? 1 : 0, (!vsync && tearing_) ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
 }
 
-bool Renderer::saveBmp(const std::wstring& file) {
+std::vector<unsigned char> Renderer::pixels(int& w, int& h) {
     toWindow();
     P<ID3D11Texture2D> bb, t;
-    if (FAILED(sc_->GetBuffer(0, IID_PPV_ARGS(&bb)))) return false;
+    if (FAILED(sc_->GetBuffer(0, IID_PPV_ARGS(&bb)))) return {};
     D3D11_TEXTURE2D_DESC d;
     bb->GetDesc(&d);
     d.Usage = D3D11_USAGE_STAGING;
     d.BindFlags = 0;
     d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     d.MiscFlags = 0;
-    if (FAILED(dev_->CreateTexture2D(&d, nullptr, &t))) return false;
+    if (FAILED(dev_->CreateTexture2D(&d, nullptr, &t))) return {};
     ctx_->CopyResource(t.Get(), bb.Get());
     D3D11_MAPPED_SUBRESOURCE m;
-    if (FAILED(ctx_->Map(t.Get(), 0, D3D11_MAP_READ, 0, &m))) return false;
+    if (FAILED(ctx_->Map(t.Get(), 0, D3D11_MAP_READ, 0, &m))) return {};
     std::vector<unsigned char> px(size_t(d.Width) * d.Height * 4);
     for (UINT y = 0; y < d.Height; y++)
         for (UINT x = 0; x < d.Width; x++) {
@@ -486,11 +486,20 @@ bool Renderer::saveBmp(const std::wstring& file) {
             o[3] = 255;
         }
     ctx_->Unmap(t.Get(), 0);
+    w = int(d.Width);
+    h = int(d.Height);
+    return px;
+}
+
+bool Renderer::saveBmp(const std::wstring& file) {
+    int w = 0, h = 0;
+    std::vector<unsigned char> px = pixels(w, h);
+    if (px.empty()) return false;
     BITMAPFILEHEADER fh{};
     BITMAPINFOHEADER ih{};
     ih.biSize = sizeof ih;
-    ih.biWidth = LONG(d.Width);
-    ih.biHeight = -LONG(d.Height);
+    ih.biWidth = w;
+    ih.biHeight = -h;
     ih.biPlanes = 1;
     ih.biBitCount = 32;
     fh.bfType = 0x4D42;

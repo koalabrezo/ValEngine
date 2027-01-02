@@ -215,6 +215,7 @@ add_executable(ValEngine WIN32
   src/app/test_run.cpp
   src/app/updates.cpp
   src/app/window.cpp
+  src/app/workshop/drill_photos.cpp
   src/app/workshop/drill_picture.cpp
   src/app/workshop/workshop_page.cpp
   src/app/workshop/workshop_tab.cpp
