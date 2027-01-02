@@ -81,6 +81,7 @@ that one who smokes or moves costs much less than one who builds.
 - The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`) and no effects of its own besides the tracer.
 - The fuel uses the bar over the abilities: the game's fuel widget (`Widget_Sprinter_E_Energy_AbilityHUD_Fuel`) is not read yet.
 - Her voice lines (`Play_VO_Sprinter_E04_*`) are found but the reader gets no audio from them.
+- The arms of High Gear and of the slide (`E_IdlePose`, `E_CrouchIn`) do not show in a run: the clips load, but the hands stay out of view.
 - High Gear speeds up the acceleration with the run (x1.35): without it the friction of this movement stops the run at 774 uu/s.
 
 ## What went wrong with Jett
