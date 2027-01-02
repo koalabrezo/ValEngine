@@ -24,6 +24,7 @@ public:
     int say(Channel channel, const std::string& text, double now, bool busy = false);
     // Other words for what goes on, without showing it again. When it ends it is a new message, at the end, and goes to the file.
     void change(int id, Channel channel, const std::string& text, double now, bool busy);
+    void clear() { lines_.clear(); }  // only on the screen; the log file stays
     const std::deque<Line>& lines() const { return lines_; }  // the oldest first
     int last() const { return next_ - 1; }  // id of the newest one; 0 without any
     static const char* name(Channel channel);

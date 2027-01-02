@@ -94,7 +94,7 @@ namespace {
 
 void GameHud::scrollChat(float notches) { chatScroll_ = std::max(0.f, chatScroll_ + notches * 40); }
 
-void GameHud::drawChat(const ChatLog& chat, bool open, bool popups, const std::string& hint) {
+void GameHud::drawChat(const ChatLog& chat, bool open, bool popups, const std::string& hint, const std::string& draft) {
     // on a screen that is not 16:9 the life comes closer to the corner: the chat goes over it
     const float up = kLeft + kWidth > art.width() / 2 - kLifeLeft ? kLifeTall : 0, top = kTop - up, bottom = kBottom - up;
     const float end = bottom - kBar - (open ? kFooter : 0);  // the place of the bar stays empty while closed: the messages never jump
@@ -135,6 +135,20 @@ void GameHud::drawChat(const ChatLog& chat, bool open, bool popups, const std::s
     const std::string name = tr(ChatLog::name(ChatLog::Channel::System));
     const ImVec2 size = art.measure(HudArt::Regular, 12, name);
     art.text(HudArt::Regular, 12, {kLeft + kBefore, bar + (kBar - size.y) / 2}, name, colorOf(ChatLog::Channel::System));
-    art.text(HudArt::Regular, 12, {kLeft + kBefore + 10 + size.x, bar + (kBar - size.y) / 2}, hint, kHint);
+    const float fieldLeft = kLeft + kBefore + 10 + size.x, fieldRight = kLeft + kWidth - 32;
+    const float textY = bar + (kBar - size.y) / 2;
+    const bool blink = std::fmod(now_, 1.0) < 0.55;
+    list->PushClipRect({fieldLeft * unit, bar * unit}, {fieldRight * unit, (bar + kBar) * unit}, true);
+    if (draft.empty()) {
+        art.text(HudArt::Regular, 12, {fieldLeft, textY}, hint, kHint);
+        if (blink) art.rect({fieldLeft, bar + 7}, {1.5f, kBar - 14}, kWords);
+    } else {
+        const float w = art.measure(HudArt::Regular, 12, draft).x;
+        const float avail = std::max(10.f, fieldRight - fieldLeft - 4);
+        const float shift = std::max(0.f, w - avail);
+        art.text(HudArt::Regular, 12, {fieldLeft - shift, textY}, draft, kWords);
+        if (blink) art.rect({fieldLeft - shift + w + 1, bar + 7}, {1.5f, kBar - 14}, kWords);
+    }
+    list->PopClipRect();
     art.image(art.find("chat_arrow"), {kLeft + kWidth - 27, bar + 4}, {24, 24}, {}, true, true);  // upside down while open
 }
