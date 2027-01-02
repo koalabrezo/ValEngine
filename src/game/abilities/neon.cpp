@@ -325,13 +325,17 @@ void Neon::flyBolts(const World& world, float dt) {
         b.travelled += std::sqrt(dot(moved, moved));
         b.pos = b.pos + moved;
         if (!c.found) {
-            if (b.age >= kBoltLasts || b.travelled >= kBoltRange) b.id = 0;  // our choice: it goes without a sphere
+            if (b.age >= kBoltLasts || b.travelled >= kBoltRange) {  // our choice: it goes without a sphere
+                say("bolt.last", b.id, b.pos);
+                b.id = 0;
+            }
             continue;
         }
         const Vec3 n = dot(c.n, b.vel) > 0 ? c.n * -1.f : c.n;
         say("bolt.hit", b.id, b.pos);
         placeSphere(b.pos, n, world);
         if (b.bounces++ >= kBounces) {
+            say("bolt.last", b.id, b.pos);
             b.id = 0;
             continue;
         }
@@ -366,9 +370,10 @@ void Neon::walls(float dt) {
         const float before = w.age;
         w.age += dt;
         const auto passes = [&](float at) { return before < at && w.age >= at; };
-        if (passes(kLaneUp)) say("lane.up", w.id);
-        if (passes(end - kLaneTells)) say("lane.ends", w.id);
-        if (passes(end)) say("lane.down", w.id);
+        const Vec3 middle = (w.sides[0].front() + w.sides[1].front()) * .5f;
+        if (passes(kLaneUp)) say("lane.up", w.id, middle);
+        if (passes(end - kLaneTells)) say("lane.ends", w.id, middle);
+        if (passes(end)) say("lane.down", w.id, middle);
         // the sight is stopped from the start of the wall on, as the wave goes along it, and let through again the same way
         const float raised = kRaiseFrom + (kRaiseTo - kRaiseFrom) * std::clamp((w.age - kLaneUp) / kRaises, 0.f, 1.f);
         const float lowered = w.age < end + kLowerAfter ? -1 : kLowerTo * std::clamp((w.age - end - kLowerAfter) / kLowers, 0.f, 1.f);
@@ -461,8 +466,9 @@ void Neon::step(const AbilityInput& in, const Player& p, const World& world, flo
             break;
         case Beam:
             if (in.leaves) {
+                if (std::exchange(firing_, false)) say("beam.stop");
                 take(Weapon);
-                sprint_ = firing_ = false;
+                sprint_ = false;
                 draw_ = WeaponDraw::Normal;
                 say("down");
             } else beam(in, dt);
