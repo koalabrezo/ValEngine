@@ -49,6 +49,9 @@ void App::message(const std::string& text, const char* title, UINT icon) const {
 
 void App::selectLanguage() {
     setLanguage(hud::canDisplay(settings.language) ? settings.language : Language::English);
+    skins.clear();
+    previousFilter.clear();
+    triedSkinText = false;
 }
 
 int App::run(HINSTANCE instance) {

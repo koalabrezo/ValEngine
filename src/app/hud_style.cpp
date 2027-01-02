@@ -21,7 +21,15 @@ namespace {
         return {};
     }
 
-    std::vector<char>& chineseFont(bool bold = false) {
+    std::vector<char>& chineseFont(bool bold = false, Language language = Language::Chinese) {
+        if (language == Language::TraditionalChinese) {
+            if (bold) {
+                static auto heavy = readFont({"msjhbd.ttc"});
+                if (!heavy.empty()) return heavy;
+            }
+            static auto regular = readFont({"msjh.ttc", "mingliu.ttc"});
+            return regular;
+        }
         if (bold) {
             static auto heavy = readFont({"msyhbd.ttc"});
             if (!heavy.empty()) return heavy;
@@ -41,20 +49,23 @@ namespace {
 }
 
 bool hud::canDisplay(Language language) {
-    return language != Language::Chinese || !chineseFont().empty();
+    return (language != Language::Chinese && language != Language::TraditionalChinese) || !chineseFont(false, language).empty();
 }
 
 std::vector<std::string> hud::languageNames() {
     std::vector<std::string> names;
     for (int i = 0; i < int(Language::Count); i++) names.push_back(localeInfo(Language(i)).name);
     // The others can offer Chinese without loading a Chinese font.
-    if (!inChinese()) names[size_t(Language::Chinese)] = "Simplified Chinese";
+    if (!inChinese()) {
+        names[size_t(Language::Chinese)] = "Simplified Chinese";
+        names[size_t(Language::TraditionalChinese)] = "Traditional Chinese";
+    }
     return names;
 }
 
 void hud::mergeChinese(float size, bool bold, ImFont* input) {
     if (!inChinese() && !input) return;
-    auto& data = chineseFont(bold);
+    auto& data = chineseFont(bold, currentLanguage());
     if (data.empty()) return;
     ImFontConfig merge;
     merge.MergeMode = true;

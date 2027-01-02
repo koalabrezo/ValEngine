@@ -1,5 +1,6 @@
 // Skin list and background reading of the game, with a log of what is being read.
 #pragma once
+#include "game/ui/language.h"
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -7,7 +8,8 @@
 
 struct Skin {
     std::string name, color, level;  // original label and paths from the base list
-    std::string chinese, variant, terms;
+    std::string local, variant, terms;
+    Language language = Language::English;
 
     std::string_view family() const;
     std::string_view title() const;

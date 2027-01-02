@@ -37,7 +37,7 @@ int main() {
     check(doorPrompt(0) == "TOGGLE DOOR", "available door");
     check(doorPrompt(1) == "Available in 1 Second", "original singular door prompt");
     check(doorPrompt(3) == "Available in 3 Seconds", "original plural door prompt");
-    for (const char* tag : {"", "en-GB", "zh-TW", "de-DE", "unknown"})
+    for (const char* tag : {"", "en-GB", "de-DE", "unknown"})
         check(languageFor(tag) == Language::English, tag);
     check(languageFor("zh-CN") == Language::Chinese && languageFor("ZH_cn") == Language::Chinese, "opt in to Chinese");
     check(languageFor("pt") == Language::Portuguese && languageFor("pt-PT") == Language::Portuguese && languageFor("es-MX") == Language::Spanish
@@ -53,6 +53,16 @@ int main() {
     check(trPlural("BOT", 3) == tr("BOT"), "no plural in Chinese");
     setLanguage(Language::Portuguese);
     check(trPlural(" path", 1) == " caminho" && trPlural(" path", 3) == " caminhos", "translated plurals");
+
+    const auto traditional = languageFor("zh-TW");
+    check(traditional != Language::English && traditional != Language::Chinese, "繁體中文是獨立語系");
+    for (const char* tag : {"ZH_tw", "zh-Hant", "zh-Hant-TW", "zh-HK", "zh-MO"})
+        check(languageFor(tag) == traditional, tag);
+    setLanguage(traditional);
+    check(inChinese() && !inEnglish(), "繁體中文使用中文複數與標點規則");
+    check(tr("PLAY") == "開始"sv && tr("GENERAL") == "一般"sv, "繁體中文介面");
+    check(tr("Vandal") == "暴徒"sv && tr("Phantom") == "幻象"sv && tr("Jett") == "婕提"sv, "臺灣官方遊戲名稱");
+    check(doorPrompt(3) == "3 秒後可用" && trPlural("BOT", 3) == tr("BOT"), "繁體中文倒數與複數");
 
     // A missing text is not a failure: it shows in English, and tools/translations.ps1 lists it. What is there has to be right.
     size_t labels = 0;

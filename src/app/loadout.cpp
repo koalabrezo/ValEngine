@@ -346,7 +346,7 @@ void App::pollSkinText() {
     if (!needsSkinText(dataFolder / (first + ".skins"))) return;
     triedSkinText = true;  // missing language packs must not start a reader every frame
     skinTextLines = 0;
-    skinTextReader.init({"skin-text", textOf(dataFolder), first});
+    skinTextReader.init({"skin-text", textOf(dataFolder), first, localeInfo(inChinese() ? currentLanguage() : Language::Chinese).code});
 }
 
 void App::pollReaders() {
