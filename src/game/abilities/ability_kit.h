@@ -57,6 +57,7 @@ struct AbilityEvent {
     Vec3 at;
     float strength = 1;  // of its sounds
     bool loud = false;  // the bots hear where the player is
+    Vec3 way;  // where its effect in the world faces (x ahead); none: as the world is
 };
 
 // Something that hits everyone in a place at once, whether it sees them or not.

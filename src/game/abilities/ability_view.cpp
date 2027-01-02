@@ -188,13 +188,20 @@ void AbilityView::quiet(Sound* sound) {
     sounding_.clear();
 }
 
+// A name that begins with "!" is taken away at once, with what it had already left in the air.
 void AbilityView::turnOff(const std::string& name, int id) {
+    if (name.starts_with('!')) {
+        const std::string n = name.substr(1);
+        for (Particles* p : {&mine_, &held_}) p->destroy(n);
+        world_.destroy(n + '@' + std::to_string(id % kInWorld));
+        return;
+    }
     mine_.turnOff(name);
     held_.turnOff(name);
     world_.turnOff(name + '@' + std::to_string(id % kInWorld));
 }
 
-void AbilityView::effect(const std::string& name, int id, const Vec3& at) {
+void AbilityView::effect(const std::string& name, int id, const Vec3& at, const Vec3& way) {
     const std::string there = name + '@' + std::to_string(id % kInWorld);
     bool inHands = false, onEyes = false, onGround = false;
     for (const FxPlace& p : data_->fx.places)
@@ -202,17 +209,18 @@ void AbilityView::effect(const std::string& name, int id, const Vec3& at) {
     if (inHands) held_.bind(data_, data_->fx, data_->pin, name, false, {});
     if (onEyes) mine_.bind(data_, data_->fx, data_->pin, name, false, {});
     if (onGround) world_.bind(data_, data_->fx, data_->pin, name, false, {});
-    world_.release(data_, data_->fx, data_->pin, there, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at.x, at.y, at.z, 1}, id, true);
+    const Matrix place = dot(way, way) > 1e-6f ? facing(at, way) : Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at.x, at.y, at.z, 1};
+    world_.release(data_, data_->fx, data_->pin, there, place, id, true);
     if (!data_->ended.contains(name)) return;
     for (Particles* p : {&held_, &mine_}) p->keep(name);
     world_.keep(there);
 }
 
-void AbilityView::play(const std::string& event, Sound* sound, const Ear& ear, int id, const Vec3& at, float strength) {
+void AbilityView::play(const std::string& event, Sound* sound, const Ear& ear, int id, const Vec3& at, float strength, const Vec3& way) {
     if (!data_) return;
     if (event == "reset") return quiet(sound);
     if (event == "down") return start(nullptr);
-    effect(event, id, at);
+    effect(event, id, at, way);
     for (const auto& [events, line] : data_->lines)
         if (std::find(events.begin(), events.end(), event) != events.end()) said.push_back(line);
     const auto found = data_->events.find(event);
@@ -246,7 +254,7 @@ void AbilityView::update(AbilityKit& kit, Sound* sound, const Ear& ear, float al
     const auto events = std::exchange(kit.events, {});
     if (!data_) return;
     if (!std::exchange(drawn_, false)) newSway_ = true;
-    for (const AbilityEvent& e : events) play(e.name, sound, ear, e.id, e.at, e.strength);
+    for (const AbilityEvent& e : events) play(e.name, sound, ear, e.id, e.at, e.strength, e.way);
     world_.carry([&](int id, Matrix& m) {
         for (const Thrown& t : kit.thrown)
             if (t.id == id) {
