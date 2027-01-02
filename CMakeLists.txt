@@ -54,6 +54,7 @@ add_library(val_rules STATIC
   src/game/drills/fight_plan.cpp
   src/game/drills/hidden_start.cpp
   src/game/drills/instincts.cpp
+  src/game/drills/peek.cpp
   src/game/drills/spike_routes.cpp
   src/game/drills/walker.cpp
   src/game/maps/map_parts.cpp
@@ -238,6 +239,9 @@ foreach(name language abilities mods chat chat_commands movement recoil bots cro
   add_test(NAME ${name} COMMAND ${name}_tests)
   target_link_options(${name}_tests PRIVATE /STACK:8388608)  # they keep whole matches in main
 endforeach()
+add_executable(peek_tests tests/peek_tests.cpp)
+target_link_libraries(peek_tests PRIVATE val_rules)
+add_test(NAME peek COMMAND peek_tests)
 add_executable(hud_text_tests tests/hud_text_tests.cpp src/app/hud_style.cpp)
 target_compile_definitions(hud_text_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(hud_text_tests PRIVATE val_rules imgui)

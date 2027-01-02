@@ -59,6 +59,7 @@ void Instincts::begin(std::mt19937& rng) {
     every_ = .22f + .2f * u(rng);
     slow_ = .18f + .3f * u(rng);
     keen_ = u(rng) < .6f;
+    luck_ = u(rng);
     step_ = rng() % 16;
 }
 
@@ -185,6 +186,13 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
         sawIt_ = true;
         lost_ = 0;
         if (does_ == Holds) left_ = std::max(left_, .8f);
+        if (!pushes()) return;
+        const bool loses = b.reloads() || (b.life < 75 && b.motion.hit < .2f);
+        if (loses && !peek_.on() && !std::exchange(backs_, true) && between(0, 1) < .1f + .6f * b.skill) peek_.fallBack(b, mind.world());
+        if (peek_.on() && !peek_.hides()) {
+            if (peek_.crouches()) instincts.duck(between(.4f, .6f));
+            peek_.settle();
+        }
         return;
     }
     if (sawIt_ && (lost_ += dt) > kLosesIt) sawIt_ = false, news = Awareness::Seen;
@@ -197,7 +205,9 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
     }
     if (does_ == Goes && (run_.there() || run_.stuck())) hold(hides_ ? between(5, 9) : between(1, 2.5f));
     if (does_ == Returns && (run_.there() || run_.stuck())) does_ = Nothing, away_ = false;
-    if (!news || !b.j.onGround || *news == Awareness::Defuse || flees()) return;
+    if (pushes() && !peek_.on())
+        if (const int at = mind.expected(instincts.place()); at >= 0) peek_.begin(b, mind.world(), run_.path(), run_.next(), mind.ways().at(at), rng);
+    if (!news || !b.j.onGround || *news == Awareness::Defuse || flees() || peek_.on()) return;
     // of each 100, by kind of news: how many go for it, and how many wait for them where they are
     struct Share { int goes, holds; };
     constexpr Share kShares[] = {{8, 40}, {12, 45}, {0, 0}, {32, 40}, {50, 32}};
@@ -208,6 +218,8 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
         const Vec3 at = mind.ways().at(place), d = at - b.j.pos;
         if (SpikeRun run; run.begin(mind.ways().walk(mind.world(), b.j.pos, at, kNear), std::atan2(d.y, d.x))) {
             run_ = run;
+            peek_.forget();
+            backs_ = false;
             does_ = Goes;
             away_ = true;
             hides_ = false;
@@ -218,6 +230,11 @@ void Reaction::step(const Bot& b, const Awareness& mind, Instincts& instincts, b
 }
 
 Command Reaction::move(const Bot& b, float dt) {
+    if (does_ == Goes && peek_.on()) {
+        const Command c = peek_.move(b, dt);
+        if (peek_.takePassed()) run_.pass(peek_.corner());
+        return c;
+    }
     if (does_ == Goes || does_ == Returns) return run_.move(b, dt);
     Command c;
     c.yaw = b.yaw;
@@ -284,6 +301,7 @@ bool Reaction::flee(const Bot& b, const Awareness& mind, const Vec3& from, std::
     if (!run.begin(ways.walk(world, feet, *best, kWalks), yaw)) return false;
     run_ = run;
     posted_ = yaw;
+    peek_.forget();
     does_ = Goes;
     away_ = hides_ = true;
     return true;
@@ -313,13 +331,20 @@ Command Instincts::fight(const Bot& b, const World& world, bool crouched, float 
     Command c;
     c.yaw = b.yaw;
     if (!began_) began_ = true, from_ = b.j.pos, since_ = 0;
-    c.crouch = crouched || (ducks_ && b.shooting && b.nShot > 1);
-    if (crouched || b.shooting || b.nShot == 0 || b.wait < kStops) return c;
+    c.crouch = crouched || ducksFor_ > 0 || (ducks_ && b.shooting && b.nShot > 1);
+    ducksFor_ = std::max(0.f, ducksFor_ - dt);
+    if (crouched || b.shooting) return c;
+    // the good ones are also hard to hit before their first bullet
+    const bool reacts = b.seesPlayer && b.tSees < b.reacts && luck_ < .15f + .8f * b.skill;
+    if (reacts ? b.reacts - b.tSees < .2f && b.wait < kStops : b.nShot == 0 || b.wait < kStops) return c;
     since_ += dt;
     const Vec3 right{-std::sin(b.yaw), std::cos(b.yaw), 0}, d = b.j.pos - from_;
     const float off = d.x * right.x + d.y * right.y;
     if (since_ > every_ || off * side_ > kRoom) {
-        if (off * side_ > 0) side_ = -side_;
+        // now and then the same way again, and never in the same time: a rhythm is easy to follow
+        const unsigned luck = step_ * 2654435761u >> 24;
+        if (off * side_ > 0 && (luck % 100 >= 18 || off * side_ > kRoom)) side_ = -side_;
+        every_ = .17f + .2f * float(luck) / 255 + .08f * (1 - b.skill);
         since_ = 0;
     }
     if (++step_ % 8 == 0 || since_ == 0) {

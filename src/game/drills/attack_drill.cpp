@@ -469,7 +469,7 @@ Command AttackDrill::drive(size_t which, const Bot& b, float dt) {
         return c;
     }
     if (a.reaction.away() && end_ == End::None) {
-        const bool fights = b.fights() && b.j.onGround;
+        const bool fights = b.fights() && b.j.onGround && !a.reaction.hides();
         if (!fights && a.reaction.does() == Reaction::Holds)
             if (const auto step = a.instincts.clears(b, *world_)) return *step;
         return fights ? a.instincts.fight(b, *world_, false, dt) : a.reaction.move(b, dt);
