@@ -52,6 +52,8 @@ template <class F> static void fields(Settings& a, F f) {
     f("invulnerable", a.invulnerable, 0.f, 1.f);
     f("drill_death_retry", a.drillDeathRetry, 0.f, 2.f);
     f("offer_map_change_on_death", a.offerMapChangeOnDeath, 0.f, 1.f);
+    f("drill_auto_advance", a.drillAutoAdvance, 0.f, 2.f);
+    f("drill_advance_seconds", a.drillAdvanceSeconds, 1.f, 10.f);
     f("bots_armor", a.botsArmor, 0.f, 1.f);
     f("bots_hitboxes", a.botsHitboxes, 0.f, 1.f);
     f("kill_banner", a.killBanner, 0.f, 1.f);

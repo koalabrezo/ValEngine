@@ -49,6 +49,23 @@ std::string mapTitle(const std::wstring& map) {
     return upper(textOf(map));
 }
 
+bool App::goToNextDrill() {
+    if (!drill) return false;
+    const bool defense = !drill->attacks();
+    auto all = savedDrills(drillsFolder(), textOf(level.name));
+    std::erase_if(all, [&](const SavedDrill& d) { return d.defense != defense || d.spots == 0; });
+    if (all.size() < 2) return false;
+    const auto at = std::find_if(all.begin(), all.end(), [&](const SavedDrill& d) { return d.file.filename() == drillFile.filename(); });
+    const size_t i = at == all.end() ? 0 : (size_t(at - all.begin()) + 1) % all.size();
+    if (test.on && test.action == "retry-menu-applied") {
+        std::ofstream(test.folder / L"retry-choice.txt") << "next\n";
+        std::ofstream(test.folder / L"retry-destination.txt") << textOf(level.name) << '\n' << textOf(all[i].file.filename()) << '\n';
+    }
+    program.defense = defense;
+    playDrill(all[i].file);
+    return true;
+}
+
 bool App::goToRandomDrill() {
     struct Candidate {
         std::wstring map;
@@ -58,7 +75,7 @@ bool App::goToRandomDrill() {
     for (const Place& place : mapsIn(dataFolder)) {
         if (place.map == level.name || !isCurrent(dataFolder / (place.map + L".map"), kMapVersion)) continue;
         auto drills = savedDrills(drillsFolder(), textOf(place.map));
-        std::erase_if(drills, [](const SavedDrill& drill) { return drill.spots == 0; });
+        std::erase_if(drills, [&](const SavedDrill& d) { return d.spots == 0 || (drill && d.defense != !drill->attacks()); });
         if (!drills.empty()) choices.push_back({place.map, std::move(drills)});
     }
     if (choices.empty()) return false;

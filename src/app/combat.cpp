@@ -22,7 +22,7 @@ void App::startBots() {
     bots.fixedSpots = level.botSpots;
     bots.fixedYaw = level.botYaw;
     bots.pilot = drill.get();
-    auto points = !test.bots.empty() && test.drill.empty() && level.botSpots.empty() && !bots.pilot ? walkablePoints(level.world(), level.start.pos + Vec3{0, 0, 2}) : std::vector<Vec3>{};
+    auto points = !test.bots.empty() && test.drill.empty() && options.drill.empty() && level.botSpots.empty() && !bots.pilot ? walkablePoints(level.world(), level.start.pos + Vec3{0, 0, 2}) : std::vector<Vec3>{};
     measures.pointsMs = (now() - before) * 1000;
     bots.arm(statsOf);
     bots.init(std::move(botSkeleton), std::move(points));
@@ -51,7 +51,10 @@ void App::restartBots() {
     waitsToStart = true;
     resetParts();
     bots.reset(test.on ? test.seed : std::random_device{}());
-    if (drill) drill->reset(test.on ? test.seed : std::random_device{}());
+    if (drill) {
+        drill->reset(test.on ? test.seed : std::random_device{}());
+        if (drill->roundStart()) backToStart();
+    }
 }
 
 // Its own key: everything from the start, with the 3, 2, 1.
@@ -92,6 +95,10 @@ void App::backToStart() {
     dropDefuse(false);
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
+    if (drill) if (const auto spawn = drill->roundStart()) {
+        player.pos = previousPlayer.pos = shown.pos = spawn->first + Vec3{0,0,1};
+        yaw = spawn->second;
+    }
     pitch = 0;
     bots.rise();
     refillAbilities();
@@ -101,9 +108,12 @@ void App::afterRound() {
     if (roundChoiceOpen || !playing()) return;
     if (drill && drill->over()) {
         if (life > 0) return respawn();
-        if (settings.drillDeathRetry < 1 || settings.offerMapChangeOnDeath > 0) {
+        if (settings.drillDeathRetry < 1 || settings.offerMapChangeOnDeath > 0 || settings.drillAutoAdvance > 0) {
             roundChoiceOpen = true;
             randomDrillMissing = false;
+            roundAutoPaused = false;
+            roundAutoLast = now();
+            roundAutoRemaining = settings.drillAdvanceSeconds;
             ui.menuOpen = ui.holdsEscape = true;
             ui.shopOpen = false;
         } else {
@@ -125,6 +135,7 @@ void App::respawn(RetrySeed seed) {
         if (seed == RetrySeed::Same) drill->prepareRetry(std::nullopt);
         if (seed == RetrySeed::New) drill->prepareRetry(test.on ? 86u : std::random_device{}());
         drill->playerBack();
+        if (drill->roundStart()) backToStart();
     }
     if (weapon.ready()) weapon.reset();
 }

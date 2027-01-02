@@ -22,6 +22,7 @@ public:
 
     virtual void reset(unsigned seed) = 0;  // everything again, from the countdown
     virtual void playerDied() = 0;
+    virtual std::optional<std::pair<Vec3, float>> roundStart() const { return {}; }
     virtual void playerBack() = 0;  // stands at the start again, without any countdown
     virtual void prepareRetry(std::optional<unsigned> seed) {
         if (seed) rng_.seed(*seed);

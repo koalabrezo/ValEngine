@@ -308,6 +308,15 @@ bool App::frame() {
     const bool isPlaying = playing();
     readKeys();
     drillKeys();
+    if (!ui.menuOpen) agentShortcut = false;
+    if (clicked[ActAgentSelect] && isPlaying && hasWeapons && !editor && !rhythm && !roundChoiceOpen && !chatOpen) {
+        page = CollectionPage;
+        shelf = {"", "", true, agentInUse};
+        agentShortcut = true;
+        ui.shopOpen = false;
+        ui.menuOpen = true;
+        if (test.on) test.menu = true;
+    }
     if (clicked[ActRevealBots] && playing()) revealBots();
     if (rhythm) {
         rhythm->update(dt, isPlaying && !ui.shopOpen, test.on ? test.volume : settings.musicVolume, settings);

@@ -96,7 +96,7 @@ void App::controlsPage() {
             break;
         default:
             kit.section("INTERFACE");
-            for (const Action a : {ActMenu, ActShop, ActScoreboard, ActChat, ActRestart}) keyRow(a);
+            for (const Action a : {ActMenu, ActShop, ActAgentSelect, ActScoreboard, ActChat, ActRestart}) keyRow(a);
     }
     kit.endList();
 }

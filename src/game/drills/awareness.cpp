@@ -12,6 +12,7 @@ namespace {
 std::shared_ptr<const Ways> waysFor(const DrillPlan& plan, const World& world, std::shared_ptr<const Ways> ways) {
     if (ways) return ways;
     std::vector<Vec3> starts{plan.start};
+    for (const auto& s : plan.alternateStarts) starts.push_back(s.pos);
     for (const DrillSpot& s : plan.spots) starts.push_back(s.pos);
     auto r = std::make_shared<Ways>();
     r->find(world, starts);

@@ -40,3 +40,9 @@
 - Re-authored all 20 attacker-side post-plant scenarios so the spike is planted on the site, the player starts nearby in cover, and five enemy defenders start outside the site on retake approaches. No initial box-top or site-center enemy marks in post-plants.
 - Kept every non-post-plant drill byte-for-byte intact, including the 60 1v5 retakes.
 - Added optional test seed and bot-rank parameters for repeatable real-bot spawn regression tests.
+
+## Varied player entrances and drill progression
+
+- Added 298 validated entrance choices across 60 retakes (4–5 per drill); player position and enemy selection reproduce on same-seed retry and vary without immediately repeating the last player entrance on new rounds. Enemy marks, site/support targets, and all 143 attack drills remain unchanged.
+- Added VALDRILL4 alternate-start metadata and round-trip compatibility with older drill codes.
+- Added Next Drill (same map and same side), Random Map + Drill (other map, same side), a three-second circular auto-advance countdown, pause/resume and a selectable off/same-map/random-map mode with configurable delay. Added a configurable F3 shortcut for agent selection.

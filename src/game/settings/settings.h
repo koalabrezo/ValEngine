@@ -45,6 +45,8 @@ struct Settings {
     float invulnerable = 0;
     float drillDeathRetry = 0;  // 0 ask, 1 same seed, 2 new seed
     float offerMapChangeOnDeath = 1;
+    float drillAutoAdvance = 2;  // 0 off, 1 next drill on same map, 2 another random map
+    float drillAdvanceSeconds = 3;
     float outline = 1, outlineColor = 0;  // see BotHighlight
     // only for the tests: bots that appear around the player on an open map; see BotsMode
     float botsEnabled = 0, botsCount = 3, botsMode = 0;

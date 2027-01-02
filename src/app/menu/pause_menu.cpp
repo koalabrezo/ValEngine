@@ -3,6 +3,7 @@
 #include "app/app.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <iterator>
 
 void App::say(MenuKit::Cue cue) {
@@ -108,48 +109,82 @@ void App::restartMatch() {
 
 void App::drawRoundChoice() {
     kit.begin("round retry", .54f);
-    const float width = 720, height = 300;
-    const float x = kit.center() - width / 2, y = 390;
+    const float width = 760, height = 392;
+    const float x = kit.center() - width / 2, y = 344;
     kit.art.rect({x, y}, {width, height}, {0.09f, 0.13f, 0.17f, .98f});
     kit.border({x, y}, {width, height}, MenuKit::cream(.32f));
     kit.art.rect({x, y}, {width, 3}, MenuKit::cream());
-    kit.middle(HudArt::Medium, 20, {kit.center(), y + 48}, "DRILL RETRY", MenuKit::cream());
-    kit.middle(HudArt::Regular, 13, {kit.center(), y + 81}, drillTitle, MenuKit::cream(.75f));
+    kit.middle(HudArt::Medium, 20, {kit.center(), y + 42}, "DRILL RETRY", MenuKit::cream());
+    kit.middle(HudArt::Regular, 13, {kit.center(), y + 72}, drillTitle, MenuKit::cream(.75f));
 
     const bool ask = settings.drillDeathRetry < 1;
     const RetrySeed preferred = settings.drillDeathRetry < 2 ? RetrySeed::Same : RetrySeed::New;
     std::optional<RetrySeed> retry;
-    constexpr float row = 56, buttonWidth = 265;
+    constexpr float row = 52, buttonWidth = 285;
     if (ask) {
-        if (kit.button("SAME SEED", {kit.center() - buttonWidth - 10, y + 123}, {buttonWidth, row}, MenuKit::Look::Main))
+        if (kit.button("SAME SEED", {kit.center() - buttonWidth - 10, y + 105}, {buttonWidth, row}, MenuKit::Look::Main))
             retry = RetrySeed::Same;
-        if (kit.button("NEW SEED", {kit.center() + 10, y + 123}, {buttonWidth, row}))
+        if (kit.button("NEW SEED", {kit.center() + 10, y + 105}, {buttonWidth, row}))
             retry = RetrySeed::New;
     } else if (kit.button(preferred == RetrySeed::Same ? "RETRY WITH SAME SEED" : "RETRY WITH NEW SEED",
-        {kit.center() - buttonWidth / 2, y + 123}, {buttonWidth, row}, MenuKit::Look::Main)) {
-        retry = preferred;
+        {kit.center() - buttonWidth / 2, y + 105}, {buttonWidth, row}, MenuKit::Look::Main)) retry = preferred;
+
+    bool next = kit.button("NEXT DRILL", {kit.center() - buttonWidth - 10, y + 171}, {buttonWidth, row});
+    bool random = kit.button("RANDOM MAP + DRILL", {kit.center() + 10, y + 171}, {buttonWidth, row},
+        MenuKit::Look::Plain, settings.offerMapChangeOnDeath > 0);
+
+    const double tick = now();
+    if (settings.drillAutoAdvance > 0 && !roundAutoPaused) roundAutoRemaining = std::max(0.0, roundAutoRemaining - std::max(0.0, tick - roundAutoLast));
+    roundAutoLast = tick;
+    int automatic = std::clamp(int(settings.drillAutoAdvance), 0, 2);
+    kit.middle(HudArt::Regular, 11, {kit.center(), y + 249}, "AUTO ADVANCE", MenuKit::cream(.65f));
+    constexpr const char* modes[] = {"OFF", "SAME MAP", "RANDOM MAP"};
+    for (int i = 0; i < 3; ++i) {
+        if (kit.lit(modes[i], {x + 74 + float(i) * 148, y + 267}, {140, 42}, automatic == i)) {
+            automatic = i;
+            settings.drillAutoAdvance = float(i);
+            roundAutoRemaining = settings.drillAdvanceSeconds;
+            roundAutoPaused = false;
+            randomDrillMissing = false;
+        }
+    }
+    if (automatic > 0) {
+        const float unit = kit.art.unit(), cx = (x + 602) * unit, cy = (y + 287) * unit, r = 21 * unit;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddCircle({cx, cy}, r, IM_COL32(100, 113, 122, 150), 48, 3 * unit);
+        const float fraction = float(std::clamp(roundAutoRemaining / std::max(1.f, settings.drillAdvanceSeconds), 0.0, 1.0));
+        if (fraction > 0) {
+            draw->PathArcTo({cx, cy}, r, -1.5707963f, -1.5707963f + 6.2831853f * fraction, 48);
+            draw->PathStroke(IM_COL32(104, 239, 214, 255), false, 3 * unit);
+        }
+        kit.middle(HudArt::Medium, 12, {x + 602, y + 287}, std::to_string(int(std::ceil(roundAutoRemaining))), MenuKit::cream());
+        if (kit.button(roundAutoPaused ? "RESUME" : "PAUSE", {x + 640, y + 267}, {96, 42})) roundAutoPaused = !roundAutoPaused;
+        if (!roundAutoPaused && roundAutoRemaining <= 0 && !retry && !next && !random && !ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            next = automatic == 1;
+            random = automatic == 2;
+        }
     }
 
-    const bool confirmingMap = ImGui::IsPopupOpen("random drill");
-    const bool askMap = settings.offerMapChangeOnDeath > 0
-        && kit.button("RANDOM MAP + DRILL", {kit.center() - buttonWidth / 2, y + 201}, {buttonWidth, row});
-    if (askMap) kit.ask("random drill");
-    if (kit.confirm("random drill", "RANDOM MAP + DRILL", "Start a random drill on another installed map?", "START RANDOM DRILL")) {
-        randomDrillMissing = !goToRandomDrill();
-        if (!randomDrillMissing) roundChoiceOpen = false;
-    } else if (!askMap && !confirmingMap && (retry || ImGui::IsKeyPressed(ImGuiKey_Escape))) {
+    if (randomDrillMissing)
+        kit.middle(HudArt::Regular, 11, {kit.center(), y + 350}, "No other playable drill found. Auto advance paused.", MenuKit::cream(.8f));
+    else
+        kit.middle(HudArt::Regular, 11, {kit.center(), y + 350}, automatic == 0 ? "Auto advance is off." : "Choose a retry or pause the countdown.", MenuKit::cream(.65f));
+    const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape);
+    kit.end();
+
+    if (retry || escape) {
         const RetrySeed choice = retry.value_or(preferred);
         if (test.on && test.action == "retry-menu-applied")
             std::ofstream(test.folder / L"retry-choice.txt") << (choice == RetrySeed::Same ? "same" : "new") << '\n';
         stopRoundSounds();
         respawn(choice);
         roundChoiceOpen = ui.menuOpen = false;
+    } else if (next || random) {
+        const bool went = next ? goToNextDrill() : goToRandomDrill();
+        if (went) roundChoiceOpen = ui.menuOpen = false;
+        else { randomDrillMissing = true; roundAutoPaused = true; roundAutoRemaining = settings.drillAdvanceSeconds; }
     }
-    if (randomDrillMissing)
-        kit.middle(HudArt::Regular, 11, {kit.center(), y + 279}, "No other installed map has a playable drill.", MenuKit::cream(.8f));
-    kit.end();
 }
-
 // The column on the left: what is being played and the ways out of it.
 void App::matchSide() {
     std::string title = drill || editor ? drillTitle : rhythm ? "Rhythm" : level.isSkinsRange ? "Skins range" : textOf(level.name);

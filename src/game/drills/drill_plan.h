@@ -25,14 +25,21 @@ struct DrillSpot {
     const Vec3& looksFrom() const { return opens ? *opens : path.empty() ? pos : path.back(); }
 };
 
+struct DrillStart {
+    Vec3 pos;
+    float yaw = 0;
+};
+
 struct DrillPlan {
     static constexpr int kMostSpots = 60, kMostBots = 30, kMostSteps = 24, kMostAtOnce = 10, kMostEnemies = 30;
     static constexpr float kLeastFuse = 5;
+    static constexpr int kMostAlternateStarts = 8;
     std::string title = "New drill";
     std::string site;  // one of regionsOf(map); empty: others
     std::string map;  // name of the map file, without extension
     Vec3 start;
     float yaw = 0;
+    std::vector<DrillStart> alternateStarts;  // protected player entrances in addition to start
     bool defense = false;  // the bots come to the player, without end; if not, the player goes to them
     bool balancedRetake = false;  // 1v5: three or four site marks, one or two nearby support marks
     int atOnce = 3;  // of a defense: bots alive at the same time

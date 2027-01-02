@@ -51,6 +51,7 @@ void App::playDrill(const std::filesystem::path& file) {
         navigation = ways.get();
     else {
         std::vector<Vec3> starts{plan.start};
+        for (const auto& s : plan.alternateStarts) starts.push_back(s.pos);
         if (plan.spike) starts.push_back(plan.spike->pos);
         for (const DrillSpot& spot : plan.spots) starts.push_back(spot.pos);
         for (const DrillSpot& spot : plan.spots) {
@@ -188,6 +189,10 @@ void App::drillRows() {
     int retry = std::clamp(int(settings.drillDeathRetry), 0, 2);
     if (kit.dropdown("After Drill Death", retry, {"Ask", "Same Seed", "New Seed"}))
         settings.drillDeathRetry = float(retry);
+    int autoAdvance = std::clamp(int(settings.drillAutoAdvance), 0, 2);
+    if (kit.dropdown("Auto Advance After Death", autoAdvance, {"Off", "Next Drill - Same Map", "Random Map + Drill"}))
+        settings.drillAutoAdvance = float(autoAdvance);
+    kit.slider("Auto Advance Delay", settings.drillAdvanceSeconds, 1, 10, 0, nullptr, nullptr, "s");
     kit.onOff("Offer Random Map on Death", settings.offerMapChangeOnDeath,
         "After dying, offer to play a random drill on another installed map.");
 }

@@ -348,6 +348,64 @@ int main() {
         verifies("some rounds draw two supports", float(two > 0), 1, 1);
         verifies("most retakes include a marked structure angle", float(perched), 25, 40);
     }
+    // A protected player entrance changes on a new round but is deterministic on same-seed retry.
+    {
+        World covered;
+        covered.add({{-4000, -4000, -50}, {4000, 4000, 0}});
+        covered.add({{-50, -2500, 0}, {50, 2500, 500}});
+        covered.prepare();
+        DrillPlan varied = p;
+        varied.start = {-1800, -900, 0};
+        varied.yaw = 0;
+        varied.alternateStarts = {{{-1800, 0, 0}, .1f}, {{-1800, 900, 0}, -.1f}};
+        varied.defense = varied.balancedRetake = true;
+        varied.atOnce = varied.enemies = 5;
+        varied.gap = 0;
+        varied.spike = SpikeSpot{{1700, 0, 0}, 0, 45};
+        varied.spots.clear();
+        for (int i = 0; i < 12; ++i) {
+            DrillSpot s;
+            s.pos = {900.f + 350.f * (i % 4), -850.f + 450.f * (i / 4), 1};
+            s.support = i >= 8;
+            varied.spots.push_back(s);
+        }
+        DefenseDrill drill(varied, covered, waysOf(p, m));
+        auto drawRound = [&] {
+            drill.tick(4);
+            std::vector<Bot> list;
+            std::vector<Vec3> picked;
+            for (size_t i = 0; i < 5; ++i) {
+                const auto q = drill.appear(i, list, {});
+                if (!q) break;
+                Bot b; b.alive = true; b.j.pos = *q; list.push_back(b);
+                picked.push_back(*q);
+            }
+            return picked;
+        };
+        drill.reset(7);
+        const auto first = drill.roundStart();
+        const auto picked = drawRound();
+        drill.prepareRetry(std::nullopt);
+        drill.playerBack();
+        const auto repeated = drill.roundStart();
+        const auto same = drawRound();
+        bool equal = picked.size() == 5 && same.size() == 5;
+        for (size_t i = 0; equal && i < picked.size(); ++i) equal = away(picked[i] - same[i]) < .01f;
+        verifies("same seed reproduces player and all five enemy starts", float(first && repeated && away(first->first - repeated->first) < .01f && equal), 1, 1);
+        drill.prepareRetry(99);
+        drill.playerBack();
+        const auto next = drill.roundStart();
+        verifies("new seed changes the protected player entrance", float(first && next && away(first->first - next->first) > 400), 1, 1);
+        auto last = next;
+        int variedRounds = 0;
+        for (int i = 0; i < 12; ++i) {
+            drill.playerBack();
+            const auto q = drill.roundStart();
+            variedRounds += q && last && away(q->first - last->first) > 400;
+            last = q;
+        }
+        verifies("ordinary rounds do not repeat the last entrance", float(variedRounds), 12, 12);
+    }
     // A real 1v5 retake: five enemies hold their randomized spots, with
     // the spike already planted and no replenishment after an enemy dies.
     {

@@ -6,7 +6,7 @@
 enum Action {
     ActForward, ActBack, ActLeft, ActRight, ActJump, ActCrouch, ActWalk, ActPrimary, ActSecondary, ActMelee, ActFire, ActAim,
         ActReload, ActInspect, ActUse, ActSpike, ActAbilityC, ActAbilityQ, ActAbilityE, ActUltimate, ActShop, ActScoreboard, ActChat, ActRestart,
-        ActNextWeapon, ActPreviousWeapon, ActMenu, ActRevealBots, kActionCount
+        ActNextWeapon, ActPreviousWeapon, ActMenu, ActRevealBots, ActAgentSelect, kActionCount
 };
 
 inline constexpr int kWheelUp = 256, kWheelDown = 257, kNumpadEnter = 258, kKeyCount = 259;

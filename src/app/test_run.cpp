@@ -34,6 +34,11 @@ void App::testSettings() {
     if (has('m')) settings.showChat = 0;
     if (has('b')) settings.killBanner = 0;
     settings.botsShoot = has('a');
+    settings.drillAutoAdvance = 0;  // test menus never leave automatically unless specifically requested
+    char automatic[8]{};
+    size_t autoN = 0;
+    getenv_s(&autoN, automatic, "VAL_AUTO_ADVANCE");
+    if (autoN) settings.drillAutoAdvance = float(std::clamp(std::atoi(automatic), 0, 2));
     if (test.botRank >= 0) settings.botsRank = float(test.botRank);
     if (test.action == "invulnerability" || test.action == "invulnerability-spike") {
         char enabled[2]{};

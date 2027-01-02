@@ -127,6 +127,7 @@ private:
     void afterRound();
     void drawRoundChoice();
     bool goToRandomDrill();
+    bool goToNextDrill();
     void suffer(const Vec3& eye);
     void die(int region, const Vec3& dir);  // dir: where the blow goes
     BotGun gunInHand() const;
@@ -573,6 +574,7 @@ private:
     double seenAt = -9, leftAt = -1;  // the last frame of the menu; since when it goes away, -1: it does not
     bool keepsSubtabs = false;  // the last change was between two pages of the same tab
     bool menuWasOpen = false, shopWasOpen = false;
+    bool agentShortcut = false;
     std::string cuesSaid;  // measured by the test, as the next one
     float menuPeak = 0;
     std::string bought;  // being read from the game: the buy menu waits for it
@@ -584,6 +586,8 @@ private:
     double botsRevealedAt = -1;
     bool roundChoiceOpen = false;
     bool randomDrillMissing = false;
+    bool roundAutoPaused = false;
+    double roundAutoLast = 0, roundAutoRemaining = 0;
     float dt = 0;
     std::vector<float> durations;
     float averageFps = 0, worstFps = 0;

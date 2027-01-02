@@ -20,6 +20,24 @@ DefenseDrill::DefenseDrill(DrillPlan plan, const World& world, std::shared_ptr<c
         ends.push_back(s.looksFrom());
     }
     if (plan_.spike) routes_.find(world, plan_.spike->pos, ends);
+    if (plan_.balancedRetake && !plan_.alternateStarts.empty()) {
+        std::vector<DrillStart> starts{{plan_.start, plan_.yaw}};
+        starts.insert(starts.end(), plan_.alternateStarts.begin(), plan_.alternateStarts.end());
+        for (const auto& start : starts) {
+            int core = 0, support = 0;
+            for (const auto& s : plan_.spots) if (safeFromStart(s, start)) (s.support ? support : core)++;
+            if (core >= 4 && support >= 2) playerStarts_.push_back(start);
+        }
+    }
+}
+
+bool DefenseDrill::safeFromStart(const DrillSpot& spot, const DrillStart& start) const {
+    if (away(spot.pos - start.pos) < 500) return false;
+    const Vec3 head = spot.pos + Vec3{0, 0, spot.crouched ? 115.f : 165.f};
+    for (const Vec3 offset : {Vec3{0,0,0}, Vec3{40,0,0}, Vec3{-40,0,0}, Vec3{0,40,0}, Vec3{0,-40,0}})
+        for (float h : {145.f, 175.f, 190.f})
+            if (world_->sees(head, start.pos + offset + Vec3{0,0,h})) return false;
+    return true;
 }
 
 DrillPlace DefenseDrill::place(const DrillPlan& plan) {
@@ -43,12 +61,21 @@ void DefenseDrill::reset(unsigned seed) {
     rng_.seed(seed);
     kills_ = deaths_ = gotIn_ = best_ = wins_ = losses_ = 0;
     last_.reset();
+    lastStart_.reset();
     begin();
 }
 
 void DefenseDrill::begin() {
     rememberRoundSeed();
     roundLast_ = last_;
+    roundLastStart_ = lastStart_;
+    if (!playerStarts_.empty()) {
+        std::vector<size_t> choices;
+        for (size_t i = 0; i < playerStarts_.size(); ++i)
+            if (playerStarts_.size() == 1 || !lastStart_ || *lastStart_ != i) choices.push_back(i);
+        currentStart_ = choices[rng_() % choices.size()];
+        lastStart_ = currentStart_;
+    }
     wait_ = kCountdown;
     actors_.clear();
     mind_.clear();
@@ -127,6 +154,7 @@ std::optional<size_t> DefenseDrill::draw(const std::vector<Bot>& list, const Vec
         for (size_t i = 0; i < plan_.spots.size(); ++i) {
             const auto& s = plan_.spots[i];
             if (s.support != wantSupport) continue;
+            if (!playerStarts_.empty() && !safeFromStart(s, playerStarts_[currentStart_])) continue;
             if (std::any_of(list.begin(), list.end(), [&](const Bot& b) { return b.alive && away(b.j.pos - s.pos) < kRoom; })) continue;
             eligible.push_back(i);
             if (std::none_of(list.begin(), list.end(), [&](const Bot& b) { return b.alive && away(b.j.pos - s.pos) < 240; }))

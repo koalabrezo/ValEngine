@@ -317,6 +317,13 @@ void App::collectionAgents() {
         art.text(HudArt::Regular, 10.5f, {kStageX, 917}, "The hands that hold your weapons, and the sound of your steps.", MenuKit::cream(.6f));
         const bool isWorn = shelf.agent == agentInUse, waits = handsLoad.valid();
         if (kit.button(isWorn ? "EQUIPPED" : waits ? "LOADING..." : "EQUIP", {kit.width() - 126 - 220, kListEnd - 52}, {220, 52},
-            isWorn || waits ? MenuKit::Look::Plain : MenuKit::Look::Main, !isWorn && !waits, HudArt::AgentChoose)) useHands(shelf.agent);
+            isWorn || waits ? MenuKit::Look::Plain : MenuKit::Look::Main, !isWorn && !waits, HudArt::AgentChoose)) {
+            useHands(shelf.agent);
+            if (agentShortcut) {
+                ui.menuOpen = false;
+                agentShortcut = false;
+                if (test.on) test.menu = false;
+            }
+        }
     }
 }

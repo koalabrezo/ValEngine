@@ -10,11 +10,11 @@
 // take _ and * for bold and italic.
 namespace {
     constexpr const char* kTag = "VALDRILL";
-    constexpr int kVersion = 3;
+    constexpr int kVersion = 4;
     constexpr const char* kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     constexpr float kCoordinate = 10, kAngle = 1000, kSeconds = 100, kFarthest = 1e6f;
     constexpr size_t kLongestTitle = 63, kLongestMap = 32;
-    enum Has { Defense = 1, Planted = 2, Balanced = 4 };
+    enum Has { Defense = 1, Planted = 2, Balanced = 4, AlternateStarts = 8 };
     enum SpotHas { Crouched = 32, Opens = 64, Support = 128 };  // over the weapon
 
     uint32_t sumOf(const std::string& bytes) {
@@ -102,6 +102,11 @@ namespace {
         p.many = int(r.count(100));
         p.start = r.place();
         p.yaw = r.number(kAngle);
+        if (has & AlternateStarts) {
+            if (version < 4) throw std::runtime_error("newer starts");
+            for (uint64_t left = r.count(DrillPlan::kMostAlternateStarts); left > 0; --left)
+                p.alternateStarts.push_back({r.place(), r.number(kAngle)});
+        }
         if ((p.defense = has & Defense)) {
             p.atOnce = int(r.count(DrillPlan::kMostAtOnce));
             p.gap = r.number(kSeconds);
@@ -141,7 +146,7 @@ namespace {
 
 std::string writeDrillCode(const DrillPlan& p) {
     Writer w;
-    w.count(uint64_t(p.defense ? Defense : 0) | uint64_t(p.spike ? Planted : 0) | uint64_t(p.balancedRetake ? Balanced : 0));
+    w.count(uint64_t(p.defense ? Defense : 0) | uint64_t(p.spike ? Planted : 0) | uint64_t(p.balancedRetake ? Balanced : 0) | uint64_t(!p.alternateStarts.empty() ? AlternateStarts : 0));
     w.text(p.map);
     w.text(p.site);
     size_t cut = std::min(p.title.size(), kLongestTitle);
@@ -152,6 +157,13 @@ std::string writeDrillCode(const DrillPlan& p) {
     w.count(uint64_t(p.many));
     w.place(p.start);
     w.number(p.yaw, kAngle);
+    if (!p.alternateStarts.empty()) {
+        w.count(p.alternateStarts.size());
+        for (const auto& s : p.alternateStarts) {
+            w.place(s.pos);
+            w.number(s.yaw, kAngle);
+        }
+    }
     if (p.defense) {
         w.count(uint64_t(p.atOnce));
         w.number(p.gap, kSeconds);
@@ -180,7 +192,7 @@ std::string writeDrillCode(const DrillPlan& p) {
     for (int k = 0; k < 4; k++) all.bytes += char(sum >> 8 * k & 255);
     all.bytes += w.bytes;
     const bool hasPerch = std::any_of(p.spots.begin(), p.spots.end(), [](const DrillSpot& s) { return s.perch; });
-    std::string code = kTag + std::to_string(hasPerch ? 3 : p.balancedRetake ? 2 : 1) + "-";
+    std::string code = kTag + std::to_string(!p.alternateStarts.empty() ? 4 : hasPerch ? 3 : p.balancedRetake ? 2 : 1) + "-";
     uint32_t held = 0;
     int bits = 0;
     for (const char c : all.bytes) {

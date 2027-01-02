@@ -36,6 +36,18 @@ bool DrillPlan::settle() {
         const auto supports = std::count_if(spots.begin(), spots.end(), [](const DrillSpot& s) { return s.support; });
         balancedRetake = defense && spike && enemies == 5 && atOnce == 5 && supports >= 2 && int(spots.size()) - supports >= 4;
     }
+    if (!balancedRetake) alternateStarts.clear();
+    std::vector<DrillStart> unique;
+    for (const auto& s : alternateStarts) {
+        const auto near = [&](const Vec3& p) {
+            return std::hypot(s.pos.x - p.x, s.pos.y - p.y) < 80 && std::fabs(s.pos.z - p.z) < 150;
+        };
+        if (good(s.pos) && std::isfinite(s.yaw) && !near(start)
+            && std::none_of(unique.begin(), unique.end(), [&](const DrillStart& q) { return near(q.pos); }))
+            unique.push_back(s);
+        if (unique.size() >= kMostAlternateStarts) break;
+    }
+    alternateStarts = std::move(unique);
     seconds = std::clamp(seconds, 0, 600);
     many = std::clamp(many, 1, 100);
     few = std::clamp(few, 1, many);
@@ -90,7 +102,11 @@ bool loadPlan(DrillPlan& plan, const std::filesystem::path& file) {
             SpikeSpot q;
             if (s >> q.pos.x >> q.pos.y >> q.pos.z >> q.yaw >> q.seconds) p.spike = q;
         } else if (what == "start") s >> p.start.x >> p.start.y >> p.start.z >> p.yaw;
-        else if (what == "spot") {
+        else if (what == "startalt") {
+            DrillStart q;
+            if (s >> q.pos.x >> q.pos.y >> q.pos.z >> q.yaw && good(q.pos) && std::isfinite(q.yaw)
+                && p.alternateStarts.size() < size_t(DrillPlan::kMostAlternateStarts)) p.alternateStarts.push_back(q);
+        } else if (what == "spot") {
             DrillSpot q;
             if (s >> q.pos.x >> q.pos.y >> q.pos.z >> q.yaw >> q.gun >> q.crouched && good(q.pos) && std::isfinite(q.yaw)
                 && p.spots.size() < size_t(DrillPlan::kMostSpots)) {
@@ -136,6 +152,10 @@ bool savePlan(const DrillPlan& p, const std::filesystem::path& file) {
     if (p.balancedRetake) out << "balance\n";
     out << "start ";
     place(p.start) << ' ' << p.yaw << '\n';
+    for (const auto& s : p.alternateStarts) {
+        out << "startalt ";
+        place(s.pos) << ' ' << s.yaw << '\n';
+    }
     if (p.spike) {
         out << "spike ";
         place(p.spike->pos) << ' ' << p.spike->yaw << ' ' << p.spike->seconds << "\nenemies " << p.enemies << '\n';

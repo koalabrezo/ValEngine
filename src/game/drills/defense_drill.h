@@ -28,9 +28,15 @@ public:
     void reset(unsigned seed) override;
     void playerDied() override;
     void playerBack() override { begin(); }
+    std::optional<std::pair<Vec3, float>> roundStart() const override {
+        if (playerStarts_.empty()) return {};
+        const auto& s = playerStarts_[currentStart_];
+        return std::pair{s.pos, s.yaw};
+    }
     void prepareRetry(std::optional<unsigned> seed) override {
         Drill::prepareRetry(seed);
         last_ = seed ? std::nullopt : roundLast_;
+        if (!seed) lastStart_ = roundLastStart_;
     }
     Command steer(Command c) const override;
     void confine(Player& p) override { eye_ = p.pos + Vec3{0, 0, p.eye}, mind_.step(p, kStep); }
@@ -68,6 +74,7 @@ private:
         std::optional<SpikeRun> run;
     };
     void begin();
+    bool safeFromStart(const DrillSpot& spot, const DrillStart& start) const;
     void finish(End end);
     void gone();  // one enemy less
     bool ended() const { return end_ != End::None; }
@@ -92,6 +99,9 @@ private:
     float gap_ = 0, sinceEnd_ = 0;  // gap_: seconds until the next one
     float downAt_ = -1;  // when the explosion took the player, after the end
     End end_ = End::None;
+    std::vector<DrillStart> playerStarts_;
+    size_t currentStart_ = 0;
+    std::optional<size_t> lastStart_, roundLastStart_;
     int supportQuota_ = 0;  // one or two of the five clutch opponents
     int came_ = 0, gone_ = 0, wins_ = 0, losses_ = 0;  // came_, gone_: enemies of this round
     int streak_ = 0, best_ = 0, kills_ = 0, deaths_ = 0, gotIn_ = 0;
