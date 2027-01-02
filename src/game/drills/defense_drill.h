@@ -59,6 +59,7 @@ private:
         Instincts instincts;
         UnderFire fire;
         Reaction reaction;
+        Peek peek;  // out of where it comes from
         Vec3 feet;
         float swings = 0;  // seconds it still goes on after seeing the player, before stopping to shoot
         float lost = 0, unseen = 0;  // seconds without fighting, and at the end without seeing the player

@@ -24,6 +24,7 @@ struct Walker {
         virtual void find() = 0;  // adds the next one
     };
     Command move(const DrillSpot& spot, const Bot& b, float dt, Rest* rest = nullptr);
+    void pass(size_t corner) { next = std::max(next, corner + 1), nearest_ = 1e9f, since_ = 0, seen_.reset(); }
     float faces(const DrillSpot& spot, const Watched& watch, const Vec3& pos) const;  // where it looks, from pos
     float nods(const DrillSpot& spot, const Watched& watch, const Vec3& pos) const;  // and how far up or down
 private:
@@ -50,6 +51,9 @@ public:
     bool stuck() const { return walker_.stuck; }
     Command move(const Bot& b, float dt);
     float faces(const Vec3& pos) const;  // ahead
+    const std::vector<Vec3>& path() const { return way_.path; }
+    size_t next() const { return walker_.next; }
+    void pass(size_t corner) { walker_.pass(corner); }  // went around it some other way
 private:
     struct Corners {
         const Ways* ways = nullptr;

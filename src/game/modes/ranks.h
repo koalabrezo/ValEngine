@@ -35,4 +35,5 @@ inline void applyRank(BotRules& r, int rank) {
     r.misses = (1 - k.sniper) / (1 - gold.sniper);
     r.settle = k.settle;
     r.finalError = k.final;
+    r.skill = float(rank) / float(kRanks.size() - 1);
 }

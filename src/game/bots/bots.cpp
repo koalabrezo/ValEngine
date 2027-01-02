@@ -413,7 +413,7 @@ void Bots::reload(Bot& b) {
     b.magazine = guns_[size_t(b.gun)].magazine;
     b.shooting = false;
     b.tReload = 0;
-    b.wait = reloadTime(b.gun);
+    b.wait = b.reloadLasts = reloadTime(b.gun);
 }
 
 // Whether it is worth shooting there: nothing between, or only walls that leave enough of the damage.
@@ -622,6 +622,7 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
     if (b.sprays) return spray(b, m, dt);
     const bool blind = !b.seesPlayer && b.guesses > 0;
     if (((!b.seesPlayer || b.barred) && !blind) || b.stares > 0 || !b.aware || !rules.shootBack || (b.holdsFire && (!rules.lifelike || isSniper(b.gun)))) {
+        if (rules.lifelike) b.wait = std::max(0.f, b.wait - dt);  // it reloads behind its cover
         b.tSees = 0;
         b.shooting = false;
         b.error = rules.error;
@@ -744,15 +745,18 @@ void Bots::watch(Bot& b, const Vec3& eye, float dt) {
     else if (b.guesses > 0) b.gaze = std::atan2(b.guess.y - from.y, b.guess.x - from.x);
     else if (alert) b.gaze = g;
     else if (b.faces && looksAhead) b.gaze = *b.faces;
-    const float most = 540 * kDegrees * dt, k = 1 - std::exp(-dt * 14);
+    // A wrist stops as sharply as it starts: fast, and with no slow end. The better ones are faster.
+    const float most = (rules.lifelike ? 600 + 500 * b.skill : 540) * kDegrees * dt, least = rules.lifelike ? 70 * kDegrees * dt : 0,
+        k = 1 - std::exp(-dt * (rules.lifelike ? 14 + 7 * b.skill : 14));
+    const auto flick = [&](float off) { return std::copysign(std::min(std::fabs(off), std::clamp(std::fabs(off) * k, least, most)), off); };
     if (b.watches) {
         const Vec3 to = *b.watches - from;
         b.gaze = std::atan2(to.y, to.x);
-        b.yaw += std::clamp(turnTo(b.yaw, b.gaze) * k, -most, most);
+        b.yaw += flick(turnTo(b.yaw, b.gaze));
         b.motion.pitch += (std::atan2(to.z, std::hypot(to.x, to.y)) - b.motion.pitch) * k;
         return;
     }
-    b.yaw += std::clamp(turnTo(b.yaw, b.gaze) * k, -most, most);
+    b.yaw += flick(turnTo(b.yaw, b.gaze));
     const bool ahead = b.faces && (b.defuses || looksAhead);
     b.motion.pitch += ((ahead ? b.nods : b.aware && b.seesPlayer ? up : rules.lifelike ? b.motion.pitch : 0) - b.motion.pitch) * k;
 }
@@ -780,7 +784,7 @@ void Bots::animate(Bot& b, float dt) {
     constexpr float kStarts = 65 * kDegrees, kMost = 85 * kDegrees, kTurn = 90 * kDegrees, kLasts = .7f;
     const float off = turnTo(m.feet, m.look);
     if (speed > 40) {
-        m.feet += off * (1 - std::exp(-dt * 12));
+        m.feet += off * (1 - std::exp(-dt * 20));
         m.turn = 9;
     } else if (m.turn < kLasts) m.feet += m.turnSide * kTurn * dt / kLasts;
     else if (std::fabs(off) > kStarts) {
@@ -915,6 +919,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
                 continue;
             }
         }
+        b.skill = rules.skill;
         const bool looks = (step_ + n++) % 8 == 0;
         if (rules.everyone) {
             b.safe = std::max(0.f, b.safe - dt);
@@ -960,6 +965,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             watch(b, foeEye, dt);
             aim(b, m, foe, dt);
         }
+        b.reacts = rules.reaction * b.ready;
         Command c;
         c.yaw = b.yaw;
         if (pilot) c = pilot->drive(which, b, dt);
