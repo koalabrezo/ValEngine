@@ -90,7 +90,10 @@ void App::captureKey() {
     if (!ui.menuOpen) ui.captureAction = -1;
     else if (!ui.captureReleased) ui.captureReleased = !which;
     else if (which) {
-        if (ui.captureAction < kActionCount) settings.keys.bind(ui.captureAction, ui.captureSlot, which);
+        if (ui.captureAction == kOsuKeysAction) {
+            if (ui.captureSlot == 0) settings.musicOsuKey1 = float(which);
+            else settings.musicOsuKey2 = float(which);
+        } else if (ui.captureAction < kActionCount) settings.keys.bind(ui.captureAction, ui.captureSlot, which);
         else if (const ModFile* f = modFile(mods.open))  // of a mod
             if (const ModOption* o = f->option(mods.keyOf)) setMod(*f, *o, float(which));
         ui.captureAction = -1;
@@ -148,7 +151,19 @@ Command App::testCommand() {
 void App::simulate() {
     Command c = hands ? handsCommand() : testCommand();
     bots.rules = modded(mode->botRules(settings, alive));
+    osuAutoAction = {};
     if (test.on) rhythm ? testRhythm() : testHunt();
+    if (rhythm && !test.on && !ui.menuOpen && !ui.shopOpen && int(settings.musicOsuAuto) > 0) {
+        osuAutoAction = rhythm->autoPlayStep(int(settings.musicOsuAuto));
+        if (osuAutoAction.aim) {
+            const Vec3 d = osuAutoAction.target - (player.pos + Vec3{0, 0, player.eye});
+            const float len = std::sqrt(dot(d, d));
+            if (len > 1e-4f) {
+                yaw = std::atan2(d.y, d.x);
+                pitch = std::asin(std::clamp(d.z / len, -1.f, 1.f));
+            }
+        }
+    }
     c.yaw = yaw;
     c.pitch = pitch;
     if (drill) c = drill->steer(c);
@@ -305,7 +320,7 @@ void App::placeCamera() {
         return;
     }
     drawAlpha = float(stepTime / kStep);
-    const Deviation recoil = weapon.ready() ? weapon.camera() : Deviation{};
+    const Deviation recoil = weapon.ready() && !weapon.noRecoil ? weapon.camera() : Deviation{};
     camera.eye = shown.pos + Vec3{0, 0, shown.eye + shown.smooth};
     camera.yaw = yaw + recoil.lateral * .0174532925f;
     camera.tilt = std::min(pitch + recoil.vertical * .0174532925f, 1.553f);
@@ -352,7 +367,7 @@ WeaponButtons App::handsButtons(bool fire) const {
     b.toggleScope = test.on ? settings.toggleAim > 0 : settings.toggleScope > 0;
     b.reload = valid[ActReload];
     b.inspect = valid[ActInspect];
-    b.aim = !ui.shopOpen && valid[ActAim];
+    b.aim = !ui.shopOpen && valid[ActAim] && !(rhythm && int(settings.musicRightClick) != 2);
     return b;
 }
 
@@ -360,7 +375,39 @@ void App::updateWeapons() {
     shotErrors.advance(dt);
     changeHand();
     const World& world = level.world();
-    const bool fire = !(drill && drill->holds()) && (test.on ? testFires() : !ui.shopOpen && valid[ActFire]);
+    bool fire = !(drill && drill->holds()) && (test.on ? testFires() : !ui.shopOpen && valid[ActFire]);
+    if (rhythm && !test.on && !ui.shopOpen && !ui.menuOpen) {
+        if (int(settings.musicOsuAuto) == 2) {
+            osuK1WasDown = osuK2WasDown = osuRCWasDown = osuMouseWasDown = false;
+            if (osuAutoAction.tap) {
+                triggerReleased = true;
+                weapon.tapNow = true;
+                weapon.instantTap = true;
+            }
+            fire = osuAutoAction.tap;  // 1 clean shot per orb (holds filled via updateHold below)
+        } else {
+            const int k1 = int(settings.musicOsuKey1), k2 = int(settings.musicOsuKey2);
+            const bool k1Down = k1 > 0 && k1 < kKeyCount && pressed[size_t(k1)];
+            const bool k2Down = k2 > 0 && k2 < kKeyCount && pressed[size_t(k2)];
+            const bool rcDown = int(settings.musicRightClick) == 1 && valid[ActAim];
+            const bool mouseDown = settings.musicMouseShoot > 0 && valid[ActFire];
+            const bool k1New = k1Down && !osuK1WasDown;
+            const bool k2New = k2Down && !osuK2WasDown;
+            const bool rcNew = rcDown && !osuRCWasDown;
+            const bool mouseNew = mouseDown && !osuMouseWasDown;
+            osuK1WasDown = k1Down;
+            osuK2WasDown = k2Down;
+            osuRCWasDown = rcDown;
+            osuMouseWasDown = mouseDown;
+            if (k1New || k2New || rcNew || mouseNew) {
+                triggerReleased = true;
+                weapon.tapNow = true;
+            }
+            fire = mouseDown || k1Down || k2Down || rcDown;
+        }
+    } else {
+        osuK1WasDown = osuK2WasDown = osuRCWasDown = osuMouseWasDown = false;
+    }
     if (botsActive()) {
         hearSteps(camera.eye);
         const bool stood = !bots.fallen;
@@ -386,15 +433,23 @@ void App::updateWeapons() {
     const bool free = defuse.since < 0 && !abilityInHand();
     const Aim from = aim();
     weapon.rates = mods.rules[RuleFireRate];
-    weapon.recoils = mods.rules[RuleRecoil];
-    weapon.spreads = mods.rules[RuleSpread];
+    const bool rhythmNoRecoil = rhythm && (settings.musicNoRecoil > 0 || int(settings.musicOsuAuto) == 2);
+    weapon.noRecoil = rhythmNoRecoil;
+    weapon.recoils = rhythmNoRecoil ? 0.f : mods.rules[RuleRecoil];
+    weapon.spreads = rhythmNoRecoil ? 0.f : mods.rules[RuleSpread];
     weapon.reloads = mods.rules[RuleReload];
-    weapon.mutesShots = mods.rules[RuleMuteWeapon] > 0;
+    weapon.mutesShots = mods.rules[RuleMuteWeapon] > 0 || (rhythm && settings.musicGunSound <= 0);
+    weapon.muteShot = rhythm && settings.musicGunSound <= 0;
     if (hand == 2 && knife.ready() && free) {
         knife.walking = shown.vel;
         knifeEye = from.eye;
         knifeDir = {std::cos(from.yaw) * std::cos(from.pitch), std::sin(from.yaw) * std::cos(from.pitch), std::sin(from.pitch)};
         knife.update(dt, buttons, state(knife.speed()), from.eye, from.yaw, from.pitch, world, sound);
+    }
+    if (rhythm && !test.on && !ui.shopOpen && !ui.menuOpen) {
+        const Vec3 aimDir{std::cos(from.yaw) * std::cos(from.pitch), std::sin(from.yaw) * std::cos(from.pitch), std::sin(from.pitch)};
+        const bool holdActive = int(settings.musicOsuAuto) == 2 ? (osuAutoAction.tap || osuAutoAction.hold) : fire;
+        rhythm->updateHold(from.eye, aimDir, dt, holdActive);
     }
     weapon.infiniteReserve = mode->endlessReserve(settings) || mods.rules[RuleInfiniteReserve] > 0;
     if ((mode->endlessMagazine(settings) || mods.rules[RuleInfiniteAmmo] > 0) && weapon.ready()) weapon.bullets = weapon.num().magazine;

@@ -41,9 +41,10 @@ void RhythmGame::update(double time) {
             if (time > o.time + map_.late / 1000) finish(i, Judgement::Miss, 0, time);
             continue;
         }
-        const double lasts = o.hold / 1000;
-        if (time < s.hitAt + lasts) continue;
-        const double kept = std::min(1., s.held / lasts);
+        const double end = std::max(o.end(), s.hitAt + 0.06);
+        if (time < end) continue;
+        const double dur = std::max(0.06, end - s.hitAt);
+        const double kept = std::min(1., s.held / dur);
         const int base = s.first == Judgement::Perfect ? kPerfectPoints : kOkPoints;
         if (kept < kEnoughHold) finish(i, Judgement::Miss, 0, time);
         else
@@ -60,17 +61,46 @@ Judgement RhythmGame::shoot(double time, const std::function<bool(const Orb&)>& 
     if (touched) *touched = false;
     const double cover = std::max(kMinCover, interval * kShotSlack);
     const auto hold = [&](OrbState& s, const Orb& o) {
-        const double end = s.hitAt + o.hold / 1000;
+        const double end = std::max(o.end(), s.hitAt + 0.06);
         s.held += std::max(0., std::min(time + cover, end) - std::max(time, s.coveredUntil));
         s.coveredUntil = time + cover;
         if (touched) *touched = true;
     };
-    // an orb being held keeps the bullet; otherwise it goes to the oldest orb under it
-    for (size_t i = 0; i < states_.size(); i++)
-        if (states_[i].holding() && touches(map_.orbs[i])) {
+    // If the player shoots a NEW orb that is already due while a previous Hold is nearly done,
+    // finish that previous Hold cleanly instead of letting it steal the shot from consecutive Holds/Taps.
+    auto finishHoldEarly = [&](size_t i) {
+        const Orb& ho = map_.orbs[i];
+        OrbState& hs = states_[i];
+        const double end = std::max(ho.end(), hs.hitAt + 0.06);
+        const double dur = std::max(0.06, end - hs.hitAt);
+        const double kept = std::min(1., hs.held / dur);
+        const int base = hs.first == Judgement::Perfect ? kPerfectPoints : kOkPoints;
+        if (kept < kEnoughHold) finish(i, Judgement::Miss, 0, time);
+        else finish(i, hs.first == Judgement::Perfect && kept >= kFullHold ? Judgement::Perfect : Judgement::Ok,
+            base + int(std::lround((kept >= kFullHold ? 1 : kept) * base)), time);
+    };
+    // Check if an orb being held should keep the bullet (unless a newer orb under the cursor is already in its hit window)
+    for (size_t i = 0; i < states_.size(); i++) {
+        if (!states_[i].holding()) continue;
+        bool nextOrbDueUnderCursor = false;
+        for (size_t j = i + 1; j < states_.size(); j++) {
+            const Orb& no = map_.orbs[j];
+            if (no.time - map_.approach / 1000 > time) break;
+            if (states_[j].skipped || states_[j].result != Judgement::None || states_[j].holding()) continue;
+            if (time >= no.time - map_.late / 1000 && time <= no.time + map_.late / 1000 && touches(no)) {
+                nextOrbDueUnderCursor = true;
+                break;
+            }
+        }
+        if (nextOrbDueUnderCursor) {
+            finishHoldEarly(i);
+            continue;
+        }
+        if (touches(map_.orbs[i])) {
             hold(states_[i], map_.orbs[i]);
             return Judgement::None;
         }
+    }
     for (size_t i = 0; i < states_.size(); i++) {
         const Orb& o = map_.orbs[i];
         OrbState& s = states_[i];
@@ -86,6 +116,20 @@ Judgement RhythmGame::shoot(double time, const std::function<bool(const Orb&)>& 
         return s.first;
     }
     return Judgement::None;
+}
+
+void RhythmGame::keepHolding(double time, const std::function<bool(const Orb&)>& touches, double dt) {
+    if (dt <= 0) return;
+    for (size_t i = 0; i < states_.size(); i++) {
+        OrbState& s = states_[i];
+        const Orb& o = map_.orbs[i];
+        if (!s.holding() || !touches(o)) continue;
+        const double end = std::max(o.end(), s.hitAt + 0.06);
+        const double cover = std::max(0.06, dt * 1.6);
+        s.held += std::max(0.0, std::min(time + cover, end) - std::max(time, s.coveredUntil));
+        s.coveredUntil = std::max(s.coveredUntil, time + cover);
+        return;
+    }
 }
 
 int RhythmGame::count(Judgement j) const {

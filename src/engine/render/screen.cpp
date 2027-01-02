@@ -53,7 +53,7 @@ void Screen::closeCanvas(ID3D11DeviceContext* ctx) {
     ctx->GenerateMips(reads_.Get());
 }
 
-void Screen::draw(Renderer& v, const Camera& cam, float exposure, ID3D11ShaderResourceView* image, float cutX, float cutY, bool opaque) {
+void Screen::draw(Renderer& v, const Camera& cam, float exposure, ID3D11ShaderResourceView* image, float cutX, float cutY, bool opaque, float dim) {
     if (!ok_ || !image) return;
     ID3D11DeviceContext* x = v.ctx();
     const auto& [center, width] = opaque ? imagePlace_ : canvasPlace_;
@@ -67,7 +67,7 @@ void Screen::draw(Renderer& v, const Camera& cam, float exposure, ID3D11ShaderRe
     c[21] = width;
     c[26] = -height;
     c[28] = std::max(exposure, .05f);
-    c[29] = opaque ? 1.f : 0.f;
+    c[29] = opaque ? std::clamp(1.f - dim, .02f, 1.f) : 0.f;
     c[30] = cutX;
     c[31] = cutY;
     D3D11_MAPPED_SUBRESOURCE m;

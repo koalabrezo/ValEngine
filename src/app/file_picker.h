@@ -6,9 +6,12 @@
 
 class FilePicker {
 public:
-    void open(HWND owner);
+    enum class Kind { Video, Osz, Osk };
+    void open(HWND owner, Kind kind = Kind::Video);
+    Kind kind() const { return kind_; }
     std::filesystem::path poll();  // the chosen file, once; empty while there is none
 private:
+    Kind kind_ = Kind::Video;
     std::future<std::filesystem::path> choice_;
 };
 

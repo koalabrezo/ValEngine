@@ -118,7 +118,7 @@ void Weapon::fire(bool alt, const ShotState& e, const Vec3& eye, float yaw, floa
     if (cutOff) stitch(before, kSplice);
     requestedFx_.push_back({shotAnim_ == names::kShoot && e.aiming ? names::kShootAdditive : shotAnim_, recoil_.errors(e, alt)});
     if (item_->skinPack) item_->skinPack->fx.shotError = recoil_.errorShare(e, alt);
-    {
+    if (!muteShot) {
         Package& p = item_->skinPack && (item_->skinPack->shot[0] >= 0 || !item_->skinPack->voiceLines.empty()) ? *item_->skinPack : *item_->base;
         int s = p.shot[alt && !e.aiming ? 2 : e.aiming ? 1 : 0];
         if (s < 0) s = p.shot[0];
@@ -133,7 +133,7 @@ void Weapon::fire(bool alt, const ShotState& e, const Vec3& eye, float yaw, floa
     const int ofBurst = int(std::lround(recoil_.currentBurst()));
     const Deviation climbs = recoil_.recoil(e, alt);
     std::array<float, 3> shotError{};
-    auto ds = recoil_.fire(e, alt, shotDelay_, &shotError);
+    auto ds = noRecoil ? std::vector<Deviation>{{0.f, 0.f}} : recoil_.fire(e, alt, shotDelay_, &shotError);
     if (onShotError) onShotError(shotError[0] * spreads, shotError[1] * spreads);
     if (recoils != 1 || spreads != 1)
         for (Deviation& d : ds) d = {climbs.vertical * recoils + (d.vertical - climbs.vertical) * spreads, climbs.lateral * recoils + (d.lateral - climbs.lateral) * spreads};
@@ -165,11 +165,16 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
     }
     const WeaponStats& n = num();
     const WeaponInfo* info = findWeapon(item_->name);
-    const bool clicked = b.shoot && !wasFirePressed_, clickedAim = b.aim && !wasAimPressed_,
+    const bool instant = std::exchange(instantTap, false);
+    const bool tapped = std::exchange(tapNow, false);  // always consume tapNow (avoid || short-circuit queuing a ghost 2nd shot!)
+    const bool clicked = (b.shoot && !wasFirePressed_) || tapped || instant, clickedAim = b.aim && !wasAimPressed_,
         clickedInspect = b.inspect && !wasInspectPressed_;
     wasFirePressed_ = b.shoot;
     wasAimPressed_ = b.aim;
     wasInspectPressed_ = b.inspect;
+    // Allow rapid consecutive taps/holds in Rhythm mode even on slower semi-auto weapons (Classic/Sheriff/Guardian),
+    // with a 35ms debounce guard on manual taps to ignore accidental mouse switch bounce.
+    if (instant || (tapped && tShot_ >= 0.035f)) wait_ = 0.f;
     request_ = clicked ? .12f : std::max(0.f, request_ - dt);
     altRequest_ = clickedAim && info ? info->altQueue : std::max(0.f, altRequest_ - dt);
     closes_ = std::max(0.f, closes_ - dt);

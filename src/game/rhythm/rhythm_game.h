@@ -28,6 +28,8 @@ public:
     Judgement shoot(double time, float x, float y, double interval, bool* touched = nullptr);
     // The same for who aims at orbs in space: touches says whether the bullet goes through an orb.
     Judgement shoot(double time, const std::function<bool(const Orb&)>& touches, double interval, bool* touched = nullptr);
+    // Keeps an already-started hold orb filled while the player holds fire/K1/K2 and aims at it (works on semi-auto guns too).
+    void keepHolding(double time, const std::function<bool(const Orb&)>& touches, double dt);
     static bool isInside(const Beatmap& map, const Orb& orb, float x, float y);
     const std::vector<OrbState>& states() const { return states_; }
     int count(Judgement j) const;

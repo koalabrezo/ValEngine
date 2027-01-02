@@ -313,6 +313,10 @@ private:
     void resolutionRow();
     void audioPage();
     void keyRow(Action action);
+    void osuKeyRow();
+    static constexpr int kOsuKeysAction = kActionCount + 1;
+    bool osuK1WasDown = false, osuK2WasDown = false, osuRCWasDown = false, osuMouseWasDown = false;
+    RhythmStage::AutoAction osuAutoAction{};
     void crosshairPage();
     void crosshairPreview(const Crosshair& profile);
     void crosshairProfiles();

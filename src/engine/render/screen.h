@@ -13,13 +13,13 @@ public:
     bool init(ID3D11Device* dev, const Place& canvas, const Place& image, std::string& error);
     void openCanvas(ID3D11DeviceContext* ctx);  // clears and binds the canvas
     void closeCanvas(ID3D11DeviceContext* ctx);
-    // cut: part of the image left out at each side, from 0 to 1
-    void drawImage(Renderer& v, const Camera& cam, float exposure, ID3D11ShaderResourceView* image, float cutX, float cutY) {
-        draw(v, cam, exposure, image, cutX, cutY, true);
+    // cut: part of the image left out at each side, from 0 to 1; dim: 0 (full brightness) to 0.95 (osu! Background Dim)
+    void drawImage(Renderer& v, const Camera& cam, float exposure, ID3D11ShaderResourceView* image, float cutX, float cutY, float dim = 0) {
+        draw(v, cam, exposure, image, cutX, cutY, true, dim);
     }
-    void drawCanvas(Renderer& v, const Camera& cam, float exposure) { draw(v, cam, exposure, reads_.Get(), 0, 0, false); }
+    void drawCanvas(Renderer& v, const Camera& cam, float exposure) { draw(v, cam, exposure, reads_.Get(), 0, 0, false, 0); }
 private:
-    void draw(Renderer& v, const Camera& cam, float exposure, ID3D11ShaderResourceView* image, float cutX, float cutY, bool opaque);
+    void draw(Renderer& v, const Camera& cam, float exposure, ID3D11ShaderResourceView* image, float cutX, float cutY, bool opaque, float dim);
     template <class T> using P = Microsoft::WRL::ComPtr<T>;
     P<ID3D11VertexShader> vs_;
     P<ID3D11PixelShader> ps_;

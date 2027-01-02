@@ -198,6 +198,10 @@ public:
     std::shared_ptr<const Hands> hands;  // the agent's; without it, the arms of the weapon file
     bool leftHanded = false;
     bool infiniteReserve = false;
+    bool noRecoil = false;  // Rhythm mode: laser-accurate shots without recoil/spread
+    bool muteShot = false;  // Rhythm mode: mute gun bang so osu! skin hitsounds shine cleanly
+    bool tapNow = false;  // Rhythm mode: fresh K1/K2 alternating press triggers a tap shot even if other key is held
+    bool instantTap = false;  // Rhythm Auto/Showcase mode: fire immediately on beat regardless of weapon fire-rate cooldown
     bool noEffects = false;  // test: compare with and without
     std::string effectsList() const { return fx_.list() + flying_.list(); }
     size_t liveEffects() const { return fx_.count(); }

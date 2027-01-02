@@ -150,7 +150,9 @@ void App::rhythmShot(std::vector<Bullet>& bullets) {
 }
 
 void App::hitSound(Judgement judgement) {
-    hitSounds.play(sound, int(settings.hitSound), judgement, test.on ? test.volume : settings.hitVolume, botRenderer.sounds);
+    const float vol = test.on ? test.volume : settings.hitVolume;
+    if (rhythm && settings.musicOsuStyle > 0 && rhythm->playSkinHitSound(sound, judgement, vol)) return;
+    hitSounds.play(sound, int(settings.hitSound), judgement, vol, botRenderer.sounds);
 }
 
 // The kill sound, and what the skin says with it, belong to the banner: with the banner off the kill only counts.

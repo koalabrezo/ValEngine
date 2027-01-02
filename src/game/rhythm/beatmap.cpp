@@ -72,6 +72,7 @@ static bool readBeatmap(const std::filesystem::path& file, Beatmap& map, std::st
     }
     if (!error.empty()) return false;
     Beatmap m;
+    bool hasComboData = false;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         std::istringstream s(line);
@@ -84,6 +85,7 @@ static bool readBeatmap(const std::filesystem::path& file, Beatmap& map, std::st
         const std::string rest = line.size() > name.size() ? line.substr(name.size() + 1) : "";
         if (name == "title") m.title = rest;
         else if (name == "video") m.video = pathOf(rest);
+        else if (name == "background") m.background = pathOf(rest);
         else if (name == "approach") number(m.approach, 200, 3000);
         else if (name == "size") number(m.size, .03f, .25f);
         else if (name == "perfect") number(m.perfect, 10, 300);
@@ -104,16 +106,42 @@ static bool readBeatmap(const std::filesystem::path& file, Beatmap& map, std::st
             o.x = std::clamp(o.x, 0.f, 1.f);
             o.y = std::clamp(o.y, 0.f, 1.f);
             if (o.type == OrbType::Hold) number(o.hold, 100, 60000);
+            int ci = 0, cn = 0;
+            if (s >> ci >> cn) {
+                o.comboIndex = std::clamp(ci, 0, 7);
+                o.comboNumber = std::clamp(cn, 1, 99);
+                hasComboData = true;
+            }
             m.add(o);
+        }
+    }
+    if (!hasComboData) {
+        int ci = 0, cn = 0;
+        double prevEnd = -10;
+        for (Orb& o : m.orbs) {
+            if (cn == 0 || cn >= 6 || o.time - prevEnd > 1.4) {
+                if (cn > 0) ci = (ci + 1) % 4;
+                cn = 1;
+            } else {
+                cn++;
+            }
+            o.comboIndex = ci;
+            o.comboNumber = cn;
+            prevEnd = o.end();
         }
     }
     if (m.end > 0 && m.end <= m.start) m.end = 0;
     // a video that travels together with the beatmap
     std::error_code e;
-    if (!mayOpen(m.video, file)) m.video = file.parent_path() / m.video.filename();
-    else if (m.video.is_relative()) m.video = file.parent_path() / m.video;
-    else if (!std::filesystem::exists(m.video, e))
-        if (const auto here = file.parent_path() / m.video.filename(); std::filesystem::exists(here, e)) m.video = here;
+    const auto resolveSibling = [&](std::filesystem::path& p) {
+        if (p.empty()) return;
+        if (!mayOpen(p, file)) p = file.parent_path() / p.filename();
+        else if (p.is_relative()) p = file.parent_path() / p;
+        else if (!std::filesystem::exists(p, e))
+            if (const auto here = file.parent_path() / p.filename(); std::filesystem::exists(here, e)) p = here;
+    };
+    resolveSibling(m.video);
+    resolveSibling(m.background);
     if (m.title.empty()) m.title = textOf(file.stem());
     map = std::move(m);
     return true;
@@ -139,7 +167,12 @@ bool saveBeatmap(const std::filesystem::path& file, const Beatmap& m) {
     {
         std::ofstream out(fresh, std::ios::trunc);
         const bool isBeside = m.video.parent_path() == file.parent_path();
-        out << kTag << "\ntitle " << m.title << "\nvideo " << textOf(isBeside ? m.video.filename() : m.video) << "\napproach "
+        out << kTag << "\ntitle " << m.title << "\nvideo " << textOf(isBeside ? m.video.filename() : m.video);
+        if (!m.background.empty()) {
+            const bool bgBeside = m.background.parent_path() == file.parent_path();
+            out << "\nbackground " << textOf(bgBeside ? m.background.filename() : m.background);
+        }
+        out << "\napproach "
             << m.approach << "\nsize " << m.size << "\nperfect " << m.perfect << "\nlate " << m.late << "\nbpm " << m.bpm
             << "\nfirst_beat " << m.firstBeat << "\ndivision " << m.division << '\n' << std::fixed;
         out.precision(3);
@@ -150,7 +183,7 @@ bool saveBeatmap(const std::filesystem::path& file, const Beatmap& m) {
             out << (o.type == OrbType::Tap ? "tap " : "hold ") << o.time << ' ' << o.x << ' ' << o.y;
             out.precision(0);
             if (o.type == OrbType::Hold) out << ' ' << o.hold;
-            out << '\n';
+            out << ' ' << o.comboIndex << ' ' << o.comboNumber << '\n';
         }
         if (!out.flush()) return false;
     }

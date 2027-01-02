@@ -197,6 +197,9 @@ add_executable(ValEngine WIN32
   src/app/polling_run.cpp
   src/app/refresher.cpp
   src/app/rhythm/hit_sounds.cpp
+  src/app/rhythm/osu_browser.cpp
+  src/app/rhythm/osu_import.cpp
+  src/app/rhythm/osu_skin.cpp
   src/app/rhythm/rhythm_editor.cpp
   src/app/rhythm/rhythm_stage.cpp
   src/app/rhythm/rhythm_view.cpp
@@ -210,7 +213,7 @@ add_executable(ValEngine WIN32
   src/app/mods.rc)
 file(GLOB MOD_TEXTS CONFIGURE_DEPENDS mods/*/*.txt mods/*/*.lua docs/MODS*.md)
 set_source_files_properties(src/app/mods.rc PROPERTIES OBJECT_DEPENDS "${MOD_TEXTS}")
-target_link_libraries(ValEngine PRIVATE val_game val_update val_install imgui winmm)
+target_link_libraries(ValEngine PRIVATE val_game val_update val_install imgui winmm winhttp windowscodecs)
 
 # What the player opens, next to the folder of the game.
 add_executable(launcher WIN32 src/launcher/main.cpp src/app/app.rc)

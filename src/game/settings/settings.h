@@ -32,10 +32,25 @@ struct Settings {
     bool mono() const { return speakers >= 1; }
     bool usesHrtf() const { return hrtf > 0 && !mono(); }  // in mono there are no sides left
     float musicVolume = .6f, musicOffset = 0;  // rhythm mode; offset in ms: positive for sound that reaches the ear late
-    float musicVideo = 0, editorVideo = 1;  // the video of the song: behind the orbs while playing, and in the beatmap editor
+    float musicVideo = 1, editorVideo = 1;  // the video/background of the song: behind the orbs while playing, and in the beatmap editor
     float editorSnap = 0;  // beatmap editor: orbs stick to the beat grid; off, orbs go exactly where they are put
     float hitVolume = .6f, hitSound = 0;  // rhythm mode; hitSound: position in the list of hit_sounds.cpp
     float musicBanner = 0;  // kill banner on each perfect; off, as it covers the orbs
+    float musicOsuStyle = 1;  // 1: osu! circles/skins/numbers/follow points; 0: classic 3D orbs
+    float musicDim = 65;  // background dim in %, 0 to 95
+    float musicNoRecoil = 1;  // 1: disable weapon recoil/spread in Rhythm mode
+    float musicOsuSkin = 0;  // index of loaded .osk skin in osu-skins/
+    float musicOsuKey1 = 'Z';  // osu! K1 keyboard shoot key (default Z, rebindable)
+    float musicOsuKey2 = 'X';  // osu! K2 keyboard shoot key (default X, rebindable)
+    float musicMouseShoot = 1;  // 1: mouse click also shoots in Rhythm; 0: keyboard K1/K2 only
+    float musicOsuSpeed = 1;  // 0: HT (0.75x), 1: Normal (1.0x), 2: DT (1.5x)
+    float musicOsuDiff = 1;  // 0: EZ (bigger/slower), 1: Normal, 2: HR (smaller/faster)
+    float musicGunSound = 0;  // 0: mute loud gun bang in Rhythm (play osu! hitsounds only); 1: normal gun sound
+    float musicRightClick = 0;  // 0: Off (no ADS/Classic burst), 1: Shoot (K2), 2: Normal (ADS/Alt-Fire)
+    float musicHoldOrbs = 1;  // 1: hold orbs active (works with all guns); 0: convert all holds to crisp 1-tap orbs
+    float musicOsuAuto = 0;  // 0: Off (Normal), 1: Autopilot (AP - auto aim, you click), 2: Auto / Showcase (AT - perfect aim + click)
+    float musicSongSort = 0;  // 0: Recently Played, 1: Newly Installed, 2: Difficulty (Easy->Hard), 3: Difficulty (Hard->Easy), 4: Title (A-Z)
+    float musicSongStars = 0;  // 0: All, 1: 1-3.5*, 2: 3.5-5.5*, 3: 5.5*+
     float blood = 1;  // on bots: 1 blood, 0 sparks
     float tracers = 1;  // what the bullets leave in the air
     float toggleAim = 0, toggleScope = 1;

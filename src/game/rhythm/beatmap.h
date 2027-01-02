@@ -11,6 +11,8 @@ struct Orb {
     double time = 0;  // when the timing ring closes, in seconds of the video
     float x = .5f, y = .5f;  // center on the video, 0 to 1 from the top left corner
     float hold = 1000;  // ms of shots a hold orb asks for after the first hit
+    int comboIndex = 0;  // combo color index (0..7), for osu! style
+    int comboNumber = 1;  // 1, 2, 3... displayed inside the orb
     unsigned id = 0;  // only in memory: tells the orbs apart while they are edited
     double end() const { return type == OrbType::Hold ? time + hold / 1000 : time; }
     bool operator==(const Orb&) const = default;
@@ -19,6 +21,7 @@ struct Orb {
 struct Beatmap {
     std::string title;
     std::filesystem::path video;
+    std::filesystem::path background;  // optional .jpg/.png background image (for .osz beatmaps)
     float approach = 900;  // ms from the orb appearing to its timing
     float size = .085f;  // radius of the orbs, as a fraction of the video height
     float perfect = 80;  // ms before and after the timing

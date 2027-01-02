@@ -137,6 +137,10 @@ void App::matchPage() {
     const char* own = rhythm ? tr("SONGS") : editor ? tr("DRILL") : takesDrills() ? tr("ATTACK") : level.isSkinsRange ? tr("BOTS") : nullptr;
     std::vector<const char*> names;
     if (own) names.push_back(own);
+    if (rhythm) {
+        names.push_back(tr("GET OSU! MAPS"));
+        names.push_back(tr("OSU! SETTINGS"));
+    }
     const bool hasOptions = takesDrills() && !editor;
     if (hasOptions) names.insert(names.end(), {tr("DEFENSE"), tr("DEATHMATCH"), tr("OPTIONS")});
     names.push_back(tr("SKIN TEST"));
@@ -144,16 +148,24 @@ void App::matchPage() {
     sub = std::clamp(sub, 0, int(names.size()) - 1);
     kit.subtabs(names, sub);
     if (sub == int(names.size()) - 1) return skinTestRows();
+    if (rhythm) {
+        if (sub == 1) {
+            rhythm->drawBrowser(kit);
+            return;
+        }
+        if (sub == 2) {
+            rhythm->drawOsuSettings(kit, settings, [this] { osuKeyRow(); });
+            return;
+        }
+        if (rhythm->drawSongs(kit, settings)) ui.menuOpen = false;
+        return;
+    }
     if (sub == 2) return deathmatchPage();
     if (sub == 3) {
         kit.beginList("options", MenuKit::kUnderSubtabs);
         kit.section(tr("DRILLS"));
         drillRows();
         return kit.endList();
-    }
-    if (rhythm) {
-        if (rhythm->drawSongs(kit, settings)) ui.menuOpen = false;
-        return;
     }
     if (takesDrills()) return drillsPage();
     kit.beginList("match", MenuKit::kUnderSubtabs);

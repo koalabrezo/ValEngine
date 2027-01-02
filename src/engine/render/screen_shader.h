@@ -36,7 +36,7 @@ float4 ps(V i) : SV_Target {
         seen = smoothstep(0, 1, 1 - length(saturate(1 - inside / .30)));
     }
     if (a <= 0) discard;
-    float3 c = min(t.rgb / a, .985) * seen;  // the canvas already comes multiplied by its opacity; bright light fades as the eye sees it
+    float3 c = min(t.rgb / a, .985) * seen * (q.y > 0 ? q.y : 1.0);  // q.y: video brightness (1 - Background Dim) when opaque
     float3 y = c < .04045 ? c / 12.92 : pow((c + .055) / 1.055, 2.4);
     float3 k = max(y - .3256, 0), high = (.226833 + .357881 * k) / (.701617 - k);
     float3 b = max(.0204999 - y, 0), low = .0270874 - .112864 * b / (.11625 - b);

@@ -93,6 +93,20 @@ void App::keyRow(Action a) {
     }
 }
 
+void App::osuKeyRow() {
+    const int k1 = int(settings.musicOsuKey1), k2 = int(settings.musicOsuKey2);
+    const int box = kit.keys(tr("Shoot Keys (K1 / K2)"), tr(keyName(k1)), tr(keyName(k2)),
+        ui.captureAction == kOsuKeysAction ? ui.captureSlot : -1);
+    if (box < 0 || ui.captureAction >= 0) return;
+    if (box == 2) settings.musicOsuKey1 = 0;
+    else if (box == 3) settings.musicOsuKey2 = 0;
+    else {
+        ui.captureAction = kOsuKeysAction;
+        ui.captureSlot = box;
+        ui.captureReleased = false;
+    }
+}
+
 void App::controlsPage() {
     kit.sideText(tr("Click a box and press a key, a mouse button or the wheel. Esc cancels, and the right button clears it."));
     if (kit.side(tr("RESET KEY BINDINGS"))) kit.ask("reset keys");

@@ -6,13 +6,13 @@
 #include <shobjidl.h>
 #include <wrl/client.h>
 
-static std::filesystem::path askVideo(HWND owner, std::wstring title, std::wstring videos, std::wstring all) {
+static std::filesystem::path askFile(HWND owner, std::wstring title, std::wstring filterLabel, std::wstring filterPattern, std::wstring all) {
     std::filesystem::path chosen;
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return chosen;
     {
         Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
         Microsoft::WRL::ComPtr<IShellItem> item;
-        const COMDLG_FILTERSPEC types[] = {{videos.c_str(), L"*.mp4;*.m4v;*.mov;*.mkv;*.webm;*.avi;*.wmv"}, {all.c_str(), L"*.*"}};
+        const COMDLG_FILTERSPEC types[] = {{filterLabel.c_str(), filterPattern.c_str()}, {all.c_str(), L"*.*"}};
         PWSTR name = nullptr;
         if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))
             && SUCCEEDED(dialog->SetFileTypes(2, types)) && SUCCEEDED(dialog->SetTitle(title.c_str()))
@@ -26,10 +26,19 @@ static std::filesystem::path askVideo(HWND owner, std::wstring title, std::wstri
     return chosen;
 }
 
-void FilePicker::open(HWND owner) {
-    if (!ui.unattended && !choice_.valid())
-        choice_ = std::async(std::launch::async, askVideo, owner, windowText(tr("Choose the video of the song")),
-            windowText(tr("Videos")), windowText(tr("All files")));
+void FilePicker::open(HWND owner, Kind kind) {
+    if (ui.unattended || choice_.valid()) return;
+    kind_ = kind;
+    if (kind == Kind::Osz) {
+        choice_ = std::async(std::launch::async, askFile, owner, windowText(tr("Choose an osu! beatmap (.osz)")),
+            L"osu! Beatmaps (*.osz)", L"*.osz;*.zip", windowText(tr("All files")));
+    } else if (kind == Kind::Osk) {
+        choice_ = std::async(std::launch::async, askFile, owner, windowText(tr("Choose an osu! skin (.osk)")),
+            L"osu! Skins (*.osk)", L"*.osk;*.zip", windowText(tr("All files")));
+    } else {
+        choice_ = std::async(std::launch::async, askFile, owner, windowText(tr("Choose the video of the song")),
+            windowText(tr("Videos")), L"*.mp4;*.m4v;*.mov;*.mkv;*.webm;*.avi;*.wmv;*.mp3", windowText(tr("All files")));
+    }
 }
 
 std::filesystem::path FilePicker::poll() {
