@@ -36,6 +36,7 @@
 #include "app/mod_bridge.h"
 #include "game/abilities/ability_view.h"
 #include "game/spike/spike_view.h"
+#include "game/ui/chat_commands.h"
 #include "game/ui/chat_log.h"
 #include "game/ui/countdown.h"
 #include "game/ui/kill_banner.h"
@@ -275,6 +276,8 @@ private:
     std::string chatNumbers(double seconds) const;
     bool chatShows() const;
     bool chatPopups() const;
+    void stepChatInput();
+    void submitChat(const std::string& raw);
     void hudChat();
 
     // menu/buy_menu.cpp: only changes the weapon
@@ -659,6 +662,8 @@ private:
 
     // The chat. What was already told is kept, to tell only what changes.
     ChatLog chat;
+    ChatCommands chatCommands;
+    std::string chatDraft;
     bool chatOpen = false, chatUpdate = false;
     struct ChatJob {
         int line = 0;  // of the chat; 0: nothing being read

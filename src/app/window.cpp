@@ -38,7 +38,26 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_INPUT:
             ui.mouse.read(l);  // what the buffer did not take
             break;
+        case WM_CHAR:
+            if (ui.chatTyping && w >= 32 && w != 127) {
+                const wchar_t ch = wchar_t(w);
+                char utf8[8]{};
+                const int n = WideCharToMultiByte(CP_UTF8, 0, &ch, 1, utf8, sizeof utf8, nullptr, nullptr);
+                if (n > 0) ui.chatChars.append(utf8, size_t(n));
+                return 0;
+            }
+            break;
         case WM_KEYDOWN:
+            if (ui.chatTyping) {
+                const bool repeat = (l & (1 << 30)) != 0;
+                if (w == VK_BACK) ui.chatKeys.push_back(UiState::ChatKey::Back);
+                else if (w == VK_UP) ui.chatKeys.push_back(UiState::ChatKey::Up);
+                else if (w == VK_DOWN) ui.chatKeys.push_back(UiState::ChatKey::Down);
+                else if (!repeat && w == VK_RETURN) ui.chatKeys.push_back(UiState::ChatKey::Enter);
+                else if (!repeat && w == VK_ESCAPE) ui.chatKeys.push_back(UiState::ChatKey::Escape);
+                else if (!repeat && w == VK_TAB) ui.chatKeys.push_back(UiState::ChatKey::Tab);
+                return 0;
+            }
             if (l & (1 << 30)) return 0;
             if (w == VK_ESCAPE) {
                 if (ui.captureAction >= 0) ui.captureAction = -1;

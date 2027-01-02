@@ -92,6 +92,7 @@ void ModBridge::forget(const std::string& mod) {
         return true;
     });
     if (changes_.erase(mod)) renumber();
+    app.chatCommands.forgetOwner(mod);
     meshes.clear();
     posed.reset();
     pointsOf.forget();
@@ -108,6 +109,11 @@ ModHost::Score ModBridge::score() {
 void ModBridge::say(const ModFile& who, const std::string& text) {
     if (app.time - saidAt_ > 1) saidAt_ = app.time, said_ = 0;
     if (said_++ < 5) app.chat.say(ChatLog::Channel::System, who.name + ": " + text, app.time);
+}
+
+void ModBridge::setCommand(const ModFile& who, const std::string& name, const std::string& about, bool add) {
+    if (add) app.chatCommands.registerCommand(name, who.id, who.name, about);
+    else app.chatCommands.unregisterCommand(name, who.id);
 }
 
 ModHost::Player ModBridge::player() {
