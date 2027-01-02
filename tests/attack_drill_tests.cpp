@@ -697,6 +697,34 @@ int main() {
             verifies("   each in its own place", float(apart), kTimes - 1, kTimes);
             verifies("   and another takes over when it falls", float(tookOver), kTimes - 1, kTimes);
             verifies("   until it is defused", float(defused), kTimes, kTimes);
+
+            // An unreachable holding bot (routes_.length() == -1) must not block reachable holding bots from taking over defusal.
+            {
+                Match k(group, m, 1);
+                far(k);
+                const auto kneels = [&] {
+                    int who = -1;
+                    for (size_t i = 0; i < k.bots.list.size(); i++)
+                        if (k.bots.list[i].alive && k.bots.list[i].defuses) who = int(i);
+                    return who;
+                };
+                while (kneels() < 0 && k.time < 40) k.run(.1f);
+                k.run(1.5f);
+                const int who = kneels();
+                // Displace one holding bot onto floor outside SpikeRoutes coverage so routes_.length() returns -1.
+                int stranded = -1;
+                for (size_t i = 0; i < k.bots.list.size(); i++) {
+                    if (int(i) == who || !k.bots.list[i].alive) continue;
+                    stranded = int(i);
+                    k.bots.list[i].j.pos = k.bots.list[i].ant.pos = {-3500, -3500, 1};
+                    break;
+                }
+                k.run(.2f);  // let stranded bot record its route length
+                if (who >= 0) k.kill(size_t(who));
+                k.run(25);
+                verifies("an unreachable holding bot does not block defusal takeover",
+                    float(who >= 0 && stranded >= 0 && k.drill.end() == AttackDrill::End::Defused), 1, 1);
+            }
         }
 
         Match h(one, m, 3);
