@@ -5,9 +5,15 @@
 #include <string_view>
 #include <vector>
 
+enum class SkinTier { None, Select, Deluxe, Premium, Exclusive, Ultra };
+
+SkinTier parseSkinTier(std::string_view text);
+const char* skinTierName(SkinTier tier);
+
 struct Skin {
     std::string name, color, level;  // original label and paths from the base list
     std::string chinese, variant, terms;
+    SkinTier tier = SkinTier::None;
 
     std::string_view family() const;
     std::string_view title() const;

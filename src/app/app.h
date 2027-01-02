@@ -327,7 +327,9 @@ private:
     void collectionAgents();
     void collectionReading(ImVec2 at, float wide);
     void collectionCard(ImVec2 at, ImVec2 size, const std::string& name);
-    void collectionSquare(ImVec2 at, const std::string& weaponName, const Skin* look, bool isOpen, bool isWorn);
+    void collectionSquare(ImVec2 at, const std::string& weaponName, const Skin* look, bool isOpen, bool isWorn, bool isFavorite);
+    bool isFavoriteSkin(const std::string& weaponName, std::string_view family) const;
+    void toggleFavoriteSkin(const std::string& weaponName, std::string_view family);
     void deleteAllSkins();
     void deleteAllMaps();
 
@@ -530,6 +532,7 @@ private:
     };
     std::map<std::string, Born> born;
     std::map<std::string, std::string> skinInUse;  // weapon -> path of the skin in use
+    std::map<std::string, std::set<std::string>> favoriteSkins;  // weapon -> favorite skin family names
 
     struct Request {
         std::string weapon, color;
@@ -545,6 +548,7 @@ private:
     bool hasWeapons = false;
     char filter[192]{};
     std::string previousFilter;
+    int skinFilter = 0, previousSkinFilter = 0;  // 0 All, 1 Favorites, 2..7 Select..Other
     std::ofstream traceFile;
 
     // The skin on display in the Collection. It is another copy of the weapon: the one in the hand goes on as it is.

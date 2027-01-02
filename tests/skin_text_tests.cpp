@@ -12,7 +12,7 @@ int main() {
     const auto folder = fs::temp_directory_path() / ("ValEngine-skin-text-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(folder / "zh-CN");
     const auto base = folder / "sample.skins", text = folder / "zh-CN" / base.filename();
-    std::ofstream(base) << "Moon Light\tplain\tone\nMoon Light (Variant 1 Blue)\tblue\ttwo\nAnother\tother\tthree\n";
+    std::ofstream(base) << "Moon Light\tplain\tone\tExclusive\nMoon Light (Variant 1 Blue)\tblue\ttwo\tExclusive\nAnother\tother\tthree\n";
     int errors = 0;
     const auto check = [&](bool ok, const char* name) {
         if (!ok) {
@@ -45,6 +45,10 @@ int main() {
             check(!SkinQuery("unknown").matches(&blue), "no match");
         }
         check(blue.title() == "Moon Light" && blue.variantName() == "Variant 1 Blue", "English display after switching");
+        check(skins[0].tier == SkinTier::Exclusive && skins[1].tier == SkinTier::Exclusive && skins[2].tier == SkinTier::None, "skin tiers parsed with 3-column fallback");
+        check(parseSkinTier("Select") == SkinTier::Select && parseSkinTier("Deluxe") == SkinTier::Deluxe
+            && parseSkinTier("Premium") == SkinTier::Premium && parseSkinTier("Exclusive") == SkinTier::Exclusive
+            && parseSkinTier("Ultra") == SkinTier::Ultra && parseSkinTier("Unknown") == SkinTier::None, "all skin tier names");
     }
     fs::last_write_time(base, fs::last_write_time(text) + std::chrono::seconds(5));
     const auto stale = loadSkins(base);
