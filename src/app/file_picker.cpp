@@ -2,6 +2,7 @@
 #include "app/window.h"
 #include "game/ui/language.h"
 #include <chrono>
+#include <shellapi.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
 
@@ -34,4 +35,14 @@ void FilePicker::open(HWND owner) {
 std::filesystem::path FilePicker::poll() {
     if (!choice_.valid() || choice_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return {};
     return choice_.get();
+}
+
+bool recycle(const std::filesystem::path& file) {
+    std::wstring names = file.wstring();
+    names.push_back(0);
+    SHFILEOPSTRUCTW op{};
+    op.wFunc = FO_DELETE;
+    op.pFrom = names.c_str();
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
+    return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted;
 }

@@ -137,7 +137,7 @@ std::unique_ptr<SurfaceSounds::Event> SurfaceSounds::read(const std::filesystem:
     return std::make_unique<Event>();
 }
 
-void SurfaceSounds::play(Sound& sound, const Line& line, int surface, float dist, float side,
+void SurfaceSounds::play(Sound& sound, const Line& line, int surface, float dist, const Direction& toward,
     const Muffle& muffle) {
     const auto e = events_.find(line.event);
     if (e == events_.end() || surface < 0 || size_t(surface) >= e->second->which.size()) return;
@@ -146,7 +146,7 @@ void SurfaceSounds::play(Sound& sound, const Line& line, int surface, float dist
     if (w < 0) return;
     SoundEvent& s = e->second->sounds[size_t(w)];
     if (dist < 0) sound.play(s);
-    else sound.playDistant(s, e->second->curves[size_t(w)], dist, side, muffle);
+    else sound.playDistant(s, e->second->curves[size_t(w)], dist, toward, muffle);
 }
 
 Muffle SurfaceSounds::muffle(const std::string& event, float dist, float detour) const {
@@ -164,26 +164,26 @@ void SurfaceSounds::step(Sound& sound, Foot foot, int surface, const std::string
             play(sound, q, surface);
 }
 
-void SurfaceSounds::stepOf(Sound& sound, const std::string& agent, Foot foot, int surface, float dist, float side,
+void SurfaceSounds::stepOf(Sound& sound, const std::string& agent, Foot foot, int surface, float dist, const Direction& toward,
     float detour) {
     if (foot == Foot::None) return;
     for (Line q : lines_)
         if (q.kind == "agent" && q.who == agent && q.moment == momentOf(foot)) {
             const Muffle m = muffle(q.event, dist, detour);
             q.event += kEnemy;
-            play(sound, q, surface, dist, side, m);
+            play(sound, q, surface, dist, toward, m);
         }
 }
 
 // The game plays two sounds: the one of the knife and the one every knife shares, which is the one of a bullet on the first wall.
 void SurfaceSounds::knife(Sound& sound, const std::string& event, int surface, float dist) {
     play(sound, {"knife", {}, "hit", event}, surface, dist);
-    impact(sound, Touch::First, surface, dist, 0);
+    impact(sound, Touch::First, surface, dist, {});
 }
 
-void SurfaceSounds::impact(Sound& sound, Touch::Kind kind, int surface, float dist, float side) {
+void SurfaceSounds::impact(Sound& sound, Touch::Kind kind, int surface, float dist, const Direction& toward) {
     if (dist > kHeard) return;
     const std::string category = std::to_string(categoryOf(kind));
     for (const Line& q : lines_)
-        if (q.kind == "impact" && q.who == category) play(sound, q, surface, dist, side);
+        if (q.kind == "impact" && q.who == category) play(sound, q, surface, dist, toward);
 }

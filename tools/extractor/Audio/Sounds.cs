@@ -107,6 +107,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
         public float Gap = -1, GapVaries;  // of an ambience: seconds of silence before it is rolled again, and how much more at most; -1: never
         public float Enters;  // seconds it takes to come in
         public float Bends;  // cents at the end of the parameters of the game that change its pitch, and the opposite at the other end
+        public bool Hrtf;  // the game sends it through its HRTF when it is on
     }
     public bool Enemy;  // reads the sound as if another player, an enemy, had fired
     static readonly uint EnemyThirdPerson = WwiseFnv.GetHash("ThirdPersonEnemy");
@@ -192,7 +193,19 @@ sealed partial class Sounds(DefaultFileProvider game) {
         Log.Step("Notice", $"audio {id} not found");
         return null;
     }
-    // Volume by distance: the first curve of the attenuation tied to the sound (property 70).
+    // The bus of the HRTF is the one in third-order ambisonics with Resonance Audio. A few events choose by whether it is on: the steps of an enemy
+    // are the same sounds either way, but when it is off, which is what is read here, they go to the other bus.
+    const uint HrtfBus = 2315605563, HrtfOffBus = 478634190;
+    static readonly uint HrtfGroup = WwiseFnv.GetHash("HRTF");
+    readonly HashSet<string> hrtfEvents = [];  // already written in the log
+    bool choseHrtf;
+    bool ToHrtf(BaseHierarchy b) {
+        Initial();
+        for (var bus = Chain(b).Select(q => q.OverrideBusId).FirstOrDefault(x => x != 0); bus != 0 && Datum(bus) is BaseHierarchyBus q; bus = q.OverrideBusId)
+            if (bus == HrtfBus || choseHrtf && bus == HrtfOffBus) return true;
+        return false;
+    }
+    // Volume by distance: the first curve of the attenuation tied to the sound (property 70), or to the nearest node above it that has one.
     // Comes out as gain every 250 uu, from 0 to 10000. The game stores gain minus 1 and the shape of each segment.
     public const int CurvePoints = 41;
     static float Shape(string f, float t) => f switch { "Constant" => 0, "Log3" => 1 - MathF.Pow(1 - t, 3),
@@ -200,7 +213,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
         "Sine" => MathF.Sin(t * MathF.PI / 2), "InvSCurve" => t < .5f ? MathF.Sin(t * MathF.PI) / 2 : 1 - MathF.Sin(t * MathF.PI) / 2,
         "SCurve" => (1 - MathF.Cos(t * MathF.PI)) / 2, "SineRecip" => 1 - MathF.Cos(t * MathF.PI / 2), _ => t };
     float[] Distance(BaseHierarchy b) {
-        var id = b.PropBundle.Props.Where(p => p.Id == 70).Select(p => p.Value.u32).FirstOrDefault();
+        var id = Chain(b).SelectMany(q => q.PropBundle.Props).Where(p => p.Id == 70).Select(p => p.Value.u32).FirstOrDefault(i => i != 0);
         if (id == 0 || Datum(id) is not HierarchyAttenuation a || a.Curves.Length == 0)
             return [.. Enumerable.Repeat(1f, CurvePoints)];
         Log.Step("Distance curve",
@@ -419,8 +432,11 @@ sealed partial class Sounds(DefaultFileProvider game) {
                                 target = SurfaceNames[s];
                             } else if (Surface != null && c.GroupId == TeamGroup) target = Self;
                             if (Choices.TryGetValue(c.GroupId, out var tied)) target = tied;
+                            var before = choseHrtf;
+                            choseHrtf |= c.GroupId == HrtfGroup;
                             foreach (var x in c.SwitchPackages.Where(x => x.SwitchId == target))
                                 foreach (var y in x.NodeIds ?? []) Walk(y);
+                            choseHrtf = before;
                             break;
                         }
                     case HierarchyLayerContainer c:
@@ -483,8 +499,9 @@ sealed partial class Sounds(DefaultFileProvider game) {
                 float High(int id) => Chain(b).Sum(q => q.PropBundle.PropRanges.Where(p => p.Id == id).Select(p => p.Max.f32).FirstOrDefault());
                 var cents = Sum(2);
                 r.Add(new(db, Sum(59) + actionDelay, cents + Low(2), cents + High(2), v,
-                    Distance(Chain(b).FirstOrDefault(q => q.PropBundle.Props.Any(p => p.Id == 70 && p.Value.u32 != 0)) ?? b))
-                    { Quieter = Low(0), Louder = High(0) });
+                    Distance(b))
+                    { Quieter = Low(0), Louder = High(0), Hrtf = ToHrtf(b) });
+                if (r[^1].Hrtf && hrtfEvents.Add(evt)) Log.Step("Sound of the HRTF", evt);
                 if (Ambient && rep is { LoopCount: not 1 } && rep.PlaylistFlags.ToString().Contains("IsContinuous")) {
                     var pause = (rep.TransitionTime ?? 0) / 1000;
                     var lap = v.Min(x => x.Pcm.Length / (float)Math.Max(1, x.Channels * x.Rate));
@@ -498,7 +515,8 @@ sealed partial class Sounds(DefaultFileProvider game) {
                 return;
             }
             r.Add(new(db, Prop(b, 59) + actionDelay, Prop(b, 2) + (af.Length > 0 ? af[0].Min.f32 : 0),
-                Prop(b, 2) + (af.Length > 0 ? af[0].Max.f32 : 0), v, Enemy ? Distance(b) : []));
+                Prop(b, 2) + (af.Length > 0 ? af[0].Max.f32 : 0), v, Enemy ? Distance(b) : []) { Hrtf = Enemy && ToHrtf(b) });
+            if (r[^1].Hrtf && hrtfEvents.Add(evt)) Log.Step("Sound of the HRTF", evt);
             if (circles && v.Count == 1 && !Enemy) {
                 r[^1].Recovery = v[0].Pcm.Length / (float)Math.Max(1, v[0].Channels * v[0].Rate);
                 r[^1].Times = 0;

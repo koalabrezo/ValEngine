@@ -18,25 +18,25 @@ float headLevel(const World& world, const Vec3& eyes, float yaw) {
     float pitch = 0;
     for (float d = kFrom; d <= kUntil; d += kEach) {
         const Vec3 over = eyes + ahead * d;
-        if (world.raycast(eyes, over).found) break;
+        if (!world.isOpen(eyes, over)) break;
         const RayHit ground = world.raycast(over, over - Vec3{0, 0, kBelow});
         if (!ground.found) continue;
         const Vec3 head = over + Vec3{0, 0, Instincts::kEyes - kBelow * ground.t};
-        if (!world.raycast(eyes, head).found) pitch = std::atan2(head.z - eyes.z, d);
+        if (world.isOpen(eyes, head)) pitch = std::atan2(head.z - eyes.z, d);
     }
     return pitch;
 }
 
 std::optional<Vec3> comesOut(const World& world, const Vec3& eyes, const Vec3& heard) {
     constexpr float kEach = 60, kMost = 480;
-    if (!world.raycast(eyes, heard).found) return heard;
+    if (world.isOpen(eyes, heard)) return heard;
     const float g = std::atan2(heard.y - eyes.y, heard.x - eyes.x);
     const Vec3 right{-std::sin(g), std::cos(g), 0};
     for (float off = kEach; off <= kMost; off += kEach)
         for (float side : {1.f, -1.f}) {
             const Vec3 p = heard + right * (off * side);
             // somewhere it can walk to from there, not on the other side of a wall
-            if (!world.raycast(eyes, p).found && !world.raycast(heard, p, true).found) return p;
+            if (world.isOpen(eyes, p) && !world.raycast(heard, p, true).found) return p;
         }
     return {};
 }
@@ -74,7 +74,7 @@ std::optional<Vec3> Instincts::opening(const Awareness& mind, const Vec3& eyes, 
     const World& world = mind.world();
     const Ways& ways = mind.ways();
     const Vec3 up{0, 0, kEyes}, at = ways.at(place_) + up;
-    if (world.sees(eyes, at)) return at;
+    if (world.isOpen(eyes, at)) return at;
     const Vec3 to = eyes - up;  // of two that are as near, the one on their way here
     const auto flat = [](const Vec3& p, const Vec3& q) { return std::hypot(p.x - q.x, p.y - q.y); };
     std::priority_queue<std::pair<float, int>, std::vector<std::pair<float, int>>, std::greater<>> next;
@@ -87,7 +87,7 @@ std::optional<Vec3> Instincts::opening(const Awareness& mind, const Vec3& eyes, 
         next.pop();
         if (far > std::min(kAround, first + kBit)) break;
         if (far > walked[i]) continue;
-        if (const Vec3 p = ways.at(i) + up; flat(p, eyes) > kClose && world.sees(eyes, p)) {
+        if (const Vec3 p = ways.at(i) + up; flat(p, eyes) > kClose && world.isOpen(eyes, p)) {
             first = std::min(first, far);
             if (const float worth = far + flat(p, to) * .5f; worth < least) least = worth, best = p;
             continue;  // past it they are already in sight
@@ -99,7 +99,7 @@ std::optional<Vec3> Instincts::opening(const Awareness& mind, const Vec3& eyes, 
     }
     if (best) return best;
     for (int i : ways.route(place_, ways.nearest(eyes - up), kFar))
-        if (const Vec3 p = ways.at(i) + up; away(p - eyes) > kClose && world.sees(eyes, p)) return p;
+        if (const Vec3 p = ways.at(i) + up; away(p - eyes) > kClose && world.isOpen(eyes, p)) return p;
     if (const auto beside = comesOut(world, eyes, at)) return beside;
     if (std::fabs(std::remainder(std::atan2(at.y - eyes.y, at.x - eyes.x) - yaw, 6.2831853f)) < kView) return {};
     return towards(world, eyes, at);
@@ -112,10 +112,10 @@ std::optional<Vec3> Instincts::ahead(const Awareness& mind, const Vec3& eyes, co
     const Vec3 up{0, 0, kEyes}, at = ways.at(place_) + up;
     if (std::hypot(vel.x, vel.y) < 100) return {};
     for (const float t : {kSoon / 3, kSoon * 2 / 3, kSoon})
-        if (const Vec3 next = eyes + Vec3{vel.x, vel.y, 0} * t; world.sees(eyes, next) && world.sees(next, at)) return at;
+        if (const Vec3 next = eyes + Vec3{vel.x, vel.y, 0} * t; world.isOpen(eyes, next) && world.isOpen(next, at)) return at;
     if (goes)
         for (int i : ways.route(place_, ways.nearest(eyes - up), kFar))
-            if (const Vec3 p = ways.at(i) + up; away(p - eyes) > kClose && world.sees(eyes, p)) return p;
+            if (const Vec3 p = ways.at(i) + up; away(p - eyes) > kClose && world.isOpen(eyes, p)) return p;
     return {};
 }
 

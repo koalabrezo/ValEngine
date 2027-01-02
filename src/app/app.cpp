@@ -1,4 +1,5 @@
 #include "app/app.h"
+#include "game/modes/ranks.h"
 #include "game/ui/language.h"
 #include "app/hud_style.h"
 #include "engine/render/shader.h"
@@ -72,6 +73,8 @@ int App::run(HINSTANCE instance) {
         settings.renderScale = test.renderScale;
         settings.trueStretch = test.trueStretch;
     }
+    if (test.on) settingsFile = test.folder / "settings.ini";  // never the one of whoever is using the computer
+    settingsKept = settingsText(settings);
     selectLanguage();
     keepShaders(dataFolder / L"shaders");
     if (!openWindow(instance)) return 1;
@@ -106,6 +109,7 @@ int App::run(HINSTANCE instance) {
     hands = !test.on || !test.keys.empty() || test.mouse || test.mouseDown;
     startClock();
     startChat();
+    startMods();
     if (test.on && !test.drill.empty()) {
         const auto file = drillsFolder() / (test.drill + ".drill");
         placeCamera();
@@ -115,6 +119,13 @@ int App::run(HINSTANCE instance) {
     if (!options.drill.empty() && level.hasMap) {
         placeCamera();
         playDrill(options.drill);
+        startClock();
+    }
+    if ((options.deathmatch || test.deathmatch > 0) && level.hasMap) {
+        placeCamera();
+        if (test.deathmatch > 0) settings.deathmatchGoal = float(test.deathmatch), settings.botsEnabled = 1;
+        if (test.deathmatchRank >= 0) settings.botsRank = float(std::min(test.deathmatchRank, int(kRanks.size()) - 1));
+        playDeathmatch();
         startClock();
     }
     measures.openingMs = (now() - asked) * 1000;
@@ -265,6 +276,10 @@ void App::findWays() {
 
 // What the scene already has does not stay in memory twice.
 void App::dropDrawnMap() {
+    auto& points = mods.bridge.pointsOf;
+    points.objects.take(level.map);
+    points.objects.read = [this](int piece) { return scene.corners(renderer.ctx(), piece); };
+    points.newMap();
     level.map.textures.clear();
     level.map.meshes.clear();
     level.map.pieces.clear();
@@ -353,7 +368,10 @@ bool App::frame() {
     pollAbilities();
     pollWeapons();
     // in a drill, the end of the round is what brings the player back
-    if (playing() && (drill ? drill->over() : life <= 0 && time - diedAt > mode->respawnDelay())) respawn();
+    if (Deathmatch* d = playing() ? deathmatch() : nullptr) {
+        if (d->over()) restartDrill(), d->skipCountdown();
+        else if (d->mayReturn()) returnToMatch();
+    } else if (playing() && (drill ? drill->over() : life <= 0 && test.dieAt <= 0 && time - diedAt > mode->respawnDelay())) respawn();
     alive = life > 0;
     // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
     const bool isPlaying = playing();
@@ -385,6 +403,7 @@ bool App::frame() {
     placeCamera();
     if (isPlaying && !editor) updateWeapons();
     else triggerReleased = false;  // the click on "Resume" does not become a shot
+    if (isPlaying) stepDeathmatch();
     seeSpike(isPlaying && drill && drill->wait() <= 0);
     if (rhythm) rhythmKills();
     if (drill) drillKills();
@@ -393,8 +412,13 @@ bool App::frame() {
     updateChat();
     followParts();
     ambience.update(sound, hasSound && level.hasMap && !level.isBackdrop && !level.isMenu && !editor, camera.eye,
-        [this](const Vec3& from) { return sideOf(from, camera.eye); }, time, dt);
-    sound.update(test.on ? test.volume : settings.volume);
+        [this](const Vec3& from) { return directionOf(from, camera.eye).right; }, time, dt);
+    sound.volumes(settings.effectsVolume, settings.speechVolume);
+    sound.mono(settings.mono());
+    sound.hrtf(settings.usesHrtf());
+    if (test.on) testHear();
+    sound.listen(editor ? editor->eye : camera.eye, yaw, pitch);
+    sound.update(!test.hear.empty() ? 1 : test.on ? test.volume : settings.volume);
     menuSounds();
     if (test.on) testSound();
 
@@ -407,6 +431,7 @@ bool App::frame() {
     if (rhythm && rhythm->isEditing()) {
         if (rhythm->drawEditor(renderer, kit, settings)) ui.menuOpen = false;
     } else if (ui.menuOpen) drawMenu();
+    keepSettings();
     ui.holdsEscape = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) || ImGui::GetIO().WantTextInput;
     leaveLoading();
     if (rhythm) rhythm->buildCanvas();
@@ -431,9 +456,20 @@ bool App::frame() {
     return false;
 }
 
+// What is chosen in the menus is kept at once, and not only on the way out: whatever ends the game later does not take it back.
+void App::keepSettings() {
+    if (time < settingsAt) return;
+    const bool wasOpen = std::exchange(settingsOpen, ui.menuOpen);
+    if (!ui.menuOpen && !wasOpen) return;
+    settingsAt = time + 1;
+    std::string text = settingsText(settings);
+    if (text != settingsKept && saveSettings(settings, settingsFile)) settingsKept = std::move(text);
+}
+
 void App::close() {
     if (ui.ready) chatMatch();
     sound.muteAll();
+    closeMods();
     if (!ui.unattended) ClipCursor(nullptr);
     const bool saved = test.on || saveSettings(settings, settingsFile);
     if (!saved) message(tr("Could not save the settings."), "ValEngine", MB_ICONWARNING);
