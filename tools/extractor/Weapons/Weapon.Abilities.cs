@@ -16,8 +16,10 @@ sealed partial class Weapon {
     enum From { Self, Place, Thrown }
     sealed record AbilityEvent(string Name, string Clip = "", string[]? Starts = null, string[]? Stops = null, From From = From.Self,
         string[]? Ends = null);
-    // Point: "Camera", "Ground" (the feet), "Held" (where it leaves the hands); World: where the event says, and Ends turns it off
-    sealed record AbilityEffect(string Action, string File, string Point = "Camera", float Ahead = 0, float Scale = 1, bool World = false);
+    // Point: "Camera", "Ground" (the feet), "Held" (where it leaves the hands); World: where the event says, facing where it says, and
+    // Ends turns it off ("!" before the name: takes it away at once). Yaw (degrees) and Sizes (x, y, z): its place on what carries it.
+    sealed record AbilityEffect(string Action, string File, string Point = "Camera", float Ahead = 0, float Scale = 1, bool World = false,
+        float Yaw = 0, float[]? Sizes = null);
     // from the EffectAbilityVOComponent of the ability, or from the voice component of the character
     sealed record AbilityLine(string Sound, string[] Events, int Priority, float Delay = 0, float Patience = 0);
     // Held and Alone: null when nothing is held besides the arms
@@ -126,6 +128,9 @@ sealed partial class Weapon {
             new("lane.throw", "lane", [S("AbilC_Cast"), S("AbilC_Projectile")]),
             new("lane.up", "", [S("AbilC_Form_L"), S("AbilC_Form_R"), S("AbilC_Loop_L"), S("AbilC_Loop_R")], From: From.Place),
             new("lane.down", "", [S("AbilC_Decay_Longer_L"), S("AbilC_Decay_Longer_R")], [S("AbilC_Loop_L"), S("AbilC_Loop_R")], From.Place, ["lane.up"]),
+            // the dart that is seen ends where the lane does; the floor marks stop with the walls and go with the actor
+            new("lane.land", "", Ends: ["lane.fly"]),
+            new("lane.decals.off", "", Ends: ["lane.decal"]), new("lane.gone", "", Ends: ["!lane.decal"]),
             new("bolt.throw", "bolt", [S("AbilQ_Cast")]),
             new("bolt.fly", "", [S("AbilQ_ProjectileLoop")], From: From.Thrown),
             new("bolt.hit", "", [S("AbilQ_ProjectileBounce")], From: From.Place),
@@ -144,6 +149,12 @@ sealed partial class Weapon {
             new("lane.throw", ParticleNamed("Sprinter_C_Cast_1P_LArm01"), "Held"),
             new("lane.throw", ParticleNamed("Sprinter_C_Cast_1P_RArm01"), "Held"),
             new("lane.up", ParticleNamed("Sprinter_C_Dolorean"), World: true),
+            // Projectile_Neon_C_Tunnel_Cosmetic: its particle and the two legs, turned 90 each way and squeezed as its components are
+            new("lane.fly", ParticleNamed("Sprinter_C_Projectile"), World: true),
+            new("lane.fly", ParticleNamed("Sprinter_C_ProjectileLegs"), World: true, Yaw: 90, Sizes: [1, .5f, 0]),
+            new("lane.fly", ParticleNamed("Sprinter_C_ProjectileLegs"), World: true, Yaw: -90, Sizes: [1, .5f, 1]),
+            new("lane.impact", ParticleNamed("Sprinter_C_WallImpact"), World: true),  // FXC_Sprinter_4_ProjectileImpact
+            new("lane.decal", ParticleNamed("Sprinter_C_GroundDecals"), World: true),  // GroundDecalLeft and GroundDecalRight
             new("bolt.throw", ParticleNamed("Sprinter_Q_Cast_1P_LHand01"), "Held"),
             new("bolt.throw", ParticleNamed("Sprinter_Q_Cast_1P_RHand01"), "Held"),
             new("bolt.fly", ParticleNamed("Sprinter_Q_Projectile"), World: true),
@@ -237,8 +248,10 @@ sealed partial class Weapon {
                 }
                 file = "/Game/" + found[(found.IndexOf("Content/") + 8)..^7];
             }
+            double[] sizes = e.Sizes is {} z ? [.. z.Select(v => (double)(v * e.Scale))] : [e.Scale, e.Scale, e.Scale];
+            double[] spin = e.Yaw == 0 ? [0, 0, 0, 1] : [0, e.Yaw, 0];  // pitch, yaw, roll of an Unreal rotator
             foreach (var k in Enumerable.Range(0, e.World ? InWorld : 1))
-                part.Newer(e.World ? $"{e.Action}@{k}" : e.Action, file, e.Point, [e.Ahead, 0, 0], [0, 0, 0, 1], [e.Scale, e.Scale, e.Scale], 0, 0);
+                part.Newer(e.World ? $"{e.Action}@{k}" : e.Action, file, e.Point, [e.Ahead, 0, 0], spin, sizes, 0, 0);
         }
         if (Tracers.Read(Stats.Inheritance(Stats.Standard(game, set.Tracer))) is {} tracer) {
             Log.Step("Tracer", tracer.ToString() + " " + string.Join(" ", tracer.Effects));

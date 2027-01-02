@@ -1,7 +1,7 @@
 # What is read from the game, and the number of each file. After an update, a file made with a lower number is read again while one plays.
 # The number of a file is the sum of the lines it fits ("*" is any name), and a file without a line is never read again.
 # A change in the extractor has to say here what it affects: tools/affected.ps1 raises the numbers and keeps the first line.
-extractor 73954d14240ae7a3
+extractor b5f95d6a552cafd9
 *.map 13
 Jam.amb 2
 Foxtrot.amb 2
@@ -80,4 +80,4 @@ skins/MP5_StarPower_v3_Chroma.weapon 1
 skins/Vector_Doodlebuds_Standard_Chroma.weapon 1
 skins/Vector_Doodlebuds_v1_Chroma.weapon 1
 skins/Vector_Doodlebuds_v2_Chroma.weapon 1
-Neon.abilities 3
+Neon.abilities 4
