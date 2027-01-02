@@ -330,8 +330,9 @@ sealed class Paints {
         ? mode.Text.EndsWith("ObjectTranslucency") : null;
 
     // The material's preliminary math: a stack of values of up to four numbers.
+    // endless: one over zero, that the game keeps without end and is too much for the files. Our choice, 0 on the weapons.
     static float[] Compute(byte[] d, int p, int end, Func<int, (float[] V, int N)> parameter, Func<int, int,
-        (float L, float A)>? size = null) {
+        (float L, float A)>? size = null, float endless = 0) {
         var stack = new Stack<(float[] V, int N)>();
         void Um(Func<float, float> f) {
             var a = stack.Pop();
@@ -441,7 +442,7 @@ sealed class Paints {
                     Um(MathF.Sqrt);
                     break;
                 case 22:
-                    Um(x => x == 0 ? 0 : 1 / x);
+                    Um(x => x == 0 ? endless : 1 / x);
                     break;
                 case 23:
                     {
@@ -658,7 +659,8 @@ sealed class Paints {
             }
             foreach (var h in e.UniformPreshaders.OfType<FMaterialUniformPreshaderHeader_5_1>()) {
                 var v = Compute(e.UniformPreshaderData.Data, (int)h.OpcodeOffset, (int)(h.OpcodeOffset + h.OpcodeSize), Parameter,
-                    Size);
+                    // on people it says how much of a drawing shows: with 0, the tattoo of Chamber was gone
+                    Size, OfPerson ? 1e9f : 0);
                 for (var k = 0; k < h.NumFields; k++) {
                     var f = e.UniformPreshaderFields![h.FieldIndex + k];
                     var n = f.Type switch { EShaderValueType.Float1 => 1, EShaderValueType.Float2 => 2,

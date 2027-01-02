@@ -30,7 +30,8 @@ Setup::Setup(const std::filesystem::path& data, bool ascentComes) : data_(data) 
     if (!App::isCurrent(data / "Bot.bot", BotRenderer::kVersion)) add("Bots", {"bot", file("Bot.bot")});
     if (!App::isCurrent(data / "Spike.spike", SpikeView::kVersion)) add("Spike", {"spike", file("Spike.spike")});
     if (!App::isCurrent(data / "Deathmatch.dm", DeathmatchView::kVersion)) add("Deathmatch", {"deathmatch", file("Deathmatch.dm")});
-    if (!App::isCurrent(data / "Jett.abilities", AbilityView::kVersion)) add("Abilities", {"abilities", "Wushu", file("Jett.abilities")});
+    for (const char* agent : {"Wushu", "Deadeye"})
+        if (const char* name = kitOf(agent)->file(); !App::isCurrent(data / name, AbilityView::kVersion)) add("Abilities", {"abilities", agent, file(name)});
     // in groups, because each reader takes one weapon at a time
     struct Group {
         const char* name;
@@ -40,10 +41,13 @@ Setup::Setup(const std::filesystem::path& data, bool ascentComes) : data_(data) 
         const std::string kind = w.category;
         groups[kind == "Sidearms" ? 0 : kind == "Rifles" || kind == "Sniper Rifles" ? 2 : 1].weapons.push_back(w.name);
     }
+    groups[0].weapons.push_back("Headhunter");  // Chamber's
+    groups[2].weapons.push_back("Tour De Force");
     for (const Group& g : groups) {
         std::vector<std::string> args{"weapons", textOf(data)};
         for (const std::string& name : g.weapons)
-            if (!App::isCurrent(data / (name + ".weapon")) || !std::filesystem::exists(data / (name + ".skins"), e)) args.push_back(name);
+            if (!App::isCurrent(data / (name + ".weapon")) || ((name == "Knife" || findWeapon(name)) && !std::filesystem::exists(data / (name + ".skins"), e)))
+                args.push_back(name);
         if (args.size() > 2) add(g.name, args, int(args.size()) - 2);
     }
 }

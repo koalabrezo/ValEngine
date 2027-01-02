@@ -12,10 +12,14 @@ namespace {
 }
 
 void App::drawHud() {
-    weapon.tracers = settings.tracers > 0;
-    weapon.leftHanded = knife.leftHanded = settings.leftHanded > 0;
-    weapon.noScopeDot = weapon.ready() && slotOf(weapon.name()) == 0
-        && std::string(findWeapon(weapon.name())->category) == "Sniper Rifles";
+    knife.leftHanded = settings.leftHanded > 0;
+    for (Weapon* w : {&weapon, &abilityGuns[0], &abilityGuns[1]}) {
+        w->tracers = settings.tracers > 0;
+        w->leftHanded = settings.leftHanded > 0;
+        const WeaponInfo* of = w->ready() ? findGun(w->name()) : nullptr;
+        // the guns of the abilities are not in the list: the one with a scope is a sniper
+        w->noScopeDot = of ? std::string(of->category) == "Sniper Rifles" : w->hasScope();
+    }
     if (editor) {
         if (!ui.menuOpen && gameHud.art.ready()) {
             gameHud.begin(screenSize(), time);
@@ -59,25 +63,27 @@ void App::hudCrosshair() {
     const float px = screen.y * .5f / (std::tan(camera.fovH * .00872664626f) * 9 / 16);  // as in cameraMatrix
     const auto pixels = [&](float degrees) { return std::tan(degrees * .0174532925f) * px; };
     ImVec2 center{screen.x / 2, screen.y / 2};
+    if (abilityInHand() && abilities->places) return;
     if (!weaponInHand()) {
         drawCrosshair(dl, profile.layerFor(false), center, 0, 0, 0, 1, false);
         return;
     }
-    const bool aiming = weapon.aiming() > .5f;
-    if (weapon.hasScope() && aiming) {
+    const Weapon& shoots = gun();  // the one in the hands
+    const bool aiming = shoots.aiming() > .5f;
+    if (shoots.hasScope() && aiming) {
         const ScopeCrosshair& l = profile.scope;
         // The game's dot material (Sniper_Dot_MAT) is off with any spread at all: it only shows when the shot goes dead straight.
-        const Weapon::AimError now = weapon.aimError();
-        if (weapon.scope() && weapon.noScopeDot && l.point && l.size > 0 && now.shot + now.movement < 1e-3f) drawScopeDot(dl, l, center, screen.y);
+        const Weapon::AimError now = shoots.aimError();
+        if (shoots.scope() && shoots.noScopeDot && l.point && l.size > 0 && now.shot + now.movement < 1e-3f) drawScopeDot(dl, l, center, screen.y);
         return;
     }
-    const Weapon::AimError e = weapon.aimError();
-    const std::string& name = weapon.name();
-    const Deviation q = weapon.beyondCamera();
+    const Weapon::AimError e = shoots.aimError();
+    const std::string& name = shoots.name();
+    const Deviation q = shoots.beyondCamera();
     center.x += pixels(q.lateral) * squeeze();
     center.y -= pixels(q.vertical);
     drawCrosshair(dl, profile.layerFor(aiming), center, pixels(openness(weaponJump(name), e.shot, e.sinceShot, e.fireRate)),
-        pixels(e.movement), pixels(e.minimum), profile.fadeOnShot ? weapon.crosshairOpacity() : 1,
+        pixels(e.movement), pixels(e.minimum), profile.fadeOnShot ? shoots.crosshairOpacity() : 1,
         roundCrosshair(name) && !profile.primaryForAll);
 }
 
@@ -108,7 +114,7 @@ void App::hudGame() {
     const auto [health, armor] = lifeAndArmor();
     if (alive) gameHud.drawLife(health, armor, 50);
     if (weaponInHand() && alive && !mode->endlessMagazine(settings))
-        gameHud.drawAmmo(weapon.name(), weapon.bullets, weapon.num().magazine, weapon.reserve, weapon.reloading());
+        gameHud.drawAmmo(gun().name(), gun().bullets, gun().num().magazine, abilityGun() ? -1 : weapon.reserve, gun().reloading());
     if (alive) hudAbilities();
     if (alive && abilityInHand() && abilities->ammo >= 0) gameHud.drawAmmo("Jett:X", abilities->ammo, abilities->magazine, -1, false);
     std::array<GameHud::Item, 3> items;
@@ -170,7 +176,7 @@ void App::hudTop() {
     top.now = time;
     if (usesAbilities() && alive)
         top.ultimate = abilities->ultimate.active ? GameHud::Ultimate::Active
-            : abilities->ultimate.now >= abilities->ultimate.most ? GameHud::Ultimate::Ready : GameHud::Ultimate::None;
+            : abilities->ultimate.most > 0 && abilities->ultimate.now >= abilities->ultimate.most ? GameHud::Ultimate::Ready : GameHud::Ultimate::None;
     if (rhythm) {
         const RhythmStage::Standing s = rhythm->standing();
         top.mine.score = s.combo;

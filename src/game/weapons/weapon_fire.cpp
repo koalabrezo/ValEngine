@@ -111,7 +111,7 @@ void Weapon::fire(bool alt, const ShotState& e, const Vec3& eye, float yaw, floa
     if (package(1).mun.hidesOnShot) shownBullets_ = std::min(shownBullets_, bullets);
     shotAnim_ = alt && !e.aiming && anim(names::kShootAlt, 0) ? names::kShootAlt : e.aiming && anim(names::kShootAiming, 0)
         ? names::kShootAiming : names::kShoot;
-    if (const WeaponInfo* i = findWeapon(item_->name); !e.aiming || shotAnim_ == names::kShootAiming || (i && i->closes > 0)) {
+    if (const WeaponInfo* i = findGun(item_->name); !e.aiming || shotAnim_ == names::kShootAiming || (i && i->closes > 0)) {
         armShot_ = shotAnim_;
         tArmShot_ = 0;
     }
@@ -152,7 +152,7 @@ void Weapon::fire(bool alt, const ShotState& e, const Vec3& eye, float yaw, floa
         }
         bulletsInWorld(es, n.shot.range, n.shot.damage, false, world);
     }
-    if (const WeaponInfo* i = findWeapon(item_->name); i && i->closes && e.aiming)
+    if (const WeaponInfo* i = findGun(item_->name); i && i->closes && e.aiming)
         closes_ = 1 / (n.shot.fireRate * n.zoomFireRate * rates);  // the scope waits for the whole firing state (DoesPreventZoomWhileFiring)
 }
 
@@ -164,7 +164,7 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
         return;
     }
     const WeaponStats& n = num();
-    const WeaponInfo* info = findWeapon(item_->name);
+    const WeaponInfo* info = findGun(item_->name);
     const bool clicked = b.shoot && !wasFirePressed_, clickedAim = b.aim && !wasAimPressed_,
         clickedInspect = b.inspect && !wasInspectPressed_;
     wasFirePressed_ = b.shoot;

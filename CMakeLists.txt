@@ -40,6 +40,7 @@ add_library(val_rules STATIC
   src/engine/render/occlusion.cpp
   src/engine/render/skin_points.cpp
   src/game/abilities/ability_kit.cpp
+  src/game/abilities/chamber.cpp
   src/game/abilities/jett.cpp
   src/game/bots/bot_pose.cpp
   src/game/bots/bots.cpp

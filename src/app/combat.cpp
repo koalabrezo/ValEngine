@@ -133,15 +133,20 @@ void App::connectCombat() {
         m = all[size_t(rider % kBones)];
         return true;
     };
-    weapon.onKill = [this](int turn, bool head, int state) {
+    connectGun(weapon);
+    knife.onKill = weapon.onKill;
+    knife.onSpeak = weapon.onSpeak;
+    knife.onSwing = [this](const KnifeSwing& swing, int which) { knifeSwing(swing, which); };
+}
+
+void App::connectGun(Weapon& w) {
+    w.onKill = [this](int turn, bool head, int state) {
         return banner.show(sound, turn, head, state, now(), Weapon::match.victim);
     };
-    connectMods();
-    weapon.onShoot = [this](std::vector<Bullet>& bullets, const Damage& damage, bool isNew) { playerShot(bullets, damage, isNew); };
-    weapon.onShotError = [this](float firing, float movement) { shotErrors.add(firing, movement); };
-    knife.onKill = weapon.onKill;
-    weapon.onSpeak = knife.onSpeak = [this](std::shared_ptr<SoundEvent> line, int priority) { narrator.speak(sound, std::move(line), priority, priority >= 3); };
-    knife.onSwing = [this](const KnifeSwing& swing, int which) { knifeSwing(swing, which); };
+    connectMods(w);
+    w.onShoot = [this](std::vector<Bullet>& bullets, const Damage& damage, bool isNew) { playerShot(bullets, damage, isNew); };
+    w.onShotError = [this](float firing, float movement) { shotErrors.add(firing, movement); };
+    w.onSpeak = [this](std::shared_ptr<SoundEvent> line, int priority) { narrator.speak(sound, std::move(line), priority, priority >= 3); };
 }
 
 // The bullets that reach the area of the orbs leave no mark behind it: the canvas shows where they passed.
@@ -199,7 +204,7 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& common, bool is
     Damage damage = common;
     for (float& r : damage.regions) r *= mods.rules[RuleDamage];
     damage.regions[1] *= mods.rules[RuleHeadshot];
-    if (!mods.extra) mods.cause = weapon.name();
+    if (!mods.extra) mods.cause = gun().name();
     if (rhythm) return rhythmShot(bullets);
     if (!botsActive() || (drill && drill->wait() > 0)) {
         tellShot(bullets);
@@ -229,8 +234,15 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& common, bool is
     hitParts(bullets, damage);
     if (head || body) sound.play(botRenderer.sounds[head ? 1 : 0]);
     if (dead) {
-        celebrateKill(weapon, head);
-        for (const auto& [hit, wall] : kills) feedKill(hit, mods.cause, wall);
+        abilityKill = abilityGun() && abilities->slots[AbilityX].held;
+        celebrateKill(gun(), head);
+        for (const auto& [hit, wall] : kills) {
+            feedKill(hit, mods.cause, wall);
+            if (!abilityGun() || hit.who < 0 || size_t(hit.who) >= bots.list.size()) continue;
+            if (abilityKill) abilities->killed(true);
+            abilities->felled(bots.list[size_t(hit.who)].j.pos);
+        }
+        abilityKill = false;
         for (size_t i = 0; i < kills.size(); i++) narrateKill(kills[i].first, false, int(kills.size() - 1 - i));
         life = mode->lifeAfterKill(life, settings);
         rewardKills(dead);
@@ -331,6 +343,8 @@ void App::suffer(const Vec3& eye) {
             parts.damage(b.part, b.damage);
             continue;
         }
+        if (const auto gun = statsOf.find(gunName(b.gun)); usesAbilities() && gun != statsOf.end())
+            abilities->struck(b.from, b.dir, b.dist, gun->second.shot.damage.at(b.dist, Body));
         if (b.hits >= 0 && dot(b.struck - eye, b.struck - eye) < kSeen * kSeen)
             impacts.body(b.struck, b.dir, b.regionHit == Head ? 1 : b.regionHit == Leg ? 2 : 0, b.kills, settings.blood > 0, b.dist, 1, -1);
         if (b.foe != Bot::kPlayer && b.damage <= 0) continue;  // the fight of two others

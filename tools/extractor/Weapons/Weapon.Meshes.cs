@@ -76,7 +76,7 @@ sealed partial class Weapon {
             // the second weapon with the main one's material shares it, and with it the glows of the actions
             var shared = shares && ofWeapon.TryGetValue(name, out var its) ? its : -1;
             w.Write(shared < 0 ? allReady.Count : shared);
-            if (shared < 0) Material(name);
+            if (shared < 0) Material(name, swap: recolored);
             w.Write(s.BaseIndex);
             w.Write(s.NumTriangles * 3);
             Log.Step("Weapon material",
@@ -88,6 +88,7 @@ sealed partial class Weapon {
     }
 
     readonly Dictionary<string, int> ofWeapon = [];
+    Swap? recolored;  // the parameters that change in what is written next
     bool shares;
 
     void WriteCharacter(BinaryWriter w, (string Action, Model M, Pose P, string[] Tint, string Montage) g) {

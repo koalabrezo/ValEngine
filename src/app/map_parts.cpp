@@ -139,7 +139,10 @@ void App::hitParts(const std::vector<Bullet>& bullets, const Damage& damage) {
 void App::hudUse() {
     const auto [part, which] = alive && parts.count() ? parts.atHand(camera.eye) : MapParts::Hand{};
     if (part < 0) {
-        if (!ropeAtHand()) return;
+        if (!ropeAtHand()) {
+            if (alive && usesAbilities() && abilities->usable) gameHud.drawUse(useKey(), tr("RECALL"));
+            return;
+        }
         return gameHud.drawUse(useKey(), player.rope ? tr("DETACH") : tr("ATTACH"));
     }
     const int seconds = int(std::ceil(parts.wait(part)));

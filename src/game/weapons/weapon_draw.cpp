@@ -269,11 +269,20 @@ void Weapon::drawAir(Renderer& v, const Camera& cam, const Light& light, const V
     pi_.originals.depth(nullptr, nullptr);
 }
 
-void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun) {
-    drawn.reset();
-    if (!item_ || away_ || (leaving_ && item_->name != requestedName_)) return;
-    ID3D11DeviceContext* x = v.ctx();
+// What its bullets left in the air goes on when it is not the one in the hands.
+void Weapon::drawLeft(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun, float dt) {
+    flights_.clear();  // the muzzle is not there any more
+    if (!item_ || !flying_.count()) return;
     ModelFrame q{};
+    openFrame(q, v, cam, light, sunVisible, sun);
+    pi_.climb(v.ctx(), pi_.cb.Get(), &q, sizeof q);
+    pi_.bind(v.ctx());
+    dtFx_ = dt;
+    drawAir(v, cam, light, air, sunVisible, sun);
+    dtFx_ = 0;
+}
+
+void Weapon::openFrame(ModelFrame& q, const Renderer& v, const Camera& cam, const Light& light, float sunVisible, const Vec3& sun) {
     cameraMatrix(cam, v.aspect(), q.vp);
     std::memcpy(q.eye, &cam.eye, 12);
     std::memcpy(q.sun, &sun, 12);
@@ -281,6 +290,14 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     q.light[0] = light.sun;
     q.light[1] = light.ambient;
     q.light[2] = light.exposure;
+}
+
+void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun) {
+    drawn.reset();
+    if (!item_ || away_ || (leaving_ && item_->name != requestedName_)) return;
+    ID3D11DeviceContext* x = v.ctx();
+    ModelFrame q{};
+    openFrame(q, v, cam, light, sunVisible, sun);
     for (size_t i = 0; i < marks_.size(); i++) {
         std::memcpy(q.mark[i * 2], &marks_[i].p, 12);
         std::memcpy(q.mark[i * 2 + 1], &marks_[i].n, 12);
@@ -298,6 +315,8 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     if (!noEffects && !display_) drawAir(v, cam, light, air, sunVisible, sun);
     // The weapon is drawn over the scene, with the depth cleared, so it does not go through walls.
     const bool inLens = scope();  // at full zoom the game hides the weapon and shows the scope border
+    const bool alone = inLens && lens()->hasScopeFrame;  // and nothing else; where the border is a particle, the effects go on
+    const bool ofParticles = lens() && !lens()->hasScopeFrame;  // it starts when the scope opens, and until then the holograms are seen
     if (!lies_) v.clearDepth();
     Camera cam1 = cam;
     cam1.fovH = display_ ? cam.fovH : kWeaponFov;
@@ -641,7 +660,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
             sight = mp;
             mSight = &p.m;
             gSight = g;
-            if (const int st = p.m.bone("ScopeTarget"); inLens && p.hasScopeFrame && st >= 0) {
+            if (const int st = p.m.bone("ScopeTarget"); inLens && &p == lens() && st >= 0) {
                 const Matrix b = g[size_t(st)] * mp;
                 ofLens = &p;
                 mLens = {inHand[0], inHand[1], inHand[2], 0, inHand[4], inHand[5], inHand[6], 0, inHand[8], inHand[9], inHand[10], 0,
@@ -658,19 +677,25 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     if (Package* s = item_->skinPack.get(); s && !noEffects)
         // the action that changed the form lit the old one
         s->fx.applyGlows(x, s->pin, item_->acting ? std::string() : action_, tAction_, shotAnim_, tShot_, match.total, 1 / std::max(.5f, num().shot.fireRate));
+    if (Package* b = item_->base.get(); !item_->skinPack && !b->fx.remaps.empty()) {
+        // the gun of an ability: what its own actions put on it
+        if (!noEffects) b->fx.applyGlows(x, b->pin, action_, tAction_, shotAnim_, tShot_, 0, 1 / std::max(.5f, num().shot.fireRate));
+        b->fx.dress(b->mat.size(), action_, tAction_, shotAnim_, tShot_);
+    }
+    if (hands && !display_) hands->light(x, item_->name, action_ == names::kEquip ? tAction_ : 99);
     if (item_->skinPack) item_->skinPack->fx.killed = match.total;
     if (item_->skinPack) item_->skinPack->fx.dress(item_->skinPack->mat.size(), item_->acting ? std::string() : action_, tAction_, shotAnim_, tShot_);
     if (ofLens) {
         BoneMatrices os{};
         os[0] = mLens;
         parts.clear();
-        parts.push_back({&ofLens->scopeFrame, os, &owner->mat, owner, mLens});
+        if (ofLens->hasScopeFrame) parts.push_back({&ofLens->scopeFrame, os, &owner->mat, owner, mLens});
     }
     if (const Package& p = package(1); unseen_ < 4 && !inLens) {
         BoneMatrices os{};
         for (Matrix& m : os) m = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, worldA[12], worldA[13], worldA[14], 1};
         const Piece* l = lens();
-        if (const Model* m = unseen_ == 0 ? &p.mun.released[0].m : unseen_ == 1 ? &p.mun.bullet : unseen_ == 2 ? &p.mun.seg : l
+        if (const Model* m = unseen_ == 0 ? &p.mun.released[0].m : unseen_ == 1 ? &p.mun.bullet : unseen_ == 2 ? &p.mun.seg : l && l->hasScopeFrame
             ? &l->scopeFrame : nullptr)
             parts.push_back({m, os, unseen_ < 3 ? &p.mat : &owner->mat, unseen_ < 3 ? &p : owner, worldA});
         unseen_++;
@@ -831,6 +856,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
                 fx_.turnOff(n);
                 effect(n);
             }
+    decltype(requestedFx_) later;
     for (const auto& [n, error] : requestedFx_) {
         if (n.starts_with(names::kShoot)) effect(n, error);
         else if (n.starts_with(names::kKill)) {
@@ -850,10 +876,13 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
                 effect(names::kKill);
                 turnsOn(names::kKill);
             }
+        } else if (n == names::kSightOpen && ofParticles && !inLens) {
+            later.push_back({n, error});
         } else if (n == names::kSightOpen) {
             effect(n);
             effect(names::kSight);
         } else if (n == names::kSightClose) {
+            later.clear();
             fx_.turnOff(names::kSightOpen);
             fx_.erase(names::kSight);  // the sight of the game stops it with ForceKill: nothing of it stays on the released weapon
             effect(n);
@@ -874,7 +903,7 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
             finishedFx_ = false;
         }
     }
-    requestedFx_.clear();
+    requestedFx_ = std::move(later);
     for (auto i = livesFx_.begin(); i != livesFx_.end();)
         if ((i->second -= dtFx_) > 0) i++;
         else {
@@ -915,11 +944,11 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
     // The game changes state at the equip or reload time, before the animation ends; hidden effects return at that moment.
     const int fxState = (action_ == names::kEquip && tAction_ < num().equip ? 4 : reloading()
         && (reload().perBullet ? phase_ < 2 : tAction_ < reload().intro + reload().duration) ? 8 : action_ == names::kInspect ? 16
-        : firing() ? 2 | (aim_ > .5f ? 512 : 128) : 1 | (aim_ > .5f ? 256 : 64)) | (aim_ > .5f ? 32 : 0);
+        : firing() ? 2 | (aim_ > .5f ? 512 : 128) : 1 | (aim_ > .5f ? 256 : 64)) | ((ofParticles ? inLens : aim_ > .5f) ? 32 : 0);
     launchFlights(where, cam, cam1.fovH);
     fx_.step(dtFx_, fxState, where, eye);
     dtFx_ = 0;
-    if (!inLens) fx_.warm(x, pi_.originals);
+    if (!alone) fx_.warm(x, pi_.originals);
     // The transparent parts and the effects go in one queue.
     std::vector<Particles::Layer> layers;
     for (const Part& p : parts) {
@@ -930,15 +959,15 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
             layers.push_back({level, std::sqrt(dot(away, away)), bends, [&drawPart, &p, priority = level] { drawPart(p, &priority); }});
     }
     std::stable_sort(layers.begin(), layers.end(), [](const auto& a, const auto& b) { return a.priority < b.priority; });
-    pi_.originals.scene(inLens ? nullptr : v.copyScene());
-    if (!inLens) {
+    pi_.originals.scene(alone ? nullptr : v.copyScene());
+    if (!alone) {
         ID3D11ShaderResourceView *z = nullptr, *mk = nullptr;
         v.copyDepth(z, mk);
         pi_.originals.depth(z, mk);
     }
     // the ones of a knife are made for the view of the hands: on display they would cover it
     const bool bare = display_ && num().knife.exists;
-    if (!noEffects && !inLens && !bare) fx_.draw(v, pi_.originals, cam, layers);
+    if (!noEffects && !alone && !bare) fx_.draw(v, pi_.originals, cam, layers);
     else for (const Particles::Layer& l : layers) l.draw();
     pi_.originals.depth(nullptr, nullptr);
     if (ofLens)

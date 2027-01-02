@@ -14,6 +14,7 @@
 {"RESUME", "REPRENDRE"},
 {"CLOSE COLLECTION", "FERMER LA COLLECTION"},
 {"CLOSE SETTINGS", "FERMER LES PARAMÈTRES"},
+{"RECALL", "RAPPELER"},
 {"Rhythm", "Rythme"},
 {"Skins range", "Stand de skins"},
 {"EDITING", "ÉDITION"},

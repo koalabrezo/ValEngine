@@ -60,13 +60,24 @@ These are in shared files but only know her. Make each one general when the next
 | Where | What |
 | --- | --- |
 | `ability_kit.cpp` | `SmokeCloud` has the size, the times and the curve of her smoke |
-| `ability_view.cpp` | `kInSmoke` is the fog inside hers (other smokes are hollow); `holding` knows the clips `held` and `smoke` |
+| `ability_view.cpp` | `kInSmoke` is the fog inside hers (other smokes are hollow); `holding` knows the clips `smoke`, which have no `AbilityKit::rest` |
 | `src/app/abilities.cpp` | `daggerDamage`, `kDaggerRange`, `kDagger` and the ring of the burst; the events that bots hear; E as the ability that kills give back |
 | `Weapon.Abilities.cs` | the arms used to read the clips; the sound that depends on how many knives are left |
 | `AbilityInput` | there is no second press with a target, such as a place on a map |
 
-Things that stay in the world (walls, turrets, traps), that hit or blind, or that are aimed on the map do not exist yet. They are new pieces,
-and it is worth choosing the next agent knowing that one who smokes or moves costs much less than one who builds.
+Chamber (`chamber.{h,cpp}`) is the example for three other kinds. What stays in the world, his trap and his anchor: `AbilityKit::placed` says what is there and how it is
+turned, and the `AbilityPiece`s of the same name are its models; `AbilityInput::foes` is who it can find, `hits` who it hit, `slows` what the ground does to
+who walks on it, `struck` a shot of a bot and `usable` the use key. The bots do not know that a trap is there: they neither avoid it nor shoot at it, and only
+a bullet meant for the player can destroy it. What covers the floor, the slow field: the kit fills `grounds` with pieces laid on the map, and the file says
+which numbers of the material are its center and how they change along its life. And the gun of an ability (Headhunter, Tour De Force): a line in
+`Weapon.OfAbilities` and another in `weapon_stats.cpp`, and it is read, held, aimed and heard like any weapon; the kit says which one is in the hands
+(`gun`), how it comes out (`draw`) and how many bullets it has (`loaded`), and `felled` tells it who it killed. Its HUD counts what is in the hands with `ammo` and
+`magazine`. What an effect of these guns lights on the arms goes in the file of the hands, in `litBy` (`Weapon.Hands.cs`): the tattoo of Chamber while Tour De Force comes out.
+What is aimed at the floor is `Chamber::aim`: the floor nearest to the look and, against the side of something, its top if the eyes see it; while it is in the hands
+`places` takes the crosshair away and the zone of its reach follows it. `near` and `away` are events of whoever comes into the reach of the anchor, and light the sides of the screen. The gold ring of a placed trap is ours: the game
+shows its reach only on the minimap. Where the border of a scope is made of particles (Tour De Force), its effect starts when the scope opens, not with the button. What a gun
+left in the air goes on after it is put away (`Weapon::drawLeft`). Nobody sees these guns from outside yet: the
+body of the player goes on with the common one. Walls, what blinds and what is aimed on the map do not exist yet.
 
 ## What went wrong with Jett
 

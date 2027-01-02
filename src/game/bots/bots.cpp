@@ -987,7 +987,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         auto others = bodies(&b);
         if (!rules.playerOut) others.push_back({player.pos, player.height});
         MovementSettings own = mov;
-        own.weaponFactor = w.speed * (b.dazed > 0 ? .45f : 1.f) * rules.pace * b.pace;
+        own.weaponFactor = w.speed * (b.dazed > 0 ? .45f : 1.f) * rules.pace * b.pace * b.slowed;
         if (const auto to = std::exchange(b.pinned, {})) {
             b.j.vel = (*to - b.j.pos) * (1 / dt);
             b.j.pos = *to;

@@ -1,7 +1,9 @@
+#include "game/abilities/chamber.h"
 #include "game/abilities/jett.h"
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <utility>
 
 static int failures = 0;
 
@@ -12,15 +14,15 @@ static void verifies(const char* name, float value, float lo, float hi) {
 }
 
 // A player with a kit in a place, moved as the application does.
-struct Match {
+template <class Kit> struct MatchOf {
     World world;
     MovementSettings a;
     Player p;
-    Jett kit;
+    Kit kit;
     AbilityInput in;
     float t = 0;
 
-    explicit Match(std::initializer_list<Box> boxes) {
+    explicit MatchOf(std::initializer_list<Box> boxes) {
         for (const Box& b : boxes) world.add(b);
         world.prepare();
         p.pos.z = 1;
@@ -54,6 +56,8 @@ struct Match {
         return false;
     }
 };
+
+using Match = MatchOf<Jett>;
 
 static const Box kFloor{{-9000, -9000, -50}, {9000, 9000, 0}};
 
@@ -486,7 +490,414 @@ static void lastUsed() {
     verifies("a spent one is not taken out again", float(h.wasUltimate(m.kit)), 0, 0);
 }
 
+using Trademark = MatchOf<Chamber>;
+
+static void lookAt(Trademark& m, const Vec3& to) {
+    const Vec3 d = to - (m.p.pos + Vec3{0, 0, m.p.eye});
+    m.in.look = d * (1 / std::sqrt(dot(d, d)));
+}
+
+// Places the trap where one looks, and waits for the weapon.
+static void placeTrap(Trademark& m, const Vec3& to) {
+    lookAt(m, to);
+    m.press(AbilityC);
+    m.run(.9f);
+    m.in.fire = true;
+    m.step();
+    m.in.fire = false;
+}
+
+static const Placed* trapOf(const Trademark& m) {
+    for (const Placed& p : m.kit.placed)
+        if (p.looks == "trap") return &p;
+    return nullptr;
+}
+
+static float timeUntil(Trademark& m, const std::string& event, float most) {
+    const float from = m.t;
+    m.kit.events.clear();
+    while (!m.heard(event) && m.t - from < most) m.step();
+    return m.t - from;
+}
+
+static void trapPlacing() {
+    Trademark m{{kFloor}};
+    lookAt(m, {600, 0, 0});
+    m.press(AbilityC);
+    m.in.fire = true;
+    m.run(.7f);
+    verifies("the card takes the hands", float(m.kit.takesHands()), 1, 1);
+    verifies("nothing placed before it is out", float(trapOf(m) != nullptr), 0, 0);
+    m.run(.15f);
+    const Placed* p = trapOf(m);
+    verifies("then the trap is there", float(p != nullptr), 1, 1);
+    if (!p) return;
+    verifies("where one looks (uu)", p->pos.x, 599, 601);
+    verifies("on the floor", p->pos.z, -.5f, .5f);
+    verifies("the weapon cannot be asked for", float(m.kit.blocksWeapons()), 1, 1);
+    m.in.fire = false;
+    m.run(.6f);
+    verifies("still busy before 0.7 s", float(m.kit.takesHands()), 1, 1);
+    m.run(.15f);
+    verifies("the weapon came back", float(m.kit.takesHands()), 0, 0);
+    verifies("its zone shows, once", float(m.heard("trap.zone")), 1, 1);
+    verifies("the card flew and got there", float(m.heard("trap.fly")) + float(m.heard("trap.lands")), 2, 2);
+    verifies("no card left", float(m.kit.slots[AbilityC].charges), 0, 0);
+    m.press(AbilityC);
+    m.run(.3f);
+    verifies("and no other can be taken", float(m.kit.takesHands()), 0, 0);
+    // too far, into the sky, and behind a wall
+    Trademark far{{kFloor}};
+    placeTrap(far, {3000, 0, 0});
+    verifies("too far: on the floor below the end of the reach (uu)", trapOf(far) ? trapOf(far)->pos.x : 0, 1100, 1200);
+    Trademark sky{{kFloor}};
+    placeTrap(sky, {100, 0, 3000});
+    verifies("not in the sky", float(trapOf(sky) != nullptr), 0, 0);
+    verifies("and the card stays in the hand", float(sky.kit.takesHands()), 1, 1);
+    verifies("with the other color", float(!sky.kit.placed.empty() && sky.kit.placed.back().looks == "trap.cannot"), 1, 1);
+    Trademark wall{{kFloor, {{500, -900, 0}, {600, 900, 400}}}};
+    placeTrap(wall, {500, 0, 100});
+    verifies("at the foot of a wall, 20 from it (uu)", trapOf(wall) ? trapOf(wall)->pos.x : 0, 479, 481);
+    // what is higher than the eyes: not from the ground, and yes from high enough to see over it
+    Trademark low{{kFloor, {{500, -900, 0}, {900, 900, 260}}}};
+    placeTrap(low, {500, 0, 200});
+    verifies("from the ground, not over what is higher", trapOf(low) ? trapOf(low)->pos.z : -1, -1, 1);
+    Trademark jumps{{kFloor, {{500, -900, 0}, {900, 900, 260}}, {{-50, -50, 0}, {50, 50, 120}}}};
+    jumps.p.pos = {0, 0, 121};
+    jumps.run(.2f);
+    placeTrap(jumps, {500, 0, 200});
+    verifies("seeing its top, over it (uu)", trapOf(jumps) ? trapOf(jumps)->pos.z : -1, 259, 261);
+    verifies("and not inside its edge (uu)", trapOf(jumps) ? trapOf(jumps)->pos.x : 0, 505, 551);
+    Trademark foot{{kFloor, {{500, -900, 0}, {900, 900, 260}}, {{-50, -50, 0}, {50, 50, 120}}}};
+    foot.p.pos = {0, 0, 121};
+    foot.run(.2f);
+    placeTrap(foot, {500, 0, 40});
+    verifies("aiming at its foot, on the ground", trapOf(foot) ? trapOf(foot)->pos.z : -1, -1, 1);
+    // put away
+    Trademark away{{kFloor}};
+    lookAt(away, {600, 0, 0});
+    away.press(AbilityC);
+    away.run(.5f);
+    away.in.leaves = true;
+    away.step();
+    away.in.leaves = false;
+    verifies("a weapon puts the card away", float(away.kit.takesHands()), 0, 0);
+    verifies("and it is not spent", float(away.kit.slots[AbilityC].charges), 1, 1);
+}
+
+static void trapFires() {
+    Trademark m{{kFloor}};
+    placeTrap(m, {600, 0, 0});
+    m.in.foes = {{3, {1400, 0, 0}}};
+    verifies("it takes 2 s to arm, and 0.9 s to fire", timeUntil(m, "trap.fire", 9), 2.85f, 2.95f);
+    verifies("its owner is told", float(m.heard("trap.detected")), 1, 1);
+    m.run(.1f);
+    verifies("it hits who it saw", m.kit.hits.size() == 1 ? float(m.kit.hits[0]) : -1, 3, 3);
+    verifies("the trap is gone", float(trapOf(m) != nullptr), 0, 0);
+    verifies("the field opens under them", m.kit.slows({1400, 0, 0}, m.world), .5f, .5f);
+    m.run(.3f);
+    verifies("600 to each side (uu)", m.kit.slows({1400, 595, 0}, m.world) + m.kit.slows({1400, 640, 0}, m.world), 1.5f, 1.5f);
+    verifies("not on who is high above it", m.kit.slows({1400, 0, 200}, m.world), 1, 1);
+    verifies("the field lasts (s)", timeUntil(m, "slow.closes", 9) + .4f, 5.9f, 6.1f);
+    verifies("and slows nobody after", m.kit.slows({1400, 0, 0}, m.world), 1, 1);
+    verifies("it does not come back", float(m.kit.slots[AbilityC].charges), 0, 0);
+    // who it does not find
+    const auto finds = [](const Vec3& feet, std::initializer_list<Box> boxes) {
+        Trademark t{boxes};
+        placeTrap(t, {600, 0, 0});
+        t.in.foes = {{0, feet}};
+        return timeUntil(t, "trap.fire", 5) < 4.9f ? 1.f : 0.f;
+    };
+    verifies("found at 9.9 m", finds({1590, 0, 0}, {kFloor}), 1, 1);
+    verifies("not at 10.1 m", finds({1610, 0, 0}, {kFloor}), 0, 0);
+    verifies("not behind a wall", finds({1200, 0, 0}, {kFloor, {{900, -900, 0}, {950, 900, 400}}}), 0, 0);
+    // going behind something in time
+    Trademark h{{kFloor, {{900, 200, 0}, {950, 900, 400}}}};
+    placeTrap(h, {600, 0, 0});
+    h.in.foes = {{0, {1200, 0, 0}}};
+    timeUntil(h, "trap.charge", 5);
+    h.run(.7f);
+    h.in.foes[0].feet = {1200, 400, 0};
+    h.run(.1f);
+    verifies("it loses who hides before 0.9 s", float(h.heard("trap.cancel")), 1, 1);
+    h.in.foes[0].feet = {1200, 0, 0};
+    verifies("and starts from the beginning", timeUntil(h, "trap.fire", 5), .85f, .95f);
+    // the nearest of two
+    Trademark two{{kFloor}};
+    placeTrap(two, {600, 0, 0});
+    two.in.foes = {{7, {1500, 0, 0}}, {8, {600, 500, 0}}};
+    timeUntil(two, "trap.fire", 5);
+    two.run(.1f);
+    verifies("it chooses the nearest", two.kit.hits.empty() ? -1 : float(two.kit.hits[0]), 8, 8);
+}
+
+static void trapEnds() {
+    Trademark m{{kFloor}};
+    placeTrap(m, {600, 0, 0});
+    m.run(1);
+    m.in.look = {0, 1, 0};
+    m.in.use = true;
+    m.step();
+    verifies("not taken back without looking at it", float(trapOf(m) != nullptr), 1, 1);
+    m.in.use = false;
+    lookAt(m, {600, 0, 15});
+    m.step();
+    verifies("looking, the key shows", float(m.kit.usable), 1, 1);
+    m.in.use = true;
+    m.step();
+    m.in.use = false;
+    verifies("taken back", float(trapOf(m) != nullptr), 0, 0);
+    m.run(.8f);
+    verifies("the weapon is back 0.75 s later", float(m.kit.takesHands()), 0, 0);
+    verifies("the card, not yet", float(m.kit.slots[AbilityC].charges), 0, 0);
+    m.run(29.3f);
+    verifies("after 30 s it is", float(m.kit.slots[AbilityC].charges), 1, 1);
+    // shot by somebody
+    Trademark s{{kFloor}};
+    placeTrap(s, {600, 0, 0});
+    const float n = std::sqrt(400 * 400 + 85 * 85.f);
+    const Vec3 from{1000, 0, 100}, dir{-400 / n, 0, -85 / n};
+    s.kit.struck(from, {0, 0, -1}, 9999, 50);
+    verifies("a shot beside it does nothing", float(s.heard("trap.destroyed")), 0, 0);
+    s.kit.struck(from, dir, 200, 50);
+    verifies("nor one that stops before", float(s.heard("trap.destroyed")), 0, 0);
+    s.kit.struck(from, dir, 9999, 12);
+    verifies("it has 20 of life", float(s.heard("trap.destroyed")), 0, 0);
+    s.kit.struck(from, dir, 9999, 12);
+    verifies("and not more", float(s.heard("trap.destroyed")), 1, 1);
+    s.run(40);
+    verifies("destroyed, it does not come back", float(s.kit.slots[AbilityC].charges), 0, 0);
+    s.kit.refill();
+    verifies("until the next round", float(s.kit.slots[AbilityC].charges), 1, 1);
+    // its owner dies
+    Trademark d{{kFloor}};
+    placeTrap(d, {600, 0, 0});
+    d.run(2.5f);
+    d.kit.drop();
+    d.in.foes = {{0, {900, 0, 0}}};
+    verifies("with its owner dead it does nothing", timeUntil(d, "trap.fire", 3), 2.9f, 3.1f);
+    verifies("but it is still there", float(trapOf(d) != nullptr), 1, 1);
+    // endless: one at a time
+    Trademark e{{kFloor}};
+    e.kit.endless = true;
+    placeTrap(e, {600, 0, 0});
+    e.run(1);
+    placeTrap(e, {300, 300, 0});
+    int traps = 0;
+    for (const Placed& p : e.kit.placed) traps += p.looks == "trap";
+    verifies("endless: the new one takes the place of the other", float(traps), 1, 1);
+}
+
+static const Placed* anchorOf(const Trademark& m) {
+    for (const Placed& p : m.kit.placed)
+        if (p.looks == "anchor") return &p;
+    return nullptr;
+}
+
+static void placeAnchor(Trademark& m, const Vec3& to) {
+    lookAt(m, to);
+    m.press(AbilityE);
+    m.run(.9f);
+    m.in.fire = true;
+    m.step();
+    m.in.fire = false;
+    m.run(.7f);
+}
+
+// Somebody else moves the player and shoots its bullets, as the app does.
+static void moves(Trademark& m, float seconds) {
+    m.run(seconds, [&] {
+        if (const auto to = std::exchange(m.kit.moved, {})) m.p.pos = *to, m.p.vel = {};
+    });
+}
+
+static void rendezvous() {
+    Trademark m{{kFloor}};
+    placeAnchor(m, {600, 0, 0});
+    verifies("the anchor is where one looked (uu)", anchorOf(m) ? anchorOf(m)->pos.x : 0, 590, 610);
+    verifies("the weapon is back", float(m.kit.takesHands()), 0, 0);
+    verifies("its zone shows", float(m.heard("anchor.zone")), 1, 1);
+    verifies("and that it can be used", float(m.heard("anchor.near")) + float(m.kit.slots[AbilityE].offers), 2, 2);
+    m.press(AbilityE);
+    m.in.moves.forward = 1;
+    moves(m, .05f);
+    verifies("nobody leaves at once (uu)", m.p.pos.x, -5, 5);
+    moves(m, .1f);
+    verifies("there in 0.1 s (uu)", m.p.pos.x, 590, 610);
+    verifies("no weapon yet", float(m.kit.blocksWeapons()), 1, 1);
+    moves(m, .9f);
+    verifies("and does not walk (uu)", m.p.pos.x, 590, 610);
+    moves(m, .3f);
+    verifies("the weapon is back 1.2 s later", float(m.kit.takesHands()), 0, 0);
+    verifies("at once", float(m.kit.draw(true) == AbilityKit::Draw::Instant), 1, 1);
+    m.in.moves.forward = 0;
+    verifies("the anchor stays", float(anchorOf(m) != nullptr), 1, 1);
+    m.press(AbilityE);
+    moves(m, .2f);
+    verifies("not again before 30 s", float(m.kit.takesHands()), 0, 0);
+    verifies("nor is it offered", float(m.heard("anchor.away")) + float(m.kit.slots[AbilityE].offers), 1, 1);
+    moves(m, 29);
+    verifies("ready after them", float(m.kit.slots[AbilityE].ready), 1, 1);
+    // where it does not work
+    m.p.pos = {600 + 1900, 0, 1};
+    m.kit.events.clear();
+    m.press(AbilityE);
+    moves(m, .2f);
+    verifies("too far", float(m.heard("anchor.far")) + float(m.kit.takesHands()), 1, 1);
+    m.p.pos = {600 + 1700, 0, 300};
+    m.press(AbilityE);
+    moves(m, .05f);
+    verifies("not in the air", float(m.heard("anchor.grounded")) + float(m.kit.takesHands()), 1, 1);
+    // taken back
+    m.p.pos = {600 + 1700, 0, 1};
+    moves(m, .5f);
+    lookAt(m, {600, 0, 112});
+    m.in.use = true;
+    m.step();
+    m.in.use = false;
+    verifies("taken back from far", float(anchorOf(m) != nullptr), 0, 0);
+    verifies("and not ready", float(m.kit.slots[AbilityE].ready), 0, 0);
+    moves(m, 31);
+    verifies("until 30 s later", float(m.kit.slots[AbilityE].ready), 1, 1);
+    // shot
+    placeAnchor(m, m.p.pos + Vec3{-500, 0, 0});
+    const Vec3 at = anchorOf(m) ? anchorOf(m)->pos + Vec3{0, 0, 112} : Vec3{};
+    m.kit.struck(at + Vec3{0, 500, 0}, {0, -1, 0}, 9999, 49);
+    verifies("it has 50 of life", float(m.heard("anchor.destroyed")), 0, 0);
+    m.kit.struck(at + Vec3{0, 500, 0}, {0, -1, 0}, 9999, 2);
+    verifies("and not more", float(m.heard("anchor.destroyed")), 1, 1);
+    moves(m, 40);
+    verifies("destroyed, it does not come back", float(m.kit.slots[AbilityE].ready), 0, 0);
+    // high places, and where nobody fits
+    Trademark high{{kFloor, {{400, -300, 0}, {900, 300, 500}}}};
+    high.p.pos = {415, 0, 501};
+    high.run(.2f);
+    high.in.look = {-1, 0, 0};
+    high.press(AbilityE);
+    high.run(.9f);
+    high.in.fire = true;
+    high.step();
+    verifies("it falls to the floor below (uu)", anchorOf(high) ? anchorOf(high)->pos.z : -1, 0, 1);
+    Trademark low{{kFloor, {{300, -300, 120}, {900, 300, 400}}}};
+    placeAnchor(low, {600, 0, 0});
+    verifies("not where one does not fit", float(anchorOf(low) != nullptr), 0, 0);
+}
+
+static void shoots(Trademark& m, float every) {
+    m.kit.loaded--;
+    m.run(every);
+}
+
+static void headhunter() {
+    Trademark m{{kFloor}};
+    m.press(AbilityQ);
+    m.step();
+    verifies("the pistol is in the hands", float(m.kit.gun == "Headhunter"), 1, 1);
+    verifies("with 8 bullets", float(m.kit.loaded), 8, 8);
+    verifies("the hands are not of an ability", float(m.kit.takesHands()), 0, 0);
+    for (int k = 0; k < 3; k++) shoots(m, .25f);
+    verifies("the bullets are its charges", float(m.kit.slots[AbilityQ].charges), 5, 5);
+    m.in.leaves = true;
+    m.step();
+    m.in.leaves = false;
+    verifies("put away", float(m.kit.gun.empty()), 1, 1);
+    m.press(AbilityQ);
+    m.step();
+    verifies("and back with what was left", float(m.kit.loaded), 5, 5);
+    // an ability takes it from the hands and gives it back
+    placeTrap(m, {600, 0, 0});
+    m.run(1);
+    verifies("the trap gives it back", float(m.kit.gun == "Headhunter"), 1, 1);
+    lookAt(m, {600, 0, 15});
+    m.in.use = true;
+    m.step();
+    m.in.use = false;
+    verifies("taking the trap back puts it away", float(m.kit.gun.empty()), 1, 1);
+    m.run(.8f);
+    verifies("and gives it back", float(m.kit.gun == "Headhunter"), 1, 1);
+    for (int k = 0; k < 5; k++) shoots(m, .2f);
+    verifies("after the last bullet it still stays a moment", float(m.kit.gun == "Headhunter"), 1, 1);
+    m.run(.1f);
+    verifies("and goes away", float(m.kit.gun.empty()), 1, 1);
+    m.press(AbilityQ);
+    m.step();
+    verifies("with no bullets, nothing", float(m.kit.gun.empty()), 1, 1);
+    m.kit.refill();
+    m.kit.armed = false;
+    m.press(AbilityQ);
+    m.step();
+    verifies("nor while its file is being read", float(m.kit.gun.empty()), 1, 1);
+}
+
+static void tourDeForce() {
+    Trademark m{{kFloor}};
+    m.press(AbilityX);
+    m.step();
+    verifies("the sniper is in the hands", float(m.kit.gun == "Tour De Force"), 1, 1);
+    verifies("its points are spent", float(m.kit.ultimate.now), 0, 0);
+    m.in.leaves = true;
+    m.run(2.2f);
+    verifies("it cannot be put away while it comes", float(m.kit.gun.empty()), 0, 0);
+    m.run(.2f);
+    m.in.leaves = false;
+    verifies("then it can", float(m.kit.gun.empty()), 1, 1);
+    m.press(AbilityX);
+    m.step();
+    verifies("and it comes back faster", float(m.kit.draw(false) == AbilityKit::Draw::Quick && !m.kit.blocksWeapons()), 1, 1);
+    // who it kills leaves a field
+    m.kit.felled({1000, 0, 0});
+    m.step();
+    verifies("a field under who it kills", float(m.kit.grounds.size()), 1, 1);
+    verifies("of 13 pieces", m.kit.grounds.empty() ? 0 : float(m.kit.grounds[0].pieces.size()), 13, 13);
+    m.run(.5f);
+    verifies("slow inside", m.kit.slows({1100, 0, 0}, m.world), .49f, .51f);
+    verifies("not outside", m.kit.slows({1700, 0, 0}, m.world), 1, 1);
+    m.run(5.6f);
+    verifies("6 s", float(m.kit.grounds.size()), 0, 0);
+    for (int k = 0; k < 5; k++) shoots(m, 1);
+    verifies("the fifth is the last", float(m.kit.loaded), 0, 0);
+    m.run(.2f);
+    verifies("and it goes away", float(m.kit.gun.empty()), 1, 1);
+    m.press(AbilityX);
+    m.step();
+    verifies("for good", float(m.kit.gun.empty()), 1, 1);
+    m.kit.felled({1000, 0, 0});
+    m.step();
+    verifies("another weapon leaves no field", float(m.kit.grounds.size()), 0, 0);
+    for (int k = 0; k < 8; k++) m.kit.killed(false);
+    m.step();
+    verifies("8 kills bring it back", float(m.heard("ultimate.ready")) + float(m.kit.slots[AbilityX].ready), 2, 2);
+    // dead with it
+    m.press(AbilityX);
+    m.run(1);
+    m.kit.drop();
+    verifies("who dies loses it", float(m.kit.slots[AbilityX].charges), 0, 0);
+}
+
+static void fieldOnTheGround() {
+    // at the edge of a platform and beside a wall
+    Trademark m{{{{-9000, -9000, -50}, {1200, 9000, 0}}, {{1200, -9000, -900}, {9000, 9000, -850}}, {{600, 300, 0}, {1400, 340, 500}}}};
+    m.press(AbilityX);
+    m.step();
+    m.kit.felled({1000, 0, 0});
+    m.step();
+    if (m.kit.grounds.empty()) return verifies("there is a field", 0, 1, 1);
+    bool over = false, beyond = false;
+    for (const GroundPiece& q : m.kit.grounds[0].pieces)
+        for (size_t k = 0; k < q.points.size(); k++)
+            if (q.there[k]) over |= q.points[k].x > 1201, beyond |= q.points[k].y > 341;
+    verifies("nothing painted in the air", float(over), 0, 0);
+    verifies("nor behind the wall", float(beyond), 0, 0);
+}
+
 int main() {
+    rendezvous();
+    headhunter();
+    tourDeForce();
+    fieldOnTheGround();
+    trapPlacing();
+    trapFires();
+    trapEnds();
     updraft();
     dash();
     smoke();

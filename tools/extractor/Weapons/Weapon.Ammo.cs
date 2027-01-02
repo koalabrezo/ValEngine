@@ -56,7 +56,7 @@ sealed partial class Weapon {
         foreach (var s in parts) {
             if (from > 0) owners.Add((from, s.MaterialIndex, allReady.Count));
             w.Write(allReady.Count);
-            Material(Paints(s.MaterialIndex), rigid: from >= 10);
+            Material(Paints(s.MaterialIndex), swap: recolored, rigid: from >= 10);
             w.Write(s.FirstIndex);
             w.Write(s.NumTriangles * 3);
         }

@@ -690,13 +690,17 @@ std::vector<Bone> Weapon::core(int im, bool noShot, const Anim*& shot) const {
     if (shot && tt >= shot->dur) shot = nullptr;
     if (noShot) shot = nullptr;
     // Our choice: a shot fired before aiming loses strength as the sight opens, so the sight reaches the center steady.
-    const WeaponInfo* which = findWeapon(item_->name);
+    const WeaponInfo* which = findGun(item_->name);
     const bool needs = which && which->closes > 0;
     // back to the sight after the shot, the bolt still moves; without losing strength it pulled the scope off center
     const float stays = needs ? 1 - mv : im || armShot_ == names::kShootAiming ? 1.f : 1 - mv;
-    if (shot && !shot->additive && action_.empty())
-        join(sample(*shot, tt, false), im ? stays : std::min(std::clamp(tt / .02f, 0.f, 1.f),
-            std::clamp((shot->dur - tt) / std::max(shot->exits, .05f), 0.f, 1.f)) * stays);
+    if (shot && !shot->additive && action_.empty()) {
+        // One made over the whole aiming pose goes with the sight. Kept whole, it held the weapon at the center of the view until it
+        // ended, with the sight already closed (the Headhunter).
+        const float with = !needs && (im ? shotAnim_ : armShot_) == names::kShootAiming ? mv : stays;
+        join(sample(*shot, tt, false), im ? with : std::min(std::clamp(tt / .02f, 0.f, 1.f),
+            std::clamp((shot->dur - tt) / std::max(shot->exits, .05f), 0.f, 1.f)) * with);
+    }
     // Once the magazine is in, aiming again takes over from what is left of the reload. Kept whole under the sight, it leaned the
     // weapon and let go all at once when it ended.
     const bool holds = reloading() && (reload().perBullet ? phase_ < 2 : tAction_ < reload().intro + reload().duration);
@@ -733,7 +737,7 @@ std::vector<Bone> Weapon::layer(int im, bool noShot) const {
     if (!noShot || !splice_[im].ofShot) spliced(im, r);
     const Model& m = model(im ? 1 : 0);
     const float mv = view_, tt = im ? tShot_ : tArmShot_;
-    const WeaponInfo* which = findWeapon(item_->name);
+    const WeaponInfo* which = findGun(item_->name);
     const bool needs = which && which->closes > 0;
     // back to the sight after the shot, the bolt still moves; without losing strength it pulled the scope off center
     const float stays = needs ? 1 - mv : im || armShot_ == names::kShootAiming ? 1.f : 1 - mv;

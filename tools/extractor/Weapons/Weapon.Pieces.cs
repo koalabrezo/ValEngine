@@ -127,16 +127,20 @@ sealed partial class Weapon {
         }
         var skins = skin == null ? [] : Stats.Inheritance(Stats.Standard(game, skin)).Select(o => o.Owner?.Name ?? "").ToHashSet();
         var l = new List<(int Type, string Socket, float Scale, string Mesh, string[] Mats, List<UObject> Holder)>();
-        foreach (var piece in Stats.Packages(Stats.Value([Stats.Standard(game, list)], "ForcedAttachments"))) {
-            if (piece == "") continue;
-            if (Stats.Package(Stats.Value(Stats.Inheritance(Stats.Standard(game, piece)), "Attachment")) is not {} holder)
-                continue;
+        // the guns of the abilities carry their sight as a component of their own, which also changes some of its fields
+        var ownSight = folder != "" ? null : category.SelectMany(o => o.Owner!.GetExports())
+            .FirstOrDefault(e => e.ExportType.StartsWith("Attachment_") && e.Name.EndsWith("_GEN_VARIABLE"));
+        var pieces = Stats.Packages(Stats.Value([Stats.Standard(game, list)], "ForcedAttachments")).Where(x => x != "")
+            .Select(x => Stats.Package(Stats.Value(Stats.Inheritance(Stats.Standard(game, x)), "Attachment")));
+        var ownHolder = ownSight == null ? null : ownSight.Class!.GetPathName().Split('.')[0];
+        foreach (var fitted in ownHolder == null ? pieces : pieces.Append(ownHolder)) {
+            if (fitted is not {} holder) continue;
             var original = holder;
             foreach (var t in swaps)
                 holder = t.TryGetValue(original, out var o1) ? o1 : t.TryGetValue(holder, out var o2) ? o2 : holder;
             // The silencer uses different field names from the sight's. The "Lv3" fields apply to the skin at its highest level,
             // which is the one we show.
-            var c = Stats.Inheritance(Stats.Standard(game, holder));
+            var c = Stats.Inheritance(holder == ownHolder ? ownSight : Stats.Standard(game, holder));
             var sight = Stats.Package(First(c, "1p Reflex Mesh LV3", "Lv3 1p Reflex Mesh", "1p Reflex Mesh_Override",
                 "1p Scope Mesh", "1pReflexMesh"));
             var mesh = sight ?? Script.ForSkin(game, holder, skins).GetValueOrDefault("1p Mesh")
@@ -183,7 +187,7 @@ sealed partial class Weapon {
             // Animations of the sight itself: the one played when opening, when closing and the one that loops while open.
             var movements = new UAnimSequence?[3];
             string? Da(string field) => x.Type != 0 ? null : Stats.Package(First(x.Holder,
-                field switch { "Red Dot VFX" => ["Lv3_Red_Dot_VFX", "Red Dot VFX_Override", field],
+                field switch { "Red Dot VFX" => folder == "" ? [field, "ScopeVFX"] : ["Lv3_Red_Dot_VFX", "Red Dot VFX_Override", field],
                 "Red Dot Idle VFX" => ["Lv3_Red_Dot_Idle_VFX", field],
                 "Red Dot Open" => ["Lv3_Red_Dot_Open", "Red Dot Open_Override", field],
                 "Red Dot Close" => ["LV3_Red_Dot_Close", "Red Dot Close_Override", field],
@@ -244,7 +248,9 @@ sealed partial class Weapon {
             WriteMagazine(w, scopeFrame, scopeFrame == null ? []
                 : [.. Stats.Packages(First(x.Holder, "Lv3 Overlay Material Overrides", "OverlayMaterialOverrides"))], 0,
                 "OverlayDistortion");
-            var trace = scopeFrame == null ? null : Da("Zoomed Crosshair")
+            // Without the border, only the gun of an ability has a drawing: its border is a particle (Tour De Force).
+            var trace = scopeFrame == null ? folder == "" && x.Type == 0 ? Stats.Package(Stats.Value(category, "ZoomedCrosshair")) : null
+                : Da("Zoomed Crosshair")
                 ?? (folder.Contains("BattleRifle") ? "/Game/UI/InGame/HUD/Crosshairs/BattleRifle/BattleRifle_Crosshair_Dot"
                 : "/Game/UI/InGame/HUD/Crosshairs/SniperCrosshair/Sniper_Crosshair_Dot");
             var traces = new List<(int Mat, float L, float A)>();
@@ -275,6 +281,10 @@ sealed partial class Weapon {
                     try {
                         var before = part.Places.Count;
                         part.Read(action, fx);
+                        // Reflex_Particle_Component attaches to the sight and never reads AttachToVFX_Camera, marked in the Tour De Force.
+                        // Only for the guns of the abilities: the skins were not compared with the game.
+                        if (folder == "")
+                            for (var k = before; k < part.Places.Count; k++) part.Places[k] = part.Places[k] with { InCamera = false };
                         if (part.Places.Count == before) sightScripts.Add((action, fx));
                         Log.Step("Sight effect", $"{action}: {Brief(fx)}, {part.Places.Count - before} places");
                     } catch (Exception e) {

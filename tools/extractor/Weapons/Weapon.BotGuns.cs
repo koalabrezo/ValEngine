@@ -15,7 +15,8 @@ sealed partial class Weapon {
     static readonly (string Name, float X, float Y)[] Ways =
         [("N", 0, 1), ("NE", 1, 1), ("E", 1, 0), ("SE", 1, -1), ("S", 0, -1), ("SW", -1, -1), ("W", -1, 0), ("NW", -1, 1)];
 
-    static bool OfShot(string x) => x.Contains("/Events_Guns_Firing/") && Brief(x).StartsWith("Play_");
+    static bool OfShot(string x) => (x.Contains("/Events_Guns_Firing/") || x.Contains("/Abilities/") && x.EndsWith("_Fire"))
+        && Brief(x).StartsWith("Play_");  // the guns of an ability keep theirs with it
 
     BotGun ReadBotGun(string name) {
         var its = new Weapon(game, name);

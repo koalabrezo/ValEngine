@@ -137,8 +137,8 @@ void App::captureKey() {
 
 Command App::handsCommand() {
     Command c;
-    const float g = ui.shopOpen ? 0.f : degreesPerCount(settings.sens, 1 + ((weapon.hasScope() ? settings.scopeSens : settings.adsSens) - 1)
-        * weapon.aiming(), weapon.zoom()) * .0174532925f;
+    const float g = ui.shopOpen ? 0.f : degreesPerCount(settings.sens, 1 + ((gun().hasScope() ? settings.scopeSens : settings.adsSens) - 1)
+        * gun().aiming(), gun().zoom()) * .0174532925f;
     yaw = std::remainder(yaw + mouseX * g, 6.28318531f);
     pitch = std::clamp(pitch - mouseY * g, -1.553f, 1.553f);
     c.forward = float(valid[ActForward]) - float(valid[ActBack]);
@@ -165,7 +165,7 @@ Command App::handsCommand() {
         if (clicked[ActMelee] || wanted == 2) hand = 2;
         else if (clicked[ActLastWeapon] && !returnsToUltimate()) {
             // with an ability in the hands, the last weapon is the one that was there before it
-            const int last = usesAbilities() && abilityTook ? abilityHand : lastHand;
+            const int last = usesAbilities() && !abilityHolds.empty() ? abilityHand : lastHand;
             if (last == 2) hand = 2;
             else if (last != hand && !loadout[size_t(last)].empty()) equip(last);
         }
@@ -213,11 +213,12 @@ void App::simulate() {
     mov.crouchFactor *= mods.rules[RuleCrouchSpeed];
     bots.overlooks = mods.rules[RuleOverlooked] > 0;
     if (abilityInHand()) mov.weaponFactor = abilities->weaponFactor();
-    else if (hand == 2) mov.weaponFactor = knife.ready() ? knife.speed() : 1;
-    else if (weapon.ready())
-        mov.weaponFactor = weapon.speed();
+    else if (!abilityGun() && hand == 2) mov.weaponFactor = knife.ready() ? knife.speed() : 1;
+    else if (gun().ready())
+        mov.weaponFactor = gun().speed();
     const double before = now();
     const World& world = level.world();
+    if (usesAbilities()) mov.weaponFactor *= abilities->slows(player.pos, world);
     int steps = 0;
     for (; stepTime >= kStep; stepTime -= kStep, steps++) {
         previousPlayer = player;
@@ -305,7 +306,7 @@ void App::playSteps(const Command& c, const MovementSettings& mov) {
     const Foot foot = footsteps.step(previousPlayer, player, c, mov, kStep);
     if (foot == Foot::None || !alive) return;
     groundSurface = surfaceUnder(player.pos, groundSurface);
-    if (hasSound) surfaceSounds.step(sound, foot, groundSurface, hand == 2 ? kKnife : weapon.name());
+    if (hasSound) surfaceSounds.step(sound, foot, groundSurface, abilityGun() ? gun().name() : hand == 2 ? kKnife : weapon.name());
 }
 
 // A fall zone of the map kills (BP_PlayerKillVolume). Below all of them, out of the map: back to the spawn.
@@ -349,7 +350,7 @@ void App::placeCamera() {
         return;
     }
     drawAlpha = float(stepTime / kStep);
-    const Deviation recoil = weapon.ready() ? weapon.camera() : Deviation{};
+    const Deviation recoil = gun().ready() ? gun().camera() : Deviation{};
     camera.eye = shown.pos + Vec3{0, 0, shown.eye + shown.smooth};
     camera.yaw = yaw + recoil.lateral * .0174532925f;
     camera.tilt = std::min(pitch + recoil.vertical * .0174532925f, 1.553f);
@@ -358,7 +359,7 @@ void App::placeCamera() {
     modCamera();
 }
 
-float App::zoomedFov() const { return 2 * std::atan(std::tan(103 * .00872664626f) / weapon.zoom()) * 57.2957795f * mods.rules[RuleFov]; }
+float App::zoomedFov() const { return 2 * std::atan(std::tan(103 * .00872664626f) / gun().zoom()) * 57.2957795f * mods.rules[RuleFov]; }
 
 namespace {
     // The path of the camera is the one of the game (DeathCameraSettings), in less time than the 1 s it takes and the 2.5 s until black. How far it goes comes from the only death of the game that
@@ -418,23 +419,27 @@ void App::updateWeapons() {
         return ShotState{.speed = speed / (settings.mov.maxSpeed * weaponSpeed), .onGround = player.onGround,
             .crouched = player.height < settings.mov.height - 1, .onRope = player.rope != nullptr};
     };
-    weapon.walking = shown.vel;
-    weapon.slowly = knife.slowly = slowly;
+    knife.slowly = slowly;
     const float most = settings.mov.maxSpeed * (player.height < settings.mov.height - 1 ? settings.mov.crouchFactor
                                                    : slowly                              ? settings.mov.walkFactor
                                                                                          : 1.f);
-    weapon.pace = horizontalSpeed(player) / (most * weapon.speed());
     knife.pace = horizontalSpeed(player) / (most * (knife.ready() ? knife.speed() : 1.f));
     if (usesAbilities()) handsPace = horizontalSpeed(player) / (most * abilities->weaponFactor());
     playAbilities();
     const bool free = defuse.since < 0 && !abilityInHand();
     const Aim from = aim();
-    weapon.rates = mods.rules[RuleFireRate];
-    weapon.recoils = mods.rules[RuleRecoil];
-    weapon.spreads = mods.rules[RuleSpread];
-    weapon.reloads = mods.rules[RuleReload];
-    weapon.mutesShots = mods.rules[RuleMuteWeapon] > 0;
-    if (hand == 2 && knife.ready() && free) {
+    for (Weapon* w : {&weapon, &abilityGuns[0], &abilityGuns[1]}) {
+        w->walking = shown.vel;
+        w->slowly = slowly;
+        w->pace = horizontalSpeed(player) / (most * w->speed());
+        w->rates = mods.rules[RuleFireRate];
+        w->recoils = mods.rules[RuleRecoil];
+        w->spreads = mods.rules[RuleSpread];
+        w->reloads = mods.rules[RuleReload];
+        w->mutesShots = mods.rules[RuleMuteWeapon] > 0;
+    }
+    Weapon* const own = abilityGun();
+    if (!own && hand == 2 && knife.ready() && free) {
         knife.walking = shown.vel;
         knifeEye = from.eye;
         knifeDir = {std::cos(from.yaw) * std::cos(from.pitch), std::sin(from.yaw) * std::cos(from.pitch), std::sin(from.pitch)};
@@ -442,7 +447,10 @@ void App::updateWeapons() {
     }
     weapon.infiniteReserve = mode->endlessReserve(settings) || mods.rules[RuleInfiniteReserve] > 0;
     if ((mode->endlessMagazine(settings) || mods.rules[RuleInfiniteAmmo] > 0) && weapon.ready()) weapon.bullets = weapon.num().magazine;
-    if (hand != 2 && free)
+    for (Weapon& w : abilityGuns)
+        if (&w != own || !free) w.rest(dt);
+    if (own && free) own->update(dt, buttons, state(own->ready() ? own->num().speed : 1), from.eye, from.yaw, from.pitch, world, sound);
+    if (!own && hand != 2 && free)
         weapon.update(dt, buttons, state(weapon.ready() ? weapon.num().speed : settings.mov.weaponFactor), from.eye, from.yaw, from.pitch,
             world, sound);
     else

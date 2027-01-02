@@ -414,7 +414,7 @@ void Paints::piece(ID3D11DeviceContext* x, const BoneMatrices& bones, size_t n, 
 // Phaseguard screen tilts up 32 degrees this way); with the identity it came out lying down.
 // place: even out of its own space, the game tells the material where the effect is. The Spectrum lines take their color from it;
 // with zero they stayed green forever.
-void Paints::released(ID3D11DeviceContext* x, const Matrix* owner, const Vec3& place) {
+void Paints::released(ID3D11DeviceContext* x, const Matrix* owner, const Vec3& place, bool isActor) {
     float p[64][4]{};
     mirrored = owner && isMirrored(*owner);
     const unsigned options = kMoveVertex | (mirrored ? kMirrored : 0);
@@ -426,6 +426,7 @@ void Paints::released(ID3D11DeviceContext* x, const Matrix* owner, const Vec3& p
     } else
         for (int k = 0; k < 4; k++) p[2 + k][k] = p[6 + k][k] = 1;
     std::memcpy(p[23], &place, 12);
+    if (isActor) std::memcpy(p[24], &place, 12);
     p[22][0] = p[22][1] = p[22][2] = 1;
     p[48][3] = p[49][3] = 1;
     climb(x, cb_[kPiece].Get(), p, sizeof p);

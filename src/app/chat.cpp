@@ -109,6 +109,7 @@ void App::chatReaders() {
     follow("sky", readingSky, skyReader, tr("the sky"));
     follow("spike", readingSpike, spikeReader, tr("the spike"));
     follow("abilities", readingAbilities, abilitiesReader, tr("the abilities"));
+    follow("ability-guns", readingAbilityGuns, abilityGunsReader, tr("the abilities"));
     const Skin* pending = request.color.empty() ? nullptr : findSkin(request.weapon, request.color);
     follow("skin", request.reading, reader, pending ? pending->displayName() + " (" + tr(request.weapon) + ")" : tr("the ") + tr(request.weapon));
 
@@ -156,7 +157,7 @@ void App::chatReaders() {
 
 void App::chatErrors() {
     const std::pair<const char*, const std::string*> all[]{{"Weapon", &weaponError}, {"Knife", &knifeError}, {"Bots", &botsError}, {"Bullet marks", &impactsError},
-        {"Kill banner", &bannerError}, {"Interface", &hudError}, {"Spike", &spikeError}, {"Deathmatch", &deathmatchError}, {"Abilities", &abilitiesError}, {"Sound", &soundError}};
+        {"Kill banner", &bannerError}, {"Interface", &hudError}, {"Spike", &spikeError}, {"Deathmatch", &deathmatchError}, {"Abilities", &abilitiesError}, {"Abilities", &abilityGunsError}, {"Sound", &soundError}};
     for (const auto& [name, error] : all)
         if (std::string& before = chatTold[name]; before != *error) {
             before = *error;

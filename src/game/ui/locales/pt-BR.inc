@@ -14,6 +14,7 @@
 {"RESUME", "CONTINUAR"},
 {"CLOSE COLLECTION", "FECHAR COLEÇÃO"},
 {"CLOSE SETTINGS", "FECHAR CONFIGURAÇÕES"},
+{"RECALL", "RECOLHER"},
 {"Rhythm", "Ritmo"},
 {"Skins range", "Estande de skins"},
 {"EDITING", "EDITANDO"},

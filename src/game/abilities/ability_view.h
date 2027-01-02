@@ -11,7 +11,7 @@
 
 class AbilityView {
 public:
-    static constexpr const char* kVersion = "TRJ4";
+    static constexpr const char* kVersion = "TRJ6";
     using Ear = SpikeView::Ear;
     using Frame = SpikeView::Frame;
     bool init(Renderer& v, const std::filesystem::path& file, std::string& error);
@@ -48,6 +48,9 @@ private:
     void turnOff(const std::string& name, int id);
     void frame(Renderer& v, const Frame& f, const Camera& lens, float fov);
     void drawFlights(ID3D11DeviceContext* x, bool translucent);
+    void drawPieces(ID3D11DeviceContext* x, bool translucent);
+    bool hasPieces() const;
+    void drawGrounds(ID3D11DeviceContext* x);
     bool fog(Renderer& v, const Frame& f, const AbilityKit& kit);
     std::shared_ptr<Data> data_;
     Painter pi_;
@@ -69,7 +72,7 @@ private:
     } sway_;
     bool drawn_ = false, newSway_ = true;
     float pace_ = 0;
-    const char* holding(const AbilityKit& kit) const;  // the first word of the clips of what is in the hands
+    std::string holding(const AbilityKit& kit) const;  // the first word of the clips of what is in the hands
     void moves(const Frame& f, const AbilityKit& kit, float pace, bool walks, bool onGround);
     void besides(const AbilityKit& kit, std::vector<Bone>& arms, std::vector<Bone>& things) const;
     std::vector<Bone> armsFrom_, arms_, heldFrom_, heldPose_;  // from: what they were when the clip began
@@ -78,6 +81,14 @@ private:
     Vec3 left_;      // from where, seen from the eye
     struct Flight { int which; Vec3 from, to; float t = 0; bool launched = false, sticks = false; };
     std::vector<Flight> flights_;
+    std::vector<Placed> placed_;  // what the kit had in the world, and in the air, in the last update
+    std::vector<Thrown> thrown_;
+    std::vector<Ground> grounds_;
+    struct Net { int id = 0; P<ID3D11Buffer> points, order; std::vector<std::pair<UINT, UINT>> parts; };  // of each ground, and where each piece is in it
+    std::vector<Net> nets_;
+    P<ID3D11Buffer> net_;  // where a net is: nowhere else, because its points are already of the world
+    const Net* netOf(const Ground& g, float side);
+    float alpha_ = 1;
     struct Sounding { int sound, id; Vec3 at; };
     std::vector<Sounding> sounding_;  // what goes on in the world
 };

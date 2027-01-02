@@ -107,6 +107,8 @@ public:
         int charges = 0, most = 1;
         bool ready = false, held = false;
         int key = 0;
+        float back = 0;  // seconds until it can be used again; 0: none to wait
+        bool offers = false;  // its key does something here
     };
     struct Abilities {
         std::string agent;

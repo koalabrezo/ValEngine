@@ -968,6 +968,7 @@
 {"Bots Stand Still", "机器人原地不动"},
 {"DETACH", "松开"},
 {"ATTACH", "抓住"},
+{"RECALL", "回收"},
 {"Killed by the fall", "坠落身亡"},
 {"Killed by the door", "被门压死"},
 // adding and deleting maps

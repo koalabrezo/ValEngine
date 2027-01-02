@@ -205,6 +205,16 @@ private:
     // abilities.cpp
     bool usesAbilities() const;
     bool abilityInHand() const;  // the weapon is away
+    const Weapon* abilityGun() const;  // the weapon of an ability that is in the hands; null: none
+    Weapon* abilityGun() { return const_cast<Weapon*>(std::as_const(*this).abilityGun()); }
+    const Weapon& gun() const { const Weapon* a = abilityGun(); return a ? *a : weapon; }  // the one that shoots
+    Weapon& gun() { return const_cast<Weapon&>(std::as_const(*this).gun()); }
+    Weapon& inHand() { return !abilityGun() && hand == 2 ? knife : gun(); }
+    void changeHands(AbilityKit::Draw draw);  // between the own weapons, an ability and the weapon of one
+    void pollAbilityGuns();
+    void askAbilityGun(size_t which);
+    void connectGun(Weapon& w);  // what its shots and its kills do
+    void connectBullets(Weapon& w);  // what they meet
     bool returnsToUltimate() const;  // what Equip Last Used Weapon does now
     void noteHands();
     void pollAbilities();
@@ -214,6 +224,7 @@ private:
     void stepAbilities(const Command& c);
     void playAbilities();
     void throwKnives(const AbilityShot& shot);
+    void teleport(const Vec3& feet);
     void hudAbilities();
 
     // map_parts.cpp: doors, glass and plates
@@ -263,7 +274,7 @@ private:
     void hitEffect(const Hit& hit, const Vec3& at, const Vec3& dir, float falloff);  // blood or sparks, which follow the body
     GameHud::Fighter fighter(int agent) const;  // of a bot; -1: the player
     void hudInfo();
-    bool weaponInHand() const { return weapon.ready() && hand != 2 && defuse.since < 0 && !abilityInHand(); }
+    bool weaponInHand() const { return gun().ready() && (hand != 2 || abilityGun()) && defuse.since < 0 && !abilityInHand(); }
 
     // chat.cpp: what the program tells whoever plays, in the chat of the game
     void startChat();
@@ -388,7 +399,7 @@ private:
     void modKeys();
     bool askMods(const char* name, ModScript::Question& q);  // false: it does not happen
     void modLater(std::function<void()> f);
-    void connectMods();
+    void connectMods(Weapon& w);
     void modShots();
     void modNews();
     float modRule(ModRuleId r) const { return mods.rules[r]; }
@@ -626,7 +637,15 @@ private:
     AbilityInput abilityClicks;  // since the last step
     std::string abilitiesOf, abilitiesError;
     GameReader abilitiesReader;
-    bool readingAbilities = false, abilityTook = false, abilityKill = false;  // took: the hands; kill: the one being celebrated
+    bool readingAbilities = false, abilityKill = false;  // the one being celebrated
+    static constexpr const char* kAbilityItself = "-";
+    std::string abilityHolds;  // the hands: itself, the name of a weapon of its own, or nothing
+    // The weapons of the abilities of the agent in use, as AbilityKit::guns names them: read from the game once, in the background.
+    std::array<Weapon, 2> abilityGuns;
+    std::vector<std::string> abilityGunNames;
+    std::string abilityGunsError;
+    GameReader abilityGunsReader;
+    bool readingAbilityGuns = false, drawsAbilityGuns = false;  // draws: they have what drawing them takes
 
     // Steps of the agent in use and bullets on walls, by the material.
     SurfaceSounds surfaceSounds;

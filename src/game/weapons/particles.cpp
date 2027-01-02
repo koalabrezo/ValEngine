@@ -2,6 +2,13 @@
 #include "game/weapons/effects_internal.h"
 #include "engine/render/ball_paint.h"
 
+// With a seed, the numbers of FRandomStream.
+float Particles::luck() {
+    if (!seed_) return std::uniform_real_distribution<float>(0, 1)(rng_);
+    *seed_ = *seed_ * 196314165u + 907633515u;
+    return float(*seed_ >> 9) / 8388608.f;
+}
+
 float Particles::one(const FxCurve& c, float t, float lacking) {
     if (!c.n) return lacking;
     if (c.op == 4) return c.v[size_t(shot_ % c.n)];
@@ -278,6 +285,8 @@ void Particles::begin(const FxEmitter& e, Alive1& v, float extra) {
     v.wait = (e.minDelay >= 0 ? e.minDelay + (e.lag - e.minDelay) * luck() : e.lag) + extra;
     v.dur = e.minDuration >= 0 ? e.minDuration + (e.duration - e.minDuration) * luck() : e.duration;
     v.went.assign(e.bursts.size(), 0);
+    v.seeds.clear();
+    for (const FxModule& q : e.mods) v.seeds.push_back(q.seed);
 }
 
 void Particles::spawn(const FxEmitter& e, Alive1& v, const Alive& i, const WhereIs& where, const Vec3* there) {
@@ -298,11 +307,13 @@ void Particles::spawn(const FxEmitter& e, Alive1& v, const Alive& i, const Where
         * (e.local ? matrix({{}, {}, {1, 1, 1}}) : m);
     p.pos = there ? *there : Vec3{spawns[12], spawns[13], spawns[14]};
     auto right = [](float a, float b, float s) { return a > 0 ? b > 0 ? s * 2 - 1 : s : b > 0 ? -s : 0.f; };
-    for (const FxModule& q : e.mods)
+    for (const FxModule& q : e.mods) {
+        seed_ = q.seeded ? &v.seeds[size_t(&q - e.mods.data())] : nullptr;
         switch (q.type) {
             case FxModule::Life:
                 {
                     const float a = one(q.c[0], t, 0), before = p.perLife;
+                    if (a <= 0 && before > 0) break;  // they add up: one without a value (PreciseLifetime) leaves the other
                     p.perLife = a > 0 ? 1 / a : 0;
                     if (before > 0 && p.perLife > 0) p.perLife = 1 / (1 / before + a);
                     break;
@@ -465,6 +476,8 @@ void Particles::spawn(const FxEmitter& e, Alive1& v, const Alive& i, const Where
             default:
                 break;
         }
+    }
+    seed_ = nullptr;
     if (p.baseSize.x == 0 && p.baseSize.y == 0 && p.baseSize.z == 0) p.baseSize = p.tam;
     // As in Unreal (GetParticleBaseSize), the sign of the size does not turn a model over: with it, the fire of the Elderflame Dagger
     // came out of the other end of the knife. On a sheet it only flips the image.
@@ -791,6 +804,7 @@ void Particles::step(float dt, int state, const WhereIs& where, const Matrix& ca
                             v.time = 0;
                         }
                         std::fill(v.went.begin(), v.went.end(), char(0));
+                        for (size_t q = 0; q < v.seeds.size(); q++) v.seeds[q] = e.mods[q].seed;
                         // The next lap starts in this same step, as in the game: what lives for exactly one lap would be gone for a frame
                         // between two of them.
                         if (v.wait <= 0 && !e.bursts.empty()) {

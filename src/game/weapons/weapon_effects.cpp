@@ -250,7 +250,8 @@ void WeaponEffects::read(FileReader& l, ID3D11Device* d, size_t materials, bool 
                     continue;
                 }
                 if (const size_t i = type.find("ParticleModule"); i != type.npos) type = type.substr(i + 14);
-                if (ends(type, "_Seeded")) type.resize(type.size() - 7);
+                const bool seeded = ends(type, "_Seeded");
+                if (seeded) type.resize(type.size() - 7);
                 const auto t = kTypes.find(type);
                 if (t == kTypes.end()) continue;
                 FxModule m;
@@ -452,6 +453,8 @@ void WeaponEffects::read(FileReader& l, ID3D11Device* d, size_t materials, bool 
                     default:
                         break;
                 }
+                m.seed = unsigned(int(num("RandomSeedInfo.RandomSeeds", 0)));
+                m.seeded = seeded && std::ranges::all_of(m.c, [](const FxCurve& c) { return !c.n || c.op == 3; });
                 e.mods.push_back(std::move(m));
             }
         }
@@ -541,16 +544,20 @@ void WeaponEffects::read(FileReader& l, ID3D11Device* d, size_t materials, bool 
         failure(states < 1 || states > 16);
         picks = l.one<int>();
         failure(picks < 0 || picks > 2);
-        remaps.resize(l.count(24));
-        for (Remap& r : remaps) {
-            r.action = l.text();
-            r.state = l.one<int>();
-            r.from = l.one<float>();
-            r.until = l.one<float>();
-            r.mat = l.one<int>();
-            r.per = l.one<int>();
-            failure(r.mat < 0 || r.per < -1 || size_t(r.mat) >= materials || r.per >= int(materials));
-        }
+        readRemaps(l, materials);
+    }
+}
+
+void WeaponEffects::readRemaps(FileReader& l, size_t materials) {
+    remaps.resize(l.count(24));
+    for (Remap& r : remaps) {
+        r.action = l.text();
+        r.state = l.one<int>();
+        r.from = l.one<float>();
+        r.until = l.one<float>();
+        r.mat = l.one<int>();
+        r.per = l.one<int>();
+        if (r.mat < 0 || r.per < -1 || size_t(r.mat) >= materials || r.per >= int(materials)) throw std::runtime_error("bad material change");
     }
 }
 

@@ -13,7 +13,7 @@ static class Hud {
     const string Panels = "/Game/UI/InGame/HUD/", Shared = Panels + "Shared/Textures/", Feed = Panels
         + "KillCallout/KillFeed_Assists/Textures/", Vfx = "/Game/VFX/Textures/",
         Charges = Shared + "AbilityCharges/TX_UI_AbilityCharge", Abilities = Panels + "Abilities/assets/NormalNew/TX_Hud_", Shipping = Panels + "Abilities/assets/ShippingIcons/", Keys = Panels + "AbiltyContainer/Prototype/assets/", Modes = "/Game/UI/Textures/GameModes/TX_UI_GameMode_",
-        FreeForAll = Panels + "GameInfoHUD/FFA/Assets/TX_FFA";
+        Indicators = "/Game/UI/Textures/Icons/AbilityIndicators/TX_UI_AbilityIndicator_", FreeForAll = Panels + "GameInfoHUD/FFA/Assets/TX_FFA";
     static readonly (string Name, string File)[] Drawings = [
         ("hit_side", Shared + "TX_ScreenHit_sides"), ("hit_bottom", Shared + "TX_ScreenHit_topBottom"),
         ("damage", Shared + "TX_HUD_DmgIndicator2"), ("threat", Shared + "TX_HUD_ThreatIndicator"),
@@ -43,11 +43,17 @@ static class Hud {
         // of each agent that has them here, in the order of their keys
         ("ability:Wushu:0", Shipping + "Wushu/TX_Wushu_Smoke"), ("ability:Wushu:1", Shipping + "Wushu/TX_Wushu_Boost"),
         ("ability:Wushu:2", Shipping + "Wushu/TX_Wushu_Dash"), ("ability:Wushu:3", Shipping + "Wushu/TX_Wushu_Daggers"),
+        // the ones of UIData_Deadeye_4, _Q, _E and _X
+        ("ability:Deadeye:0", "/Game/Characters/Deadeye/UI/TX_Chamber_3"), ("ability:Deadeye:1", "/Game/Characters/Deadeye/UI/TX_Chamber_4_2"),
+        ("ability:Deadeye:2", "/Game/Characters/Deadeye/UI/TX_Chamber_2"), ("ability:Deadeye:3", "/Game/Characters/Deadeye/UI/TX_Chamber_1"),
         ("prompt_crown", Panels + "Abilities/assets/TargetingTextures/TX_Button_Prompt_Crown"), ("prompt_sides", Panels + "Abilities/assets/TargetingTextures/TX_Button_Prompt_Base"),
         ("prompt_base", Panels + "Abilities/assets/TargetingTextures/TX_2ButtonPrompt_Base"),
         ("ability_back", "/Game/UI/Screens/Shared/Magic/Ether_Smoke_Anim"), ("ability_front", "/Game/UI/Screens/Shared/Magic/Ether_Spark_Anim"),
         // what each of the two buttons of the mouse does with one of them in the hands
         ("prompt:Wushu:3:0", Abilities + "Wushu_X_Dagger"), ("prompt:Wushu:3:1", Abilities + "Icons_Abilities_WushuULT"),
+        ("prompt:Deadeye:0:0", Indicators + "DeployDistance"), ("prompt:Deadeye:2:0", Indicators + "DeployDistance"),
+        // what the key of one of them does while something it left is at hand
+        ("prompt:Deadeye:2:key", Indicators + "DimensionShift"),
         ("kill:Jett:X", Abilities + "Wushu_X_Dagger"),
         ("chat_arrow", "/Game/UI/OutOfGame/MainMenu/Social/assets/TX_icon_chatNotPinned"),
         ("spike", "/Game/UI/Screens/Shared/Icons/Weapons/TX_Icon_Bomb_v2"),
@@ -91,7 +97,7 @@ static class Hud {
             images.Add(("mode:" + file, $"/Game/UI/Textures/MapBackgrounds/TX_UI_Background_Map_{name}_Lobby"));
             if (loading != null) images.Add(("loading:" + file, "/Game/UI/OutOfGame/Transitions/Assets/" + loading));
         }
-        foreach (var (name, _, _) in Weapon.All) {
+        foreach (var (name, _, _) in Weapon.All.Concat(Weapon.OfAbilities)) {
             // what the inventory and the killfeed show is on the data of the weapon's interface
             var ui = new Weapon(game, name).Interface();
             if (Stats.Package(Stats.Value(ui, "DisplayIcon")) is {} icon) images.Add(("gun:" + name, icon));
