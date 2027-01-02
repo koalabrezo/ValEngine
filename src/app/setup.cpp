@@ -78,10 +78,24 @@ void Setup::step(double time) {
             j.done = j.parts;
         } else fail(j);
     }
+    // Keep the first package check and the order on screen. Start the longest
+    // jobs early, so the lighter jobs can fill gaps as each slot becomes free.
+    const auto weight = [](const Job& job) {
+        const auto& kind = job.args.front();
+        if (kind == "map") return 16;
+        if (kind == "bot") return 12;
+        if (kind == "weapons") return job.parts + 4;
+        if (kind == "icons") return 9;
+        if (kind == "abilities") return 6;
+        return 1;
+    };
     const int together = opened_ ? 4 : 1;
-    for (Job& j : jobs) {
-        if (blocked_) return;
-        if (j.state != Waiting || reading >= together) continue;
+    while (reading < together && !blocked_) {
+        Job* next = nullptr;
+        for (auto& candidate : jobs)
+            if (candidate.state == Waiting && (!next || (opened_ && weight(candidate) > weight(*next)))) next = &candidate;
+        if (!next) break;
+        auto& j = *next;
         if (j.reader->init(j.args)) {
             j.state = Reading;
             reading++;

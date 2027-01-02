@@ -184,7 +184,7 @@ sealed partial class Weapon {
                 w.Write(x.Channels);
                 w.Write(x.Rate);
                 w.Write(x.Pcm.Length);
-                foreach (var p in x.Pcm) w.Write(p);
+                w.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(x.Pcm.AsSpan()));
             }
         }
     }
@@ -192,14 +192,26 @@ sealed partial class Weapon {
     // layeredFrom: the sounds from this one on are read by layers
     public static void SaveSounds(DefaultFileProvider game, BinaryWriter w, List<string> sounds, bool enemy = false, int layeredFrom = int.MaxValue) {
         w.Write(sounds.Count);
-        var soundsReader = sounds.Count > 0 ? new Sounds(game) { Enemy = enemy } : null;
-        foreach (var (k, s) in sounds.Index()) {
-            Text(w, s);
-            var vz = k >= layeredFrom ? soundsReader!.Layers(s, s.Contains("ModelViewer")) : soundsReader!.Voices(s);
-            WriteVoices(w, vz);
-            if (enemy)
-                foreach (var v in vz)
-                    foreach (var g in v.Curve) w.Write(g);
+        // Decode independent events concurrently. Keep the original order and
+        // bound the number of decoded events waiting for the output stream.
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 3, 1, 4) };
+        const int batch = 12;
+        for (int start = 0; start < sounds.Count; start += batch) {
+            var buffer = new List<Sounds.Voice>[Math.Min(batch, sounds.Count - start)];
+            void Read(int i) {
+                var e = sounds[start + i];
+                var reader = new Sounds(game) { Enemy = enemy };
+                buffer[i] = start + i >= layeredFrom ? reader.Layers(e, e.Contains("ModelViewer")) : reader.Voices(e);
+            }
+            if (buffer.Length == 1) Read(0);
+            else Parallel.For(0, buffer.Length, parallel, Read);
+            for (int i = 0; i < buffer.Length; ++i) {
+                Text(w, sounds[start + i]);
+                WriteVoices(w, buffer[i]);
+                if (enemy)
+                    foreach (var v in buffer[i])
+                        foreach (var g in v.Curve) w.Write(g);
+            }
         }
     }
 }

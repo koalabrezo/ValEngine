@@ -39,7 +39,7 @@ sealed partial class Weapon {
             // The color only lists the first form's effects; the second's follow the same names with the color at the end.
             if (ofColor.Count > 0 && ofColor[0].Name.Split('_') is var parts && parts.LastOrDefault(p => p.Length == 2 && p[0] is 'v' or 'V') is {} v)
                 foreach (var (k, f) in effects.ToArray())
-                    if (game.Files.Keys.FirstOrDefault(x => x.EndsWith($"/{Brief(f)}_{v}.uasset", StringComparison.OrdinalIgnoreCase)) is {} own)
+                    if (AssetNames.Find(game, $"{Brief(f)}_{v}") is {} own)
                         effects[k] = "/Game" + own["ShooterGame/Content".Length..^7];
             return;
         }

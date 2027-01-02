@@ -5,7 +5,7 @@ ValEngine is under the [GNU GPL 3.0](LICENSE). It uses the software below, each 
 
 | Software | License | Used for |
 | --- | --- | --- |
-| [CUE4Parse](https://github.com/FabianFG/CUE4Parse), with the changes of `third_party/cue4parse.patch` | Apache 2.0 | reading the packages |
+| [CUE4Parse](https://github.com/FabianFG/CUE4Parse), with `third_party/cue4parse.patch` and `third_party/cue4parse-imports.patch` | Apache 2.0 | reading the packages |
 | [Animation Compression Library](https://github.com/nfrechette/acl) and [RTM](https://github.com/nfrechette/rtm) | MIT | animations |
 | [Dear ImGui](https://github.com/ocornut/imgui) | MIT | input and triangles of the interface |
 | [Lua](https://www.lua.org) 5.4.8, without its io, os, package and debug libraries, and with `luai_spend` in `ldo.c`, `lstrlib.c` and `ltablib.c` | MIT | running the mods |
