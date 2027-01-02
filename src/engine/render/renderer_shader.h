@@ -76,17 +76,52 @@ float3 untone(float3 y) {
     return y > kStep * 1.03 - .0074 ? high : y < .0205 ? low : (y + .0074) / 1.03;
 }
 
+bool isDrawn(float3 drawn, float3 was) {
+    float3 far = abs(sqrt(max(drawn, 0)) - sqrt(was));
+    return max(far.r, max(far.g, far.b)) >= .001;
+}
+
 // Colors as the screen shows them (see beginScreenColors); on the way back, only where something was drawn.
 float4 psToScreen(float4 p : SV_Position) : SV_Target { return float4(tone(max(tImg.Load(int3(p.xy, 0)).rgb * light.z, 0)), 1); }
 
 struct Returned { float4 color : SV_Target0; float noHalo : SV_Target1; };
 Returned psFromScreen(float4 p : SV_Position) {
     float3 drawn = tImg.Load(int3(p.xy, 0)).rgb, was = tone(max(tFlash.Load(int3(p.xy, 0)).rgb * light.z, 0));
-    float3 far = abs(sqrt(max(drawn, 0)) - sqrt(was));
-    if (max(far.r, max(far.g, far.b)) < .001) discard;
+    if (!isDrawn(drawn, was)) discard;
     Returned r;
     r.color = float4(max(untone(drawn), 0) / light.z, 1);
     r.noHalo = 1;
+    return r;
+}
+
+// With antialiasing each pixel has several points (samples): the same passes, point by point. tMany: the world; tDrawn: the screen colors
+Texture2DMS<float4> tMany : register(t2);
+Texture2DMS<float> tManyZ : register(t3);
+Texture2DMS<uint2> tManyMark : register(t4);
+Texture2DMS<float4> tDrawn : register(t5);
+
+float3 wasAt(int2 at, uint s) { return tone(max(tMany.Load(at, s).rgb * light.z, 0)); }
+float4 psToScreenMany(float4 p : SV_Position, uint s : SV_SampleIndex) : SV_Target { return float4(wasAt(int2(p.xy), s), 1); }
+
+float4 psFromScreenMany(float4 p : SV_Position, uint s : SV_SampleIndex) : SV_Target {
+    float3 drawn = tDrawn.Load(int2(p.xy), s).rgb;
+    if (!isDrawn(drawn, wasAt(int2(p.xy), s))) discard;
+    return float4(max(untone(drawn), 0) / light.z, 1);
+}
+
+// bmax.w: points in each pixel
+float4 psNoHaloMany(float4 p : SV_Position) : SV_Target {
+    float covered = 0;
+    for (int s = 0; s < int(bmax.w); s++) covered += isDrawn(tDrawn.Load(int2(p.xy), s).rgb, wasAt(int2(p.xy), s)) ? 1 : 0;
+    return covered / bmax.w;
+}
+
+// The depth and the mask with one point in each pixel, always the same one: between two of them there is no depth to speak of.
+struct Flat { float z : SV_Target0; uint2 mark : SV_Target1; };
+Flat psFlat(float4 p : SV_Position) {
+    Flat r;
+    r.z = tManyZ.Load(int2(p.xy), 0);
+    r.mark = tManyMark.Load(int2(p.xy), 0);
     return r;
 }
 
@@ -139,27 +174,69 @@ float4 psRoom(float4 p : SV_Position) : SV_Target {
     return float4(max(untone(fromMonitor(saturate(c))), 0) / light.z, 1);
 }
 
-float3 finished(int2 at, float3 halo) {
-    float3 x = tImg.Load(int3(at, 0)).rgb;
+// shade: what the vignette leaves of the light
+float3 inMonitor(float3 x, float3 halo, float shade) {
     if (light.w == 1) return x;
-    x = max(x * light.z, 0) + halo;
+    x = (max(x * light.z, 0) + halo) * shade;
     return toMonitor(light.w == 2 ? softTone(x) : tone(x));
 }
 
-// bmin: 1 / size of the screen; bmax: size of the image of the world, and whether it is another one
-float4 psF(float4 p : SV_Position) : SV_Target {
+// many: the average of the points of the pixel, each one already in its final color: before the curve, one point of the sun or of a
+// lamp would win over all the others and the edge would stay jagged
+float3 finished(int2 at, float3 halo, float shade, bool many) {
+    if (!many) return inMonitor(tImg.Load(int3(at, 0)).rgb, halo, shade);
+    float3 sum = 0;
+    for (int s = 0; s < int(bmax.w); s++) sum += inMonitor(tMany.Load(at, s).rgb, halo, shade);
+    return sum / bmax.w;
+}
+
+// sun.z: how much more contrast in the middle tones; black, white and the exact middle stay. sun.w: 1, or the power of the gamma
+float3 adjusted(float3 c) {
+    if (sun.z > 0) {
+        float y = dot(c, float3(.3, .59, .11));
+        c = saturate(c * (1 + sun.z * (1 - y) * (2 * y - 1)));
+    }
+    return sun.w == 1 ? c : pow(max(c, 1e-6), sun.w);
+}
+
+// bmin: 1 / size of the screen; bmax: size of the image of the world, and whether it is another one; sun.xy: how far the edges are
+// for the vignette, which is the one of Unreal (light falls with the fourth power of the cosine); 0: none
+float3 finalImage(float4 p, bool many) {
     float3 halo = light.y > 0 ? tFlash.SampleLevel(sFlash, p.xy * bmin.xy, 0).rgb * light.y : 0;
-    if (bmax.z == 0) return float4(finished(int2(p.xy), halo), 1);
+    float2 away = (p.xy * bmin.xy * 2 - 1) * sun.xy;
+    float falls = 1 / (1 + dot(away, away)), shade = falls * falls;
+    if (bmax.z == 0) return adjusted(finished(int2(p.xy), halo, shade, many));
     // each point in its final color before they are mixed: a bright one would keep its edge jagged
     float2 at = p.xy * bmin.xy * bmax.xy - .5, f = frac(at);
     int2 a = int2(floor(at)), last = int2(bmax.xy) - 1;
     float3 c[4];
-    for (int k = 0; k < 4; k++) c[k] = finished(clamp(a + int2(k & 1, k >> 1), 0, last), halo);
-    return float4(lerp(lerp(c[0], c[1], f.x), lerp(c[2], c[3], f.x), f.y), 1);
+    for (int k = 0; k < 4; k++) c[k] = finished(clamp(a + int2(k & 1, k >> 1), 0, last), halo, shade, many);
+    return adjusted(lerp(lerp(c[0], c[1], f.x), lerp(c[2], c[3], f.x), f.y));
 }
 
-// The screen on the window, whatever the shape of each one. bmin: 1 / size of the window
-float4 psStretch(float4 p : SV_Position) : SV_Target { return float4(tImg.SampleLevel(sFlash, p.xy * bmin.xy, 0).rgb, 1); }
+float4 psF(float4 p : SV_Position) : SV_Target { return float4(finalImage(p, false), 1); }
+float4 psFMany(float4 p : SV_Position) : SV_Target { return float4(finalImage(p, true), 1); }
+
+// Each point away from the average of its four neighbors, and less where they are already near black or white: the way of AMD's CAS,
+// at its mildest. It works on the colors of the monitor.
+float4 psSharpen(float4 p : SV_Position) : SV_Target {
+    static const int2 side[4] = { {-1,0}, {1,0}, {0,-1}, {0,1} };
+    uint wide, high;
+    tImg.GetDimensions(wide, high);
+    int2 at = int2(p.xy), last = int2(wide, high) - 1;
+    float3 c = tImg.Load(int3(at, 0)).rgb, least = c, most = c, sum = 0;
+    for (int k = 0; k < 4; k++) {
+        float3 one = tImg.Load(int3(clamp(at + side[k], 0, last), 0)).rgb;
+        least = min(least, one);
+        most = max(most, one);
+        sum += one;
+    }
+    float3 takes = -.125 * sqrt(saturate(min(least, 1 - most) / max(most, 1e-4)));
+    return float4(saturate((c + sum * takes) / (1 + 4 * takes)), 1);
+}
+
+// The screen on the window, whatever the shape of each one. bmin: 1 / size of the picture in the window; bmax: where it starts
+float4 psStretch(float4 p : SV_Position) : SV_Target { return float4(tImg.SampleLevel(sFlash, (p.xy - bmax.xy) * bmin.xy, 0).rgb, 1); }
 
 // Halo around bright things (bloom), with Unreal's gaussian math. bmin: 1 / target size; bmax: blur step and radius; color: tint
 // of the stage; sun.x: there is a smaller stage to add.

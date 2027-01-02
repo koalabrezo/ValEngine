@@ -96,9 +96,14 @@ void App::renderWorld(bool advance) {
     if (usesAbilities() && !bots.fallen) abilityView.drawOver(renderer, spikeFrame);
     renderShowcase(light.exposure);
     const bool raw = Scene::study() > 0 && Scene::study() < 10;
-    // Bloom is off, as on VALORANT's low graphics. Only the space of the rhythm mode, which is ours, has it, and not in front of the video.
-    const float bloom = rhythm && !rhythm->showsVideo() ? light.bloom : 0.f;
+    // Bloom starts off, as on VALORANT's low graphics. Only the space of the rhythm mode, which is ours, always has it, and never in front
+    // of the video. What these do is for the world: the room of the menus covers it.
+    const float world = ui.menuOpen ? 1 - showcase.room.cover : 1;
+    const float bloom = !rhythm ? settings.bloom * light.bloom * world : rhythm->showsVideo() ? 0.f : light.bloom;
+    const float vignette = settings.vignette * .4f * world;  // .4: the standard of Unreal
+    const float clarity = settings.clarity * .35f * world;  // the curve of VALORANT is not known: this strength is ours
     const auto finish = raw ? Renderer::Finish::Raw : rhythm && !ui.menuOpen ? Renderer::Finish::Soft : Renderer::Finish::Game;
-    renderer.close(light.exposure, finish, test.on && test.bloom >= 0 ? test.bloom : bloom);
+    renderer.close(light.exposure, finish, test.on && test.bloom >= 0 ? test.bloom : bloom, vignette, settings.sharpening > 0,
+        clarity, settings.gamma);
     if (!editor && !level.isMenu && showsBanner()) banner.draw(renderer.ctx(), renderer.screenWidth(), renderer.screenHeight(), now());
 }

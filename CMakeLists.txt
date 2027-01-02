@@ -105,6 +105,7 @@ add_library(val_engine STATIC
   src/engine/render/screen.cpp
   src/engine/render/glass.cpp
   src/engine/render/sign.cpp
+  src/engine/render/texture_filter.cpp
   src/engine/render/ball_paint.cpp
   src/engine/video/video_player.cpp)
 target_include_directories(val_engine PRIVATE ${IMGUI})
@@ -232,7 +233,7 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities mods chat chat_commands movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file)
+foreach(name language abilities mods chat chat_commands movement recoil bots crosshair shooting_error rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene sound muffle valorant_config held_gun raw_mouse weapon_nav env_file settings)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}" MODS_FOLDER="${CMAKE_SOURCE_DIR}/mods")

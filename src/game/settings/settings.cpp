@@ -19,11 +19,27 @@ template <class F> static void fields(Settings& a, F f) {
     f("current_crosshair", a.currentCrosshair, 0.f, 99.f);
     f("game_fps", a.gameFps, 0.f, 500.f);
     f("menu_fps", a.menuFps, 0.f, 500.f);
+    f("limit_background", a.limitBackground, 0.f, 1.f);
+    f("background_fps", a.backgroundFps, 30.f, 500.f);
+    f("limit_battery", a.limitBattery, 0.f, 1.f);
+    f("battery_fps", a.batteryFps, 30.f, 500.f);
+    f("monitor", a.monitor, 0.f, 99.f);
+    f("windowed", a.windowed, 0.f, 1.f);
     f("resolution_width", a.resolutionWidth, 0.f, 16384.f);
     f("resolution_height", a.resolutionHeight, 0.f, 16384.f);
+    f("letterbox", a.letterbox, 0.f, 1.f);
     f("true_stretch", a.trueStretch, 0.f, 1.f);
     f("render_scale", a.renderScale, 50.f, 200.f);
+    f("antialiasing", a.antialiasing, 1.f, 4.f);
     f("vsync", a.vsync, 0.f, 1.f);
+    f("bloom", a.bloom, 0.f, 1.f);
+    f("vignette", a.vignette, 0.f, 1.f);
+    f("sharpening", a.sharpening, 0.f, 1.f);
+    f("clarity", a.clarity, 0.f, 1.f);
+    f("gamma", a.gamma, 1.6f, 3.f);
+    f("distortion", a.distortion, 0.f, 1.f);
+    f("texture_quality", a.textureQuality, 0.f, 2.f);
+    f("anisotropy", a.anisotropy, 1.f, 16.f);
     f("toggle_aim", a.toggleAim, 0.f, 1.f);
     f("toggle_scope", a.toggleScope, 0.f, 1.f);
     f("loop_kills", a.loopKills, 0.f, 1.f);
@@ -64,6 +80,24 @@ template <class F> static void fields(Settings& a, F f) {
     f("outline", a.outline, 0.f, 1.f);
     f("outline_color", a.outlineColor, 0.f, 2.f);
     f("bots_shoot", a.botsShoot, 0.f, 1.f);
+}
+
+float Settings::frameLimit(bool inMenu, bool inBackground, bool onBattery) const {
+    float limit = inMenu ? menuFps : gameFps;
+    const auto lower = [&](float to) { limit = limit > 0 ? std::min(limit, to) : to; };
+    if (inBackground && limitBackground > 0) lower(backgroundFps);
+    if (onBattery && limitBattery > 0) lower(batteryFps);
+    return limit;
+}
+
+int Settings::samples() const { return antialiasing >= 4 ? 4 : antialiasing >= 2 ? 2 : 1; }
+
+int Settings::smallerTextures() const { return 2 - int(std::clamp(textureQuality, 0.f, 2.f)); }
+
+int Settings::textureFilter() const {
+    int level = 16;
+    while (level > 1 && float(level) > anisotropy) level /= 2;
+    return level;
 }
 
 bool loadSettings(Settings& a, const std::filesystem::path& file) {

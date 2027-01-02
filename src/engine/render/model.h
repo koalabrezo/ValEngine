@@ -27,7 +27,7 @@ struct ModelFrame { float vp[16], eye[4], sun[4], light[4], mark[128][4]; };
 Model readModel(FileReader& l, ID3D11Device* d, size_t materials);
 SoundEvent readEvent(FileReader& l);
 std::vector<SoundEvent> readEvents(FileReader& l);
-std::vector<P<ID3D11ShaderResourceView>> createTextures(ID3D11Device* d, const std::vector<TextureCpu>& ts);
+std::vector<P<ID3D11ShaderResourceView>> createTextures(ID3D11Device* d, const std::vector<TextureCpu>& ts, bool inWorld = false);  // inWorld: see TextureDetail
 P<ID3DBlob> compileModel(const char* function, const char* target);
 
 struct Painter {
@@ -55,7 +55,6 @@ struct Painter {
     P<ID3D11PixelShader> ps;
     P<ID3D11InputLayout> il;
     P<ID3D11Buffer> cb, co, cm;
-    P<ID3D11SamplerState> sa;
     P<ID3D11DepthStencilState> ds;
     P<ID3D11RasterizerState> rs;
 };

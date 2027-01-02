@@ -108,7 +108,7 @@ bool BotRenderer::init(Renderer& v, const std::wstring& file, BotSkeleton& skele
                 if (placeOf(g.model, p.bone, m) && g.model.names[size_t(p.bone)] == "Barrel")
                     g.barrel = transformPoint({p.model.largest.x * p.scale, 0, 0}, m);
     }
-    tex_ = createTextures(v.dev(), ts);
+    tex_ = createTextures(v.dev(), ts, true);
     pin_ = Paints::create(v.dev(), pt, tex_);
     pi_.init(v.dev());
     auto c = [](HRESULT hr) { if (FAILED(hr)) throw std::runtime_error("Direct3D refused a bot resource"); };

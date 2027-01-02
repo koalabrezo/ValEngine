@@ -459,7 +459,7 @@ std::shared_ptr<Weapon::Package> Weapon::read(ID3D11Device* d, const std::wstrin
     for (auto& m : q0.noGlass)
         if (m.name.find("Glass") != m.name.npos) m.mode = 0;
     smoothGradients(ts, pt);
-    q0.tex = createTextures(d, ts);
+    q0.tex = createTextures(d, ts, true);
     q0.pin = Paints::create(d, pt, q0.tex);
     return pac;
 }

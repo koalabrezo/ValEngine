@@ -484,6 +484,8 @@ void Particles::draw(Renderer& v0, Paints& pi, const Camera& cam, const std::vec
                 const Paint& p = (*t.i->pin)[size_t(mat)];
                 if (!p.exists || (p.blend <= 1 ? Opaque : p.bends() ? Bends : Bright) != turn) return nullptr;
                 if (turn == Bright && t.i->place->order + p.priority != level) return nullptr;
+                // what stays in the map, as the surface of a portal, is always drawn
+                if (turn == Bends && !v0.distorts && !(t.i->kept && t.i->place->action.starts_with("part."))) return nullptr;
                 if (turn == Bends && !copied) pi.scene(v0.copyScene());
                 copied = drew = true;
                 return &p;

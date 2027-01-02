@@ -4,6 +4,7 @@
 #include "app/hud_style.h"
 #include "engine/core/safe_file.h"
 #include "engine/render/shader.h"
+#include "engine/render/texture_detail.h"
 #include <algorithm>
 #include <random>
 #include <cctype>
@@ -65,6 +66,7 @@ int App::run(HINSTANCE instance) {
         std::filesystem::create_directories(dataFolder, e);
     }
     settingsFile = (options.preview ? dataFolder : options.exe.parent_path()) / "settings.ini";
+    settings.windowed = options.preview;  // unless its own file says something else
     if (!test.on && isLocked(settingsFile)) {
         message(tr("settings.ini could not be read. The game opens with the standard settings, and keeps yours as they were."), "ValEngine", MB_ICONWARNING);
         settingsFile.clear();  // nothing is saved over them
@@ -77,6 +79,22 @@ int App::run(HINSTANCE instance) {
         settings.resolutionHeight = test.resolution[1];
         settings.renderScale = test.renderScale;
         settings.trueStretch = test.trueStretch;
+        settings.letterbox = test.letterbox;
+        settings.windowed = !test.fullscreen;
+        settings.vignette = test.vignette;
+        settings.sharpening = test.sharpening;
+        settings.anisotropy = test.anisotropy;
+        settings.antialiasing = test.antialiasing;
+        settings.clarity = test.clarity;
+        settings.gamma = test.gamma;
+        settings.distortion = test.distortion;
+        settings.textureQuality = test.textureQuality;
+        settings.monitor = test.monitor;
+        if (test.batteryFps > 0) {
+            settings.limitBattery = 1;
+            settings.batteryFps = test.batteryFps;
+            power.pretend();
+        }
     }
     if (test.on) settingsFile = test.folder / "settings.ini";  // never the one of whoever is using the computer
     settingsKept = settingsText(settings);
@@ -163,7 +181,8 @@ bool App::openWindow(HINSTANCE instance) {
     if (isFirst) {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         ui.renderer = &renderer;
-        window = program.window = createWindow(instance, test.on ? test.fullscreen : !options.preview);
+        window = program.window = createWindow(instance, settings.windowed <= 0);
+        if (window && settings.monitor >= 1) setFull(window, settings.windowed <= 0, program.monitor = int(settings.monitor));
         if (!window || !renderer.init(window)) {
             message(renderer.error(), "Video error", MB_ICONERROR);
             return false;
@@ -329,10 +348,17 @@ void App::advanceClock() {
 }
 
 void App::showScreen() {
+    const bool full = settings.windowed <= 0;
+    if (const int monitor = int(settings.monitor); isFull(window) != full || monitor != program.monitor)
+        setFull(window, full, program.monitor = monitor);
     UINT w = UINT(settings.resolutionWidth), h = UINT(settings.resolutionHeight);
-    // chosen on a larger monitor
+    // chosen on a larger monitor, or the window is smaller now
     if (float(w) > renderer.windowWidth() || float(h) > renderer.windowHeight()) w = h = 0;
-    renderer.show(w, h, settings.renderScale / 100, settings.trueStretch > 0);
+    renderer.show(w, h, settings.renderScale / 100, settings.trueStretch > 0, settings.letterbox > 0);
+    renderer.anisotropy(settings.textureFilter());
+    renderer.antialias(settings.samples());
+    renderer.distorts = settings.distortion > 0;
+    TextureDetail::skips = settings.smallerTextures();
 }
 
 void App::beginInterface() {
@@ -340,16 +366,20 @@ void App::beginInterface() {
     ImGui_ImplWin32_NewFrame();
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = {renderer.screenWidth(), renderer.screenHeight()};
-    dpi = float(GetDpiForWindow(window)) / 96 * renderer.screenHeight() / renderer.windowHeight();
+    dpi = float(GetDpiForWindow(window)) / 96 * renderer.screenHeight() / renderer.picture().h;
     ImGui::GetStyle().FontScaleDpi = dpi;
     // Windows only says where the mouse is when it moves; ImGui asks by itself the rest of the time, and thinks of the window
     POINT p;
-    if (renderer.isStretched() && !ui.unattended && GetForegroundWindow() == window && GetCursorPos(&p) && ScreenToClient(window, &p))
-        io.AddMousePosEvent(float(p.x) * renderer.screenWidth() / renderer.windowWidth(), float(p.y) * renderer.screenHeight() / renderer.windowHeight());
+    if (renderer.isStretched() && !ui.unattended && GetForegroundWindow() == window && GetCursorPos(&p) && ScreenToClient(window, &p)) {
+        float x = float(p.x), y = float(p.y);
+        renderer.toScreen(x, y);
+        io.AddMousePosEvent(x, y);
+    }
 }
 
 bool App::frame() {
-    limiter.waitFor(ui.menuOpen ? settings.menuFps : settings.gameFps);
+    power.update();
+    limiter.waitFor(settings.frameLimit(ui.menuOpen, !ui.focused && !test.on, power.onBattery()));
     frameStart = now();
     ui.mouse.pump(!test.pollsUnbuffered);
     measures.pumpMs = (now() - frameStart) * 1000;

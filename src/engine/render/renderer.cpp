@@ -1,6 +1,7 @@
 #include "engine/render/renderer.h"
 #include "engine/render/renderer_shader.h"
 #include "engine/render/shader.h"
+#include "engine/render/texture_filter.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -85,7 +86,9 @@ bool Renderer::init(HWND window) {
         || failed(dev_->CreatePixelShader(pf->GetBufferPointer(), pf->GetBufferSize(), nullptr, &psF_), "Final pass"))
         return false;
     const std::pair<const char*, P<ID3D11PixelShader>*> others[] = {{"psDownscale", &psDownscale_}, {"psBlur", &psBlur_},
-        {"psToScreen", &psToScreen_}, {"psFromScreen", &psFromScreen_}, {"psRoom", &psRoom_}, {"psStretch", &psStretch_}};
+        {"psToScreen", &psToScreen_}, {"psFromScreen", &psFromScreen_}, {"psRoom", &psRoom_}, {"psStretch", &psStretch_},
+        {"psSharpen", &psSharpen_}, {"psFMany", &psFMany_}, {"psToScreenMany", &psToScreenMany_}, {"psFromScreenMany", &psFromScreenMany_},
+        {"psNoHaloMany", &psNoHaloMany_}, {"psFlat", &psFlat_}};
     for (const auto& [fn, ps] : others) {
         P<ID3DBlob> b;
         if (!compiles(fn, "ps_5_0", b) || failed(dev_->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
@@ -96,6 +99,7 @@ bool Renderer::init(HWND window) {
         CD3D11_SAMPLER_DESC a(D3D11_DEFAULT);
         if (failed(dev_->CreateSamplerState(&a, &saC_), "Bloom")) return false;
     }
+    if (!anisotropy(16)) return false;
     dd.DepthEnable = FALSE;
     if (failed(dev_->CreateDepthStencilState(&dd, &dsF_), "Final pass")) return false;
     return createTargets();
@@ -118,14 +122,21 @@ bool Renderer::createTargets() {
             || failed(dev_->CreateShaderResourceView(t.Get(), nullptr, &srvShown_), "Screen"))
             return false;
     }
-    const CD3D11_TEXTURE2D_DESC di(DXGI_FORMAT_R11G11B10_FLOAT, w_, h_, 1, 1,
-        D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
-    P<ID3D11Texture2D> im;
-    if (failed(dev_->CreateTexture2D(&di, nullptr, &im), "Work image")
-        || failed(dev_->CreateRenderTargetView(im.Get(), nullptr, &rtv_), "Work image")
-        || failed(dev_->CreateShaderResourceView(im.Get(), nullptr, &srvI_), "Work image"))
-        return false;
-    image_ = im;
+    samples_ = askedSamples_;
+    if (samples_ > 1 && !createManyTargets()) {
+        dropManyTargets();
+        samples_ = 1;
+    }
+    if (samples_ == 1) {
+        const CD3D11_TEXTURE2D_DESC di(DXGI_FORMAT_R11G11B10_FLOAT, w_, h_, 1, 1,
+            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        P<ID3D11Texture2D> im;
+        if (failed(dev_->CreateTexture2D(&di, nullptr, &im), "Work image")
+            || failed(dev_->CreateRenderTargetView(im.Get(), nullptr, &rtv_), "Work image")
+            || failed(dev_->CreateShaderResourceView(im.Get(), nullptr, &srvI_), "Work image"))
+            return false;
+        image_ = im;
+    }
     const CD3D11_TEXTURE2D_DESC ds(DXGI_FORMAT_R16G16B16A16_FLOAT, w_, h_, 1, 1,
         D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
     P<ID3D11Texture2D> screen;
@@ -154,6 +165,7 @@ bool Renderer::createTargets() {
                 || failed(dev_->CreateShaderResourceView(t.Get(), nullptr, &flash_[n][k].reads), "Bloom"))
                 return false;
         }
+    if (samples_ > 1) return true;
     const CD3D11_TEXTURE2D_DESC d(DXGI_FORMAT_R32G8X24_TYPELESS, w_, h_, 1, 1,
         D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE);
     const CD3D11_DEPTH_STENCIL_VIEW_DESC v(D3D11_DSV_DIMENSION_TEXTURE2D, DXGI_FORMAT_D32_FLOAT_S8X24_UINT),
@@ -170,23 +182,158 @@ bool Renderer::createTargets() {
         && !failed(dev_->CreateShaderResourceView(z.Get(), &s, &srvZ_), "Depth");
 }
 
+bool Renderer::createManyTargets() {
+    const auto texture = [&](DXGI_FORMAT format, UINT bind, UINT samples, P<ID3D11Texture2D>& t) {
+        const CD3D11_TEXTURE2D_DESC d(format, w_, h_, 1, 1, bind | D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, samples);
+        return SUCCEEDED(dev_->CreateTexture2D(&d, nullptr, t.ReleaseAndGetAddressOf()));
+    };
+    const auto reads = [&](const P<ID3D11Texture2D>& t, const D3D11_SHADER_RESOURCE_VIEW_DESC* d, P<ID3D11ShaderResourceView>& v) {
+        return SUCCEEDED(dev_->CreateShaderResourceView(t.Get(), d, v.ReleaseAndGetAddressOf()));
+    };
+    const auto target = [&](const P<ID3D11Texture2D>& t, P<ID3D11RenderTargetView>& v) {
+        return SUCCEEDED(dev_->CreateRenderTargetView(t.Get(), nullptr, v.ReleaseAndGetAddressOf()));
+    };
+    const CD3D11_DEPTH_STENCIL_VIEW_DESC writes(D3D11_DSV_DIMENSION_TEXTURE2DMS, DXGI_FORMAT_D32_FLOAT_S8X24_UINT),
+        only(D3D11_DSV_DIMENSION_TEXTURE2DMS, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, 0, 0, 0, D3D11_DSV_READ_ONLY_DEPTH);
+    // the programs of the game take the mask as an image of many points, even when it has one: as in createTargets
+    const CD3D11_SHADER_RESOURCE_VIEW_DESC ofZ(D3D11_SRV_DIMENSION_TEXTURE2DMS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS),
+        ofMark(D3D11_SRV_DIMENSION_TEXTURE2DMS, DXGI_FORMAT_X32_TYPELESS_G8X24_UINT),
+        flatMark(D3D11_SRV_DIMENSION_TEXTURE2DMS, DXGI_FORMAT_R8G8_UINT);
+    P<ID3D11Texture2D> z, oneZ, oneMark;
+    return texture(DXGI_FORMAT_R11G11B10_FLOAT, D3D11_BIND_RENDER_TARGET, samples_, image_) && target(image_, rtv_)
+        && reads(image_, nullptr, srvI_) && texture(DXGI_FORMAT_R32G8X24_TYPELESS, D3D11_BIND_DEPTH_STENCIL, samples_, z)
+        && SUCCEEDED(dev_->CreateDepthStencilView(z.Get(), &writes, dsv_.ReleaseAndGetAddressOf()))
+        && SUCCEEDED(dev_->CreateDepthStencilView(z.Get(), &only, dsvReads_.ReleaseAndGetAddressOf()))
+        && reads(z, &ofZ, srvManyZ_) && reads(z, &ofMark, srvManyMark_)
+        && texture(DXGI_FORMAT_R32_FLOAT, D3D11_BIND_RENDER_TARGET, 1, oneZ) && target(oneZ, rtvFlat_[0]) && reads(oneZ, nullptr, srvCopyZ_)
+        && texture(DXGI_FORMAT_R8G8_UINT, D3D11_BIND_RENDER_TARGET, 1, oneMark) && target(oneMark, rtvFlat_[1])
+        && reads(oneMark, &flatMark, srvMark_);
+}
+
+void Renderer::dropManyTargets() {
+    image_.Reset();
+    rtv_.Reset();
+    srvI_.Reset();
+    dsv_.Reset();
+    dsvReads_.Reset();
+    srvManyZ_.Reset();
+    srvManyMark_.Reset();
+    for (auto& v : rtvFlat_) v.Reset();
+    srvCopyZ_.Reset();
+    srvMark_.Reset();
+    manyCopy_.Reset();
+    srvManyCopy_.Reset();
+    rtvManyScreen_.Reset();
+    srvManyScreen_.Reset();
+}
+
+bool Renderer::manyScreen() {
+    if (rtvManyScreen_) return true;
+    const CD3D11_TEXTURE2D_DESC ds(DXGI_FORMAT_R16G16B16A16_FLOAT, w_, h_, 1, 1, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+        D3D11_USAGE_DEFAULT, 0, samples_), dc(DXGI_FORMAT_R11G11B10_FLOAT, w_, h_, 1, 1, D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, samples_);
+    P<ID3D11Texture2D> t;
+    return SUCCEEDED(dev_->CreateTexture2D(&dc, nullptr, manyCopy_.ReleaseAndGetAddressOf()))
+        && SUCCEEDED(dev_->CreateShaderResourceView(manyCopy_.Get(), nullptr, srvManyCopy_.ReleaseAndGetAddressOf()))
+        && SUCCEEDED(dev_->CreateTexture2D(&ds, nullptr, &t))
+        && SUCCEEDED(dev_->CreateShaderResourceView(t.Get(), nullptr, srvManyScreen_.ReleaseAndGetAddressOf()))
+        && SUCCEEDED(dev_->CreateRenderTargetView(t.Get(), nullptr, &rtvManyScreen_));
+}
+
+bool Renderer::canAntialias(int samples) const {
+    if (samples <= 1) return true;
+    for (const DXGI_FORMAT f : {DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, DXGI_FORMAT_R16G16B16A16_FLOAT}) {
+        UINT levels = 0;
+        if (FAILED(dev_->CheckMultisampleQualityLevels(f, UINT(samples), &levels)) || !levels) return false;
+    }
+    return true;
+}
+
+void Renderer::antialias(int samples) {
+    if (!sc_ || samples < 1 || UINT(samples) == askedSamples_ || !canAntialias(samples)) return;
+    askedSamples_ = UINT(samples);
+    renew(false);
+}
+
+// Who asks for the depth may be in the middle of its own drawing, and a copy would not touch anything.
+void Renderer::flatten() {
+    ID3D11DeviceContext* x = ctx_.Get();
+    ID3D11RenderTargetView* targets[2]{};
+    ID3D11ShaderResourceView* read[2]{};
+    P<ID3D11DepthStencilView> depth;
+    P<ID3D11InputLayout> layout;
+    P<ID3D11VertexShader> vs;
+    P<ID3D11PixelShader> ps;
+    P<ID3D11RasterizerState> raster;
+    P<ID3D11DepthStencilState> depthState;
+    P<ID3D11BlendState> blend;
+    D3D11_PRIMITIVE_TOPOLOGY topology;
+    D3D11_VIEWPORT view{};
+    UINT mark = 0, mask = 0, views = 1;
+    float factor[4]{};
+    x->OMGetRenderTargets(2, targets, &depth);
+    x->PSGetShaderResources(3, 2, read);
+    x->IAGetInputLayout(&layout);
+    x->IAGetPrimitiveTopology(&topology);
+    x->VSGetShader(&vs, nullptr, nullptr);
+    x->PSGetShader(&ps, nullptr, nullptr);
+    x->RSGetState(&raster);
+    x->RSGetViewports(&views, &view);
+    x->OMGetDepthStencilState(&depthState, &mark);
+    x->OMGetBlendState(&blend, factor, &mask);
+
+    ID3D11RenderTargetView* flat[2] = {rtvFlat_[0].Get(), rtvFlat_[1].Get()};
+    ID3D11ShaderResourceView* many[2] = {srvManyZ_.Get(), srvManyMark_.Get()};
+    x->OMSetRenderTargets(2, flat, nullptr);
+    x->PSSetShaderResources(3, 2, many);
+    const CD3D11_VIEWPORT whole(0.f, 0.f, float(w_), float(h_));
+    x->RSSetViewports(1, &whole);
+    x->RSSetState(rs_.Get());
+    x->OMSetDepthStencilState(dsF_.Get(), 0);
+    x->OMSetBlendState(nullptr, nullptr, ~0u);
+    x->IASetInputLayout(nullptr);
+    x->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    x->VSSetShader(vsF_.Get(), nullptr, 0);
+    x->PSSetShader(psFlat_.Get(), nullptr, 0);
+    x->Draw(3, 0);
+
+    ID3D11ShaderResourceView* nothing[2]{};
+    x->PSSetShaderResources(3, 2, nothing);
+    x->OMSetRenderTargets(2, targets, depth.Get());
+    x->PSSetShaderResources(3, 2, read);
+    if (views) x->RSSetViewports(1, &view);
+    x->RSSetState(raster.Get());
+    x->OMSetDepthStencilState(depthState.Get(), mark);
+    x->OMSetBlendState(blend.Get(), factor, mask);
+    x->IASetInputLayout(layout.Get());
+    x->IASetPrimitiveTopology(topology);
+    x->VSSetShader(vs.Get(), nullptr, 0);
+    x->PSSetShader(ps.Get(), nullptr, 0);
+    for (auto* t : targets) if (t) t->Release();
+    for (auto* t : read) if (t) t->Release();
+}
+
 ID3D11ShaderResourceView* Renderer::copyScene() {
     if (!copy_ || !image_) return nullptr;
-    ctx_->CopyResource(copy_.Get(), image_.Get());
+    if (samples_ > 1) ctx_->ResolveSubresource(copy_.Get(), 0, image_.Get(), 0, DXGI_FORMAT_R11G11B10_FLOAT);
+    else ctx_->CopyResource(copy_.Get(), image_.Get());
     return srvCopy_.Get();
 }
 
 void Renderer::copyDepth(ID3D11ShaderResourceView*& z, ID3D11ShaderResourceView*& mark) {
-    P<ID3D11Resource> r;
-    dsv_->GetResource(&r);
-    ctx_->CopyResource(copyZ_.Get(), r.Get());
+    if (samples_ > 1) flatten();
+    else {
+        P<ID3D11Resource> r;
+        dsv_->GetResource(&r);
+        ctx_->CopyResource(copyZ_.Get(), r.Get());
+    }
     z = srvCopyZ_.Get();
     mark = srvMark_.Get();
 }
 
 ID3D11ShaderResourceView* Renderer::readDepth(bool read) {
+    if (read && samples_ > 1) flatten();
     ctx_->OMSetRenderTargets(1, rtv_.GetAddressOf(), read ? dsvReads_.Get() : dsv_.Get());
-    return srvZ_.Get();
+    return samples_ > 1 ? srvCopyZ_.Get() : srvZ_.Get();
 }
 
 void Renderer::resize(UINT w, UINT h) {
@@ -196,8 +343,11 @@ void Renderer::resize(UINT w, UINT h) {
     renew(true);
 }
 
-void Renderer::show(UINT w, UINT h, float scale, bool stretchesWorld) {
-    stretchesWorld_ = stretchesWorld;
+bool Renderer::anisotropy(int level) { return !failed(GameSamplers::filter(dev_.Get(), level), "Texture filter"); }
+
+void Renderer::show(UINT w, UINT h, float scale, bool stretchesWorld, bool keepsShape) {
+    stretchesWorld_ = stretchesWorld || keepsShape;
+    keepsShape_ = keepsShape;
     if (!sc_ || (w == askedW_ && h == askedH_ && scale == scale_)) return;
     askedW_ = w;
     askedH_ = h;
@@ -211,6 +361,7 @@ void Renderer::renew(bool isNewWindow) {
     rtvJ_.Reset();
     rtvWindow_.Reset();
     srvShown_.Reset();
+    sharpTarget(false);
     srvI_.Reset();
     image_.Reset();
     copy_.Reset();
@@ -221,6 +372,7 @@ void Renderer::renew(bool isNewWindow) {
     dsv_.Reset();
     dsvReads_.Reset();
     srvZ_.Reset();
+    dropManyTargets();
     if (!isNewWindow || !failed(sc_->ResizeBuffers(0, windowW_, windowH_, DXGI_FORMAT_UNKNOWN, tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0),
         "Resize"))
         createTargets();
@@ -282,11 +434,12 @@ void Renderer::flash(float exposure) {
         ctx_->PSSetShaderResources(0, 2, l);
         ctx_->Draw(3, 0);
     };
+    ID3D11ShaderResourceView* const image = samples_ > 1 ? copyScene() : srvI_.Get();
     for (int n = 0; n < kFlashes; n++) {
         Constants c{};
         c.light[0] = n ? 0.f : 1.f;
         c.light[2] = exposure;
-        step(psDownscale_.Get(), n, 0, n ? flash_[n - 1][0].reads.Get() : srvI_.Get(),
+        step(psDownscale_.Get(), n, 0, n ? flash_[n - 1][0].reads.Get() : image,
             !n && noHalo_ ? srvNoHalo_.Get() : nullptr, c);
     }
     for (int n = kFlashes - 1; n >= 0; n--) {
@@ -307,10 +460,26 @@ void Renderer::flash(float exposure) {
     ctx_->PSSetShaderResources(0, 2, nothing);
 }
 
-void Renderer::close(float exposure, Finish finish, float glow) {
+bool Renderer::sharpTarget(bool wanted) {
+    if (wanted && srvSoft_) return true;
+    rtvSoft_.Reset();
+    srvSoft_.Reset();
+    if (!wanted) return false;
+    const CD3D11_TEXTURE2D_DESC d(DXGI_FORMAT_R8G8B8A8_UNORM, screenW_, screenH_, 1, 1, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+    P<ID3D11Texture2D> t;
+    return SUCCEEDED(dev_->CreateTexture2D(&d, nullptr, &t)) && SUCCEEDED(dev_->CreateRenderTargetView(t.Get(), nullptr, &rtvSoft_))
+        && SUCCEEDED(dev_->CreateShaderResourceView(t.Get(), nullptr, &srvSoft_));
+}
+
+void Renderer::close(float exposure, Finish finish, float glow, float vignette, bool sharpens, float clarity, float gamma) {
     if (!rtvJ_) return;
     Constants c{};
-    if (finish == Finish::Raw) glow = 0;
+    if (finish == Finish::Raw) {
+        glow = vignette = clarity = 0;
+        gamma = 2.2f;
+        sharpens = false;
+    }
+    sharpens = sharpTarget(sharpens);
     if (glow > 0) {
         ctx_->OMSetRenderTargets(0, nullptr, nullptr);
         flash(exposure);
@@ -321,13 +490,19 @@ void Renderer::close(float exposure, Finish finish, float glow) {
     c.bmax[0] = width();
     c.bmax[1] = height();
     c.bmax[2] = w_ != screenW_ || h_ != screenH_ ? 1.f : 0.f;
+    c.bmax[3] = float(samples_);
     c.light[2] = exposure;
     c.light[3] = float(finish);
+    c.sun[2] = clarity;
+    c.sun[3] = gamma == 2.2f ? 1 : 2.2f / std::max(gamma, .1f);
+    // the corners are as far whatever the shape of the image
+    c.sun[1] = vignette * std::sqrt(2 / (1 + aspect() * aspect()));
+    c.sun[0] = c.sun[1] * aspect();
     D3D11_MAPPED_SUBRESOURCE map;
     if (FAILED(ctx_->Map(cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) return;
     std::memcpy(map.pData, &c, sizeof c);
     ctx_->Unmap(cb_.Get(), 0);
-    ctx_->OMSetRenderTargets(1, rtvJ_.GetAddressOf(), nullptr);
+    ctx_->OMSetRenderTargets(1, (sharpens ? rtvSoft_ : rtvJ_).GetAddressOf(), nullptr);
     const CD3D11_VIEWPORT vp(0.f, 0.f, screenWidth(), screenHeight());
     ctx_->RSSetViewports(1, &vp);
     ctx_->RSSetState(rs_.Get());
@@ -336,12 +511,21 @@ void Renderer::close(float exposure, Finish finish, float glow) {
     ctx_->IASetInputLayout(nullptr);
     ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ctx_->VSSetShader(vsF_.Get(), nullptr, 0);
-    ctx_->PSSetShader(psF_.Get(), nullptr, 0);
+    const bool many = samples_ > 1;
+    ctx_->PSSetShader((many ? psFMany_ : psF_).Get(), nullptr, 0);
     ctx_->PSSetConstantBuffers(0, 1, cb_.GetAddressOf());
-    ID3D11ShaderResourceView* l[2] = {srvI_.Get(), glow > 0 ? flash_[0][2].reads.Get() : nullptr};
+    ID3D11ShaderResourceView *l[2] = {many ? nullptr : srvI_.Get(), glow > 0 ? flash_[0][2].reads.Get() : nullptr}, *nothing = nullptr;
     ctx_->PSSetShaderResources(0, 2, l);
+    if (many) ctx_->PSSetShaderResources(2, 1, srvI_.GetAddressOf());
     ctx_->PSSetSamplers(0, 1, saC_.GetAddressOf());
     ctx_->Draw(3, 0);
+    if (many) ctx_->PSSetShaderResources(2, 1, &nothing);
+    if (sharpens) {
+        ctx_->OMSetRenderTargets(1, rtvJ_.GetAddressOf(), nullptr);
+        ctx_->PSSetShader(psSharpen_.Get(), nullptr, 0);
+        ctx_->PSSetShaderResources(0, 1, srvSoft_.GetAddressOf());
+        ctx_->Draw(3, 0);
+    }
     l[0] = l[1] = nullptr;
     ctx_->PSSetShaderResources(0, 2, l);
 }
@@ -351,6 +535,7 @@ void Renderer::wholeScreen(ID3D11PixelShader* ps, ID3D11RenderTargetView* target
     Constants c{};
     c.bmin[0] = 1 / float(w_);
     c.bmin[1] = 1 / float(h_);
+    c.bmax[3] = float(samples_);
     c.sun[0] = time;
     c.sun[1] = cover;
     c.light[2] = exposure;
@@ -361,7 +546,7 @@ void Renderer::wholeScreen(ID3D11PixelShader* ps, ID3D11RenderTargetView* target
     ctx_->Unmap(cb_.Get(), 0);
     ID3D11ShaderResourceView *nothing[2]{}, *l[2] = {a, b};
     ctx_->PSSetShaderResources(0, 2, nothing);
-    ID3D11RenderTargetView* targets[2] = {target, target == rtv_.Get() ? rtvNoHalo_.Get() : nullptr};
+    ID3D11RenderTargetView* targets[2] = {target, target == rtv_.Get() && samples_ == 1 ? rtvNoHalo_.Get() : nullptr};
     ctx_->OMSetRenderTargets(2, targets, nullptr);
     ctx_->RSSetState(rs_.Get());
     ctx_->OMSetDepthStencilState(dsF_.Get(), 0);
@@ -377,6 +562,15 @@ void Renderer::wholeScreen(ID3D11PixelShader* ps, ID3D11RenderTargetView* target
 }
 
 void Renderer::beginScreenColors(float exposure) {
+    if (samples_ > 1) {
+        // without memory for it, what comes next is drawn as everything else
+        if (!manyScreen()) return;
+        ctx_->CopyResource(manyCopy_.Get(), image_.Get());
+        ctx_->PSSetShaderResources(2, 1, srvManyCopy_.GetAddressOf());
+        wholeScreen(psToScreenMany_.Get(), rtvManyScreen_.Get(), nullptr, nullptr, exposure);
+        ctx_->OMSetRenderTargets(1, rtvManyScreen_.GetAddressOf(), dsv_.Get());
+        return;
+    }
     wholeScreen(psToScreen_.Get(), rtvScreen_.Get(), copyScene(), nullptr, exposure);
     ctx_->OMSetRenderTargets(1, rtvScreen_.GetAddressOf(), dsv_.Get());
 }
@@ -390,6 +584,20 @@ void Renderer::room(const Room& r, float exposure) {
 }
 
 void Renderer::endScreenColors(float exposure) {
+    if (samples_ > 1) {
+        if (!rtvManyScreen_) return;
+        ID3D11ShaderResourceView* nothing = nullptr;
+        ctx_->OMSetRenderTargets(0, nullptr, nullptr);  // what is still a target cannot be read
+        ctx_->PSSetShaderResources(2, 1, srvManyCopy_.GetAddressOf());
+        ctx_->PSSetShaderResources(5, 1, srvManyScreen_.GetAddressOf());
+        noHalo_ = true;
+        wholeScreen(psNoHaloMany_.Get(), rtvNoHalo_.Get(), nullptr, nullptr, exposure);
+        wholeScreen(psFromScreenMany_.Get(), rtv_.Get(), nullptr, nullptr, exposure);
+        ctx_->PSSetShaderResources(2, 1, &nothing);
+        ctx_->PSSetShaderResources(5, 1, &nothing);
+        ctx_->OMSetRenderTargets(1, rtv_.GetAddressOf(), dsv_.Get());
+        return;
+    }
     const float none[4]{};
     ctx_->ClearRenderTargetView(rtvNoHalo_.Get(), none);
     noHalo_ = true;
@@ -433,7 +641,12 @@ void Renderer::toWindow() {
     if (!srvShown_ || !rtvWindow_) return;
     ID3D11ShaderResourceView* nothing = nullptr;
     ctx_->OMSetRenderTargets(1, rtvWindow_.GetAddressOf(), nullptr);
-    const CD3D11_VIEWPORT vp(0.f, 0.f, windowWidth(), windowHeight());
+    const Picture p = picture();
+    if (keepsShape_) {
+        const float black[4]{0, 0, 0, 1};
+        ctx_->ClearRenderTargetView(rtvWindow_.Get(), black);
+    }
+    const CD3D11_VIEWPORT vp(p.x, p.y, p.w, p.h);
     ctx_->RSSetViewports(1, &vp);
     ctx_->RSSetState(rs_.Get());
     ctx_->OMSetDepthStencilState(dsF_.Get(), 0);
@@ -443,8 +656,10 @@ void Renderer::toWindow() {
     ctx_->VSSetShader(vsF_.Get(), nullptr, 0);
     ctx_->PSSetShader(psStretch_.Get(), nullptr, 0);
     Constants c{};
-    c.bmin[0] = 1 / windowWidth();
-    c.bmin[1] = 1 / windowHeight();
+    c.bmin[0] = 1 / p.w;
+    c.bmin[1] = 1 / p.h;
+    c.bmax[0] = p.x;
+    c.bmax[1] = p.y;
     D3D11_MAPPED_SUBRESOURCE map;
     if (FAILED(ctx_->Map(cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) return;
     std::memcpy(map.pData, &c, sizeof c);
@@ -459,6 +674,17 @@ void Renderer::toWindow() {
 bool Renderer::present(bool vsync) {
     toWindow();
     return !failed(sc_->Present(vsync ? 1 : 0, (!vsync && tearing_) ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
+}
+
+int Renderer::videoMemoryMb() const {
+    P<IDXGIDevice> device;
+    P<IDXGIAdapter> adapter;
+    P<IDXGIAdapter3> card;
+    DXGI_QUERY_VIDEO_MEMORY_INFO use{};
+    if (FAILED(dev_.As(&device)) || FAILED(device->GetAdapter(&adapter)) || FAILED(adapter.As(&card))
+        || FAILED(card->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &use)))
+        return 0;
+    return int(use.CurrentUsage >> 20);
 }
 
 bool Renderer::saveBmp(const std::wstring& file) {

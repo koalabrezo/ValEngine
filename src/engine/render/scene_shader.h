@@ -55,7 +55,7 @@ struct V {
     float3 w : W;
     float3 n : N;
     float2 uv : T;
-    float2 l : L;
+    centroid float2 l : L;  // with antialiasing, the middle of a pixel may be out of the triangle: there, the light of another one
     float4 color : C;
     nointerpolation uint id : I;
     float2 uv1 : T1;

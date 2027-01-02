@@ -4,11 +4,16 @@
 #include <imgui.h>
 #include <imgui_impl_win32.h>
 #include <windowsx.h>
+#include <algorithm>
+#include <cwchar>
 #include <utility>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
 UiState ui;
+
+static constexpr DWORD kFullStyle = WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX;
+static constexpr int kWindowWide = 1296, kWindowHigh = 759;  // 1280 x 720, with the edges
 
 // UI strings are UTF-8. Some native error messages still arrive in the system code page.
 std::wstring windowText(const std::string& text) {
@@ -30,8 +35,9 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;  // a key that was already held does not start a search
     if (ui.ready && m == WM_MOUSEMOVE && ui.renderer->isStretched()) {
         // from the window to the screen of the resolution in use
-        const Renderer& r = *ui.renderer;
-        l = MAKELPARAM(int(float(GET_X_LPARAM(l)) * r.screenWidth() / r.windowWidth()), int(float(GET_Y_LPARAM(l)) * r.screenHeight() / r.windowHeight()));
+        float x = float(GET_X_LPARAM(l)), y = float(GET_Y_LPARAM(l));
+        ui.renderer->toScreen(x, y);
+        l = MAKELPARAM(int(x), int(y));
     }
     if (ui.ready && (ui.menuOpen || ui.shopOpen || released) && ImGui_ImplWin32_WndProcHandler(h, m, w, l)) return 1;
     switch (m) {
@@ -122,10 +128,50 @@ HWND createWindow(HINSTANCE instance, bool full) {
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
-    const HWND made = full ? CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, 0, 0,
+    const HWND made = full ? CreateWindowExW(0, wc.lpszClassName, L"ValEngine", kFullStyle, 0, 0,
         GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, instance, nullptr)
-        : CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_OVERLAPPEDWINDOW, 80, 60, 1296, 759, nullptr, nullptr,
+        : CreateWindowExW(0, wc.lpszClassName, L"ValEngine", WS_OVERLAPPEDWINDOW, 80, 60, kWindowWide, kWindowHigh, nullptr, nullptr,
         instance, nullptr);
     if (made) DragAcceptFiles(made, TRUE);
     return made;
+}
+
+bool isFull(HWND window) { return (GetWindowLongPtrW(window, GWL_STYLE) & WS_CAPTION) != WS_CAPTION; }
+
+std::vector<Monitor> monitors() {
+    std::vector<Monitor> all;
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM to) -> BOOL {
+        MONITORINFOEXW i{};
+        i.cbSize = sizeof i;
+        if (!GetMonitorInfoW(m, &i)) return TRUE;
+        const wchar_t* number = std::wcspbrk(i.szDevice, L"0123456789");  // of a name such as DISPLAY2
+        reinterpret_cast<std::vector<Monitor>*>(to)->push_back({m, i.rcMonitor, number ? int(std::wcstol(number, nullptr, 10)) : 0,
+            (i.dwFlags & MONITORINFOF_PRIMARY) != 0});
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&all));
+    std::sort(all.begin(), all.end(), [](const Monitor& a, const Monitor& b) { return a.number < b.number; });
+    return all;
+}
+
+void setFull(HWND window, bool full, int monitor) {
+    HMONITOR on = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    if (monitor > 0) {
+        on = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+        for (const Monitor& m : monitors())
+            if (m.number == monitor) on = m.handle;
+    }
+    MONITORINFO at{sizeof at};
+    if (!GetMonitorInfoW(on, &at)) return;
+    RECT r = at.rcMonitor;
+    if (!full) {
+        const RECT& work = at.rcWork;
+        const LONG w = std::min<LONG>(kWindowWide, work.right - work.left), h = std::min<LONG>(kWindowHigh, work.bottom - work.top);
+        r.left = (work.left + work.right - w) / 2;
+        r.top = (work.top + work.bottom - h) / 2;
+        r.right = r.left + w;
+        r.bottom = r.top + h;
+    }
+    const LONG_PTR seen = GetWindowLongPtrW(window, GWL_STYLE) & WS_VISIBLE;
+    SetWindowLongPtrW(window, GWL_STYLE, LONG_PTR(full ? kFullStyle : WS_OVERLAPPEDWINDOW) | seen);
+    SetWindowPos(window, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }

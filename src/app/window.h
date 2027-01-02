@@ -29,5 +29,16 @@ extern UiState ui;
 
 std::wstring windowText(const std::string& text);
 
-// Borderless full screen on the main monitor, or a small window.
+// Borderless full screen on the main monitor, or a small window that can be resized.
 HWND createWindow(HINSTANCE instance, bool full);
+bool isFull(HWND window);
+
+struct Monitor {
+    HMONITOR handle;
+    RECT area;
+    int number;  // the one Windows gives it
+    bool isMain;
+};
+std::vector<Monitor> monitors();  // in the order of their numbers
+// From one to the other. monitor: the number of the one where it goes, or the main one when that is not connected; 0: where it is
+void setFull(HWND window, bool full, int monitor = 0);

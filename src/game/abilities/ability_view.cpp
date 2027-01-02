@@ -139,7 +139,7 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
     for (size_t i = 0; i < o->mat.size() && i < pt.size(); i++)
         if (!o->mat[i].mode && pt[i].exists) o->mat[i].mode = 3;
     smoothGradients(ts, pt);
-    o->tex = createTextures(d, ts);
+    o->tex = createTextures(d, ts, true);
     o->pin = Paints::create(d, pt, o->tex);
     pi_.init(d);
     for (Particles* p : {&world_, &mine_, &held_}) p->init(d);
