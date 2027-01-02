@@ -120,6 +120,7 @@ public:
     bool noScopeDot = false;
     bool tracers = true;  // what the bullets leave in the air
     float crosshairOpacity() const { return recoil_.crosshairOpacity(); }
+    void drawStrayShot(Renderer& v, const Camera& cam, const struct StrayShot& shot, unsigned rgba);
     void draw(Renderer& v, const Camera& cam, const Light& light, const Vec3& air, float sunVisible, const Vec3& sun);
 
     // The weapon by itself in front of a camera that looks along x: nobody holds it, and it does nothing but its idle.
@@ -149,7 +150,7 @@ public:
     // Called on every shot with all its bullets. The receiver marks those that hit someone. false: fragments of the same shot.
     std::function<void(std::vector<Bullet>&, const Damage&, bool isNew)> onShoot;
     // Called on every shot with its firing and movement error, in degrees, as the Shooting Error graph shows them.
-    std::function<void(float firing, float movement)> onShotError;
+    std::function<void(float firing, float movement, const Vec3& aim, bool firstOfBurst)> onShotError;  // aim: without spread
     // The faces each bullet crossed before stopping or hitting someone; when connected, the simple mark is not used.
     std::function<void(const Bullet&, const Touch&)> onImpact;
     // How the weapon in hand goes through walls; without it the first one stops the bullet.
@@ -528,6 +529,8 @@ private:
     Painter pi_;
     P<ID3D11VertexShader> vsM_;
     P<ID3D11PixelShader> psM_;
+    P<ID3D11VertexShader> vsStray_;
+    P<ID3D11PixelShader> psStray_;
     P<ID3D11DepthStencilState> dsM_;
     P<ID3D11BlendState> bl_;
     P<ID3D11VertexShader> vsC_;

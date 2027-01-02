@@ -16,6 +16,7 @@ void App::testSettings() {
     if (!test.left.empty()) settings.leftHanded = test.left[0] == '1' ? 1.f : 0.f;
     if (!test.tracers.empty()) settings.tracers = test.tracers[0] == '1' ? 1.f : 0.f;
     if (test.shootingError) settings.shootingError = float(test.shootingError);
+    if (test.strayShot) settings.strayShot = 1;
     char variant[8]{};
     size_t n = 0;
     getenv_s(&n, variant, "VAL_VARIANT");

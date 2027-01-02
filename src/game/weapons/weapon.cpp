@@ -148,6 +148,8 @@ bool Weapon::init(Renderer& v, std::string& error) try {
     };
     vs("vsM", vsM_);
     ps("psM", psM_);
+    vs("vsStray", vsStray_);
+    ps("psStray", psStray_);
     vs("vsC", vsC_);
     ps("psC", psC_);
     CD3D11_DEPTH_STENCIL_DESC zd(D3D11_DEFAULT);

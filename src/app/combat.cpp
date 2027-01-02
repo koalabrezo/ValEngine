@@ -43,6 +43,7 @@ void App::restartBots() {
     modEvent("on_restart");
     chatMatch();
     shotErrors.clear();
+    strayShot.clear();
     life = kFullLife;
     deaths = 0;
     matchTime = 0;
@@ -102,6 +103,7 @@ void App::backToStart() {
     mods.rules[RuleOwnMovement] = 0;  // who moved the player only knows in the next frame
     dropDefuse(false);
     shotErrors.clear();
+    strayShot.clear();
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
     pitch = 0;
@@ -138,7 +140,11 @@ void App::connectCombat() {
     };
     connectMods();
     weapon.onShoot = [this](std::vector<Bullet>& bullets, const Damage& damage, bool isNew) { playerShot(bullets, damage, isNew); };
-    weapon.onShotError = [this](float firing, float movement) { shotErrors.add(firing, movement); };
+    weapon.onShotError = [this](float firing, float movement, const Vec3& aim, bool firstOfBurst) {
+        shotErrors.add(firing, movement);
+        if (settings.strayShot > 0 && !rhythm) strayShot.fired(movement, aim, firstOfBurst);
+        else strayShot.clear();
+    };
     knife.onKill = weapon.onKill;
     weapon.onSpeak = knife.onSpeak = [this](std::shared_ptr<SoundEvent> line, int priority) { narrator.speak(sound, std::move(line), priority, priority >= 3); };
     knife.onSwing = [this](const KnifeSwing& swing, int which) { knifeSwing(swing, which); };
@@ -185,6 +191,10 @@ void App::tellShot(const std::vector<Bullet>& bullets) {
     const Bullet& b = bullets[0];
     const bool wall = !b.path.touches.empty() && (!b.didHit || b.path.touches[0].dist < b.hitAt), landed = wall || b.didHit;
     const Vec3 at = b.from + b.dir * (wall ? b.path.touches[0].dist : b.didHit ? b.hitAt : b.path.until);
+    if (!mods.extra) {
+        if (landed) strayShot.landed(b.from, at, wall ? b.path.touches[0].n : Vec3{});
+        else strayShot.missed();
+    }
     ModScript::Fields f{{"x", double(at.x)}, {"y", double(at.y)}, {"z", double(at.z)}, {"dx", double(b.dir.x)}, {"dy", double(b.dir.y)}, {"dz", double(b.dir.z)}, {"landed", landed},
         {"weapon", mods.cause}, {"extra", mods.extra}};
     if (wall) {

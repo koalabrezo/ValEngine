@@ -402,6 +402,7 @@ WeaponButtons App::handsButtons(bool fire) const {
 
 void App::updateWeapons() {
     shotErrors.advance(dt);
+    strayShot.advance(dt);
     changeHand();
     const World& world = level.world();
     const bool fire = !(drill && drill->holds()) && (test.on ? testFires() : !ui.shopOpen && valid[ActFire]);

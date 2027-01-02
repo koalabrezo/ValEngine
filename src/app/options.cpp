@@ -93,6 +93,7 @@ namespace {
         t.dieAt = number("VAL_DIE");
         t.noEffects = isOn("VAL_NOFX");
         t.shootingError = int(number("VAL_SHOOTING_ERROR"));
+        t.strayShot = isOn("VAL_STRAY_SHOT");
         t.download = isOn("VAL_DOWNLOAD");
         t.bloom = float(number("VAL_BLOOM", -1));
         std::istringstream then(env("VAL_THEN"));

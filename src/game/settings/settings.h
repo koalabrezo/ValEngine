@@ -27,6 +27,8 @@ struct Settings {
     float showChat = 1;  // off: no message comes up; its key still opens the chat, also without the HUD
     float showInfo = 1, volume = 0.5f;
     float shootingError = 0;  // firing and movement error of recent shots: 0 off, 1 text, 2 graph, 3 both
+    float strayShot = 0;  // mark the first shot of a burst fired on the move
+    unsigned strayShotColor = 0x166FFDFF;  // RRGGBBAA
     float effectsVolume = 1, speechVolume = 1;  // on top of volume, as in the game: what speaks, and everything else of the match and of the menus
     float hrtf = 0, speakers = 0;  // hrtf: the steps of the bots around the head, for headphones; speakers: 0 stereo, 1 mono
     bool mono() const { return speakers >= 1; }

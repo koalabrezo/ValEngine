@@ -75,6 +75,34 @@ VM vsM(uint v : SV_VertexID, uint i : SV_InstanceID) {
     return o;
 }
 
+// mark: center/radius, normal/opacity, streak direction/length, linear color.
+VM vsStray(uint v : SV_VertexID) {
+    float3 n = mark[1].xyz;
+    float3 a = mark[2].w > 0 ? mark[2].xyz : normalize(cross(n, abs(n.z) < .9 ? float3(0,0,1) : float3(1,0,0)));
+    float2 c = float2(v == 1 || v == 2 || v == 4, v == 2 || v == 4 || v == 5);
+    VM o;
+    o.q = c * float2(2 + mark[2].w, 2) - 1;
+    float3 offset = (a * o.q.x + cross(n, a) * o.q.y) * mark[0].w;
+    o.p = mul(vp, float4(mark[0].xyz + offset + n * (light.x > 0 ? .6 : 3), 1));
+    return o;
+}
+
+float4 psStray(VM i) : SV_Target {
+    // Keep the mark off the empty space at the edge of a wall.
+    float z = tColor.Load(int3(i.p.xy, 0)).r;
+    if (light.x > 0 && abs(5 / max(z, 1e-7) - 5 / i.p.z) > 8) discard;
+    float2 q = i.q;
+    float r = length(q), a = atan2(q.y, q.x);
+    float d = r * (1 + .32 * sin(7*a + 1) * sin(4*a - .6));
+    float core = 1 - smoothstep(.055, .19, d);
+    float glow = exp(-4.2*r*r), hot = exp(-16*d*d);
+    float along = saturate(q.x / max(.001, mark[2].w));
+    float tail = q.x > 0 ? (1 - along*along) * exp(-q.y*q.y * (42 + 90*along)) : 0;
+    float3 halo = mark[3].rgb;
+    float3 flash = lerp(halo, 1.7 * halo / (.22 + .78 * halo), saturate(hot + .88*tail));
+    return float4(lerp(flash, float3(1.6,2,2.4), core), saturate(.70*glow + .62*hot + .91*tail) * mark[1].w);
+}
+
 struct VC {
     float4 p : SV_Position;
     float2 q : T;

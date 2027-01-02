@@ -1,8 +1,10 @@
 #include "game/settings/settings.h"
 #include "engine/core/safe_file.h"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 
 // start of the key lines: key.jump=32 0
@@ -51,6 +53,7 @@ template <class F> static void fields(Settings& a, F f) {
     f("show_chat", a.showChat, 0.f, 1.f);
     f("show_info", a.showInfo, 0.f, 1.f);
     f("shooting_error", a.shootingError, 0.f, 3.f);
+    f("stray_shot", a.strayShot, 0.f, 1.f);
     f("bots_weapon", a.botsGun, -1.f, 19.f);
     f("bots_rank", a.botsRank, 0.f, 8.f);
     f("deathmatch_goal", a.deathmatchGoal, 5.f, 100.f);
@@ -80,6 +83,14 @@ bool loadSettings(Settings& a, const std::filesystem::path& file) {
             // The earlier preview used 2 for an explicit choice of Simplified Chinese.
             const auto value = line.substr(p + 1);
             a.language = value == "2" ? Language::Chinese : languageFor(value);
+            continue;
+        }
+        if (name == "stray_shot_color") {
+            unsigned rgba;
+            const auto value = line.substr(p + 1);
+            const char* end = value.data() + value.size();
+            if (value.size() == 8 && std::from_chars(value.data(), end, rgba, 16).ptr == end)
+                a.strayShotColor = rgba;
             continue;
         }
         if (name == "crosshair") {
@@ -129,6 +140,7 @@ std::string settingsText(const Settings& a) {
     out << "language=" << localeInfo(a.language).code << '\n';
     Settings copy = a;
     fields(copy, [&](const char* n, float& v, float, float) { out << n << '=' << v << '\n'; });
+    out << "stray_shot_color=" << std::hex << std::setw(8) << std::setfill('0') << a.strayShotColor << std::dec << '\n';
     for (size_t i = 0; i < kActionCount; i++)
         out << kKeyPrefix << kActionInfos[i].lookupKey << '=' << a.keys.t[i][0] << ' ' << a.keys.t[i][1] << '\n';
     for (const Crosshair& c : a.crosshairs) out << "crosshair=" << c.name << '\t' << writeCode(c) << '\n';

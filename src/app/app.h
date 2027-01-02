@@ -41,6 +41,7 @@
 #include "game/ui/countdown.h"
 #include "game/ui/kill_banner.h"
 #include "game/ui/shooting_error.h"
+#include "game/ui/stray_shot.h"
 #include "game/weapons/impacts.h"
 #include "game/weapons/skins.h"
 #include "game/weapons/weapon.h"
@@ -499,6 +500,7 @@ private:
     int drillStreak = 0;  // the last one seen
     Weapon weapon;
     ShootingErrorGraph shotErrors;  // the recent shots of the Shooting Error graph
+    StrayShotMark strayShot;
     bool showsShotText() const { return !rhythm && (settings.shootingError == 1 || settings.shootingError == 3); }
     std::string weaponError;
     HitSounds hitSounds;
