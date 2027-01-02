@@ -224,7 +224,7 @@ void App::modKeys() {
             for (const ModOption& o : s.file.options)
                 if (o.kind == ModOption::Key) {
                     const int key = int(m.choices.value(s.file, o));
-                    s.press(o.id, key > 0 && pressed[size_t(key)]);
+                    s.press(o.id, key > 0 && pressed[size_t(key)] && !chatOpen && !typed[size_t(key)]);
                 }
             s.update(dt);
             m.grabs |= s.grabs;
