@@ -331,11 +331,7 @@ void App::beginInterface() {
 bool App::frame() {
     limiter.waitFor(ui.menuOpen ? settings.menuFps : settings.gameFps);
     frameStart = now();
-    MSG m;
-    while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-        TranslateMessage(&m);
-        DispatchMessageW(&m);
-    }
+    readMessages();
     if (test.on) {
         ui.menuOpen = test.menu;
         ui.shopOpen = test.shop;

@@ -20,6 +20,33 @@ std::wstring windowText(const std::string& text) {
     return result;
 }
 
+static void addMovement(const RAWINPUT& ri) {
+    if (ri.header.dwType != RIM_TYPEMOUSE || (ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) return;
+    ui.mouseX += ri.data.mouse.lLastX;
+    ui.mouseY += ri.data.mouse.lLastY;
+}
+
+void readMessages() {
+    // the movement of the mouse, all of it at once: some report it thousands of times a second
+    using QWORD = unsigned __int64;  // NEXTRAWINPUTBLOCK asks for it
+    alignas(8) static BYTE block[16 * 1024];
+    while (true) {
+        UINT size = sizeof block;
+        const UINT n = GetRawInputBuffer(reinterpret_cast<RAWINPUT*>(block), &size, sizeof(RAWINPUTHEADER));
+        if (!n || n == UINT(-1)) break;
+        const RAWINPUT* ri = reinterpret_cast<const RAWINPUT*>(block);
+        for (UINT i = 0; i < n; i++, ri = NEXTRAWINPUTBLOCK(ri)) addMovement(*ri);
+    }
+    // The rest, until the mouse reports again: one that does it thousands of times a second always has another message, and the frame would
+    // wait for it to stop.
+    MSG m;
+    while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&m);
+        DispatchMessageW(&m);
+        if (m.message == WM_INPUT) break;
+    }
+}
+
 static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     // Releasing a key or button always goes to the interface: if the window closed before that (Esc, click on the weapon), it
     // thought the key was still down and the search erased or swallowed what was typed.
@@ -38,11 +65,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             {
                 RAWINPUT ri;
                 UINT n = sizeof ri;
-                if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &ri, &n, sizeof(RAWINPUTHEADER)) != UINT(-1)
-                    && ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
-                    ui.mouseX += ri.data.mouse.lLastX;
-                    ui.mouseY += ri.data.mouse.lLastY;
-                }
+                if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &ri, &n, sizeof(RAWINPUTHEADER)) != UINT(-1)) addMovement(ri);
                 break;
             }
         case WM_KEYDOWN:

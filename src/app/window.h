@@ -21,5 +21,8 @@ extern UiState ui;
 
 std::wstring windowText(const std::string& text);
 
+// Everything Windows has for the window since the last time, with the movement of the mouse.
+void readMessages();
+
 // Borderless full screen on the main monitor, or a small window.
 HWND createWindow(HINSTANCE instance, bool full);
