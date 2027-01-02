@@ -25,7 +25,7 @@ struct Keys {
     std::array<std::array<int, 2>, kActionCount> t;
     Keys() { standard(); }
     void standard();
-    void bind(int action, int place, int key);  // a key does a single action: it leaves where it was
+    void bind(int action, int place, int key);  // actions may share a key; each action uses it once
 };
 
 std::string keyName(int key);

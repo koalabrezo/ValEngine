@@ -55,6 +55,7 @@ void App::keyRow(Action a) {
 
 void App::controlsPage() {
     kit.sideText("Click a box and press a key or mouse button, or scroll. Press Backspace while binding to clear the box.");
+    kit.sideText("The same key can be assigned to multiple actions.");
     const auto& menu = settings.keys.t[ActMenu];
     if (!menu[0] && !menu[1]) kit.sideText("Shift + Escape opens the menu while it has no binding.");
     if (ui.captureAction >= 0 && kit.side("CANCEL BIND")) {

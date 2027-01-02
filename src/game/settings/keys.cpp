@@ -16,11 +16,11 @@ const std::array<ActionInfo, kActionCount> kActionInfos{{{"forward", "Forward", 
 void Keys::standard() { for (size_t i = 0; i < t.size(); i++) t[i] = {kActionInfos[i].standard, 0}; }
 
 void Keys::bind(int action, int place, int key) {
+    auto& slots = t[size_t(action)];
     if (key)
-        for (auto& a : t)
-            for (int& k : a)
-                if (k == key) k = 0;
-    t[size_t(action)][size_t(place)] = key;
+        for (int& k : slots)
+            if (k == key) k = 0;
+    slots[size_t(place)] = key;
 }
 
 std::string keyName(int k) {

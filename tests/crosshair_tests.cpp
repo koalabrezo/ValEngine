@@ -65,7 +65,15 @@ int main() {
     q.bind(ActJump, 1, kWheelDown);
     verifies("two slots", q.t[ActJump][0] == ' ' && q.t[ActJump][1] == kWheelDown);
     q.bind(ActCrouch, 1, ' ');
-    verifies("repeated key leaves the other action", q.t[ActJump][0] == 0 && q.t[ActCrouch][1] == ' ');
+    verifies("one key may trigger multiple actions", q.t[ActJump][0] == ' ' && q.t[ActCrouch][1] == ' ');
+    q.bind(ActNextWeapon, 1, kWheelDown);
+    verifies("mouse wheel can be shared", q.t[ActJump][1] == kWheelDown && q.t[ActNextWeapon][1] == kWheelDown
+        && q.t[ActPreviousWeapon][0] == kWheelDown);
+    q.bind(ActCrouch, 0, ' ');
+    verifies("duplicate slots move within the same action", q.t[ActCrouch][0] == ' ' && q.t[ActCrouch][1] == 0);
+    q.bind(ActCrouch, 0, 0);
+    verifies("clearing one action preserves the other", q.t[ActCrouch][0] == 0 && q.t[ActJump][0] == ' ');
+    q.bind(ActCrouch, 1, ' ');
     Toggle a;
     verifies("toggle", a.step(true, true) && a.step(true, true) && a.step(false, true) && !a.step(true, true)
         && !a.step(false, true));
