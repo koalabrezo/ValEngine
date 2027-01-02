@@ -1,5 +1,6 @@
 #include "game/abilities/jett.h"
 #include "game/abilities/neon.h"
+#include "game/abilities/wall_mesh.h"
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -754,6 +755,43 @@ static void fastLaneSeen() {
     verifies("facing out of it", hit->way.x, -1.01f, -.99f);
 }
 
+// The wall made while playing for the materials of the game: what each vertex gives them, and where the borders go.
+static void wallMesh() {
+    const WallShape shape{675, 325, 75, 2};  // WallMesh_Left of GameObject_Sprinter_4_Tunnel
+    const WallMesh m = buildWall({{0, 0, 0}, {125, 0, 0}, {250, 0, 10}}, shape);
+    // columns at 0, 62.5, 75, 125, 175, 187.5 and 250; rows on the floor, at 675 - 325 and at the top
+    verifies("a column at each piece and at each border (vertices)", float(m.v.size()), 21, 21);
+    verifies("its length along the floor (uu)", m.length, 249.9f, 250.1f);
+    verifies("the inside: 75 from each end, up to 350 (triangles)", float(m.inner.size() / 3), 4, 4);
+    verifies("the border: the rest (triangles)", float(m.rim.size() / 3), 20, 20);
+    if (m.v.size() != 21) return;
+    const WallVertex& top = m.v[5 * 3 + 2];  // the column at 187.5, at the top
+    verifies("uv1.x: distance along, for the opening (uu)", top.uv[1][0], 187.4f, 187.6f);
+    verifies("uv1.y: height over the floor, for the rise (uu)", top.uv[1][1], 675, 675);
+    verifies("uv2.x: distance to the nearer end, for the fade (uu)", top.uv[2][0], 62.4f, 62.6f);
+    verifies("uv0.y: 0 at the top", top.uv[0][1], 0, 0);
+    verifies("uv0.y: 1 on the floor", m.v[5 * 3].uv[0][1], 1, 1);
+    verifies("uv0.x: the points of the line it is between", top.uv[0][0], 1.499f, 1.501f);
+    verifies("the floor it stands on, between two points (uu)", m.v[5 * 3].pos.z, 4.99f, 5.01f);
+    verifies("and its top as high over it (uu)", top.pos.z, 679.99f, 680.01f);
+    verifies("its normal across the line, level", std::fabs(top.normal.y) + std::fabs(top.normal.x) * 10 + std::fabs(top.normal.z) * 10, .99f, 1.01f);
+    verifies("its tangent along it", top.tangent.x, .99f, 1.01f);
+    for (const uint32_t i : m.inner)
+        if (m.v[i].pos.z > 355 || m.v[i].uv[2][0] < 74.9f) {
+            verifies("nothing of the inside in a border", 1, 0, 0);
+            break;
+        }
+    // turning: each piece faces its own way, and a foot the two that meet there
+    const WallMesh turn = buildWall({{0, 0, 0}, {100, 0, 0}, {100, 100, 0}}, {675, 325, 75, 1});
+    float middle = 0;
+    for (const WallVertex& v : turn.v)
+        if (std::fabs(v.uv[1][0] - 100) < .01f) middle = v.tangent.x;
+    verifies("at the corner, halfway between its two pieces", middle, .70f, .72f);
+    verifies("nothing from a single point", float(buildWall({{0, 0, 0}}, shape).v.size()), 0, 0);
+    verifies("nor from a line without length", float(buildWall({{5, 5, 0}, {5, 5, 20}}, shape).v.size()), 0, 0);
+    verifies("a line shorter than both ends is all border", float(buildWall({{0, 0, 0}, {100, 0, 0}}, shape).inner.size()), 0, 0);
+}
+
 static void relayBolt() {
     // in the open it flies too far to hit a second time: a wall ahead
     NeonMatch m{{kFloor, {{1500, -3000, 0}, {1600, 3000, 3000}}}};
@@ -989,6 +1027,7 @@ int main() {
     slide();
     fastLane();
     fastLaneSeen();
+    wallMesh();
     relayBolt();
     overdrive();
     neonPairs();

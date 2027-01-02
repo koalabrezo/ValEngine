@@ -1,8 +1,11 @@
 #include "game/abilities/ability_view.h"
+#include "game/abilities/wall_mesh.h"
 #include "game/weapons/clip_pose.h"
 #include "game/weapons/weapon_internal.h"
 #include <cstring>
+#include <cmath>
 #include <map>
+#include <numeric>
 #include <set>
 #include <sstream>
 #include <tuple>
@@ -67,6 +70,18 @@ struct AbilityView::Data {
     std::vector<std::vector<Shape>> shapes;
     std::vector<std::pair<std::vector<std::string>, Line>> lines;  // with the events that bring them
     std::set<std::string> ended;  // the events whose effects another one turns off
+    // Walls made while playing (AbilityWall): their shape and, for the material of the inside and for the one of the border, where in
+    // its numbers goes each thing the rules change (see the extractor): index, times and plus.
+    struct Dial {
+        std::string role;
+        std::vector<std::array<float, 3>> at;
+    };
+    struct WallLook {
+        WallShape shape;
+        int inner = -1, rim = -1;
+        std::vector<Dial> dials[2];
+    };
+    std::map<std::string, WallLook> walls;
 };
 
 bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::string& error) try {
@@ -131,6 +146,32 @@ bool AbilityView::init(Renderer& v, const std::filesystem::path& file, std::stri
             s.louder = l.one<float>();
         }
     }
+    for (size_t left = l.count(24); left > 0; left--) {
+        Data::WallLook& w = o->walls[l.text()];
+        w.shape.high = l.one<float>();
+        w.shape.topBand = l.one<float>();
+        w.shape.endBand = l.one<float>();
+        w.shape.pieces = l.one<int>();
+        if (!(w.shape.high > 0 && w.shape.high < 100000) || !(w.shape.topBand >= 0) || !(w.shape.endBand >= 0) || w.shape.pieces < 1
+            || w.shape.pieces > 16)
+            throw std::runtime_error("bad wall of an ability");
+        for (int k = 0; k < 2; k++) {
+            const int m = l.one<int>();
+            if (m < 0 || size_t(m) >= o->mat.size()) throw std::runtime_error("bad material of a wall");
+            (k ? w.rim : w.inner) = m;
+            for (size_t n = l.count(8); n > 0; n--) {
+                Data::Dial& d = w.dials[k].emplace_back();
+                d.role = l.text();
+                for (size_t q = l.count(12); q > 0; q--) {
+                    std::array<float, 3> a;
+                    l.copy(a.data(), 12);
+                    if (!(a[0] >= 0 && a[0] < 65536) || !std::isfinite(a[1]) || !std::isfinite(a[2]))
+                        throw std::runtime_error("bad number of a wall");
+                    d.at.push_back(a);
+                }
+            }
+        }
+    }
     for (const auto& [name, e] : o->events) o->ended.insert(e.ends.begin(), e.ends.end());
     for (const auto& [name, e] : o->events)
         for (const auto* list : {&e.stops, &e.starts})
@@ -160,6 +201,7 @@ void AbilityView::forget() {
     now_ = next_ = nullptr;
     flights_.clear();
     sounding_.clear();
+    walls_.clear();
     data_.reset();
 }
 
@@ -186,6 +228,7 @@ void AbilityView::quiet(Sound* sound) {
     now_ = next_ = nullptr;
     flights_.clear();
     sounding_.clear();
+    walls_.clear();
 }
 
 // A name that begins with "!" is taken away at once, with what it had already left in the air.
@@ -336,14 +379,93 @@ void AbilityView::drawFlights(ID3D11DeviceContext* x, bool translucent) {
     }
 }
 
-void AbilityView::drawSolid(Renderer& v, const Frame& f) {
+void AbilityView::drawSolid(Renderer& v, const Frame& f, const AbilityKit& kit) {
     if (!data_) return;
     for (Flight& n : flights_) n.t += n.launched ? f.dt : 0;
     std::erase_if(flights_, [](const Flight& n) { return n.t > (n.sticks ? kStays : kTrip); });
-    if (flights_.empty()) return;
+    if (kit.walls.empty()) walls_.clear();
+    if (flights_.empty() && kit.walls.empty()) return;
     frame(v, f, f.cam, 0);
     pi_.originals.mark = 0;
     drawFlights(v.ctx(), false);
+    drawWalls(v, kit);
+}
+
+// Each wall with its mesh, made once, and the numbers of its materials as the rules give them now. Both materials are opaque or
+// masked: they are drawn with what is solid.
+void AbilityView::drawWalls(Renderer& v, const AbilityKit& kit) {
+    for (auto& [key, w] : walls_) w.seen = false;
+    ID3D11DeviceContext* x = v.ctx();
+    BoneMatrices one{};
+    one[0] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};  // the mesh is already in the world
+    const auto upload = [&](Paint& p, const std::vector<float>& now) {
+        if (!p.living) {
+            const CD3D11_BUFFER_DESC d(UINT(now.size() * 4), D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
+            if (FAILED(v.dev()->CreateBuffer(&d, nullptr, &p.living))) return;
+        }
+        D3D11_MAPPED_SUBRESOURCE r;
+        if (FAILED(x->Map(p.living.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &r))) return;
+        std::memcpy(r.pData, now.data(), now.size() * 4);
+        x->Unmap(p.living.Get(), 0);
+        p.alive = true;
+    };
+    for (const AbilityWall& a : kit.walls) {
+        const auto found = data_->walls.find(a.look);
+        if (found == data_->walls.end()) continue;
+        const Data::WallLook& look = found->second;
+        const auto [at, fresh] = walls_.try_emplace({a.id, a.part});
+        Standing& s = at->second;
+        s.seen = true;
+        if (fresh) {
+            const WallMesh m = buildWall(a.feet, look.shape);
+            std::vector<MeshVertex> vs;
+            for (const WallVertex& w : m.v) {
+                MeshVertex& q = vs.emplace_back();
+                q.pos = w.pos;
+                q.normal = w.normal;
+                q.tangent = w.tangent;
+                std::copy(&w.uv[0][0], &w.uv[0][0] + 8, &q.uv[0][0]);
+            }
+            std::vector<uint32_t> all = m.inner;
+            all.insert(all.end(), m.rim.begin(), m.rim.end());
+            try {
+                s.model = bonelessModel(v.dev(), vs, all, {{look.inner, 0, int(m.inner.size())}, {look.rim, int(m.inner.size()), int(m.rim.size())}});
+            } catch (const std::exception&) {
+                s.model = {};
+            }
+        }
+        if (s.model.sections.empty()) continue;
+        // the clock of the materials is the one of the camera block (paintTime): SpawnTime goes back as far as the wall is old
+        const auto value = [&](const std::string& role, float& out) {
+            if (role == "open") out = paintTime() - a.since;
+            else if (role == "way.x") out = a.way.x;
+            else if (role == "way.y") out = a.way.y;
+            else if (role == "way.z") out = a.way.z;
+            else if (role == "tell" && a.tells) out = a.tell;
+            else if (role == "dissolve" && a.ending) out = a.dissolve;
+            else return false;
+            return true;
+        };
+        for (int k = 0; k < 2; k++) {
+            const int m = k ? look.rim : look.inner;
+            if (size_t(m) >= data_->pin.size() || !data_->pin[size_t(m)].exists) continue;
+            Paint& p = data_->pin[size_t(m)];
+            std::vector<float> now = p.normal;
+            for (const Data::Dial& d : look.dials[k])
+                if (float x0 = 0; value(d.role, x0))
+                    for (const auto& [index, times, plus] : d.at)
+                        if (size_t(index) < now.size()) now[size_t(index)] = plus + times * x0;
+            upload(p, now);
+        }
+        std::vector<int> ending;
+        if (a.ending) {
+            ending.resize(data_->mat.size());
+            std::iota(ending.begin(), ending.end(), 0);
+            ending[size_t(look.inner)] = look.rim;
+        }
+        pi_.draw(x, s.model, one, data_->mat, data_->tex, data_->pin, one[0], false, a.ending ? &ending : nullptr);
+    }
+    std::erase_if(walls_, [](const auto& w) { return !w.second.seen; });
 }
 
 void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const Vec3& feet) {

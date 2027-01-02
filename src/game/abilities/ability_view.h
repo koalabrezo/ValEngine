@@ -7,11 +7,12 @@
 #include "game/spike/spike_view.h"
 #include "game/weapons/look_spring.h"
 #include <filesystem>
+#include <map>
 #include <memory>
 
 class AbilityView {
 public:
-    static constexpr const char* kVersion = "TRJ4";
+    static constexpr const char* kVersion = "TRJ5";
     using Ear = SpikeView::Ear;
     using Frame = SpikeView::Frame;
     bool init(Renderer& v, const std::filesystem::path& file, std::string& error);
@@ -34,7 +35,8 @@ public:
     };
     std::vector<Line> said;  // whoever reads them empties the list
 
-    void drawSolid(Renderer& v, const Frame& f);  // what flies in the world: first, before the glass of the map
+    // what flies in the world and its walls: first, before the glass of the map
+    void drawSolid(Renderer& v, const Frame& f, const AbilityKit& kit);
     void draw(Renderer& v, const Frame& f, const AbilityKit& kit, const Vec3& feet);  // the rest of what is in the world
     // pace: the share of the speed of how the player moves; walks: slowly or crouched
     void drawHands(Renderer& v, const Frame& f, const Hands& hands, const AbilityKit& kit, float pace, bool walks, bool onGround);
@@ -50,6 +52,7 @@ private:
     void turnOff(const std::string& name, int id);
     void frame(Renderer& v, const Frame& f, const Camera& lens, float fov);
     void drawFlights(ID3D11DeviceContext* x, bool translucent);
+    void drawWalls(Renderer& v, const AbilityKit& kit);
     bool fog(Renderer& v, const Frame& f, const AbilityKit& kit);
     std::shared_ptr<Data> data_;
     Painter pi_;
@@ -82,4 +85,6 @@ private:
     std::vector<Flight> flights_;
     struct Sounding { int sound, id; Vec3 at; };
     std::vector<Sounding> sounding_;  // what goes on in the world
+    struct Standing { Model model; bool seen = false; };
+    std::map<std::pair<int, int>, Standing> walls_;  // the mesh of each wall, by its id and part
 };

@@ -65,7 +65,7 @@ void App::renderWorld(bool advance) {
     points.draw(view, light, reflection, advance ? dt : 0.f);
     const SpikeView::Frame spikeFrame{view, light, air, sunVisible, sun, reflection, advance ? dt : 0.f};
     spikeView.drawSolid(renderer, spikeFrame);
-    if (usesAbilities()) abilityView.drawSolid(renderer, spikeFrame);
+    if (usesAbilities()) abilityView.drawSolid(renderer, spikeFrame, *abilities);
     // what one sees through goes over the solid things behind it
     if (level.hasMap) {
         scene.drawTranslucent(renderer);

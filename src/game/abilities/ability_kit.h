@@ -67,6 +67,20 @@ struct AbilityBlast {
     float dazes = 0;  // seconds that whoever is in it can neither aim nor shoot well
 };
 
+// A wall that is seen standing on the floor along a line, drawn with a wall of the file of the agent (AbilityView). The rules say
+// where it is and where its timeline is; the file says its shape and its materials.
+struct AbilityWall {
+    int id = 0, part = 0;  // of the thing it belongs to, and which of its walls
+    std::string look;      // its name in the file
+    std::vector<Vec3> feet;  // along the floor, in order
+    Vec3 way;  // where the line goes (level)
+    float since = 0;  // seconds since it began to open
+    bool tells = false;  // the warning that it is about to end has begun
+    float tell = 0;      // its value now
+    bool ending = false;  // it is going away: the whole of it takes the material of its border
+    float dissolve = 1;   // from 1, whole, to 0, gone
+};
+
 // How the weapon comes back to the hands (EEquipSpeed).
 enum class WeaponDraw { Normal, Quick, Instant };
 
@@ -108,6 +122,7 @@ public:
     std::vector<AbilityShot> shots;    // the same
     std::vector<AbilityBlast> blasts;  // the same
     std::vector<World::Screen> screens;  // what hides now as a wall does
+    std::vector<AbilityWall> walls;  // what is seen now as a wall
 };
 
 std::unique_ptr<AbilityKit> kitOf(const std::string& agent);  // by the name of its file; null: none yet

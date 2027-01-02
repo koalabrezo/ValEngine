@@ -1,6 +1,6 @@
 // What is seen and heard of the abilities of an agent. Goes only to the local data folder.
 sealed partial class Weapon {
-    // "TRJ4"; textures; materials; paints; bones of the arms and of what the ability holds in front of them (names,
+    // "TRJ5"; textures; materials; paints; bones of the arms and of what the ability holds in front of them (names,
     // parents and pose); how many things it holds, each one on the bone "Knife" and its number, and their model; for the hands while they hold something (the first word
     // of the name of its clips), the two springs the camera pulls (strength and damping) and the two sets of poses they blend (change per
     // second and degrees); clips: name,
@@ -9,7 +9,9 @@ sealed partial class Weapon {
     // with the action of the event they start with; sounds, each one with the seconds it takes to go, and each voice with how much its
     // volume varies, its volume by distance, the seconds it takes to come in, the cents it bends and its volume while the player looks
     // straight ahead and while turning; what the agent says: the events that bring it, its priority, the seconds before it and the
-    // seconds it may wait for its turn, its sound and how much the volume of each voice varies.
+    // seconds it may wait for its turn, its sound and how much the volume of each voice varies; walls made while playing (AbilityWall):
+    // name, height, top and end borders, pieces between two points, and for the material of the inside and then of the border, its
+    // number and what the rules change in it: role, and each number it moves, with how (index, times, plus).
     // An effect in the world has "@" and a number after the name, so that two of the same can end apart.
     const int InWorld = 4;
     sealed record AbilityClip(string Name, string Arms, string? Held = null, float Enters = 0, float Leaves = 0, float Rate = 1, bool Repeats = false);
@@ -22,9 +24,13 @@ sealed partial class Weapon {
         float Yaw = 0, float[]? Sizes = null);
     // from the EffectAbilityVOComponent of the ability, or from the voice component of the character
     sealed record AbilityLine(string Sound, string[] Events, int Priority, float Delay = 0, float Patience = 0);
+    // A wall that the game's code builds along a line (WallMesh): the actor with its numbers, its component, the material of its inside
+    // and of its border. Roles: the game's parameters that the rules change while it stands.
+    sealed record AbilityWall(string Name, string Actor, string Component, string Inner, string Rim, (string Role, string Parameter)[] Roles,
+        (string Parameter, string From)[] Fixed);
     // Held and Alone: null when nothing is held besides the arms
     sealed record AbilitySet(string? Held, string? Alone, int Many, AbilityClip[] Clips, AbilityEvent[] Events, AbilityEffect[] Effects, (string Name, string Equippable)[] Sways, string Tracer,
-        AbilityLine[] Lines);
+        AbilityLine[] Lines, AbilityWall[]? Walls = null);
 
     static AbilitySet Jett() {
         const string root = "/Game/Characters/Wushu/S0/", vfx = root + "VFX/", x = root + "Ability_X/1P/";
@@ -178,10 +184,85 @@ sealed partial class Weapon {
             new("Play_VO_Sprinter_E04_AbilityCCast_01", ["lane.throw"], 3, .1f), new("Play_VO_Sprinter_E04_AbilityQCast_01", ["bolt.throw"], 1, .2f),
             new("Play_VO_Sprinter_E04_AbilityECast_01", ["sprint.start"], 1), new("Play_VO_Sprinter_E04_AbilityXCast_01", ["beam.summon"], 4, .1f),
             new("Play_VO_Sprinter_E04_AbilityEOutOfFuel_01", ["fuel.empty"], 1),
+        ],
+        [
+            // GameObject_Sprinter_4_Tunnel: even sections take the _Opaque instance and the others the masked one; DeactivateTimeline
+            // gives all of them the masked one. At activation it sets SpawnTime to the game's time and IsOpening to 1; at creation
+            // OpenDistancePerSecond to WallOpenSpeed; Rotation to where the actor faces; EndTelegraphTimeline its parameter and
+            // DeactivateTimeline DissolveEnd.
+            new("lane", root + "Ability_4/GameObject_Sprinter_4_Tunnel", "WallMesh_Left",
+                root + "VFX/Materials/work/Sprinter_4_wallnew_Inst_Ally_Opaque.Sprinter_4_wallnew_Inst_Ally_Opaque",
+                root + "VFX/Materials/work/Sprinter_4_wallnew_Inst_Ally.Sprinter_4_wallnew_Inst_Ally",
+                [("open", "SpawnTime"), ("dissolve", "DissolveEnd"), ("tell", "Opacity Layer 4 UVScale Offset V"), ("way", "Rotation")],
+                [("OpenDistancePerSecond", "WallOpenSpeed"), ("IsOpening", "1")]),
         ]);
     }
     // written by its name alone: looked for in the effects of the agent
     static string ParticleNamed(string name) => "?" + name;
+
+    void WriteWall(BinaryWriter w, AbilityWall wall) {
+        var exports = game.LoadPackage(wall.Actor).GetExports().ToList();
+        var actor = exports.FirstOrDefault(e => e.Name.StartsWith("Default__")) ?? throw new InvalidDataException("no defaults in " + wall.Actor);
+        var mesh = exports.FirstOrDefault(e => e.Name == wall.Component + "_GEN_VARIABLE")
+            ?? throw new InvalidDataException($"no {wall.Component} in {wall.Actor}");
+        // the component's are floats; the Blueprint's own variables, doubles
+        float Number(CUE4Parse.UE4.Assets.Exports.UObject o, string n) => o.TryGetValue(out float v, n) ? v
+            : o.TryGetValue(out double d, n) ? (float)d : throw new InvalidDataException($"{n} is not in {o.Name}");
+        var (high, top, end) = (Number(mesh, "WallHeight"), Number(mesh, "MaskedTopOffset"), Number(mesh, "MaskedSideOffset"));
+        var pieces = mesh.TryGetValue(out int p, "ClientNumSubdivisions") ? p : throw new InvalidDataException("ClientNumSubdivisions is not in " + mesh.Name);
+        Text(w, wall.Name);
+        foreach (var f in new[] { high, top, end }) w.Write(f);
+        w.Write(pieces);
+        var fixedOnes = wall.Fixed.ToDictionary(f => f.Parameter, f => float.TryParse(f.From, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v
+            : Number(actor, f.From));
+        Log.Step("Wall", $"{wall.Name}: {high} high, borders {top} at the top and {end} at the ends, {pieces} pieces between points, " +
+            string.Join(", ", fixedOnes.Select(f => $"{f.Key} {f.Value}")));
+        foreach (var name in new[] { wall.Inner, wall.Rim }) {
+            var at = allReady.Count;
+            Material(name, rigid: true);
+            w.Write(at);
+            if (paints[at] is not { Rebuild: {} rebuild } paint) {
+                Log.Step("Notice", "the material of a wall was not read: " + Brief(name));
+                w.Write(0);
+                continue;
+            }
+            paints[at] = paint with { Stats = rebuild(fixedOnes, []) };
+            var dials = new List<(string Role, List<(int, float, float)> At)>();
+            foreach (var (role, parameter) in wall.Roles) {
+                // each number it moves, by trying three values: it has to move it in a straight line
+                List<(int, float, float)> Moved(Func<float, float[]> at) {
+                    var (a, b, c) = (at(0), at(1), at(2));
+                    var r = new List<(int, float, float)>();
+                    for (var i = 0; i < Math.Min(a.Length, Math.Min(b.Length, c.Length)); i++) {
+                        if (a[i] == b[i] && b[i] == c[i]) continue;
+                        var k = b[i] - a[i];
+                        if (MathF.Abs(c[i] - a[i] - 2 * k) > 1e-4f * (1 + MathF.Abs(k)))
+                            throw new InvalidDataException($"{parameter} of {Brief(name)} does not move number {i} in a straight line");
+                        r.Add((i, k, a[i]));
+                    }
+                    return r;
+                }
+                var isVector = paint.Color?.Invoke(parameter) != null && paint.Number?.Invoke(parameter) == null;
+                if (isVector)
+                    foreach (var (axis, k) in new[] { ("x", 0), ("y", 1), ("z", 2) })
+                        dials.Add(($"{role}.{axis}", Moved(v => rebuild(fixedOnes, new() {
+                            [parameter] = new CUE4Parse.UE4.Objects.Core.Math.FLinearColor(k == 0 ? v : 0, k == 1 ? v : 0, k == 2 ? v : 0, 0) }))));
+                else dials.Add((role, Moved(v => rebuild(new(fixedOnes) { [parameter] = v }, []))));
+                if (dials[^1].At.Count == 0) Log.Step("Notice", $"{Brief(name)} has no {parameter}: setting it changes nothing");
+            }
+            w.Write(dials.Count);
+            foreach (var (role, list) in dials) {
+                Text(w, role);
+                w.Write(list.Count);
+                foreach (var (i, k, plus) in list) {
+                    w.Write((float)i);
+                    w.Write(k);
+                    w.Write(plus);
+                }
+            }
+            Log.Step("Wall material", $"{Brief(name)}: {string.Join(", ", dials.Select(d => $"{d.Role} {d.At.Count}"))}");
+        }
+    }
 
     public void Abilities(string agent, string output) {
         mats.Largest = 1024;
@@ -305,9 +386,11 @@ sealed partial class Weapon {
             }
             Log.Step("Line", $"{l.Sound}: {string.Join(", ", voices.Select(v => $"{v.Variants.Count} ways at {v.Db:0.0} dB"))}");
         }
+        w.Write(set.Walls?.Length ?? 0);
+        foreach (var wall in set.Walls ?? []) WriteWall(w, wall);
         var tmp = output + ".partial";
         using (var o = new BinaryWriter(File.Create(tmp))) {
-            o.Write("TRJ4"u8);
+            o.Write("TRJ5"u8);
             Map.WriteMaterials(o, mats.Textures, allReady);
             Paints.Write(o, paints);
             o.Write(body.ToArray());
