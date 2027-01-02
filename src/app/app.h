@@ -23,6 +23,7 @@
 #include "game/audio/ambience.h"
 #include "game/audio/surface_sounds.h"
 #include "game/bots/bot_renderer.h"
+#include "app/minimap.h"
 #include "game/deathmatch/deathmatch_view.h"
 #include "game/drills/drill.h"
 #include "game/modes/scoreboard.h"
@@ -51,6 +52,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 #include <imgui.h>
@@ -176,6 +178,7 @@ private:
     Spike* spikeHere();  // null without one
     SpikeView::Ear spikeEar() const;
     void pollSpike();
+    void pollMinimap();
     bool canDefuse();
     void holdDefuse(Command& c);
     void lookAhead(Command c, const MovementSettings& mov);
@@ -246,6 +249,7 @@ private:
     void drawHud();
     float squeeze() const;
     void hudCrosshair();
+    void hudMinimap();
     void hudHitboxes();
     void loadHud();
     void roundSounds();
@@ -477,6 +481,8 @@ private:
     Portals portals;
     MapUse mapUse;  // of the bots
     Sign sign;
+    Minimap minimap;
+    double minimapAt = 0;  // the last frame that had it
     Glass glass;
     std::unique_ptr<RhythmStage> rhythm;  // only in the rhythm room
     std::unique_ptr<Drill> drill;  // only in a drill of a map
@@ -591,6 +597,9 @@ private:
     bool readingImpacts = false;
     GameReader skyReader;  // of the skins map
     bool readingSky = false, skyRead = false;
+    GameReader minimapReader;  // of the picture of the map being played
+    bool readingMinimap = false;
+    std::set<std::string> minimapsAsked;  // once each: without it, the minimap shows the floor
 
     // The spike of the drills that have one, and the player defusing it.
     SpikeView spikeView;

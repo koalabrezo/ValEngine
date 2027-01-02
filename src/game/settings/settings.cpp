@@ -23,6 +23,12 @@ template <class F> static void fields(Settings& a, F f) {
     f("resolution_height", a.resolutionHeight, 0.f, 16384.f);
     f("true_stretch", a.trueStretch, 0.f, 1.f);
     f("render_scale", a.renderScale, 50.f, 200.f);
+    f("minimap", a.minimap, 0.f, 1.f);
+    f("minimap_rotates", a.minimapRotates, 0.f, 1.f);
+    f("minimap_centered", a.minimapCentered, 0.f, 1.f);
+    f("minimap_names", a.minimapNames, 0.f, 1.f);
+    f("minimap_size", a.minimapSize, .8f, 1.5f);
+    f("minimap_zoom", a.minimapZoom, .6f, 1.5f);
     f("vsync", a.vsync, 0.f, 1.f);
     f("toggle_aim", a.toggleAim, 0.f, 1.f);
     f("toggle_scope", a.toggleScope, 0.f, 1.f);

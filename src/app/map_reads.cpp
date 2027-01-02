@@ -32,7 +32,7 @@ MapReads::~MapReads() {
 bool MapReads::erase(const std::wstring& map) const {
     std::error_code e;
     drop(map);
-    for (const wchar_t* with : {L".map", L".air", L".amb", L".map.version", L".amb.version"}) std::filesystem::remove(data_ / (map + with), e);
+    for (const wchar_t* with : {L".map", L".air", L".amb", L".minimap", L".map.version", L".amb.version", L".minimap.version"}) std::filesystem::remove(data_ / (map + with), e);
     return !std::filesystem::exists(data_ / (map + L".map"), e);
 }
 

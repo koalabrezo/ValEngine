@@ -61,6 +61,7 @@ void App::restartBots() {
         botRenderer.agents.apart = agentInUse;
         bots.agents = botRenderer.agents.bodies();
     }
+    minimap.forget();
     if (drill) drill->reset(test.on ? 7u : std::random_device{}());
     if (deathmatch()) standUp();
 }

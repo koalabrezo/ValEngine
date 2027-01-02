@@ -37,7 +37,7 @@ App::App(Options o, Program& p)
       abilitiesReader(dataFolder, L"abilities.log"),
       surfacesFolder(dataFolder / L"surfaces"), surfacesReader(dataFolder, L"surfaces.log"),
       narrator(dataFolder / L"voices"), voicesReader(dataFolder, L"voices.log"),
-      skyReader(dataFolder, L"sky.log"),
+      skyReader(dataFolder, L"sky.log"), minimapReader(dataFolder, L"minimap.log"),
       statsFile(dataFolder / L"WeaponStats.txt"), statsReader(dataFolder, L"stats.log"), bannersFolder(dataFolder / L"banners"),
       bannerReader(dataFolder, L"banners.log"), hudFile(dataFolder / L"Game.hud"), hudReader(dataFolder, L"hud.log"),
       handsFolder(dataFolder / L"hands"), handsReader(dataFolder, L"hands.log"),
@@ -224,6 +224,7 @@ bool App::loadLevel() {
             startFromMap(level);
             ambience.open(std::filesystem::path(level.file).replace_extension(L".amb").wstring());
             findWays();
+            minimap.open(renderer.dev(), textOf(level.name), ways);
             parts.init(level.map);
             portals.init(level.map);
             mapUse.init(&level.map, &parts);
@@ -367,6 +368,7 @@ bool App::frame() {
     pollReaders();
     if (!options.preview) pollUpdater();
     pollSpike();
+    pollMinimap();
     pollAbilities();
     pollWeapons();
     // in a drill, the end of the round is what brings the player back

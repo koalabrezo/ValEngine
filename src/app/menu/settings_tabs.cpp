@@ -75,6 +75,18 @@ void App::generalPage() {
     kit.enabled(true);
     kit.inside(false);
 
+    kit.section(tr("MINIMAP"));
+    kit.onOff(tr("Show Minimap"), settings.minimap, tr("The floor of the map, what you see, the enemies in sight and where each one was seen last."));
+    kit.inside(true);
+    kit.enabled(settings.minimap > 0);
+    kit.pair(tr("Rotate"), settings.minimapRotates, tr("Fixed"), tr("Rotate"), tr("Rotate: where you look is always up."));
+    kit.onOff(tr("Keep Player Centered"), settings.minimapCentered, tr("Off: the whole map at once."));
+    kit.slider(tr("Minimap Size"), settings.minimapSize, .8f, 1.5f, 2);
+    kit.slider(tr("Minimap Zoom"), settings.minimapZoom, .6f, 1.5f, 2);
+    kit.onOff(tr("Show Region Names"), settings.minimapNames);
+    kit.enabled(true);
+    kit.inside(false);
+
     kit.section(tr("EFFECTS"));
     kit.onOff(tr("Show Blood"), settings.blood, tr("Off: sparks."));
     kit.onOff(tr("Show Bullet Tracers"), settings.tracers);

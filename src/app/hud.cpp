@@ -38,6 +38,7 @@ void App::drawHud() {
         gameHud.begin(screenSize(), time);
         if (const float dark = darkness(); dark > 0) gameHud.art.rect({0, 0}, {gameHud.art.width(), 1080}, {0, 0, 0, dark});
         if (!rhythm && settings.shootingError >= 2) gameHud.drawShootingError(shotErrors);  // behind the killfeed, as in the game
+        hudMinimap();
         if (!rhythm) hudGame();
         hudTop();
         gameHud.drawVersion(options.version);
@@ -122,6 +123,38 @@ void App::hudGame() {
     hudUse();
     hudSpike();
     gameHud.drawKills();
+}
+
+// The picture of the game is read from it the first time each map is opened, while the minimap shows the floor.
+void App::pollMinimap() {
+    if (static double checked = 0; readingMinimap && time - checked > .5) {
+        checked = time;
+        readingMinimap = !minimapReader.check();
+    }
+    if (settings.minimap <= 0 || readingMinimap || !minimap.wantsPicture()) return;
+    const std::string map = textOf(level.name);
+    const std::filesystem::path file = std::filesystem::path(level.file).replace_extension(L".minimap");
+    if (isCurrent(file, MapPicture::kVersion) && minimap.use(file)) return;
+    if (minimapsAsked.insert(map).second) readingMinimap = minimapReader.init({"minimap", map, textOf(file)});
+    if (!readingMinimap) minimap.goWithout();
+}
+
+void App::hudMinimap() {
+    if (rhythm || !level.hasMap || level.isBackdrop) return;
+    if (settings.minimap <= 0) return minimap.forget();
+    Minimap::Frame f;
+    f.feet = player.pos;
+    f.eye = camera.eye;
+    f.yaw = yaw;
+    f.fov = camera.fovH;
+    f.alive = alive;
+    f.loud = alive && player.onGround && horizontalSpeed(player) > 400;
+    f.dt = float(std::clamp(time - minimapAt, 0., .25));
+    minimapAt = time;
+    if (const Spike* s = spikeHere(); s && s->state() == Spike::Planted) f.spike = s->pos();
+    static const std::vector<Bot> nobody;
+    minimap.watch(level.world(), botsActive() ? bots.list : nobody, f);
+    minimap.draw(gameHud.art, level.world(), settings, f);
 }
 
 void App::hudHitboxes() {
