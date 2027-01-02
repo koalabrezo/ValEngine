@@ -344,6 +344,7 @@ void FightDrill::prepare(size_t which, Bot& b, float dt) {
     const bool sees = b.fights();
     a.lost = sees ? 0 : a.lost + dt;
     if (sees) a.swings -= dt;
+    if (sees && !a.fights) a.post = b.j.pos;
     a.fights = sees || (a.fights && a.lost < kGoesOn);
     if (!a.fights) a.instincts.calm();
     if (rushes && !ended && b.alive && flat(b.j.pos, player_.pos) < plan_.reach && std::fabs(b.j.pos.z - player_.pos.z) < 150 && !caught_) caught_ = b.j.pos;
@@ -371,7 +372,17 @@ Command FightDrill::drive(size_t which, const Bot& b, float dt) {
         }
         return a.chases ? a.chase.move(b, dt) : still;
     }
-    if (a.fights && b.j.onGround && (there || a.swings <= 0)) return a.lost <= 0 ? a.instincts.fight(b, *world_, false, dt) : still;
+    if (a.fights && b.j.onGround && (there || a.swings <= 0)) {
+        if (a.lost <= 0) return a.stands && b.nShot == 0 ? still : a.instincts.fight(b, *world_, false, dt);
+        // the steps to the side before its first bullet took it behind its own corner: back to where it saw the player
+        if (b.nShot == 0 && flat(b.j.pos, a.post) > 20) {
+            a.stands = true;
+            const float way = side(b.j.pos, a.post) - b.yaw;
+            still.forward = std::cos(way);
+            still.side = std::sin(way);
+        }
+        return still;
+    }
     return there ? still : a.walker.move(a.leg, b, dt);
 }
 

@@ -2,6 +2,7 @@
 #include "game/modes/ranks.h"
 #include "game/settings/settings.h"
 #include "own_temp.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -124,6 +125,23 @@ struct Match {
 int main() {
     World m;
     build(m);
+    {
+        // who aims with a sniper rifle has to stand still to shoot: nobody may go on stepping from side to side instead
+        FightPlan q;
+        q.title = "Snipers";
+        q.map = "Ascent";
+        q.fights = {fight("One", 1, {holder({0, 400, 1})})};
+        float slowest = 0;
+        for (unsigned seed = 1; seed <= 20; seed++) {
+            Match t(q, m, seed);
+            t.drill.gun = int(BotGun::Operator);
+            t.run(Drill::kCountdown);
+            float waited = 0;
+            for (; waited < 8 && !t.shots; waited += 1.f / 128) t.run(1.f / 128);
+            slowest = std::max(slowest, waited);
+        }
+        verifies("everybody with a sniper rifle shoots at once", slowest, 0, 1.2f);
+    }
     FightPlan p;
     p.title = "Test";
     p.map = "Ascent";
@@ -242,7 +260,7 @@ int main() {
         verifies("and they still come", float(came), 16, 16);
         Match off(q, m);
         off.drill.change(with(FightRule::Hidden, 0));
-        off.run(3.3f);
+        for (int i = 0; i < 128 * 5 && !off.alive(); i++) off.run(1.f / 128);  // the first moment it is there: it walks at once
         verifies("without it, they start where the file says", off.first().x, 1250, 1301);
         World open;
         open.add({{-4000, -4000, -50}, {4000, 4000, 0}});

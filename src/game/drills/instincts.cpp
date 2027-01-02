@@ -334,8 +334,8 @@ Command Instincts::fight(const Bot& b, const World& world, bool crouched, float 
     c.crouch = crouched || ducksFor_ > 0 || (ducks_ && b.shooting && b.nShot > 1);
     ducksFor_ = std::max(0.f, ducksFor_ - dt);
     if (crouched || b.shooting) return c;
-    // the good ones are also hard to hit before their first bullet
-    const bool reacts = b.seesPlayer && b.tSees < b.reacts && luck_ < .15f + .8f * b.skill;
+    // the good ones are also hard to hit before their first bullet. Not with a sniper rifle: it only begins to aim once it stands
+    const bool reacts = !isSniper(b.gun) && b.seesPlayer && b.tSees < b.reacts && luck_ < .15f + .8f * b.skill;
     if (reacts ? b.reacts - b.tSees < .2f && b.wait < kStops : b.nShot == 0 || b.wait < kStops) return c;
     since_ += dt;
     const Vec3 right{-std::sin(b.yaw), std::cos(b.yaw), 0}, d = b.j.pos - from_;

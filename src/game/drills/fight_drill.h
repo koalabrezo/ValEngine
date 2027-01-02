@@ -79,6 +79,8 @@ private:
         SpikeRun chase;
         bool chases = false;
         float looksAgain = 0;
+        Vec3 post;  // where it stood when it saw the player
+        bool stands = false;  // its steps to the side hid it: none until it shot
     };
     void begin();  // the fight next_
     void finish();  // all of them are dead
