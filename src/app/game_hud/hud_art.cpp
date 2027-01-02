@@ -91,9 +91,10 @@ float4 main(Input i) : SV_Target {
             for (int k = 0; k < bytes; k++) v = v << 8 | (p + size_t(k) < font.size() ? static_cast<unsigned char>(font[p + size_t(k)]) : 0u);
             return v;
         };
+        const size_t start = at(0, 4) == 0x74746366 ? at(12, 4) : 0;  // "ttcf": a collection, and its first font
         float unit = 0, up = 0, down = 0;
-        for (unsigned k = 0; k < at(4, 2); k++) {
-            const size_t entry = 12 + 16 * size_t(k), table = at(entry + 8, 4);
+        for (unsigned k = 0; k < at(start + 4, 2); k++) {
+            const size_t entry = start + 12 + 16 * size_t(k), table = at(entry + 8, 4);
             if (at(entry, 4) == 0x68656164) unit = float(at(table + 18, 2));
             if (at(entry, 4) == 0x68686561) {
                 up = float(short(at(table + 4, 2)));
@@ -152,9 +153,16 @@ std::shared_ptr<const HudPack> HudArt::read(ID3D11Device* d, const std::filesyst
             const std::string name = l.text();
             std::vector<char> data(l.count(1));
             l.copy(data.data(), data.size());
-            const size_t face = name == "Regular" ? Regular : name == "Medium" ? Medium : name == "Bold" ? Bold : name == "Light" ? Light
-                : name == "Title" ? Title : kFaces;
+            const bool japanese = name.starts_with("Japanese");
+            const std::string_view style = std::string_view(name).substr(japanese ? 8 : 0);
+            const size_t face = style == "Regular" ? Regular : style == "Medium" ? Medium : style == "Bold" ? Bold : style == "Light" ? Light
+                : style == "Title" ? Title : kFaces;
             if (face == kFaces) continue;
+            if (japanese) {
+                pack->japaneseHeights[face] = lineHeight(data);
+                pack->japanese[face] = std::move(data);
+                continue;
+            }
             pack->heights[face] = lineHeight(data);
             pack->fonts[face] = std::move(data);
         }
@@ -198,6 +206,8 @@ void HudArt::loadFonts() {
         const std::vector<char>& data = pack_->fonts[k];
         fonts_[k] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char*>(data.data()), int(data.size()), 32, &own);
         hud::mergeChinese(32, k == Medium || k == Bold || k == Title);
+        // as tall as the letters beside it: ImGui sizes each font by its line
+        hud::mergeJapanese(32, k == Medium || k == Bold || k == Title, &pack_->japanese[k], pack_->japaneseHeights[k] / pack_->heights[k]);
         if (k == Regular) hud::mergeSymbols(32);  // song names
     }
 }

@@ -47,6 +47,20 @@ int main() {
             ImGui::EndFrame();
         }
     }
+    // Yu Gothic comes with Windows 10 and 11, but a server may lack it.
+    if (hud::canDisplay(Language::Japanese)) {
+        for (Language language : {Language::Japanese, Language::English}) {
+            setLanguage(language);
+            io.Fonts->ClearFonts();
+            ImFont* current = io.Fonts->AddFontDefault();
+            hud::mergeJapanese(16);
+            if (current->Sources.Size != original + int(inJapanese())) ++failures;
+            ImGui::NewFrame();
+            if (inJapanese() && !(current->IsGlyphInFont(ImWchar(L'あ')) && current->IsGlyphInFont(ImWchar(L'設')))) ++failures;
+            ImGui::TextUnformatted(tr("GENERAL"));
+            ImGui::EndFrame();
+        }
+    }
     ImGui::DestroyContext();
     return failures ? 1 : 0;
 }
