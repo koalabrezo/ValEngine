@@ -294,7 +294,7 @@ void App::connectImpacts() {
     };
     weapon.onImpact = [this](const Bullet& b, const Touch& touch) {
         impacts.wall(b.from, b.dir, touch, weapon.name(), weapon.skinColor(), weapon.skinEffects());
-        if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, touch.dist, 0);
+        if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, touch.dist, {});
         if (test.on) bulletLog += describe(b, touch);
     };
 }

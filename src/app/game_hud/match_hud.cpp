@@ -98,6 +98,8 @@ void GameHud::drawBoard(const std::vector<Board>& rows) {
         art.rect({left, y}, {4, 1}, kWhite);
         art.rect({left + kWidth - 4, y}, {4, 1}, kWhite);
     };
+    // the colors of the game alone cannot be read over a bright map: ours, a dark back under all of them
+    art.rect({left, top}, {kWidth, kHead + all + kFoot}, {.013f, .0168f, .0212f, .82f});
     art.rect({left, top}, {kWidth, kHead}, kBoard);
     art.rect({left, first}, {kWidth, all}, kRow);
     art.rect({left, foot}, {kWidth, kFoot}, kBoard);
@@ -168,4 +170,33 @@ void GameHud::drawStats(const std::vector<std::pair<std::string, std::string>>& 
         art.text(HudArt::Bold, 10, {x + 2 + a.x, 8.5f - b.y / 2}, value, kValue);
         x += width + 10.5f;
     }
+}
+
+// FiringandMovementShotError, a PlayerFacingPerfGraphWrapper: the recent shots as stacked bars, movement error in blue below firing error in
+// yellow. Sizes, colours and letters are those of the widget; the graph itself is drawn by native code, so its insides were measured.
+void GameHud::drawShootingError(const ShootingErrorGraph& graph) {
+    constexpr HudColor kTitle{.8125f, .8125f, .8125f}, kLine{1, 1, 1}, kFiring{.8698f, .5283f, .0198f}, kMovement{.2396f, .8567f, 1};
+    constexpr float kFromRight = 315, kPlot = 122, kHeight = 44, kTop = 216, kBar = 4, kTitleHeight = 16, kFirst = 2, kSecond = 16.1f, kFloor = 23.8f;
+    const auto degrees = [](float v) {
+        char b[24];
+        std::snprintf(b, sizeof b, "%.2f\xC2\xB0", double(v));
+        return std::string(b);
+    };
+    const float left = art.width() - kFromRight, right = left + kPlot, box = kTop + kTitleHeight;
+    art.text(HudArt::Bold, 10, {left + .8f, kTop + 1}, tr("Shooting Error"), kTitle);
+    const float scale = graph.scale(), base = box + kHeight - 1, tall = kHeight - 2;
+    for (const ShotError& shot : graph.shots()) {
+        const float x = right - 1 - kBar - shot.age / ShootingErrorGraph::kHistory * (kPlot - 2 - kBar);
+        const float total = std::min(shot.total(), scale), movement = std::min(shot.movement, total);
+        const float low = movement / scale * tall, high = (total - movement) / scale * tall;
+        if (low > 0) art.rect({x, base - low}, {kBar, low}, kMovement);
+        if (high > 0) art.rect({x, base - low - high}, {kBar, high}, kFiring);
+    }
+    for (const float y : {box, box + kHeight - 1}) art.rect({left, y}, {kPlot, 1}, kLine);
+    for (const float x : {left, right - 1}) art.rect({x, box}, {1, kHeight}, kLine);
+    art.text(HudArt::Bold, 8, {left + .9f, box + kFirst}, degrees(scale), kLine);
+    art.text(HudArt::Bold, 8, {left + .9f, box + kFloor}, degrees(0), kLine);
+    const ShotError now = graph.current();
+    art.text(HudArt::Bold, 8, {right + 1.8f, box + kFirst}, degrees(now.firing), kFiring);
+    art.text(HudArt::Bold, 8, {right + 1.8f, box + kSecond}, degrees(now.movement), kMovement);
 }

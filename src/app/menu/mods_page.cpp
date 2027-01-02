@@ -13,11 +13,6 @@ namespace {
     constexpr float kLeft = 44, kWide = 388, kTop = 191, kEnd = 953, kStage = 476, kAside = 76, kHigh = 84;
     enum { Installed, Create, Help };
 
-    std::string upper(std::string t) {
-        for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
-        return t;
-    }
-
     void openFolder(const fs::path& p) {
         if (!ui.unattended) ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"\"" + p.wstring() + L"\"").c_str(), nullptr, SW_SHOW);
     }
@@ -93,7 +88,7 @@ void App::modsPage() {
     showcase.behindWanted.clear();
     int& sub = subpage[ModsPage];
     sub = std::clamp(sub, 0, 2);
-    kit.subtabs({"INSTALLED", "CREATE", "DOCUMENTATION"}, sub);
+    kit.subtabs({tr("INSTALLED"), tr("CREATE"), tr("DOCUMENTATION")}, sub);
     if (!ui.dropped.empty()) installMod(std::exchange(ui.dropped, {}));
     sub == Installed ? modsInstalled() : sub == Create ? modsCreate() : modsHelp();
 }
@@ -103,22 +98,22 @@ void App::installMod(const fs::path& from) {
     Mods& m = mods;
     std::error_code e;
     if (!fs::is_regular_file(from / "mod.txt", e)) {
-        m.notice = "Drop the folder of a mod, the one with mod.txt inside. If it came in a ZIP, extract it first.";
+        m.notice = tr("Drop the folder of a mod, the one with mod.txt inside. If it came in a ZIP, extract it first.");
         return;
     }
     const std::u8string name = from.filename().u8string();
     const fs::path home = fs::weakly_canonical(modsFolder(), e), to = newModFolder(modsFolder(), std::string(name.begin(), name.end()));
     if (fs::weakly_canonical(from, e).parent_path() == home) {
-        m.notice = "This mod is already here.";
+        m.notice = tr("This mod is already here.");
         return;
     }
     fs::create_directories(modsFolder(), e);
     fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::skip_symlinks, e);
     if (e) {
-        m.notice = "The folder could not be copied.";
+        m.notice = tr("The folder could not be copied.");
         return;
     }
-    m.notice = "Installed. Turn it on when you want it.";
+    m.notice = tr("Installed. Turn it on when you want it.");
     m.open = to.filename().string();
     m.scanned = -9;
     subpage[ModsPage] = Installed;
@@ -142,12 +137,12 @@ void App::modsInstalled() {
         art.rect(at, {kWide, kHigh}, MenuKit::cream((isOpen ? .2f : .07f) + .08f * kit.warm() + .08f * kit.held()));
         kit.border(at, {kWide, kHigh}, MenuKit::cream(isOpen ? 1.f : kit.warm(.16f, .6f)));
         art.rect(at, {4, kHigh}, broken ? MenuKit::red() : isOn ? MenuKit::green() : MenuKit::cream(.25f));
-        art.text(HudArt::Title, 17, {at.x + 24, at.y + 14}, kit.shortened(HudArt::Title, 17, upper(f.name), kWide - 110), MenuKit::cream());
-        art.text(HudArt::Regular, 9.5f, {at.x + 24, at.y + 50}, kit.shortened(HudArt::Regular, 9.5f, f.author.empty() ? f.id : "by " + f.author, kWide - 110), MenuKit::cream(.6f));
-        kit.middle(HudArt::Medium, 10, {at.x + kWide - 42, at.y + kHigh / 2}, broken ? "ERROR" : isOn ? "ON" : "OFF", broken ? MenuKit::red() : isOn ? MenuKit::green() : MenuKit::cream(.5f));
+        art.text(HudArt::Title, 17, {at.x + 24, at.y + 14}, kit.shortened(HudArt::Title, 17, upperCase(f.name), kWide - 110), MenuKit::cream());
+        art.text(HudArt::Regular, 9.5f, {at.x + 24, at.y + 50}, kit.shortened(HudArt::Regular, 9.5f, f.author.empty() ? f.id : tr("by ") + f.author, kWide - 110), MenuKit::cream(.6f));
+        kit.middle(HudArt::Medium, 10, {at.x + kWide - 42, at.y + kHigh / 2}, broken ? tr("ERROR") : isOn ? tr("ON") : tr("OFF"), broken ? MenuKit::red() : isOn ? MenuKit::green() : MenuKit::cream(.5f));
     }
     kit.endArea(std::max(1.f, float(m.list.size()) * (kHigh + 8) - 8));
-    if (kit.button("OPEN MODS FOLDER", {kLeft, kEnd - 52}, {kWide, 52})) {
+    if (kit.button(tr("OPEN MODS FOLDER"), {kLeft, kEnd - 52}, {kWide, 52})) {
         std::error_code e;
         fs::create_directories(modsFolder(), e);
         openFolder(modsFolder());
@@ -156,16 +151,16 @@ void App::modsInstalled() {
     const float wide = kit.width() - kAside - kStage;
     const ModFile* f = modFile(m.open);
     if (!f) {
-        art.text(HudArt::Title, 33, {kStage, 176}, "NO MODS", MenuKit::cream());
-        kit.paragraph(HudArt::Regular, 11, {kStage, 232}, 700, "Make one in CREATE, or drop the folder of one here.", MenuKit::cream(.7f));
+        art.text(HudArt::Title, 33, {kStage, 176}, tr("NO MODS"), MenuKit::cream());
+        kit.paragraph(HudArt::Regular, 11, {kStage, 232}, 700, tr("Make one in CREATE, or drop the folder of one here."), MenuKit::cream(.7f));
         return;
     }
     const bool isOn = m.choices.mods[f->id].on;
     const auto live = m.live.find(f->id);
     const ModScript* script = live == m.live.end() ? nullptr : live->second.script.get();
     const std::string error = script && !script->error.empty() ? script->error : f->error;
-    art.text(HudArt::Title, 33, {kStage, 176}, kit.shortened(HudArt::Title, 33, upper(f->name), wide), MenuKit::cream());
-    art.text(HudArt::Regular, 10.5f, {kStage, 232}, (f->author.empty() ? "" : "by " + f->author + "     ") + (f->version.empty() ? "" : "version " + f->version + "     ") + "folder " + f->id, MenuKit::cream(.5f));
+    art.text(HudArt::Title, 33, {kStage, 176}, kit.shortened(HudArt::Title, 33, upperCase(f->name), wide), MenuKit::cream());
+    art.text(HudArt::Regular, 10.5f, {kStage, 232}, (f->author.empty() ? "" : tr("by ") + f->author + "     ") + (f->version.empty() ? "" : tr("version ") + f->version + "     ") + tr("folder ") + f->id, MenuKit::cream(.5f));
     float y = 262;
     if (!f->about.empty()) y += kit.paragraph(HudArt::Regular, 11.5f, {kStage, y}, wide, f->about, MenuKit::cream(.85f)) + 14;
     if (!error.empty()) {
@@ -173,8 +168,8 @@ void App::modsInstalled() {
         const float tall = 46 + 20 * float(1 + error.size() * 9 / size_t(wide));
         art.rect({kStage, y}, {wide, tall}, MenuKit::red(.14f));
         art.rect({kStage, y}, {4, tall}, MenuKit::red());
-        art.text(HudArt::Medium, 10, {kStage + kIn, y + 10}, "STOPPED BY AN ERROR", MenuKit::red());
-        kit.paragraph(HudArt::Regular, 11, {kStage + kIn, y + 32}, wide - 2 * kIn, error, MenuKit::cream());
+        art.text(HudArt::Medium, 10, {kStage + kIn, y + 10}, tr("STOPPED BY AN ERROR"), MenuKit::red());
+        kit.paragraph(HudArt::Regular, 11, {kStage + kIn, y + 32}, wide - 2 * kIn, tr(error), MenuKit::cream());
         y += tall + 14;
     }
     if (!m.notice.empty()) y += kit.paragraph(HudArt::Regular, 11, {kStage, y}, wide, m.notice, MenuKit::green()) + 12;
@@ -184,8 +179,8 @@ void App::modsInstalled() {
     const float bottom = kEnd - 72, rows = wide - kConsole - 28;
     const ModFile file = *f;  // what follows may read the folder again
     kit.beginPanel(("options" + file.id).c_str(), {kStage, y}, {rows, bottom - y});
-    kit.section("OPTIONS");
-    if (file.options.empty()) kit.note("This mod has nothing to choose.");
+    kit.section(tr("OPTIONS"));
+    if (file.options.empty()) kit.note(tr("This mod has nothing to choose."));
     for (const ModOption& o : file.options) {
         const float was = m.choices.value(file, o);
         float v = was;
@@ -197,11 +192,12 @@ void App::modsInstalled() {
             if (kit.dropdown(o.name.c_str(), which, o.choices)) v = float(which);
         } else {
             const bool waits = ui.captureAction == kActionCount && m.keyOf == o.id;
-            std::string now = waits ? "Press a key..." : v > 0 ? keyName(int(v)) : "No key";
+            std::string now = waits ? tr("Press a key...") : v > 0 ? tr(keyName(int(v))) : tr("No key");
             for (int a = 0; a < kActionCount && v > 0 && !waits; a++)
-                if (settings.keys.t[size_t(a)][0] == int(v) || settings.keys.t[size_t(a)][1] == int(v)) now += " (also " + std::string(kActionInfos[size_t(a)].name) + ")";
-            const int chosen = kit.actions(o.name, now, {"CHANGE", "CLEAR"}, (waits ? 1u : 0u) | (v > 0 ? 0u : 2u));
-            if (chosen == 0) {
+                if (settings.keys.t[size_t(a)][0] == int(v) || settings.keys.t[size_t(a)][1] == int(v)) now += tr(" (also ") + std::string(tr(kActionInfos[size_t(a)].name)) + ")";
+            const int chosen = kit.actions(o.name, now, {tr("CHANGE"), tr("CLEAR")}, (waits ? 1u : 0u) | (v > 0 ? 0u : 2u));
+            if (ui.captureRest) {  // the click that chose the key
+            } else if (chosen == 0) {
                 m.keyOf = o.id;
                 ui.captureAction = kActionCount;
                 ui.captureReleased = false;
@@ -210,7 +206,7 @@ void App::modsInstalled() {
         ImGui::PopID();
         if (v != was) setMod(file, o, v);
     }
-    if (!file.options.empty() && kit.buttons({"RESET OPTIONS"}) == 0) {
+    if (!file.options.empty() && kit.buttons({tr("RESET OPTIONS")}) == 0) {
         m.choices.mods[file.id].options.clear();
         m.changed = true;
         restartMod(file.id);
@@ -218,12 +214,12 @@ void App::modsInstalled() {
     kit.endList();
 
     const float x = kStage + rows + 28, u = art.unit();
-    art.text(HudArt::Title, 18, {x, y + 2}, "CONSOLE", MenuKit::cream());
+    art.text(HudArt::Title, 18, {x, y + 2}, tr("CONSOLE"), MenuKit::cream());
     const ImVec2 at{x, y + 36}, size{kConsole, bottom - y - 36};
     art.rect(at, size, {0, 0, 0, .35f});
     kit.border(at, size, MenuKit::cream(.16f));
     if (!script || script->log.empty())
-        kit.paragraph(HudArt::Regular, 10, {at.x + 14, at.y + 12}, size.x - 28, !isOn ? "The mod is off." : level.isMenu ? "What the mod prints shows up here during a match." : "What the mod prints shows up here. In the code: print(\"hi\")", MenuKit::cream(.5f));
+        kit.paragraph(HudArt::Regular, 10, {at.x + 14, at.y + 12}, size.x - 28, !isOn ? tr("The mod is off.") : level.isMenu ? tr("What the mod prints shows up here during a match.") : tr("What the mod prints shows up here. In the code: print(\"hi\")"), MenuKit::cream(.5f));
     else {
         const size_t fit = size_t(std::max(1.f, (size.y - 20) / 22)), from = script->log.size() > fit ? script->log.size() - fit : 0;
         art.list()->PushClipRect({at.x * u, at.y * u}, {(at.x + size.x) * u, (at.y + size.y) * u}, true);
@@ -234,13 +230,13 @@ void App::modsInstalled() {
 
     constexpr float kButton = 190;
     const float line = kEnd - 52;
-    if (kit.button(isOn ? "TURN OFF" : "TURN ON", {kStage, line}, {kButton, 52}, isOn ? MenuKit::Look::Plain : MenuKit::Look::Main, isOn || file.error.empty())) turnMod(file.id, !isOn);
-    if (kit.button("EDIT CODE", {kStage + kButton + 10, line}, {kButton, 52})) edit(file.folder / "main.lua");
-    if (kit.button("OPEN FOLDER", {kStage + 2 * (kButton + 10), line}, {kButton, 52})) openFolder(file.folder);
-    if (kit.button("RESTART", {kStage + 3 * (kButton + 10), line}, {kButton, 52}, MenuKit::Look::Plain, isOn)) restartMod(file.id);
-    if (kit.button("DELETE", {kit.width() - kAside - kButton, line}, {kButton, 52})) m.deletes = file.id, kit.ask("delete mod");
-    if (kit.confirm("delete mod", "DELETE THIS MOD", "\"" + file.name + "\" goes to the Recycle Bin, with everything in its folder.", "DELETE") && m.deletes == file.id) {
-        if (!recycle(file.folder)) m.notice = "Windows did not let the folder be deleted.";
+    if (kit.button(isOn ? tr("TURN OFF") : tr("TURN ON"), {kStage, line}, {kButton, 52}, isOn ? MenuKit::Look::Plain : MenuKit::Look::Main, isOn || file.error.empty())) turnMod(file.id, !isOn);
+    if (kit.button(tr("EDIT CODE"), {kStage + kButton + 10, line}, {kButton, 52})) edit(file.folder / "main.lua");
+    if (kit.button(tr("OPEN FOLDER"), {kStage + 2 * (kButton + 10), line}, {kButton, 52})) openFolder(file.folder);
+    if (kit.button(tr("RESTART"), {kStage + 3 * (kButton + 10), line}, {kButton, 52}, MenuKit::Look::Plain, isOn)) restartMod(file.id);
+    if (kit.button(tr("DELETE"), {kit.width() - kAside - kButton, line}, {kButton, 52})) m.deletes = file.id, kit.ask("delete mod");
+    if (kit.confirm("delete mod", tr("DELETE THIS MOD"), "\"" + file.name + "\"" + tr(" goes to the Recycle Bin, with everything in its folder."), tr("DELETE")) && m.deletes == file.id) {
+        if (!recycle(file.folder)) m.notice = tr("Windows did not let the folder be deleted.");
         else m.choices.mods.erase(file.id), m.changed = true, m.open.clear();
         m.scanned = -9;
     }
@@ -250,25 +246,25 @@ void App::modsCreate() {
     Mods& m = mods;
     HudArt& art = kit.art;
     if (!m.author[0] && !m.choices.author.empty()) std::snprintf(m.author, sizeof m.author, "%s", m.choices.author.c_str());
-    art.text(HudArt::Title, 18, {kLeft, kTop}, "NAME", MenuKit::cream());
-    kit.typing(m.name, sizeof m.name, "Name of the mod", {kLeft, kTop + 34}, {kWide, 50}, 12);
-    art.text(HudArt::Title, 18, {kLeft, kTop + 106}, "AUTHOR", MenuKit::cream());
-    kit.typing(m.author, sizeof m.author, "Who made it", {kLeft, kTop + 140}, {kWide, 50}, 12);
+    art.text(HudArt::Title, 18, {kLeft, kTop}, tr("NAME"), MenuKit::cream());
+    kit.typing(m.name, sizeof m.name, tr("Name of the mod"), {kLeft, kTop + 34}, {kWide, 50}, 12);
+    art.text(HudArt::Title, 18, {kLeft, kTop + 106}, tr("AUTHOR"), MenuKit::cream());
+    kit.typing(m.author, sizeof m.author, tr("Who made it"), {kLeft, kTop + 140}, {kWide, 50}, 12);
     const bool named = std::string(m.name).find_first_not_of(' ') != std::string::npos;
-    if (kit.button("CREATE MOD", {kLeft, kTop + 214}, {kWide, 56}, MenuKit::Look::Main, named)) {
+    if (kit.button(tr("CREATE MOD"), {kLeft, kTop + 214}, {kWide, 56}, MenuKit::Look::Main, named)) {
         const fs::path folder = newModFolder(modsFolder(), m.name);
         if (writeMod(folder, modTemplates()[size_t(m.from)], m.name, m.author)) {
             m.open = folder.filename().string();
             m.choices.author = m.author;
-            m.notice = "It is ready and turned on. Press EDIT CODE: each time you save, the mod starts again by itself.";
+            m.notice = tr("It is ready and turned on. Press EDIT CODE: each time you save, the mod starts again by itself.");
             turnMod(m.open, true);
             m.name[0] = 0;
             subpage[ModsPage] = Installed;
-        } else m.notice = "Could not write in the mods folder.";
+        } else m.notice = tr("Could not write in the mods folder.");
     }
-    kit.paragraph(HudArt::Regular, 10.5f, {kLeft, kTop + 292}, kWide, named ? "It goes to the folder mods/" + newModFolder(modsFolder(), m.name).filename().string() : "Give it a name to go on.", MenuKit::cream(.6f));
+    kit.paragraph(HudArt::Regular, 10.5f, {kLeft, kTop + 292}, kWide, named ? tr("It goes to the folder mods/") + newModFolder(modsFolder(), m.name).filename().string() : tr("Give it a name to go on."), MenuKit::cream(.6f));
 
-    art.text(HudArt::Title, 18, {kStage, kTop}, "BEGIN FROM", MenuKit::cream());
+    art.text(HudArt::Title, 18, {kStage, kTop}, tr("BEGIN FROM"), MenuKit::cream());
     const float wide = kit.width() - kAside - kStage - 24, each = (wide - 16) / 2;
     const auto& all = modTemplates();
     kit.beginArea("templates", {kStage, kTop + 36}, {wide, kEnd - kTop - 36});
@@ -282,11 +278,11 @@ void App::modsCreate() {
         art.rect(at, {each, kTall}, MenuKit::cream((isOpen ? .2f : .07f) + .08f * kit.warm() + .08f * kit.held()));
         kit.border(at, {each, kTall}, MenuKit::cream(isOpen ? 1.f : kit.warm(.16f, .6f)));
         if (isOpen) art.rect(at, {4, kTall}, MenuKit::green());
-        art.text(HudArt::Title, 20, {at.x + 26, at.y + 22}, all[k].name, MenuKit::cream());
-        kit.paragraph(HudArt::Regular, 11, {at.x + 26, at.y + 62}, each - 52, all[k].says, MenuKit::cream(.7f));
+        art.text(HudArt::Title, 20, {at.x + 26, at.y + 22}, tr(all[k].name), MenuKit::cream());
+        kit.paragraph(HudArt::Regular, 11, {at.x + 26, at.y + 62}, each - 52, tr(all[k].says), MenuKit::cream(.7f));
     }
     const float rows = float((all.size() + 1) / 2) * 126;
-    kit.paragraph(HudArt::Regular, 11, {kStage, top + rows + 10}, wide, "It works as it is. Create a copy, and change it little by little: DOCUMENTATION has everything a mod can do, with examples.", MenuKit::cream(.6f));
+    kit.paragraph(HudArt::Regular, 11, {kStage, top + rows + 10}, wide, tr("It works as it is. Create a copy, and change it little by little: DOCUMENTATION has everything a mod can do, with examples."), MenuKit::cream(.6f));
     kit.endArea(rows + 70);
 }
 
@@ -345,7 +341,7 @@ void App::modsHelp() {
             art.rect({kStage, top + y}, {wide - 20, tall}, {0, 0, 0, .4f});
             art.rect({kStage, top + y}, {3, tall}, MenuKit::green());
             code(b.text, {kStage + 22, top + y + 15}, 17, MenuKit::cream(.95f));
-            if (kit.button("COPY", {kStage + wide - 20 - 96, top + y + 10}, {86, 32})) ImGui::SetClipboardText(b.text.c_str());
+            if (kit.button(tr("COPY"), {kStage + wide - 20 - 96, top + y + 10}, {86, 32})) ImGui::SetClipboardText(b.text.c_str());
             y += tall + 20;
         }
         // a table ends, and something else begins

@@ -199,7 +199,7 @@ void DefenseDrill::prepare(size_t which, Bot& b, float dt) {
     b.zoomed = isSniper(b.gun) && sees && horizontalSpeed(b.j) < 60;
     b.dozes = ended();
     b.holdsFire = ended() || horizontalSpeed(b.j) > 60 || !b.j.onGround;
-    a.unseen = a.walker.there && !b.seesPlayer && a.reaction.does() == Reaction::Nothing ? a.unseen + dt : 0;
+    a.unseen = a.walker.there && (!b.seesPlayer || b.barred) && a.reaction.does() == Reaction::Nothing ? a.unseen + dt : 0;
 }
 
 // Called to the spike, or jumping, it does not leave; and it comes back to where its path ends, since it was going there.

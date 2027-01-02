@@ -63,7 +63,7 @@ gh attestation verify <file.zip> --repo koalabrezo/ValEngine
 ## In the game
 
 ValEngine starts in English. To use Brazilian Portuguese, Spanish, French or Simplified Chinese, choose
-**General → Language**. The change is immediate and is saved on exit. What is not translated yet shows in English:
+**General → Language**. The change is immediate and is kept. What is not translated yet shows in English:
 [anyone can complete a language or add one](docs/TRANSLATING.md).
 See [Testing](docs/TESTING.md#interface-languages) for font support and language checks.
 
@@ -81,6 +81,15 @@ B opens the buy menu, which changes the weapon and lets you keep walking, and Es
 skins are chosen, and the settings. The chat, on the left, says what is being read, how each round went and what went
 wrong; Enter opens it, with everything said so far, and the mouse wheel scrolls it. With "Show Chat" or
 "Show HUD" off no message comes up, but Enter still opens it. `data/chat.log` keeps all of it.
+
+If you play VALORANT on this PC, **General → Import from VALORANT** copies your sensitivity, crosshairs, keys and the other settings both games
+have. It only reads the files of the game, and asks before replacing yours.
+
+The mouse wheel changes the weapon, as the game comes: up for the next one, down for the previous one, and it stops at the knife and at the primary
+weapon. **Controls → Equipment** has both keys and the option to go around. If your wheel already did something when you updated, it stays that way.
+
+**Video → Stats → Shooting Error** shows how far from the crosshair each shot could go, as in the game: in numbers, in a graph with the part of the
+weapon in yellow and the part of your movement in blue, or both.
 
 In the rhythm mode you shoot orbs that follow a music video. The menu creates a song from any MP4 and opens its editor; the songs
 are saved in `beatmaps/`, and the ones put there by hand show up in the list ([file format](docs/BEATMAPS.md)).
@@ -100,6 +109,12 @@ until you leave.
 
 Any of them can have the spike already planted: point at a bomb site and press G in the editor, and say in the menu how long until it
 explodes. In an attack drill it is yours, and they come to defuse it; in a defense drill it is theirs, and only defusing it (hold 4) wins.
+
+In the Match page of the Esc menu, **Headshot Only** makes the bots take damage only in the head, and **Heal on Kill** says whether a kill fills your
+life and armor: by mode, a defense drill heals and an attack drill does not. Neither changes the deathmatch, which has its own rules.
+
+Glass that you can see through does not hide you: the bots see you behind it. They only shoot if their bullets go through it. Glass too
+dark to see through is a wall for both sides.
 
 Some pieces of a map move or break, as in the game: on Ascent, the doors of A and B start open and F at their switch ("Use Object" in the
 Controls page) closes and opens them, bullets turn them red and then destroy them, and the plates in mid and the glass of A break. Each round puts everything back.

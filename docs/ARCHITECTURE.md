@@ -51,8 +51,15 @@ how a new version is found, downloaded and installed.
   (marks and panels); going in and out of a drill, without reading the map again, is `App::changeMatch`, in `drills_tab.cpp`.
   `regionsOf` says which regions a map has, and a new map goes there. `drill_code.cpp` writes a drill as the text that friends send each
   other: what is added to `DrillPlan` has to go there too, with a new `kVersion` that still reads the previous ones.
+- **Volume:** each sound goes to one of two mixes of `Sound`, as in the game: who speaks (`SoundEvent::speech`, set by `Narrator`) and everything
+  else. Both are 1 until somebody changes them, and the overall volume comes after both. What `playApart` plays has its own.
+- **Sound with a place:** `App::directionOf` says where it comes from and `Sound::playDistant` pans it. With "Simulate Surround Sound (HRTF)"
+  the voices the game sends to the bus of its HRTF go through ours instead (`ambisonics.cpp`, the one of Resonance Audio, which the game uses too),
+  and keep turning with the camera (`Sound::listen`). The bus is read by the extractor (`Sounds.ToHrtf`) and comes as `SoundVoice::hrtf`: nothing has
+  to be said for a new sound. It is so for the steps, jumps and landings of the bots, and for who comes back in the deathmatch; not for the shots nor the spike. It adds no delay.
 - **Deathmatch:** `src/game/deathmatch` has the rules (`Deathmatch`, a `Drill` whose bots also fight each other): the goal, the places to come back, the
-  ammo of a kill, the packs and what the announcer tells. Kills in a row only last
+  ammo of a kill, the packs and what the announcer tells. A bot that comes back stays still for `kPrepares`, protected, and wears `BotShield`
+  (`FXC_Spawn_Invulnerability`), with the sounds of `Deathmatch.dm`, until it moves or shoots. Kills in a row only last
   the seconds of `windowAfter`; then the bar, the banner and the skins start again from the first one. `senses.{h,cpp}` is what each bot sees and hears, by rank. `deathmatch_view` draws and plays the
   packs from `Deathmatch.dm` (`Weapon.Deathmatch.cs`), which also has the places of every map (`Map.Deathmatch.cs`). `src/app/deathmatch_play.cpp` is the
   player and the page of the menu, and `game_hud/free_for_all_hud.cpp` the top of the screen and the announcement.
@@ -99,6 +106,9 @@ how a new version is found, downloaded and installed.
 - **Weapon for a bot:** `BotGun` has every weapon of the catalog, and `BotRules::guns` what each bot may appear with (a Vandal, when
   nobody says); a `BotPilot` may give another. `Weapon.BotGuns.cs` reads from the game how each one is held, reloaded and fired, and
   `Bots::arm` takes the numbers of the weapons of the player.
+- **Weapon of the body of the player:** the bots have the common weapons of `Bot.bot`, and the player falls with its own skin.
+  `Weapon::asSeen` gives the one the hands already had (`HeldGun`), still and with its variant, and `BotRenderer::hold` finds how it
+  goes in the hand of the body, by the bones it has in common with the weapon of the bots (`sameAxes`).
 - **Skins map:** `skinsRange`, in `level.cpp`. One walks on blocks; the sky around them is `Sky.map`, only what is far away in Ascent
   (`Level::isBackdrop`), read from the game when missing. `Glass` draws the floor and the walls over it, in the order of `Level::glass`.
 - **HUD of the game:** `src/app/game_hud` draws life, ammo, weapons, kills and danger, `round_hud.cpp` the end of a round,
@@ -133,7 +143,12 @@ how a new version is found, downloaded and installed.
 - **New map:** a line in `gameMaps` (`src/app/map_reads.cpp`) and its picture in `Maps` (`Hud.cs`) are enough for the main menu to offer it. Only
   Ascent is read by `Setup`; the others when the player adds them, one at a time, by `MapReads`, which `Program` keeps from one place to another.
   A `.map` put in the data folder by hand shows up too.
-- **Setting:** a field in `Settings`, a line in `fields()` and a row in its page, in `menu/settings_tabs.cpp`.
+- **Setting:** a field in `Settings`, a line in `fields()` and a row in its page, in `menu/settings_tabs.cpp`. If VALORANT has it too, a `readFlag`
+  or `readNumber` in `importValorantConfig` (`valorant_config.cpp`), with the name and the default of the game. Every text goes through `tr()`
+  or `trLater()`, only in English ([Translating](TRANSLATING.md)).
+- **Key:** an `Action`, its line in `kActionInfos` (`keys.cpp`), in the same order, and a `keyRow` in `controlsPage`. If VALORANT has it too, its name of
+  `DefaultInput.ini` in `actionOf` (`valorant_config.cpp`). One that acts on the hands also goes in the list of `App::modKeys`, and in `kNames`
+  (`mod_bridge.cpp`) and `docs/MODS.md` if mods may use it. A new key never takes one that the player already uses (`loadSettings`).
 
 ## Data
 
@@ -144,6 +159,11 @@ Every collision triangle has a surface, the material types of the game (`EAresSu
 gives the sound of the steps (`surfaces/`, read by `SurfaceSounds`), the marks of the bullets and how much of them goes through
 (`penetration.cpp`, with the numbers of `Impacts.fx`). The corners of the triangles go clockwise seen from outside: `World::through`
 needs it to measure how thick a wall is.
+
+Glass stops bullets and people, and not the sight: `findPanes` (`panes.cpp`) finds the translucent sections with a surface of glass, and
+`World::clear` marks the collision of each. `World::isOpen` is the question of whether something can be seen, `World::sees` the same with
+the smokes, and `raycast` what is in the way of a bullet. Opaque glass, painted on a wall or too dark to see through, is a wall, and so are two
+windows in a row. A bot whose bullets that glass stops sees the player and does not fight (`Bot::barred`).
 
 The narration (`voices/`) is in two parts: `Narration` decides what the announcer and the agent say, by the rules of the voice components
 of the game, and `Narrator` plays it. `App::narrate` tells the rules what happened, in any mode with bots. A mode with rounds only needs
@@ -163,7 +183,8 @@ What a step sounds like is apart from what stops the body and the bullets, in `M
 character, each with its material, which is what the game asks for. Drops, decals and ornaments that stop nobody are not in it.
 
 `Scene` draws only what the camera can see: `Occlusion` paints the big walls on a small depth image, with the camera of the same frame,
-and leaves out every piece that is behind them.
+and leaves out every piece that is behind them. `BotRenderer` asks it about each bot too (`Scene::hides`). The shadow of the sun is
+drawn once for the whole map. When a part of the map moves, only the rectangle of the shadow around that part is drawn again.
 
 Bots wear the agents of `agents/`, one file for each. The movements are in `Bot.bot`: every agent of the game copies one of two hidden
 bodies, bone by bone, so the clips are shared. Next to each `.map` there is an `.air` file, with the light the game stored in the air of

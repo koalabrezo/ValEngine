@@ -140,6 +140,33 @@ int main() {
         verifies("   and none of their shots hurts who is not there", damage, 0, 0);
     }
 
+    std::printf("\n== who comes back ==\n");
+    {
+        Match g(world, ways, 11, 3);
+        g.rules.playerOut = true;
+        g.run(5.1f);
+        const size_t who = 2;
+        g.bots.list[who].safe = 0;
+        Damage strong;
+        strong.distance = {1, 0, 500, 0, 0};
+        strong.regions = {1, 1, 1};
+        g.bots.shoot(g.bots.list[who].j.pos + Vec3{-60, 0, 115}, {1, 0, 0}, 1000, strong);
+        verifies("one of them dies", float(g.bots.list[who].alive), 0, 0);
+        for (int i = 0; i < 5 * 128 && !g.bots.list[who].alive; i++) g.step();
+        g.step();
+        const Vec3 at = g.bots.list[who].j.pos;
+        bool stays = g.bots.list[who].alive;
+        for (int i = 0; i < int(1.4f * 128); i++) {
+            g.step();
+            const Bot& b = g.bots.list[who];
+            stays = stays && b.alive && b.safe > 0 && b.tFlash > .1f && std::hypot(b.j.pos.x - at.x, b.j.pos.y - at.y) < 5;
+        }
+        verifies("comes back, and stays there protected", float(stays), 1, 1);
+        bool leaves = false;
+        for (int i = 0; i < 9 * 128 && !leaves; i++) g.step(), leaves = g.bots.list[who].safe <= 0;
+        verifies("   until it leaves", float(leaves), 1, 1);
+    }
+
     std::printf("\n== the player ==\n");
     {
         Match g(world, ways, 5, 3);

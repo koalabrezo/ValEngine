@@ -187,7 +187,7 @@ float Recoil::sightKick() const {
     return shown().sight * k + (rises ? sightFrom_ * (1 - k) : 0);
 }
 
-std::vector<Deviation> Recoil::fire(const ShotState& e, bool alt, float lag) {
+std::vector<Deviation> Recoil::fire(const ShotState& e, bool alt, float lag, std::array<float, 3>* shotError) {
     std::uniform_real_distribution<float> u(0, 1);
     const Deviation previousCam = rawCamera(), previousWeapon = rawWeapon();
     sightFrom_ = sightKick();
@@ -210,6 +210,10 @@ std::vector<Deviation> Recoil::fire(const ShotState& e, bool alt, float lag) {
     }
     const Deviation base = recoil(e, alt);
     const float cone = error(e, alt);
+    if (shotError) {
+        const float mov = std::max(m.moveError, movementError(s, e, i));
+        *shotError = {std::max(0.f, cone - mov), mov, cone};
+    }
     std::vector<Deviation> bullets(size_t((alt ? n_->alt : n_->shot).pellets), base);
     for (Deviation& d : bullets) {
         const float r = cone * std::pow(u(rng_), s.power[i]), a = u(rng_) * 6.2831853f;

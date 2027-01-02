@@ -149,6 +149,7 @@ bool Occlusion::isHidden(const TurnedBox& box, float width, int top, int bottom)
 
 void Occlusion::hide(const float vp[16], const Vec3& eye, float width, const std::vector<TurnedBox>& boxes, std::vector<char>& shown) {
     std::copy(vp, vp + 16, vp_);
+    width_ = width;
     // one point of room around the image, for what only shows at its border
     for (int i = 0; i < 4; i++) {
         vp_[i] *= 1 - 2.f / kWide;

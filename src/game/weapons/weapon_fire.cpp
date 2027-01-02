@@ -132,7 +132,9 @@ void Weapon::fire(bool alt, const ShotState& e, const Vec3& eye, float yaw, floa
     std::vector<Bullet> bs;
     const int ofBurst = int(std::lround(recoil_.currentBurst()));
     const Deviation climbs = recoil_.recoil(e, alt);
-    auto ds = recoil_.fire(e, alt, shotDelay_);
+    std::array<float, 3> shotError{};
+    auto ds = recoil_.fire(e, alt, shotDelay_, &shotError);
+    if (onShotError) onShotError(shotError[0] * spreads, shotError[1] * spreads);
     if (recoils != 1 || spreads != 1)
         for (Deviation& d : ds) d = {climbs.vertical * recoils + (d.vertical - climbs.vertical) * spreads, climbs.lateral * recoils + (d.lateral - climbs.lateral) * spreads};
     for (const Deviation& d : ds) bs.push_back({eye, direction(d.vertical, d.lateral)});

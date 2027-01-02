@@ -16,7 +16,7 @@ std::string embedded(const wchar_t* name) {
 }
 
 const std::vector<ModTemplate>& modTemplates() {
-    static const std::vector<ModTemplate> all{{"EXAMPLE", "A panel on the screen, with a key, two options and a number that is saved. Each part is explained in the code.", L"MOD_EXAMPLE", L"LUA_EXAMPLE"}};
+    static const std::vector<ModTemplate> all{{trLater("EXAMPLE"), trLater("A panel on the screen, with a key, two options and a number that is saved. Each part is explained in the code."), L"MOD_EXAMPLE", L"LUA_EXAMPLE"}};
     return all;
 }
 
@@ -99,7 +99,7 @@ void App::scanMods() {
         l.told = false;
         l.script = std::make_unique<ModScript>(f, m.bridge, m.choices);
         runs ? l.script->start() : l.script->check();
-        if (again && runs && l.script->runs()) chat.say(ChatLog::Channel::System, f.name + " started again: its files changed.", time);
+        if (again && runs && l.script->runs()) chat.say(ChatLog::Channel::System, f.name + tr(" started again: its files changed."), time);
     }
 }
 
@@ -237,7 +237,7 @@ void App::modKeys() {
         // with the buy menu open the game goes on, and who was moved by a mod waits where it is
         else if (playing() && s.rules[RuleOwnMovement] > 0) m.rules[RuleOwnMovement] = 1;
         m.changed |= std::exchange(s.keeps, false);
-        if (!s.error.empty() && !std::exchange(l.told, true)) chat.say(ChatLog::Channel::Error, "The mod " + s.file.name + " stopped. " + s.error, time);
+        if (!s.error.empty() && !std::exchange(l.told, true)) chat.say(ChatLog::Channel::Error, tr("The mod ") + s.file.name + tr(" stopped. ") + tr(s.error), time);
     }
     if (m.changed && time - m.wrote > 2) {
         m.wrote = time;
@@ -245,7 +245,7 @@ void App::modKeys() {
     }
     // While one has the mouse, the view and the weapon stay still; and a button held since then only counts again when it is let go.
     if (m.grabs || had) mouseX = mouseY = 0;
-    for (const Action a : {ActFire, ActAim, ActJump, ActPrimary, ActSecondary, ActMelee, ActLastWeapon, ActReload, ActAbilityC, ActAbilityQ, ActAbilityE, ActUltimate}) {
+    for (const Action a : {ActFire, ActAim, ActJump, ActPrimary, ActSecondary, ActMelee, ActLastWeapon, ActNextWeapon, ActPreviousWeapon, ActReload, ActAbilityC, ActAbilityQ, ActAbilityE, ActUltimate}) {
         m.kept[a] = valid[a] && (m.grabs || had || m.kept[a] || (m.rules[RuleNoFire] > 0 && a != ActJump));
         if (m.kept[a]) valid[a] = held[a] = clicked[a] = false;
     }

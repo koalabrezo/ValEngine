@@ -4,6 +4,7 @@
 #include "app/game_hud/hud_art.h"
 #include "engine/physics/collision.h"
 #include "game/ui/chat_log.h"
+#include "game/ui/shooting_error.h"
 #include <array>
 #include <string>
 #include <vector>
@@ -133,6 +134,7 @@ public:
     // The panel of the announcements of the game: what is behind it out of focus, a line above and another below, with their ends.
     void drawFrame(ImVec2 at, ImVec2 size, const HudColor& tint, float alpha = 1);
     void drawStats(const std::vector<std::pair<std::string, std::string>>& stats);
+    void drawShootingError(const ShootingErrorGraph& graph);
     void drawDamage(const Vec3& eye, float yaw);
     static constexpr float kWeak = 35;  // life under which it is about to end
     void drawWeak(bool weak);  // once per frame

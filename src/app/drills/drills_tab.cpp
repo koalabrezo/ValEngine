@@ -169,12 +169,16 @@ void App::editorFrame() {
 void App::drillRows() {
     std::vector<std::string> ranks;
     for (const RankSkill& r : kRanks) ranks.push_back(tr(r.name));
-    int rank = int(settings.botsRank), ammo = int(settings.drillAmmo);
+    int rank = int(settings.botsRank), ammo = int(settings.drillAmmo), heal = int(settings.healOnKill);
     if (kit.dropdown(tr("Difficulty of the Bots"), rank, ranks)) settings.botsRank = float(rank);
     if (kit.dropdown(tr("Ammo"), ammo, {tr("Endless magazine"), tr("Endless, with reloading"), tr("As in a match")})) settings.drillAmmo = float(ammo);
+    if (kit.dropdown(tr("Heal on Kill"), heal, {tr("By mode"), tr("On"), tr("Off")},
+            tr("By mode: defense drills heal on each kill and attack drills do not.")))
+        settings.healOnKill = float(heal);
     abilityRow();
     kit.onOff(tr("Bots Shoot Back"), settings.botsShoot);
     kit.onOff(tr("Armor"), settings.botsArmor);
+    kit.onOff(tr("Headshot Only"), settings.headshotOnly, tr("Only headshots deal damage to bots."));
     kit.onOff(tr("Show Hitboxes"), settings.botsHitboxes);
 }
 

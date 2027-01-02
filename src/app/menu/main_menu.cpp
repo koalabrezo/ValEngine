@@ -178,19 +178,22 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
 
     ImGui::PushID(title.c_str());
     float y = kTopY + kTall + 18, x = kStageX;
-    constexpr float kTab = 220, kTabTall = 52;
+    constexpr float kTabTall = 52, kBetween = 6, kImport = 240;
+    const float tab = std::min(220.f, (wide - kImport) / 3 - kBetween);  // on a 4:3 screen, what the button beside them leaves
     using Side = Program::Side;
     for (const Side side : {Side::Attack, Side::Defense, Side::Deathmatch}) {
         const bool defense = side == Side::Defense, alone = side == Side::Deathmatch;
-        const ImVec2 p{x, y}, s{kTab, kTabTall};
+        const ImVec2 p{x, y}, s{tab, kTabTall};
         const bool open = program.side == side;
         if (kit.zone(alone ? "deathmatch" : defense ? "defense" : "attack", p, s, nullptr, HudArt::SubtabHover, HudArt::MenuClick)) program.side = side;
         const float lit = open ? 1.f : .5f + .3f * kit.warm();
         art.rect(p, s, MenuKit::cream(open ? .16f : .05f + .05f * kit.warm()));
         art.rect({p.x, p.y + s.y - 3}, {s.x, 3}, open ? MenuKit::green() : MenuKit::cream(.2f));
-        x += kTab + 6;
+        x += tab + kBetween;
         if (alone) {
-            kit.middle(HudArt::Title, 22, {p.x + s.x / 2, p.y + s.y / 2}, tr("DEATHMATCH"), MenuKit::cream(lit));
+            const std::string name = tr("DEATHMATCH");
+            const float points = 22 * std::min(1.f, (s.x - 20) / art.measure(HudArt::Title, 22, name).x);
+            kit.middle(HudArt::Title, points, {p.x + s.x / 2, p.y + s.y / 2}, name, MenuKit::cream(lit));
             continue;
         }
         art.image(defense ? "defenders" : "attackers", {p.x + 14, p.y + 11}, {28, 28}, MenuKit::cream(lit));
@@ -210,7 +213,6 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
         ImGui::PopID();
         return;
     }
-    constexpr float kImport = 240;
     const float importX = kStageX + wide - kImport;
     const bool imports = kit.button(tr("IMPORT DRILL CODE"), {importX, y + 3}, {kImport, 46});
     if (drillNoticeShows()) {
@@ -272,7 +274,7 @@ void App::addMap(const std::wstring& map, ImVec2 at, ImVec2 size) {
     if (s == MapReads::State::Reading) {
         kit.button((std::string(updates(map) ? tr("UPDATING") : tr("ADDING")) + "...").c_str(), button, {kButton, 46}, MenuKit::Look::Plain, false);
         art.rect({at.x, at.y + size.y - 4}, {size.x * kit.glide("adding", mapReads.part(), 3), 4}, MenuKit::green());
-        art.text(HudArt::Regular, 11.5f, {at.x, y}, mapReads.doing() + "...", MenuKit::cream(.85f));
+        art.text(HudArt::Regular, 11.5f, {at.x, y}, tr(mapReads.doing()) + "...", MenuKit::cream(.85f));
         art.text(HudArt::Regular, 11, {at.x, y + 30}, updates(map) ? tr("This version changed the maps. It opens as soon as it is read again.") : tr("You can play meanwhile. If you close the game, it starts over."), MenuKit::cream(.6f));
         return;
     }

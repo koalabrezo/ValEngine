@@ -15,6 +15,7 @@ void App::testSettings() {
     if (!test.voices.empty()) settings.narration = test.voices[0] == '1' ? 1.f : 0.f;
     if (!test.left.empty()) settings.leftHanded = test.left[0] == '1' ? 1.f : 0.f;
     if (!test.tracers.empty()) settings.tracers = test.tracers[0] == '1' ? 1.f : 0.f;
+    if (test.shootingError) settings.shootingError = float(test.shootingError);
     char variant[8]{};
     size_t n = 0;
     getenv_s(&n, variant, "VAL_VARIANT");
@@ -22,6 +23,9 @@ void App::testSettings() {
         WeaponEffects::playerVariant = std::atoi(variant);
         weapon.clearKills();  // the weapon read at start already wore the first one
     }
+    if (!test.hrtf.empty()) settings.hrtf = test.hrtf[0] == '1' ? 1.f : 0.f;
+    if (!test.volumes.empty()) std::istringstream(test.volumes) >> settings.effectsVolume >> settings.speechVolume;
+    if (!test.speakers.empty()) settings.speakers = test.speakers[0] == '1' ? 1.f : 0.f;
     settings.botsEnabled = test.bots.empty() ? 0.f : 1.f;
     if (!test.bots.empty()) settings.botsCount = float(std::atof(test.bots.c_str()));
     const auto has = [&](char c) { return test.botsMode.find(c) != std::string::npos; };
@@ -53,7 +57,7 @@ void App::testSettings() {
                 if (skinFile(dataFolder, k).stem() == test.collection.substr(bar + 1)) shelf.color = k.color;
     }
     for (const FakeKey& k : test.keys)
-        if (isWheel(k.k)) settings.keys.bind(ActJump, 1, k.k);
+        if (isWheel(k.k) && !test.wheelTakes) settings.keys.bind(ActJump, 1, k.k);
     if (test.toggle) settings.toggleCrouch = settings.toggleAim = 1;
 }
 
@@ -174,6 +178,12 @@ void App::testSequence() {
     size_t n = 0;
     char left[16];
     if (!getenv_s(&n, left, "VAL_LIFE") && n) life = float(std::atof(left));
+    if (test.dieAt > 0 && !deaths && elapsed() > test.dieAt) {
+        if (!test.weapon.empty()) loadout[0] = test.weapon, hand = 0;  // what it holds is what it falls with
+        life = 0;
+        die(Body, {-std::cos(yaw), -std::sin(yaw), 0});
+        placeCamera();
+    }
     if (testStep < test.sequence.size() && elapsed() > test.sequence[testStep].second)
         (hand == 2 ? knife : weapon).test(test.sequence[testStep++].first.c_str());
 }
@@ -191,6 +201,32 @@ void App::testSound() {
         largest = 0;
         mark = time;
     }
+}
+
+// VAL_HEAR: the step of a bot five meters away, from each direction in turn, always the same one. "turn" is ahead, and the head goes around once
+// while it sounds. hear.wav is what came out, and hear.txt at which second of it each one was asked for.
+void App::testHear() {
+    if (test.hear.empty() || !hasSound) return;
+    constexpr float kAway = 500, kTurn = .6f;  // cm, and seconds
+    static size_t done = 0;
+    static double turnsUntil = 0;
+    const auto file = test.folder / L"hear.txt";
+    surfaceSounds.expect(agentInUse);
+    if (elapsed() > 2 && sound.recorded() == 0) sound.record(float(test.time) + 5, test.visible);
+    if (time < turnsUntil) yaw += 6.2831853f * dt / kTurn;
+    if (done == test.hear.size() || elapsed() < TestOptions::kHearFrom + TestOptions::kHearEvery * double(done)) return;
+    const std::string& from = test.hear[done];
+    pitch = 0;
+    const Vec3 ahead{std::cos(yaw), std::sin(yaw), 0}, right{-std::sin(yaw), std::cos(yaw), 0}, up{0, 0, 1};
+    const Vec3 to = from == "right" ? right : from == "left" ? right * -1 : from == "behind" ? ahead * -1 : from == "above" ? up : from == "below" ? up * -1 : ahead;
+    const Vec3 at = camera.eye + to * kAway;
+    if (from == "turn") turnsUntil = time + kTurn;
+    std::ofstream f(file, done ? std::ios::app : std::ios::trunc);
+    if (!done) f << "hrtf " << (sound.hasHrtf() ? "on" : "off") << " speakers " << (settings.mono() ? "mono" : "stereo") << '\n';
+    f << from << ' ' << sound.recorded() << '\n';
+    sound.listen(camera.eye, yaw, pitch);
+    surfaceSounds.stepOf(sound, agentInUse, Foot::Run, groundSurface, kAway, directionOf(at, camera.eye), 0);
+    done++;
 }
 
 // The match some skins react to, and the skin's kill counter.
@@ -312,6 +348,7 @@ void App::testFinish() {
         return;
     }
     if (elapsed() <= test.time) return;
+    if (!test.hear.empty() && !sound.saveRecording(test.folder / L"hear.wav")) std::ofstream(test.folder / L"hear.txt") << "ERROR nothing was recorded\n";
     if (drill) std::ofstream(test.folder / L"drill.txt") << "kills " << scoreboard.kills << " streak " << drill->number() << " of_skins "
         << Weapon::match.total << " in_round " << Weapon::match.inRound << '\n';
     if (const Deathmatch* d = deathmatch()) {
@@ -360,6 +397,6 @@ void App::testFinish() {
         << " samples " << renderer.samples() << " window " << renderer.windowWidth() << 'x' << renderer.windowHeight() << " at " << place.left
         << ' ' << place.top << " video_mb " << renderer.videoMemoryMb() << " gpu_ms " << gpuTimer.ms() << " opening_ms " << measures.openingMs << " points_ms " << measures.pointsMs << " kills " << scoreboard.kills << " hits " << scoreboard.hits << " head "
         << scoreboard.head << " bot_shots " << scoreboard.shots << " against " << measures.shotsAgainst << " damage "
-        << measures.damageTaken << " deaths " << deaths << '\n';
+        << measures.damageTaken << " deaths " << deaths << " body_gun " << (botRenderer.holdsOwn() ? "skin" : "standard") << '\n';
     ui.quit = true;
 }

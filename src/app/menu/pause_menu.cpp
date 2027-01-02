@@ -12,6 +12,8 @@ void App::say(MenuKit::Cue cue) {
 }
 
 void App::menuSounds() {
+    program.menuSound.volumes(settings.effectsVolume, settings.speechVolume);
+    program.menuSound.mono(settings.mono());
     if (!program.menuSounds.empty()) program.menuSound.update(test.on ? test.volume : settings.volume);
     if (!level.isMenu && ui.menuOpen != menuWasOpen) say(ui.menuOpen ? HudArt::PanelOpen : HudArt::PanelClose);
     const bool shops = ui.shopOpen && !ui.menuOpen;
@@ -26,9 +28,9 @@ void App::drawMenu() {
         int page;
         void (App::*draw)();
     };
-    static constexpr Entry kEntries[]{{"MATCH", MatchPage, &App::matchPage}, {"COLLECTION", CollectionPage, &App::collectionPage},
-        {"GENERAL", GeneralPage, &App::generalPage}, {"CONTROLS", ControlsPage, &App::controlsPage}, {"CROSSHAIR", CrosshairPage, &App::crosshairPage},
-        {"VIDEO", VideoPage, &App::videoPage}, {"AUDIO", AudioPage, &App::audioPage}, {"MODS", ModsPage, &App::modsPage}};
+    static constexpr Entry kEntries[]{{trLater("MATCH"), MatchPage, &App::matchPage}, {trLater("COLLECTION"), CollectionPage, &App::collectionPage},
+        {trLater("GENERAL"), GeneralPage, &App::generalPage}, {trLater("CONTROLS"), ControlsPage, &App::controlsPage}, {trLater("CROSSHAIR"), CrosshairPage, &App::crosshairPage},
+        {trLater("VIDEO"), VideoPage, &App::videoPage}, {trLater("AUDIO"), AudioPage, &App::audioPage}, {trLater("MODS"), ModsPage, &App::modsPage}};
     const bool playing = level.isMenu && page == MatchPage;
     kit.begin("menu", 0);  // the room is behind it; over a match, some of the match is still seen
     showcase.coverWanted = kMenuCover;
@@ -174,6 +176,7 @@ void App::rangeRows() {
         restartBots();
     }
     kit.onOff(tr("Armor"), settings.botsArmor);
+    kit.onOff(tr("Headshot Only"), settings.headshotOnly, tr("Only headshots deal damage to bots."));
     kit.onOff(tr("Show Hitboxes"), settings.botsHitboxes);
     abilityRow();
 }

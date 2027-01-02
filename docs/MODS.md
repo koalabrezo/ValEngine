@@ -577,7 +577,7 @@ end
 
 | Function | What it does |
 | --- | --- |
-| `input.down(name)` | is it held? One of your keys, or `forward back left right jump crouch walk fire aim reload use inspect primary secondary melee last_weapon ability1 ability2 signature ultimate` |
+| `input.down(name)` | is it held? One of your keys, or `forward back left right jump crouch walk fire aim reload use inspect primary secondary melee last_weapon next_weapon previous_weapon ability1 ability2 signature ultimate` |
 | `input.press(name)` | as if the player did it in this frame. Call it in every frame to hold |
 | `input.stop(name)` | the game does not see that key in this frame, and `input.down` still does |
 | `input.key("F5")` | is this key of the keyboard held? |

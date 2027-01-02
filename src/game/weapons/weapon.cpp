@@ -252,8 +252,11 @@ void Weapon::clearKills() {
 }
 
 std::string Weapon::skinColor() const {
-    if (!item_ || !item_->skinPack) return "";
-    std::string s = std::filesystem::path(item_->skin).stem().string();
+    return item_ && item_->skinPack ? colorOf(item_->skin) : "";
+}
+
+std::string Weapon::colorOf(const std::wstring& skin) {
+    std::string s = std::filesystem::path(skin).stem().string();
     if (const size_t n = s.size(); n > 2 && s[n - 2] == '~') s.resize(n - 2);
     return s;
 }

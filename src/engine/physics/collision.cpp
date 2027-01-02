@@ -1,11 +1,13 @@
 #include "engine/physics/collision.h"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <future>
 #include <numeric>
+#include <unordered_map>
 #include <utility>
 
 World::Tri World::triangle(const Vec3& a, const Vec3& b, const Vec3& c, int who, int surface, int part) {
@@ -68,6 +70,15 @@ void World::dropLoose(int id) { std::erase_if(loose_, [&](const Loose& l) { retu
 
 int World::cell(float v, float base, int n) const { return std::clamp(int(std::floor((v - base) / kCell)), 0, n - 1); }
 
+// What is past the limits of an Item stays at them, on both sides of the comparison: nothing that meets is left out.
+World::Around World::around(int x, int y, const Vec3& min, const Vec3& max) const {
+    const auto down = [](float v, float least, float most) { return int(std::floor(std::clamp(v, least, most))); };
+    const auto up = [](float v, float least, float most) { return int(std::ceil(std::clamp(v, least, most))); };
+    const float left = x0_ + float(x) * kCell, back = y0_ + float(y) * kCell;
+    return {down(min.z, -32768, 32767), up(max.z, -32768, 32767), down(min.x - left, 0, 255), up(max.x - left, 0, 255),
+        down(min.y - back, 0, 255), up(max.y - back, 0, 255)};
+}
+
 // Triangles with a corner in the same place belong together.
 void World::joinBodies() {
     std::vector<uint32_t> parent(tri_.size());
@@ -81,7 +92,7 @@ void World::joinBodies() {
         Vec3 p;
         uint32_t tri = ~0u;
     };
-    const size_t room = std::bit_ceil(tri_.size() * 2 + 16);
+    const size_t room = std::bit_ceil(tri_.size() * 4 + 16);  // three for each at the most: a full table would never end the search
     std::vector<Corner> seen(room);
     for (uint32_t i = 0; i < tri_.size(); i++)
         for (const Vec3& v : {tri_[i].a, tri_[i].b, tri_[i].c}) {
@@ -136,15 +147,22 @@ void World::prepare() {
             }
             const int ax = cell(xs[0], x0_, nx_), bx = cell(xs[1], x0_, nx_), ay = cell(ys[0], y0_, ny_), by = cell(ys[1], y0_, ny_);
             for (int y = ay; y <= by; y++)
-                for (int x = ax; x <= bx; x++) f(size_t(y) * nx_ + x, i);
+                for (int x = ax; x <= bx; x++) f(x, y, i);
         }
     };
     start_.assign(size_t(nx_) * ny_ + 1, 0);
-    each([&](size_t c, uint32_t) { start_[c + 1]++; });
+    each([&](int x, int y, uint32_t) { start_[size_t(y) * nx_ + x + 1]++; });
     for (size_t i = 1; i < start_.size(); i++) start_[i] += start_[i - 1];
     items_.resize(start_.back());
     auto pos = start_;
-    each([&](size_t c, uint32_t i) { items_[pos[c]++] = i; });
+    each([&](int x, int y, uint32_t i) {
+        const Tri& t = tri_[i];
+        Item& to = items_[pos[size_t(y) * nx_ + x]++];
+        to = {i, -32768, 32767, 0, 255, 0, 255};
+        if (t.part) return;  // it moves
+        const Around a = around(x, y, {t.xmin, t.ymin, t.zmin}, {t.xmax, t.ymax, t.zmax});
+        to = {i, int16_t(a.low), int16_t(a.high), uint8_t(a.x0), uint8_t(a.x1), uint8_t(a.y0), uint8_t(a.y1)};
+    });
 }
 
 static Vec3 nearTri(Vec3 p, Vec3 a, Vec3 b, Vec3 c) {
@@ -222,7 +240,9 @@ GroundContact World::deeper(Vec3 pes, float radius, float height) const {
     for (int y = ay; y <= by; y++)
         for (int x = ax; x <= bx; x++) {
             const size_t c = size_t(y) * nx_ + x;
-            for (uint32_t i = start_[c]; i < start_[c + 1]; i++) touch(tri_[items_[i]]);
+            const Around near = around(x, y, pes - Vec3{radius, radius, 0}, pes + Vec3{radius, radius, height});
+            for (uint32_t i = start_[c]; i < start_[c + 1]; i++)
+                if (near.meets(items_[i])) touch(tri_[items_[i].tri]);
         }
     for (const Loose& l : loose_) {
         const Box& b = l.around;
@@ -278,10 +298,15 @@ template <class Visit> void World::along(const Vec3& from, const Vec3& d, bool w
         // what is all above or all below this stretch of the ray is most of the map
         const float z0 = from.z + d.z * s0, z1 = from.z + d.z * s1, low = std::min(z0, z1) - kRoom, high = std::max(z0, z1) + kRoom;
         const int lowest = cell(std::min(m0, m1) - kRoom, baseB, nb), highest = cell(std::max(m0, m1) + kRoom, baseB, nb);
+        const float n0 = a0 + da * s0, n1 = a0 + da * s1, a1 = std::min(n0, n1) - kRoom, a2 = std::max(n0, n1) + kRoom,
+            b1 = std::min(m0, m1) - kRoom, b2 = std::max(m0, m1) + kRoom;
+        const Vec3 least{byX ? a1 : b1, byX ? b1 : a1, low}, most{byX ? a2 : b2, byX ? b2 : a2, high};
         for (int j = lowest; j <= highest; j++) {
             const size_t c = byX ? size_t(j) * nx_ + k : size_t(k) * nx_ + j;
+            const Around near = around(byX ? k : j, byX ? j : k, least, most);
             for (uint32_t i = start_[c]; i < start_[c + 1]; i++) {
-                const Tri& t = tri_[items_[i]];
+                if (!near.meets(items_[i])) continue;
+                const Tri& t = tri_[items_[i].tri];
                 const Part& part = parts_[t.part];
                 if (t.zmax + part.by.z < low || t.zmin + part.by.z > high || t.who == (withInvisible ? 2 : 1) || part.gone) continue;
                 meet(t, part);
@@ -392,5 +417,75 @@ bool World::sees(Vec3 from, Vec3 until) const {
         const float b = dot(o, d) / away, h = b * b - c;
         if (h > 0 && b < 0 && -b - std::sqrt(h) < away) return false;
     }
-    return !raycast(from, until).found;
+    return isOpen(from, until);
+}
+
+bool World::isOpen(Vec3 from, Vec3 until) const {
+    constexpr float kOneWindow = 30;  // cm: what is nearer than this to another is the same window
+    const Vec3 d = until - from;
+    float nearest = 1, first = 1, last = 0;
+    bool open = true;
+    along(from, d, false, nearest, [&](const Tri& t, float h, const Vec3& n) {
+        if (t.clear) {
+            // only the face turned to who looks is drawn; n points into the glass
+            if (dot(n, d) > 0) first = std::min(first, h), last = std::max(last, h);
+            return;
+        }
+        nearest = h;
+        open = false;
+    });
+    return open && (last - first) * std::sqrt(dot(d, d)) < kOneWindow;
+}
+
+// What stops bullets at a pane is either the drawn triangles themselves or, in a simple pane, the same rectangle cut along the other
+// diagonal: three corners of the glass, two of them of one triangle and the third in its plane.
+size_t World::clear(const std::vector<Pane>& panes) {
+    constexpr float kSame = .1f;  // the two come from the files by different ways, and differ in the last digits
+    const auto key = [](int x, int y, int z) { return uint64_t(x & 0x1FFFFF) << 42 | uint64_t(y & 0x1FFFFF) << 21 | uint64_t(z & 0x1FFFFF); };
+    const auto whole = [](float v) { return int(std::floor(v)); };
+    const auto same = [](const Vec3& p, const Vec3& q) { const Vec3 d = p - q; return dot(d, d) < kSame * kSame; };
+    std::unordered_map<uint64_t, std::vector<uint32_t>> corners;  // the panes around each place
+    std::array<bool, 256> ofGlass{};  // surfaces
+    for (const Pane& p : panes) ofGlass[static_cast<unsigned char>(p.surface)] = true;
+    for (uint32_t i = 0; i < panes.size(); i++)
+        for (const Vec3& v : {panes[i].a, panes[i].b, panes[i].c})
+            for (int x = whole(v.x - kSame); x <= whole(v.x + kSame); x++)
+                for (int y = whole(v.y - kSame); y <= whole(v.y + kSame); y++)
+                    for (int z = whole(v.z - kSame); z <= whole(v.z + kSame); z++)
+                        if (auto& l = corners[key(x, y, z)]; l.empty() || l.back() != i) l.push_back(i);
+    const auto at = [&](const Vec3& v) -> const std::vector<uint32_t>* {
+        const auto i = corners.find(key(whole(v.x), whole(v.y), whole(v.z)));
+        return i == corners.end() ? nullptr : &i->second;
+    };
+    const auto has = [&](const Pane& p, const Vec3& v) { return same(p.a, v) || same(p.b, v) || same(p.c, v); };
+    size_t found = 0;
+    for (Tri& t : tri_) {
+        if (t.who == 1 || t.clear || !ofGlass[t.surface]) continue;
+        const Vec3 v[3]{t.a, t.b, t.c};
+        // two corners in one pane: one of the first two is always there
+        for (int k = 0; k < 2 && !t.clear; k++) {
+            const auto* around = at(v[k]);
+            if (!around) continue;
+            for (const uint32_t i : *around) {
+                const Pane& p = panes[i];
+                if (p.surface != t.surface) continue;
+                const bool in[3]{has(p, v[0]), has(p, v[1]), has(p, v[2])};
+                const int shared = in[0] + in[1] + in[2];
+                if (shared < 2) continue;
+                if (shared == 2) {
+                    const Vec3& other = v[!in[0] ? 0 : !in[1] ? 1 : 2];
+                    const Vec3 n = cross(p.b - p.a, p.c - p.a);
+                    const float off = dot(other - p.a, n);
+                    if (!(off * off < kSame * kSame * dot(n, n))) continue;
+                    const auto* there = at(other);
+                    if (!there || std::none_of(there->begin(), there->end(), [&](uint32_t o) { return panes[o].surface == t.surface && has(panes[o], other); }))
+                        continue;
+                }
+                t.clear = true;
+                found++;
+                break;
+            }
+        }
+    }
+    return found;
 }

@@ -179,7 +179,7 @@ void ModPoints::draw(const Camera& view, const Light& light, ID3D11ShaderResourc
     const Level& level = app.level;
     if (!std::exchange(asked3d_, true)) {
         std::string error;
-        if (!view_.init(app.renderer.dev(), error)) app.chat.say(ChatLog::Channel::Warning, "The pieces of the mods cannot be drawn: " + error, app.time);
+        if (!view_.init(app.renderer.dev(), error)) app.chat.say(ChatLog::Channel::Warning, tr("The pieces of the mods cannot be drawn: ") + error, app.time);
     }
     // the light where they are, without a jump when it goes into the shade
     size_t turn = 0;

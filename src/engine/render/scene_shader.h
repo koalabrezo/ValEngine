@@ -227,6 +227,9 @@ float4 vsS(E e, out float2 uv : T) : SV_Position {
 
 void psS(float4 p : SV_Position, float2 uv : T) { if (uses.w == 1) clip(tColor.Sample(s0, uv).a - .33); }
 
+// nothing there: clears part of the shadow
+float4 vsFar(uint i : SV_VertexID) : SV_Position { return float4(float2((i << 1) & 2, i & 2) * 2 - 1, 1, 1); }
+
 float4 vsC(uint i : SV_VertexID, out float3 d : D) : SV_Position {
     float2 q = float2((i << 1) & 2, i & 2) * 2 - 1;
     float3 f = float3(vp[3].xyz), x = vp[0].xyz, y = vp[1].xyz;
