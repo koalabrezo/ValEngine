@@ -74,6 +74,8 @@ void App::readKeys() {
     }
     for (const FakeKey& q : test.keys)
         if (elapsed() >= q.from && elapsed() < q.until) pressed[size_t(q.k)] = true;
+    if (!pressed[size_t(ui.chatWaits)]) ui.chatWaits = 0;
+    for (size_t q = 0; q < pressed.size(); q++) typed[q] = pressed[q] && (chatOpen || typed[q]);
     valid = held = clicked = {};
     for (size_t q = 0; q < kActionCount; q++) {
         bool turned = false, fresh = false;
@@ -96,6 +98,9 @@ void App::readKeys() {
         ui.chatChars.clear();
         ui.chatKeys.clear();
         ui.chatTyping = true;
+        ui.chatWaits = 0;
+        for (const int k : settings.keys.t[ActChat])
+            if (k > 0 && k < 255 && pressed[size_t(k)]) ui.chatWaits = k;
     }
     modKeys();
     if (pressed[VK_LBUTTON] || pressed[VK_RBUTTON]) ui.captureRest = ui.captureRest ? 3 : 0;

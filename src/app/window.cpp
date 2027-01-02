@@ -26,7 +26,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     // thought the key was still down and the search erased or swallowed what was typed.
     const bool released = m == WM_KEYUP || m == WM_SYSKEYUP || m == WM_LBUTTONUP || m == WM_RBUTTONUP || m == WM_MBUTTONUP
         || m == WM_XBUTTONUP || m == WM_KILLFOCUS || m == WM_SETFOCUS;
-    if (ui.ready && m == WM_CHAR && (l & (1 << 30)) && !ImGui::GetIO().WantTextInput)
+    if (ui.ready && m == WM_CHAR && (l & (1 << 30)) && !ui.chatTyping && !ImGui::GetIO().WantTextInput)
         return 0;  // a key that was already held does not start a search
     if (ui.ready && m == WM_MOUSEMOVE && ui.renderer->isStretched()) {
         // from the window to the screen of the resolution in use
@@ -39,6 +39,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             ui.mouse.read(l);  // what the buffer did not take
             break;
         case WM_CHAR:
+            if (ui.chatTyping && ui.chatWaits && (ui.chatWaits != VK_RETURN || (l & (1 << 30)))) return 0;
             if (ui.chatTyping && w >= 32 && w != 127) {
                 // what is past the first 65536, as an emoji, comes in two halves
                 static wchar_t first = 0;
@@ -56,6 +57,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             break;
         case WM_KEYDOWN:
             if (ui.chatTyping) {
+                if (int(w) == ui.chatWaits) return 0;
                 const bool repeat = (l & (1 << 30)) != 0;
                 if (w == VK_BACK) ui.chatKeys.push_back(UiState::ChatKey::Back);
                 else if (w == VK_UP) ui.chatKeys.push_back(UiState::ChatKey::Up);

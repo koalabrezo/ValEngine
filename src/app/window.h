@@ -15,6 +15,7 @@ struct UiState {
     RawMouse mouse;
     long wheel[2]{};  // turns up and down since the last frame
     std::string chatChars;
+    int chatWaits = 0;  // the key that opened the chat, until it is released: its message may come after the chat is already open
     std::vector<ChatKey> chatKeys;
     int captureAction = -1, captureSlot = 0;  // key being chosen in the menu
     bool captureReleased = false;
