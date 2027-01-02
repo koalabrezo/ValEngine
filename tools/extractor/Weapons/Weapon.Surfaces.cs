@@ -42,18 +42,24 @@ sealed partial class Weapon {
             if (Stats.Package(Stats.Value(Stats.Inheritance(Stats.Standard(game, "/Game/Blueprints/Weapons/" + BulletClasses[k])),
                 "ImpactEffectAudioEvent")) is {} e) lines.Add($"impact\t{k}\thit\t{Brief(e)}");
         foreach (var e in KnifeHits(game)) lines.Add($"knife\t-\thit\t{e}");
-        var sounds = new Sounds(game) { Surface = 0 };
         var failed = 0;
-        foreach (var enemy in new[] { false, true }) {
-            sounds.Enemy = enemy;
-            foreach (var e in lines.Select(l => l.Split('\t')).Where(l => l.Length == 4 && (!enemy || l[0] == "agent"))
-                .Select(l => l[3]).Distinct())
-                try { WriteSurfaces(sounds, e, count, Path.Combine(folder, e + (enemy ? ".enemy.sounds" : ".sounds"))); } catch (Exception x) {
-                    failed++;
+        var events = lines.Select(l => l.Split('\t')).Where(l => l.Length == 4).ToList();
+        var stepEvents = events.Where(l => l[0] == "agent").Select(l => l[3]).Distinct().ToArray();
+        var work = events.Select(l => l[3]).Distinct().ToArray();
+        Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 3, 1, 4) }, e => {
+            var sounds = new Sounds(game) { Surface = 0 };
+            void Write(bool enemy) {
+                sounds.Enemy = enemy;
+                try { WriteSurfaces(sounds, e, count, Path.Combine(folder, e + (enemy ? ".enemy.sounds" : ".sounds"))); }
+                catch (Exception x) {
+                    Interlocked.Increment(ref failed);
                     Log.Step("Notice", $"{e} not read: {x.Message}");
                 }
-        }
-        lines.AddRange(Muffling(game, sounds, [.. lines.Select(l => l.Split('\t')).Where(l => l.Length == 4 && l[0] == "agent").Select(l => l[3]).Distinct()]));
+            }
+            Write(false);
+            if (stepEvents.Contains(e)) Write(true);
+        });
+        lines.AddRange(Muffling(game, new Sounds(game), stepEvents));
         // the list comes last: it says the reading is complete
         var list = Path.Combine(folder, "list.txt");
         File.WriteAllLines(list + ".parcial", lines.Prepend("TRV3"));

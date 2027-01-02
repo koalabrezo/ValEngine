@@ -1,0 +1,145 @@
+diff --git a/CUE4Parse/UE4/Assets/IoPackage.cs b/CUE4Parse/UE4/Assets/IoPackage.cs
+--- a/CUE4Parse/UE4/Assets/IoPackage.cs
++++ b/CUE4Parse/UE4/Assets/IoPackage.cs
+@@ -349,45 +349,39 @@
+             realm.Archive.RealmPackageFlags = realm.Summary.PackageFlags;
+         }
+
+-        // Preload dependencies
++        // ValEngine: a UE5 import already contains the index of its package.
++        // Resolve just that slot. Callers asking for all imports see the same
++        // objects, in the same order, including the merged optional segment.
++        var slots = new Lazy<IoPackage?>?[realm.ImportedPackageIds.Length];
++        IoPackage? LoadSlot(uint i)
++        {
++            var slot = new Lazy<IoPackage?>(() =>
++            {
++                var id = realm.ImportedPackageIds[i];
++                if (IsSelfReference(id)) return this;
++                return provider?.TryLoadPackage(id, out var package) == true ? package : null;
++            });
++            return (Interlocked.CompareExchange(ref slots[i], slot, null) ?? slot).Value;
++        }
++
++        realm.ImportAt = i => Volatile.Read(ref slots[i]) is { } slot ? slot.Value : LoadSlot(i);
+         realm.ImportedPackages = new Lazy<IoPackage?[]>(() =>
+         {
+-            var packages = new IoPackage?[realm.ImportedPackageIds.Length];
+-            for (var i = 0; i < realm.ImportedPackageIds.Length; i++)
+-            {
+-                // An optional segment references exports of the package it belongs to, which is this one.
+-                // Resolving it through the file provider would build a second, unmerged instance of it.
+-                if (IsSelfReference(realm.ImportedPackageIds[i]))
+-                {
+-                    packages[i] = this;
+-                    continue;
+-                }
+-
+-                provider?.TryLoadPackage(realm.ImportedPackageIds[i], out packages[i]);
+-            }
++            var packages = new IoPackage?[slots.Length];
++            for (uint i = 0; i < slots.Length; i++) packages[i] = realm.ImportAt(i);
+             return packages;
+         });
+
++        realm.VersionsAt = i =>
++        {
++            if (IsSelfReference(realm.ImportedPackageIds[i])) return [this];
++            var package = realm.ImportAt(i);
++            return package != null && provider?.TryLoadPackages(package.Name, out var versions) == true ? [.. versions] : [];
++        };
+         realm.ImportedPackagesAllVersions = new Lazy<IPackage?[][]>(() =>
+         {
+-            var packages = new IPackage?[realm.ImportedPackageIds.Length][];
+-            for (var i = 0; i < realm.ImportedPackageIds.Length; i++)
+-            {
+-                if (IsSelfReference(realm.ImportedPackageIds[i]))
+-                {
+-                    packages[i] = [this];
+-                    continue;
+-                }
+-
+-                var package = realm.ImportedPackages.Value[i];
+-                if (package == null)
+-                {
+-                    packages[i] = [];
+-                    continue;
+-                }
+-
+-                packages[i] = provider?.TryLoadPackages(package.Name, out var packagesList) == true ? [.. packagesList] : [];
+-            }
++            var packages = new IPackage?[slots.Length][];
++            for (uint i = 0; i < slots.Length; i++) packages[i] = realm.VersionsAt(i);
+             return packages;
+         });
+
+@@ -637,22 +631,20 @@
+         if (index.IsPackageImport)
+         {
+             var importedPublicExportHashes = realm.ImportedPublicExportHashes;
+-            var importedPackages = realm.ImportedPackages.Value;
+             if (importedPublicExportHashes != null)
+             {
+                 var packageImportRef = index.AsPackageImportRef;
+-                if (packageImportRef.ImportedPackageIndex < importedPackages.Length)
++                if (packageImportRef.ImportedPackageIndex < realm.ImportedPackageIds.Length)
+                 {
+                     var exportHash = importedPublicExportHashes[packageImportRef.ImportedPublicExportHashIndex];
+-                    var pkg = importedPackages[packageImportRef.ImportedPackageIndex];
++                    var pkg = realm.ImportAt(packageImportRef.ImportedPackageIndex);
+                     if (pkg?.FindExportByPublicExportHash(exportHash) is { } export)
+                     {
+                         return export;
+                     }
+
+                     // search all previous versions
+-                    var importedPackagesAllVersions = realm.ImportedPackagesAllVersions.Value;
+-                    var packages = importedPackagesAllVersions[packageImportRef.ImportedPackageIndex];
++                    var packages = realm.VersionsAt(packageImportRef.ImportedPackageIndex);
+                     foreach (var asset in packages)
+                     {
+                         switch (asset)
+@@ -679,9 +671,9 @@
+             {
+                 // Pre-finalization Zen: the low 32 bits of a package import reference are the target export's 32-bit export hash.
+                 var packageImportRef = index.AsPackageImportRef;
+-                if (packageImportRef.ImportedPackageIndex < importedPackages.Length)
++                if (packageImportRef.ImportedPackageIndex < realm.ImportedPackageIds.Length)
+                 {
+-                    var pkg = importedPackages[packageImportRef.ImportedPackageIndex];
++                    var pkg = realm.ImportAt(packageImportRef.ImportedPackageIndex);
+                     if (pkg != null)
+                     {
+                         for (var exportIndex = 0; exportIndex < pkg.ExportMap.Length; ++exportIndex)
+@@ -696,7 +688,7 @@
+             }
+             else
+             {
+-                foreach (var pkg in importedPackages)
++                foreach (var pkg in realm.ImportedPackages.Value)
+                 {
+                     if (pkg?.FindExportByGlobalImportIndex(index) is { } export)
+                     {
+@@ -806,6 +798,8 @@
+         public int CookedHeaderSize;
+         public int AllExportDataOffset;
+         public int ExportBaseIndex;
++        public Func<uint, IoPackage?> ImportAt = null!;
++        public Func<uint, IPackage?[]> VersionsAt = null!;
+         public Lazy<IoPackage?[]> ImportedPackages = null!;
+         public Lazy<IPackage?[][]> ImportedPackagesAllVersions = null!;
+     }
+diff --git a/CUE4Parse/UE4/Wwise/WwiseProvider.cs b/CUE4Parse/UE4/Wwise/WwiseProvider.cs
+--- a/CUE4Parse/UE4/Wwise/WwiseProvider.cs
++++ b/CUE4Parse/UE4/Wwise/WwiseProvider.cs
+@@ -604,6 +604,10 @@
+         }
+     }
+
++    // ValEngine uses these on the full (packaged or embedded bank) fallback path.
++    public bool TryGetHierarchy(uint id, out Hierarchy node) => _wwiseHierarchyTables.TryGetValue(id, out node);
++    public byte[]? EncodedMedia(string id) => _wwiseEncodedMedia.TryGetValue(id, out var data) ? data.GetData() : null;
++
+     private IEnumerable<Hierarchy> GetHierarchiesById(uint id)
+     {
+         if (_wwiseHierarchyTables.TryGetValue(id, out var primary))

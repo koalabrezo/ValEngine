@@ -2,7 +2,6 @@ using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
 using CUE4Parse.MappingsProvider.Usmap;
 using CUE4Parse.UE4.Objects.Core.Misc;
-using CUE4Parse.UE4.Versions;
 
 // Opens the VALORANT packages read-only. The key and the type mappings come from Settings.
 static class Game {
@@ -16,8 +15,7 @@ static class Game {
         var mappings = Settings.NeedFile("VAL_MAPPINGS");
         var paks = PaksFolder();
         Log.Step("Opening the game packages", paks);
-        var p = new DefaultFileProvider(paks, SearchOption.TopDirectoryOnly, new VersionContainer(EGame.GAME_Valorant),
-            StringComparer.OrdinalIgnoreCase);
+        var p = new ImportFiles(paks);
         try {
             p.MappingsContainer = new FileUsmapTypeMappingsProvider(mappings);
         } catch (Exception e) {
@@ -50,6 +48,7 @@ static class Game {
 // Each line says what is being read and why; the engine's reading screen uses the same text.
 static class Log {
     static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+    public static void Restart() => Clock.Restart();
     public static void Step(string reason, string detail) =>
         Console.WriteLine($"[{Clock.Elapsed.TotalSeconds,6:0.0}s] {reason}: {detail}");
 }

@@ -4,23 +4,13 @@ using CUE4Parse.UE4.Wwise;
 using CUE4Parse.UE4.Wwise.Objects;
 using CUE4Parse.UE4.Wwise.Objects.HIRC;
 using CUE4Parse.UE4.Wwise.Objects.HIRC.Containers;
-using System.Reflection;
 
 // Finds the sounds (.wem) a game event plays.
 sealed partial class Sounds(DefaultFileProvider game) {
-    readonly WwiseProvider wwise = new(game, @"C:\Riot Games\VALORANT\live\ShooterGame\Content\WwiseAudio");
-    readonly Dictionary<string, string> where = game.Files.Keys.Where(k => k.Contains("/WwiseAudio/Events/")
-        && k.EndsWith(".uasset")).GroupBy(k => Path.GetFileNameWithoutExtension(k), StringComparer.OrdinalIgnoreCase)
-        .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-    public List<(string Name, byte[] Data)> Event(string name) {
-        if (!where.TryGetValue(name, out var c)) {
-            Log.Step("Notice", $"event {name} does not exist");
-            return [];
-        }
-        var e = game.LoadPackage(c).GetExports().OfType<UAkAudioEvent>().First();
-        return [.. wwise.ExtractAudioEventSounds(e).Select(s => (Path.GetFileName(s.OutputPath), s.GetData()))
-            .Where(s => s.Item2.Length > 44)];
-    }
+    readonly AudioBanks banks = AudioBanks.For(game);
+    public List<(string Name, byte[] Data)> Event(string name) =>
+        [.. banks.Event(name, true).Select(s => (Path.GetFileName(s.OutputPath), s.GetData())).Where(s => s.Item2.Length > 44)];
+
     // The game's spectrum meter: level in dB, every 1/60 s, of a frequency band of the action's music.
     readonly Dictionary<string, List<Voice>> loadedOnes = [];
     public float[] Span(IEnumerable<(float T, string Event)> plays, float from, float until, float lasts) {
@@ -123,7 +113,10 @@ sealed partial class Sounds(DefaultFileProvider game) {
     public bool Whole;
     // The sounds of a place: all the volumes and distances above each one, what repeats and after how long.
     public bool Ambient;
-    readonly Dictionary<uint, Variant> known = [];  // several places share the same audio
+    // A map uses reference identity to write a shared wave only once.
+    public System.Collections.Concurrent.ConcurrentDictionary<uint, Lazy<Variant?>>? Waves;
+    Variant? Clip(uint id) => Waves == null ? banks.Decode(id, true)
+        : Waves.GetOrAdd(id, key => new(() => banks.Decode(key, false))).Value;
     public void Tie(string side, uint state) => (Choices[3156620003], Choices[371136036]) = (WwiseFnv.GetHash(side), state);
     static readonly uint SurfaceGroup = WwiseFnv.GetHash("SurfaceType"), TeamGroup = WwiseFnv.GetHash("Team"), Self = WwiseFnv.GetHash("Self");
     // Two types have another name in the sounds. EtherGlass, the radianite, sounds like glass: its physical material (M_EtherGlass) says so,
@@ -136,7 +129,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
     // Property ids in this Wwise version: 0 volume (dB), 2 pitch (cents), 5 bus volume, 6 gain (dB), 59 delay (s).
     object? Datum(uint id) => Node(id).Select(h => (object?)h.Data).FirstOrDefault()
         ?? (Initial() is {} && ofInit.TryGetValue(id, out var d) ? d : null);
-    readonly Dictionary<uint, object> ofInit = [];  // the buses are only in the Init bank, which no event loads
+    Dictionary<uint, object> ofInit => banks.Initial.Value.Buses;
     static float Prop(BaseHierarchy b, int id) => b.PropBundle.Props.Where(p => p.Id == id).Select(p => p.Value.f32)
         .FirstOrDefault();
     // What the app moves while the sound of a fall plays, so it stays out of its volume (src/app/ropes.cpp).
@@ -181,18 +174,8 @@ sealed partial class Sounds(DefaultFileProvider game) {
         return db;
     }
     // The audio of a sound: loose in the Media folder, or inside a bank already loaded.
-    readonly Dictionary<string, string> looseParts = game.Files.Keys.Where(k => k.Contains("/WwiseAudio/Media/")
-        && k.EndsWith(".wem")).GroupBy(k => Path.GetFileNameWithoutExtension(k))
-        .ToDictionary(g => g.Key, g => g.FirstOrDefault(k => k.Contains("/en-US/")) ?? g.First());  // the narration is always in English
-    byte[]? Audio(uint id) {
-        if (looseParts.TryGetValue(id.ToString(), out var c)) return game.SaveAsset(c);
-        var dic = (System.Collections.IDictionary)typeof(WwiseProvider).GetField("_wwiseEncodedMedia",
-            BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(wwise)!;
-        var k = id.ToString();
-        if (dic.Contains(k)) return (byte[]?)dic[k]!.GetType().GetMethod("GetData")!.Invoke(dic[k], null);
-        Log.Step("Notice", $"audio {id} not found");
-        return null;
-    }
+    byte[]? Audio(uint id) => banks.Audio(id);
+
     // The bus of the HRTF is the one in third-order ambisonics with Resonance Audio. A few events choose by whether it is on: the steps of an enemy
     // are the same sounds either way, but when it is off, which is what is read here, they go to the other bus.
     const uint HrtfBus = 2315605563, HrtfOffBus = 478634190;
@@ -257,18 +240,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
     }
     BaseHierarchy? last;  // of the last sound read
     // Game parameters (RTPC): initial value of each, stored in the Init bank.
-    Dictionary<uint, float>? initial;
-    Dictionary<uint, float> Initial() {
-        if (initial != null) return initial;
-        initial = [];
-        using var ar = new FWwiseArchive("Init", game.SaveAsset(game.Files.Keys.First(k => k.EndsWith("/WwiseAudio/Init.bnk"))));
-        var init = new WwiseReader(ar, new WwiseArchiveSource());
-        foreach (var r in init.GlobalSettings?.RTPCRampingParams ?? []) initial[r.RtpcId] = r.Value;
-        foreach (var h in init.Hierarchies ?? []) ofInit[h.Data.Id] = h.Data;
-        Log.Step("Init bank read",
-            $"{initial.Count} parameters, {ofInit.Count} objetos: {string.Join(' ', (init.Hierarchies ?? []).GroupBy(h => h.Type).Select(g => $"{g.Key}={g.Count()}"))}");
-        return initial;
-    }
+    Dictionary<uint, float> Initial() => banks.Initial.Value.Parameters;
     // A node and all those above it.
     IEnumerable<BaseHierarchy> Chain(BaseHierarchy b) {
         for (BaseHierarchy? q = b; q != null; q = q.DirectParentId == 0 ? null : Base(Datum(q.DirectParentId))) yield return q;
@@ -279,7 +251,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
         BaseHierarchyMusic x => x.ContainerHierarchy, _ => null };
     // Study: everything that affects a sound's volume, from the sound itself to the output.
     public void Volumes(string evt) {
-        Event(evt);
+        banks.Event(evt, false);
         var sheets = new List<uint>();
         void Descend(uint id) {
             foreach (var h in Node(id).Take(1))
@@ -384,8 +356,8 @@ sealed partial class Sounds(DefaultFileProvider game) {
     // The nodes an event plays, and the ones it stops with the seconds they take to go.
     public (HashSet<uint> Plays, Dictionary<uint, float> Stops) Actions(string evt) {
         var (plays, stops) = (new HashSet<uint>(), new Dictionary<uint, float>());
-        if (!where.ContainsKey(evt)) return (plays, stops);
-        Event(evt);
+        if (!banks.HasEvent(evt)) return (plays, stops);
+        banks.Event(evt, false);
         foreach (var a in Node(WwiseFnv.GetHash(evt)).Take(1).Select(h => h.Data).OfType<HierarchyEvent>().SelectMany(e => e.EventActionIds)
             .SelectMany(x => Node(x).Take(1)).Select(h => h.Data).OfType<HierarchyEventAction>()) {
             if (a.EventActionType.ToString().StartsWith("Play")) plays.Add(a.ReferencedId);
@@ -395,7 +367,7 @@ sealed partial class Sounds(DefaultFileProvider game) {
     }
     static float Fade(HierarchyEventAction a) => a.PropBundle.Props.Where(p => p.Id == 16).Select(p => p.Value.u32 / 1000f).FirstOrDefault();
     public List<Voice> Voices(string evt) {
-        Event(evt);
+        banks.Event(evt, false);
         KnowsSurface = false;
         falls = evt.Contains("KillPlaneFalling");
         var r = new List<Voice>();
@@ -482,11 +454,8 @@ sealed partial class Sounds(DefaultFileProvider game) {
             var v = new List<Variant>();
             var circles = false;  // the sound itself repeats without end (property 58, Loop, at zero): music
             foreach (var i in ids)
-                if (Node(i).First().Data is HierarchySoundSfxVoice s
-                    && (known.TryGetValue(s.Source.SourceId, out var one) ? one : Audio(s.Source.SourceId) is { Length: > 44 } d
-                        && WwiseVorbis.Read(d) is var (p, c, t) ? new(p, c, t) : null) is {} variant) {
+                if (Node(i).First().Data is HierarchySoundSfxVoice s && Clip(s.Source.SourceId) is {} variant) {
                     v.Add(variant);
-                    if (Ambient) known[s.Source.SourceId] = variant;
                     circles |= s.BaseParams.PropBundle.Props.Any(q => q.Id == 58 && q.Value.u32 == 0);
                 }
             if (v.Count == 0) return;
@@ -542,14 +511,13 @@ sealed partial class Sounds(DefaultFileProvider game) {
     }
 
     // The structure of the event: what plays together, what is rolled and at what volume.
-    IEnumerable<Hierarchy> Node(uint id) => (IEnumerable<Hierarchy>)typeof(WwiseProvider).GetMethod("GetHierarchiesById",
-        BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(wwise, [id])!;
+    IEnumerable<Hierarchy> Node(uint id) => banks.Node(id);
     static string Props(BaseHierarchy b) => string.Join(" ",
         b.PropBundle.Props.Select(p => $"p{p.Id}={p.Value.f32:0.##}")
         .Concat(b.PropBundle.PropRanges.Select(p => $"r{p.Id}={p.Min.f32:0.##}..{p.Max.f32:0.##}")))
         + $" bus={b.OverrideBusId} parent={b.DirectParentId} rtpc={b.RtpcList.Length} states={b.StateGroups.Length} max={b.AdvSettingsParams?.MaxNumInstance} {b.AdvSettingsParams?.AdvSettingsFlags}";
     public void Tree(string evt) {
-        Event(evt);
+        banks.Event(evt, false);
         Tree(WwiseFnv.GetHash(evt), 0, []);
     }
     void Tree(uint id, int level, HashSet<uint> seen) {

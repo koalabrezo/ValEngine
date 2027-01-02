@@ -218,11 +218,11 @@ sealed partial class Weapon {
             Log.Step("Line", $"{l.Sound}: {string.Join(", ", voices.Select(v => $"{v.Variants.Count} ways at {v.Db:0.0} dB"))}");
         }
         var tmp = output + ".partial";
-        using (var o = new BinaryWriter(File.Create(tmp))) {
+        using (var o = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             o.Write("TRJ4"u8);
             Map.WriteMaterials(o, mats.Textures, allReady);
             Paints.Write(o, paints);
-            o.Write(body.ToArray());
+            body.WriteTo(o.BaseStream);
         }
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{k}: {n}");
