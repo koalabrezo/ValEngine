@@ -481,13 +481,18 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
         return f.cam.eye + ex * dot(p, ex) + ey * (dot(p, ey) * k) + ez * (dot(p, ez) * k);
     };
     for (Flight& n : flights_) {
-        if (std::exchange(n.launched, true) || places_.empty()) continue;
-        shown_ = std::clamp(n.which - 1, 0, int(places_.size()) - 1);
-        n.from = fromEye(places_[size_t(shown_)]);
-        const Matrix& p0 = places_[size_t(shown_)];
-        const Matrix e = eyeOf(f.cam);
-        const Vec3 d0 = Vec3{p0[12], p0[13], p0[14]} - f.cam.eye;
-        left_ = {dot(d0, {e[0], e[1], e[2]}), dot(d0, {e[4], e[5], e[6]}), dot(d0, {e[8], e[9], e[10]})};
+        if (std::exchange(n.launched, true)) continue;
+        if (places_.empty()) {
+            // an agent that holds nothing besides the arms (Neon) shoots from the right hand, below the eyes
+            n.from = transformPoint(left_, eyeOf(f.cam));
+        } else {
+            shown_ = std::clamp(n.which - 1, 0, int(places_.size()) - 1);
+            n.from = fromEye(places_[size_t(shown_)]);
+            const Matrix& p0 = places_[size_t(shown_)];
+            const Matrix e = eyeOf(f.cam);
+            const Vec3 d0 = Vec3{p0[12], p0[13], p0[14]} - f.cam.eye;
+            left_ = {dot(d0, {e[0], e[1], e[2]}), dot(d0, {e[4], e[5], e[6]}), dot(d0, {e[8], e[9], e[10]})};
+        }
         for (const FxPlace& p : d.fx.places)
             if (p.action == names::kTracer) {
                 world_.trace(data_, d.fx, d.pin, p, n.from, n.to, 0);
@@ -553,6 +558,8 @@ void AbilityView::drawHands(Renderer& v, const Frame& f, const Hands& hands, con
         const int bone = d.held.bone(("Knife" + std::to_string(k)).c_str());
         places_.push_back((bone >= 0 ? bones[size_t(bone)] : bones[0]) * socket);
     }
+    // our choice: what the hands hold nothing but the arms (Neon): what they throw leaves from the right hand, below the eyes
+    if (places_.empty()) left_ = {12.f, -14.f, 40.f};
     held_.step(f.dt, 0, [&](const std::string&, Matrix& at) {
         at = inHand;
         const Vec3 from = transformPoint(left_, eyeOf(f.cam));
