@@ -69,6 +69,14 @@ struct Bot {
     float doubts = 0, stares = 0, trusts = 0;
     bool again = false;  // it may look once more after this time
     int magazine = 25;
+    float leanFor = 0;  // seconds since it began to step out
+    float aside = 0;  // lifelike: seconds with the player in sight, or seeing some of it, out of where it looks
+    float lowers = 0;  // seconds it stays low, to see under what covers its eyes
+    float leans = 0, shown = 0;  // lifelike: the side to step to, when a part of it is out of a corner that its eyes do not clear; seconds like that
+    struct Scan { int at = -1, next = 0; };  // of some points: the one in sight, and the next one to try
+    Scan partSeen, bodySeen;  // of its own that the player sees, and of the player that it sees
+    bool headHidden = false;  // sees the player, but not their eyes
+    Vec3 sight;  // then, what it sees of them, from their feet
     bool seesPlayer = false, aimsAtHead = false, blocked = false, shooting = false;
     float tSees = 0, error = 0, wait = 0, tFlash = 9;
     int nShot = 0;
@@ -154,6 +162,8 @@ public:
     virtual void slain(size_t which, int) { died(which); }  // the second one: who did it, as in Bot::foe
     virtual void heard(const Vec3&) {}  // a shot of the player, from there
     virtual void noise(const Vec3&) {}  // a door or a portal that the player used, there
+    virtual void bullet(const Vec3& from, const Vec3& dir) { (void)from, (void)dir; }  // and to where, for who it goes past
+    virtual void hit(size_t) {}  // one of them is hit, and still stands
 };
 
 class Bots {
@@ -244,6 +254,8 @@ private:
     void aim(Bot& b, const World& m, const Player& player, float dt);
     void snipe(Bot& b, const World& m, const Player& player, float dt);
     bool reaches(const World& m, const Vec3& from, const Vec3& dir, float away, BotGun gun) const;
+    void spot(Bot& b, const World& m, const Player& player) const;
+    bool shows(Bot& b, const World& m, const Vec3& eye) const;  // its body or its weapon, from there
     Vec3 exposed(const World& m, const Vec3& from, const Player& player, BotGun gun) const;
     void wonder(Bot& b, const World& m, const Vec3& eye, float dt);
     void suspect(Bot& b, const World& m, const Player& player, float dt);

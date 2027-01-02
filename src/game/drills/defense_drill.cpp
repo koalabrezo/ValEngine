@@ -174,6 +174,7 @@ void DefenseDrill::prepare(size_t which, Bot& b, float dt) {
     if (spike_ && !ended()) goToSpike(a, b, dt);
     float yaw = a.walker.faces(s, w, b.j.pos), pitch = a.walker.nods(s, w, b.j.pos);
     if (a.reaction.does() == Reaction::Goes || a.reaction.does() == Reaction::Returns) yaw = a.reaction.faces(b.j.pos), pitch = 0;
+    else if (const auto angle = a.reaction.posted()) yaw = *angle, pitch = 0;
     else if (a.run) {
         // ahead, and once it stops, at who is on the spike
         const bool stops = a.pushes ? !defusing_ : a.run->there();
@@ -183,7 +184,7 @@ void DefenseDrill::prepare(size_t which, Bot& b, float dt) {
     }
     a.feet = b.j.pos;
     if (!ended()) mind_.look(b);
-    a.instincts.watch(b, mind_, b.j.pos + Vec3{0, 0, kEyes}, yaw, pitch, !ended());
+    a.instincts.watch(b, mind_, b.j.pos + Vec3{0, 0, kEyes}, yaw, pitch, !ended(), a.reaction.pushes());
     if (!a.placed) {
         a.placed = true;
         b.yaw = b.gaze = b.motion.look = b.motion.feet = *b.faces;
@@ -206,6 +207,7 @@ void DefenseDrill::prepare(size_t which, Bot& b, float dt) {
 void DefenseDrill::react(Actor& a, const Bot& b, float dt) {
     const DrillSpot& s = plan_.spots[a.spot];
     const bool wasAway = a.reaction.away(), free = !a.called && !a.run;
+    if (a.fire.moves(b, free && !a.reaction.flees(), dt)) a.reaction.flee(b, mind_, shooter_, rng_);
     a.reaction.step(b, mind_, a.instincts, free, s.path.empty() ? s.pos : s.path.back(), dt, rng_);
     if (wasAway && !a.reaction.away()) a.walker.there = true;
 }
@@ -274,6 +276,8 @@ Command DefenseDrill::drive(size_t which, const Bot& b, float dt) {
     if (ended()) return still;
     const bool sees = b.fights();
     if (sees && b.j.onGround && (a.run || a.reaction.away() || a.walker.there || a.swings <= 0)) return a.instincts.fight(b, *world_, a.walker.there && s.crouched && !a.run && !a.reaction.away(), dt);
+    if (a.reaction.does() == Reaction::Holds || (a.reaction.does() == Reaction::Nothing && !a.run && a.walker.there && !s.crouched))
+        if (const auto step = a.instincts.clears(b, *world_)) return *step;
     if (a.reaction.does() != Reaction::Nothing && (b.j.onGround || a.reaction.away())) return sees && b.j.onGround ? still : a.reaction.move(b, dt);
     if (a.run) return (a.fights || (a.pushes && !defusing_)) && b.j.onGround ? still : a.run->move(b, dt);
     if (a.fights && a.swings <= 0 && b.j.onGround && !a.walker.there) return still;
@@ -285,6 +289,16 @@ bool DefenseDrill::arrived(size_t which, const Bot&) {
     actors_[which].alive = false;
     gotIn_++;
     return true;
+}
+
+void DefenseDrill::bullet(const Vec3& from, const Vec3& dir) {
+    if (holds() || ended()) return;
+    shooter_ = from - Vec3{0, 0, kEyes};
+    for (Actor& a : actors_) if (a.alive && a.placed) a.fire.bullet(*world_, a.feet, from, dir, rng_);
+}
+
+void DefenseDrill::hit(size_t which) {
+    if (which < actors_.size() && !holds() && !ended()) actors_[which].fire.hit(rng_);
 }
 
 void DefenseDrill::died(size_t which) {
