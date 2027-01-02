@@ -3,7 +3,7 @@ using CUE4Parse.UE4.Objects.Core.Math;
 
 // The spike already planted, and the device that defuses it. Goes only to the local data folder.
 sealed partial class Weapon {
-    // "TRS2"; textures; materials; paints; planted spike (model, idle, the pulse added to it, how it opens, its two poses while it is
+    // "TRS3"; textures; materials; paints; planted spike (model, idle, the pulse added to it, how it opens, its two poses while it is
     // defused and how it closes); material slot of its core, and what that slot wears while somebody defuses it and once defused; the
     // ring of its reach and the cracks under it, each with its place; bomb sites (map, letter and corners); defuser (in the hands of the player, of the others, its screen and
     // the numbers of the screen from the start to the end of the defuse); arms (names, parents, pose, start, loop and stop); effects;
@@ -20,17 +20,49 @@ sealed partial class Weapon {
 
     // Where the spike may be planted on each map this app has: the volumes of the game mode, a box from their corner.
     void WriteSites(BinaryWriter w) {
+        string[] maps = ["Ascent", "Bonsai", "Triad", "Duality", "Port", "Foxtrot", "Canyon", "Pitt", "Jam", "Juliett", "Infinity", "Rook", "Plummet"];
         var sites = new List<(string Map, string Name, FVector From, FVector To)>();
-        foreach (var map in new[] { "Ascent" }) {
-            var parts = game.LoadPackage($"/Game/Maps/{map}/{map}_Mode_BombMode").GetExports().ToArray();
+        foreach (var map in maps) {
+            var folder = $"/Maps/{map}/";
+            var pkg = game.Files.Keys.FirstOrDefault(k => k.Contains(folder, StringComparison.OrdinalIgnoreCase)
+                && (k.EndsWith("_Mode_BombMode.umap", StringComparison.OrdinalIgnoreCase)
+                    || k.EndsWith("_Modes_BombMode.umap", StringComparison.OrdinalIgnoreCase)
+                    || k.EndsWith("_BombGameMode_Only.umap", StringComparison.OrdinalIgnoreCase)));
+            if (pkg == null) continue;
+            var parts = game.LoadPackage("/Game" + pkg["ShooterGame/Content".Length..^".umap".Length]).GetExports().ToArray();
+            var mapSites = new List<(string Name, FVector From, FVector To)>();
             foreach (var volume in parts.Where(e => e.ExportType == "BP_BombDestinationVolume_C" && !e.Name.StartsWith("Default__"))) {
-                var root = parts.First(e => e.Name == "TheScene" && e.Outer?.Name == volume.Name);
-                var trigger = parts.First(e => e.Name == "TriggerBox" && e.Outer?.Name == volume.Name);
-                if (root.GetOrDefault("RelativeRotation", new FRotator(0, 0, 0)) is var turn && Math.Abs(turn.Pitch) + Math.Abs(turn.Yaw) + Math.Abs(turn.Roll) > .01) throw new InvalidDataException("bomb site that is turned");
-                var at = root.GetOrDefault("RelativeLocation", FVector.ZeroVector) + trigger.GetOrDefault("RelativeLocation", FVector.ZeroVector);
-                var side = root.GetOrDefault("RelativeScale3D", FVector.OneVector) * trigger.GetOrDefault("RelativeScale3D", FVector.OneVector) * 100;
-                sites.Add((map, volume.Name[(volume.Name.LastIndexOf('_') + 1)..], at, at + side));
+                var root = parts.FirstOrDefault(e => e.Name == "TheScene" && e.Outer?.Name == volume.Name);
+                var trigger = parts.FirstOrDefault(e => e.Name == "TriggerBox" && e.Outer?.Name == volume.Name);
+                if (root == null || trigger == null) continue;
+                var rootLoc = root.GetOrDefault("RelativeLocation", FVector.ZeroVector);
+                var rootRot = root.GetOrDefault("RelativeRotation", new FRotator(0, 0, 0)).Quaternion();
+                var rootScale = root.GetOrDefault("RelativeScale3D", FVector.OneVector);
+                var trigLoc = trigger.GetOrDefault("RelativeLocation", FVector.ZeroVector);
+                var trigRot = trigger.GetOrDefault("RelativeRotation", new FRotator(0, 0, 0)).Quaternion();
+                var trigScale = trigger.GetOrDefault("RelativeScale3D", FVector.OneVector);
+                var side = new FVector(rootScale.X * trigScale.X * 100, rootScale.Y * trigScale.Y * 100, rootScale.Z * trigScale.Z * 100);
+                var baseLoc = rootLoc + rootRot.RotateVector(new FVector(trigLoc.X * rootScale.X, trigLoc.Y * rootScale.Y, trigLoc.Z * rootScale.Z));
+                var rot = rootRot * trigRot;
+                var min = new FVector(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+                var max = new FVector(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+                for (var ix = 0; ix < 2; ix++)
+                    for (var iy = 0; iy < 2; iy++)
+                        for (var iz = 0; iz < 2; iz++) {
+                            var p = baseLoc + rot.RotateVector(new FVector(ix * side.X, iy * side.Y, iz * side.Z));
+                            min = new FVector(Math.Min(min.X, p.X), Math.Min(min.Y, p.Y), Math.Min(min.Z, p.Z));
+                            max = new FVector(Math.Max(max.X, p.X), Math.Max(max.Y, p.Y), Math.Max(max.Z, p.Z));
+                        }
+                var siteProp = volume.Properties.FirstOrDefault(p => p.Name.Text.Contains("Site", StringComparison.OrdinalIgnoreCase))?.Tag?.GenericValue?.ToString();
+                var m = System.Text.RegularExpressions.Regex.Match(siteProp ?? "", @"(?:^|::|Site|_)([ABC])$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (!m.Success) m = System.Text.RegularExpressions.Regex.Match(volume.Name, @"(?:Site|_)([ABC])(?:_|\d|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var label = m.Success ? m.Groups[1].Value.ToUpperInvariant() : "";
+                mapSites.Add((label, min, max));
             }
+            // Some maps (e.g. Icebox A site) leave one site's volumes without a letter in their name: infer the missing A/B letter.
+            var known = mapSites.Select(s => s.Name).Where(n => n.Length > 0).ToHashSet();
+            var fallback = !known.Contains("A") ? "A" : !known.Contains("B") ? "B" : "C";
+            foreach (var s in mapSites) sites.Add((map, s.Name.Length > 0 ? s.Name : fallback, s.From, s.To));
         }
         if (sites.Count == 0) throw new InvalidDataException("no bomb sites");
         w.Write(sites.Count);
@@ -43,6 +75,7 @@ sealed partial class Weapon {
     }
 
     public void Spike(string output) {
+        MaterialFields.CheckWeaponLayout(game);
         mats.Largest = 1024;
         const string mode = "/Game/GameModes/Bomb/";
         using var body = new MemoryStream();
@@ -96,6 +129,16 @@ sealed partial class Weapon {
         foreach (var clip in new[] { "Start", "Loop", "Stop" })
             WriteClip(w, SequenceAt($"{Bomb}1P/Anims/FP_Core_Bomb_S0_Defusal_{clip}"), [arms]);
 
+        // The activation animates two different skeletons in sync.
+        foreach (var clip in new[] { "Equip", "Activate" }) {
+            WriteClip(w, SequenceAt($"{Bomb}1P/Anims/FP_Core_Bomb_S0_{clip}"), [arms]);
+            WriteClip(w, SequenceAt($"{Bomb}1P/Anims/EQ_Core_Bomb_S0_{clip}"), [spike]);
+        }
+        // Keep the locally installed map artwork alongside the map-specific site coordinates.
+        var radar = new Materials(game) { OfWeapon = true };
+        const string plan = "/Game/UI/InGame/Minimap/Maps/Ascent/TX_Map_Ascent_Revealed_tga_Update";
+        if (game.TryLoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(plan, out var tex)) radar.Tex(tex);
+        Map.WriteMaterials(w, radar.Textures, []);
         var part = new Effects(game);
         void Add(string action, string fxc, string name, string point = "Root", Dictionary<string, (float T, float V)[]>? enters = null) {
             if (ParticleOf(fxc, name) is {} file) part.Newer(action, file, point, [0, 0, 0], [0, 0, 0, 1], [1, 1, 1], 0, 0, -1, enters);
@@ -137,7 +180,7 @@ sealed partial class Weapon {
         }
         var tmp = output + ".parcial";
         using (var o = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
-            o.Write("TRS2"u8);
+            o.Write("TRS3"u8);
             Map.WriteMaterials(o, mats.Textures, allReady);
             Paints.Write(o, paints);
             body.WriteTo(o.BaseStream);
