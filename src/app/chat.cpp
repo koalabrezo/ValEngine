@@ -115,11 +115,11 @@ void App::chatReaders() {
         std::string why;
         for (const auto& [map, title] : gameMaps())
             if (title == added.name) why = mapReads.failure(map);
-        chat.change(added.line, why.empty() ? Channel::System : Channel::Error, why.empty() ? "Ready: " + added.name + ", in " + minutes(time - added.since)
-            : "Could not read " + added.name + ": " + why, time, false);
+        chat.change(added.line, why.empty() ? Channel::System : Channel::Error, why.empty() ? tr("Ready: ") + added.name + tr(", in ") + minutes(time - added.since)
+            : tr("Could not read ") + added.name + ": " + tr(why), time, false);
         added = {};
     }
-    if (!adding.empty() && !added.line) added = {chat.say(Channel::System, "Reading " + adding + " from your VALORANT", time, true), time, adding};
+    if (!adding.empty() && !added.line) added = {chat.say(Channel::System, tr("Reading ") + adding + tr(" from your VALORANT"), time, true), time, adding};
 
     // what an update changed
     ChatJob& again = chatJobs["refresh"];
@@ -152,7 +152,7 @@ void App::chatReaders() {
 
 void App::chatErrors() {
     const std::pair<const char*, const std::string*> all[]{{"Weapon", &weaponError}, {"Knife", &knifeError}, {"Bots", &botsError}, {"Bullet marks", &impactsError},
-        {"Kill banner", &bannerError}, {"Interface", &hudError}, {"Spike", &spikeError}, {"Abilities", &abilitiesError}, {"Sound", &soundError}};
+        {"Kill banner", &bannerError}, {"Interface", &hudError}, {"Spike", &spikeError}, {"Deathmatch", &deathmatchError}, {"Abilities", &abilitiesError}, {"Sound", &soundError}};
     for (const auto& [name, error] : all)
         if (std::string& before = chatTold[name]; before != *error) {
             before = *error;
@@ -186,7 +186,8 @@ void App::chatRounds() {
         const std::string news = drill->news().text;
         if (std::exchange(chatFrom.news, news) != news && !news.empty()) {
             const auto score = drill->score();
-            chat.say(Channel::Match, std::string(drill->news().good ? tr("Round won") : tr("Round lost")) + (score ? line(" %d-%d", score->first, score->second) : "") + ": " + chatNumbers(matchTime - chatFrom.at), time);
+            if (deathmatch()) chat.say(Channel::Match, drillTitle + ": " + tr(news) + ", " + chatNumbers(matchTime - chatFrom.at), time);
+            else chat.say(Channel::Match, std::string(drill->news().good ? tr("Round won") : tr("Round lost")) + (score ? line(" %d-%d", score->first, score->second) : "") + ": " + chatNumbers(matchTime - chatFrom.at), time);
         }
     }
     if (rhythm)

@@ -35,12 +35,15 @@ public:
     // The agent of the player, for the body it leaves: apart from the others, which no bot takes.
     static constexpr int kPlayer = 1000;
     void wear(const std::string& file);  // once per frame; reads it in the background
-    std::vector<int> bodies() const;  // for Bots::agents
+    std::vector<int> bodies() const;  // for Bots::agents; without the one that is apart
+    std::string apart;  // where each one is somebody else: the agent of the player, which no bot takes
     std::string only;  // tests: just this agent
     std::vector<std::string> wanted;  // the files of the other people in a room: loaded before any other, and they keep their place
     int placeOf(const std::string& file) const;  // -1: not loaded
-    static constexpr int kMost = 12;  // on the map at the same time; more bots than this repeat them
+    static constexpr int kMost = 13;  // on the map at the same time; more bots than this repeat them
 private:
+    static constexpr int kNext = 3;
+    bool isApart(size_t place) const { return !apart.empty() && places_[place] && places_[place]->file == apart; }
     bool start(size_t place);
     std::shared_ptr<const AgentBody> find(int place) const {
         return place == kPlayer ? player_ : place < 0 || size_t(place) >= places_.size() ? nullptr : places_[size_t(place)];

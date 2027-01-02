@@ -133,4 +133,8 @@ const WeaponInfo* findWeapon(const std::string& name);
 // the ones of a category as the menus of the game show them: by price and, at the same price, the Warden first
 std::vector<const WeaponInfo*> weaponsOf(const std::string& category);
 // table of the 20 weapons saved by the extractor; empty if the file is missing or from another version
+// The numbers that can be read and changed by name; damage is the one up close. What has another name is ignored.
+std::map<std::string, float> plainStats(const WeaponStats& w);
+bool changesStat(const std::string& name);
+void changeStats(WeaponStats& w, const std::map<std::string, float>& to);
 std::map<std::string, WeaponStats> readStats(const std::filesystem::path& file);

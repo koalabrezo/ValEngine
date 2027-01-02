@@ -23,6 +23,9 @@ void App::changeMatch(const DrillPlan* plan) {
         level.start.pos = plan->start + Vec3{0, 0, 1};
         level.startYaw = plan->yaw;
         drillTitle = plan->fullTitle();
+    } else if (deathmatch()) {
+        level.drill = Deathmatch::place();  // where one starts is for each match to say
+        drillTitle = tr("Deathmatch");
     } else {
         level.drill.reset();
         level.start = drillHome->first;
@@ -166,12 +169,16 @@ void App::editorFrame() {
 void App::drillRows() {
     std::vector<std::string> ranks;
     for (const RankSkill& r : kRanks) ranks.push_back(tr(r.name));
-    int rank = int(settings.botsRank), ammo = int(settings.drillAmmo);
+    int rank = int(settings.botsRank), ammo = int(settings.drillAmmo), heal = int(settings.healOnKill);
     if (kit.dropdown(tr("Difficulty of the Bots"), rank, ranks)) settings.botsRank = float(rank);
     if (kit.dropdown(tr("Ammo"), ammo, {tr("Endless magazine"), tr("Endless, with reloading"), tr("As in a match")})) settings.drillAmmo = float(ammo);
+    if (kit.dropdown(tr("Heal on Kill"), heal, {tr("By mode"), tr("On"), tr("Off")},
+            tr("By mode: defense drills heal on each kill and attack drills do not.")))
+        settings.healOnKill = float(heal);
     abilityRow();
     kit.onOff(tr("Bots Shoot Back"), settings.botsShoot);
     kit.onOff(tr("Armor"), settings.botsArmor);
+    kit.onOff(tr("Headshot Only"), settings.headshotOnly, tr("Only headshots deal damage to bots."));
     kit.onOff(tr("Show Hitboxes"), settings.botsHitboxes);
 }
 
@@ -258,7 +265,7 @@ void App::drillsPage() {
         if (drillNoticeShows()) kit.sideText(drillNotice);
         return planRows();
     }
-    if (drill) {
+    if (drill && !deathmatch()) {
         if (kit.side(tr("EDIT THIS DRILL"))) return editDrill(drillFile);
         if (kit.side(tr("COPY DRILL CODE"))) shareDrill(drillFile);
         if (kit.side(tr("LEAVE THE DRILL"))) {
@@ -290,7 +297,7 @@ void App::drillList(bool defense) {
         if (const std::string now = siteTitle(d.site); !any || now != site) kit.section(tr((site = now).c_str()));
         any = true;
         ImGui::PushID(textOf(d.file.filename()).c_str());
-        const std::string detail = std::to_string(d.spots) + (defense ? tr(" path") : tr(" place")) + (!inEnglish() || d.spots == 1 ? "" : "s");
+        const std::string detail = std::to_string(d.spots) + (defense ? trPlural(" path", d.spots) : trPlural(" place", d.spots));
         const int button = kit.actions(d.name, detail, {tr("PLAY"), tr("EDIT"), tr("SHARE"), tr("DELETE")}, d.spots ? 0 : 5);
         if (button == 0) plays = d.file;
         else if (button == 1) edits = d.file;

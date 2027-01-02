@@ -265,11 +265,12 @@ void App::pollAgents() {
         pool.refresh();
     }
     pool.wear(agentInUse);  // the body of the player is seen when it falls, with bots or without them
+    pool.apart = deathmatch() && test.agent.empty() ? agentInUse : "";
     const bool inRoom = program.net.active();
     if (!mode->hasBots(settings) && !inRoom) return;
     std::vector<int> used;
     for (const Bot& b : bots.list)
-        if (b.exists) used.push_back(b.agent);
+        if (b.exists || (bots.rules.everyone && b.agent >= 0)) used.push_back(b.agent);
     const int living = inRoom
         ? std::max(1, int(std::max(bots.list.size(), pool.wanted.size())))
         : bots.rules.living;
@@ -297,7 +298,7 @@ void App::connectImpacts() {
     };
     weapon.onImpact = [this](const Bullet& b, const Touch& touch) {
         impacts.wall(b.from, b.dir, touch, weapon.name(), weapon.skinColor(), weapon.skinEffects());
-        if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, touch.dist, 0);
+        if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, touch.dist, {});
         if (test.on) bulletLog += describe(b, touch);
     };
 }

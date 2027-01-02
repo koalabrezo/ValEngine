@@ -1,4 +1,5 @@
 #include "engine/render/scene.h"
+#include "engine/render/model_points.h"
 #include "engine/render/paint.h"
 #include "engine/render/scene_program.h"
 #include "engine/render/scene_shader.h"
@@ -83,9 +84,9 @@ bool Scene::makePrograms(ID3D11Device* d, const MapCpu& m, std::string& error) {
 
 bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLight* air) {
     ID3D11Device* d = v.dev();
-    P<ID3DBlob> b[8], e;
-    const char* fn[] = {"vs", "ps", "vsS", "psS", "vsC", "psC", "vsE", "psE"};
-    for (int i = 0; i < 8; i++)
+    P<ID3DBlob> b[9], e;
+    const char* fn[] = {"vs", "ps", "vsS", "psS", "vsC", "psC", "vsE", "psE", "vsFar"};
+    for (int i = 0; i < 9; i++)
         if (FAILED(compileShader(kFx, std::strlen(kFx), fn[i], i % 2 ? "ps_5_0" : "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, &b[i], &e))) {
             error = e ? static_cast<char*>(e->GetBufferPointer()) : "shader";
             return false;
@@ -111,6 +112,7 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
     psn(5, psC_);
     vsn(6, vsE_);
     psn(7, psE_);
+    vsn(8, vsFar_);
     const D3D11_INPUT_ELEMENT_DESC el[] = {{"P", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"N", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"T", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
@@ -143,6 +145,8 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
     c(d->CreateBlendState(&bd, &added_), "blend");
     CD3D11_DEPTH_STENCIL_DESC zd(D3D11_DEFAULT);
     c(d->CreateDepthStencilState(&zd, &shadowDs_), "z");
+    zd.DepthFunc = D3D11_COMPARISON_ALWAYS;
+    c(d->CreateDepthStencilState(&zd, &clears_), "z");
     zd.DepthFunc = D3D11_COMPARISON_GREATER_EQUAL;
     c(d->CreateDepthStencilState(&zd, &writes_), "z");
     zd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
@@ -157,6 +161,7 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
     rd.CullMode = D3D11_CULL_NONE;
     rd.SlopeScaledDepthBias = 1.5f;
     rd.DepthClipEnable = FALSE;
+    rd.ScissorEnable = TRUE;
     c(d->CreateRasterizerState(&rd, &rsS_), "raster");
     P<ID3D11Texture2D> ts;
     const CD3D11_TEXTURE2D_DESC td(DXGI_FORMAT_R16_TYPELESS, kShadow, kShadow, 1, 1,
@@ -374,8 +379,10 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
         for (const Group& g : *l) n += g.pieces.size();
         largest = std::max(largest, n);
     }
-    dyn(UINT(largest * 4), D3D11_BIND_VERTEX_BUFFER, inst_);
-    if (gpu.empty()) gpu.push_back({});
+    dyn(UINT(largest * 4 + kCopies * 4), D3D11_BIND_VERTEX_BUFFER, inst_);
+    for (const auto& p : m.pieces) meshOf_.push_back(p.mesh);
+    while (loaded_.size() < m.pieces.size() && loaded_.size() < gpu.size()) loaded_.push_back(gpu[loaded_.size()]);
+    gpu.push_back({});  // the copy
     {
         const CD3D11_BUFFER_DESC q(UINT(gpu.size() * sizeof(PieceGpu)), D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0,
             D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, sizeof(PieceGpu));
@@ -441,6 +448,7 @@ void Scene::changePiece(Renderer& v, int piece, const Change& now) {
     const D3D11_BOX place{at, 0, 0, at + UINT(sizeof g), 1, 1};
     v.ctx()->UpdateSubresource(place_.Get(), 0, &place, &g, 0, 0);
     if (stays) return;
+    soil(boxes_[size_t(piece)]);
     Piece& p = pieces_[size_t(piece)];
     p.center = placed(m.center);
     p.gone = now.gone;
@@ -449,7 +457,20 @@ void Scene::changePiece(Renderer& v, int piece, const Change& now) {
     if (now.turn)
         for (Vec3& h : box.half) h = turned(h);
     visible_.clear();
-    shadowReady_ = false;
+    soil(box);
+}
+
+void Scene::soil(const TurnedBox& box) {
+    if (!shadowReady_) return;  // all of it is still to be drawn
+    constexpr float kAround = 4.f / kShadow;  // two points
+    if (!std::exchange(soiled_, true)) soil_[0] = soil_[1] = 1, soil_[2] = soil_[3] = -1;
+    for (int k = 0; k < 2; k++) {
+        const Vec3 way{vpS_[k * 4], vpS_[k * 4 + 1], vpS_[k * 4 + 2]};
+        const float at = dot(way, box.center) + vpS_[k * 4 + 3],
+            half = std::fabs(dot(way, box.half[0])) + std::fabs(dot(way, box.half[1])) + std::fabs(dot(way, box.half[2])) + kAround;
+        soil_[k] = std::max(-1.f, std::min(soil_[k], at - half));
+        soil_[k + 2] = std::min(1.f, std::max(soil_[k + 2], at + half));
+    }
 }
 
 void Scene::paintLife(Renderer& v, int piece, float life) {
@@ -464,6 +485,13 @@ void Scene::paintLife(Renderer& v, int piece, float life) {
         v.ctx()->UpdateSubresource(p.numbers.Get(), 0, nullptr, now.data(), 0, 0);
     }
 }
+
+static bool drawsHidden() {
+    static const bool r = GetEnvironmentVariableA("VAL_HIDDEN", nullptr, 0) > 0;
+    return r;
+}
+
+bool Scene::hides(const TurnedBox& box) const { return !drawsHidden() && occlusion_.hides(box); }
 
 void Scene::findVisible(const float vp[16], const Camera& cam, float width) {
     if (visible_.size() == pieces_.size() && !std::memcmp(seenFrom_, vp, sizeof seenFrom_)) return;
@@ -485,8 +513,7 @@ void Scene::findVisible(const float vp[16], const Camera& cam, float width) {
                 break;
             }
     }
-    static const bool drawsHidden = GetEnvironmentVariableA("VAL_HIDDEN", nullptr, 0) > 0;
-    if (!drawsHidden) occlusion_.hide(vp, cam.eye, width, boxes_, visible_);
+    if (!drawsHidden()) occlusion_.hide(vp, cam.eye, width, boxes_, visible_);
 }
 
 void Scene::drawGroups(Renderer& v, const std::vector<Group>& gs, Pass pass) {
@@ -503,15 +530,28 @@ void Scene::drawGroups(Renderer& v, const std::vector<Group>& gs, Pass pass) {
     D3D11_MAPPED_SUBRESOURCE mp;
     if (FAILED(x->Map(inst_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
     uint32_t* f = static_cast<uint32_t*>(mp.pData);
+    size_t copied = 0;
+    const auto shades = [&](uint32_t i) {
+        const Piece& p = pieces_[i];
+        const float x0 = vpS_[0] * p.center.x + vpS_[1] * p.center.y + vpS_[2] * p.center.z + vpS_[3],
+            y0 = vpS_[4] * p.center.x + vpS_[5] * p.center.y + vpS_[6] * p.center.z + vpS_[7],
+            r = p.radius * std::sqrt(vpS_[0] * vpS_[0] + vpS_[1] * vpS_[1] + vpS_[2] * vpS_[2]);
+        return x0 + r >= soil_[0] && x0 - r <= soil_[2] && y0 + r >= soil_[1] && y0 - r <= soil_[3];
+    };
     UINT total = 0;
     for (const Group& g : gs) {
         if (deep && mat_[g.material].mode != 1) continue;
         const UINT ini = total;
         for (uint32_t i : g.pieces)
-            if (shadow ? !pieces_[i].gone : visible_[i]) {
+            if (shadow ? !pieces_[i].gone && shades(i) : visible_[i]) {
                 *f++ = i;
                 total++;
             }
+        if (copied < kCopies && copy.piece >= 0 && !shadow && std::binary_search(g.pieces.begin(), g.pieces.end(), uint32_t(copy.piece))) {
+            *f++ = uint32_t(loaded_.size());
+            total++;
+            copied++;
+        }
         if (total > ini) slices.push_back({&g, ini, total - ini});
     }
     x->Unmap(inst_.Get(), 0);
@@ -598,21 +638,31 @@ void Scene::makeShadow(Renderer& v) {
         -dot(u, c) / half, f.x / (2 * background), f.y / (2 * background), f.z / (2 * background),
         .5f - dot(f, c) / (2 * background), 0, 0, 0, 1};
     std::memcpy(vpS_, m, 64);
+    if (!shadowReady_) soil_[0] = soil_[1] = -1, soil_[2] = soil_[3] = 1;
+    shadowReady_ = true;
+    if (std::exchange(soiled_, false) && (soil_[0] >= soil_[2] || soil_[1] >= soil_[3])) return;
     Frame q{};
     std::memcpy(q.vpS, m, 64);
     multiply(x, cb_.Get(), q);
     ID3D11ShaderResourceView* nothing = nullptr;
     x->PSSetShaderResources(3, 1, &nothing);
-    x->ClearDepthStencilView(dsS_.Get(), D3D11_CLEAR_DEPTH, 1, 0);
     x->OMSetRenderTargets(0, nullptr, dsS_.Get());
-    x->OMSetDepthStencilState(shadowDs_.Get(), 0);
     const CD3D11_VIEWPORT vp(0.f, 0.f, float(kShadow), float(kShadow));
     x->RSSetViewports(1, &vp);
     x->RSSetState(rsS_.Get());
+    const auto point = [](float v) { return LONG(std::clamp((v + 1) * .5f, 0.f, 1.f) * float(kShadow)); };
+    const D3D11_RECT inside{point(soil_[0]), LONG(kShadow) - point(soil_[3]), point(soil_[2]), LONG(kShadow) - point(soil_[1])};
+    x->RSSetScissorRects(1, &inside);
+    x->OMSetDepthStencilState(clears_.Get(), 0);
+    x->IASetInputLayout(nullptr);
+    x->VSSetShader(vsFar_.Get(), nullptr, 0);
+    x->PSSetShader(nullptr, nullptr, 0);
+    x->Draw(3, 0);
+    x->OMSetDepthStencilState(shadowDs_.Get(), 0);
+    x->IASetInputLayout(il_.Get());
     x->VSSetShader(vsS_.Get(), nullptr, 0);
     x->PSSetShader(psS_.Get(), nullptr, 0);
     drawGroups(v, opaque_, Pass::Shadow);
-    shadowReady_ = true;
 }
 
 float Scene::study() {
@@ -624,9 +674,7 @@ float Scene::study() {
     return v;
 }
 
-void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
-    ID3D11DeviceContext* x = v.ctx();
-    visiblePieces = calls = 0;
+void Scene::bind(ID3D11DeviceContext* x) {
     x->IASetInputLayout(il_.Get());
     x->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     x->PSSetSamplers(0, 1, sa_.GetAddressOf());
@@ -639,7 +687,13 @@ void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
     x->VSSetConstantBuffers(0, 1, cb_.GetAddressOf());
     x->PSSetConstantBuffers(0, 1, cb_.GetAddressOf());
     x->OMSetBlendState(nullptr, nullptr, ~0u);
-    if (!shadowReady_) makeShadow(v);
+}
+
+void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
+    ID3D11DeviceContext* x = v.ctx();
+    visiblePieces = calls = 0;
+    bind(x);
+    if (!shadowReady_ || soiled_) makeShadow(v);
     if (!v.targets()) return;
     Frame q{};
     cameraMatrix(cam, v.aspect(), q.vp);
@@ -677,6 +731,16 @@ void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
         }
         x->PSSetConstantBuffers(2, 1, view_.GetAddressOf());
     }
+    if (copy.piece >= int(loaded_.size())) copy.piece = -1;
+    if (copy.piece >= 0) {
+        PieceGpu g = loaded_[size_t(copy.piece)];
+        g.m[3] += copy.by.x;
+        g.m[7] += copy.by.y;
+        g.m[11] += copy.by.z;
+        const UINT at = UINT(loaded_.size() * sizeof g);
+        const D3D11_BOX place{at, 0, 0, at + UINT(sizeof g), 1, 1};
+        x->UpdateSubresource(place_.Get(), 0, &place, &g, 0, 0);
+    }
     findVisible(q.vp, cam, v.width());
     x->RSSetState(rs_.Get());
     x->PSSetShaderResources(3, 1, srvS_.GetAddressOf());
@@ -695,9 +759,21 @@ void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
     x->VSSetShader(vs_.Get(), nullptr, 0);
     x->PSSetShader(ps_.Get(), nullptr, 0);
     drawGroups(v, sky_, Pass::Color);
+}
+
+void Scene::drawTranslucent(Renderer& v) {
+    ID3D11DeviceContext* x = v.ctx();
+    v.readDepth(false);  // the image already drawn, which targets() would clear
+    bind(x);
+    if (!programs_.empty()) x->PSSetConstantBuffers(2, 1, view_.GetAddressOf());
+    x->RSSetState(rs_.Get());
+    x->PSSetShaderResources(3, 1, srvS_.GetAddressOf());
+    x->OMSetDepthStencilState(reads_.Get(), 0);
+    x->VSSetShader(vs_.Get(), nullptr, 0);
+    x->PSSetShader(ps_.Get(), nullptr, 0);
     x->OMSetBlendState(blend_.Get(), nullptr, ~0u);
     drawGroups(v, transp_, Pass::Color);
-    if (ver == 11) {
+    if (study() == 11) {
         // study: without effects, to measure their cost
         x->OMSetBlendState(nullptr, nullptr, ~0u);
         return;
@@ -712,4 +788,28 @@ void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
     x->PSSetShaderResources(12, 1, &z);
     v.readDepth(false);
     x->OMSetBlendState(nullptr, nullptr, ~0u);
+}
+
+std::vector<SkinPoint> Scene::corners(ID3D11DeviceContext* x, int piece) const {
+    std::vector<SkinPoint> r;
+    if (piece < 0 || size_t(piece) >= meshOf_.size()) return r;
+    const Mesh& m = meshes_[size_t(meshOf_[size_t(piece)])];
+    const std::vector<char> v = readBack(x, m.v.Get()), i = readBack(x, m.i.Get());
+    for (const SectionCpu& s : m.s)
+        for (int k = s.start; k < s.start + s.total / 3 * 3; k++) {
+            uint32_t at;
+            Vertex from;
+            if (size_t(k) * 4 + 4 > i.size()) return {};
+            std::memcpy(&at, i.data() + size_t(k) * 4, 4);
+            if ((size_t(at) + 1) * sizeof from > v.size()) return {};
+            std::memcpy(&from, v.data() + size_t(at) * sizeof from, sizeof from);
+            SkinPoint& p = r.emplace_back();
+            p.p = from.p;
+            p.n = from.n;
+            p.u = from.u;
+            p.v = from.v;
+            p.material = s.material;
+            p.weight[0] = 1;
+        }
+    return r;
 }

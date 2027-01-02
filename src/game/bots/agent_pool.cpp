@@ -43,7 +43,7 @@ int AgentPool::placeOf(const std::string& file) const {
 bool AgentPool::start(size_t place) {
     std::vector<const Agent*> choices;
     for (const Agent& a : known_)
-        if (std::none_of(places_.begin(), places_.end(), [&](const auto& p) { return p && p->file == a.file; })
+        if (a.file != apart && std::none_of(places_.begin(), places_.end(), [&](const auto& p) { return p && p->file == a.file; })
             && std::find(bad_.begin(), bad_.end(), a.file) == bad_.end())
             choices.push_back(&a);
     if (choices.empty()) return false;
@@ -59,7 +59,6 @@ bool AgentPool::start(size_t place) {
 }
 
 void AgentPool::step(const std::vector<int>& used, int living, bool wait) {
-    constexpr int kNext = 3;
     living = std::min(living, kMost);
     if (places_.size() < size_t(living + kNext)) {
         places_.resize(size_t(living + kNext));
@@ -84,7 +83,7 @@ void AgentPool::step(const std::vector<int>& used, int living, bool wait) {
                 && std::any_of(known_.begin(), known_.end(), [&](const Agent& a) { return a.file == w; });
         });
         for (size_t i = 0; i < places_.size(); i++)
-            if (!places_[i] || (place == places_.size() && (worn_[i] || someMissing) && !onMap(i) && !isWanted(places_[i]->file))) {
+            if (!places_[i] || (place == places_.size() && (worn_[i] || isApart(i) || someMissing) && !onMap(i) && !isWanted(places_[i]->file))) {
                 place = i;
                 if (!places_[i]) break;
             }
@@ -93,8 +92,11 @@ void AgentPool::step(const std::vector<int>& used, int living, bool wait) {
 }
 
 bool AgentPool::ready(int living) const {
-    const auto n = std::count_if(places_.begin(), places_.end(), [](const auto& p) { return bool(p); });
-    return n >= std::min(living, kMost) || !load_.valid();
+    int n = 0;
+    for (size_t i = 0; i < places_.size(); i++) n += places_[i] && !isApart(i);
+    living = std::min(living, kMost);
+    // without a place for each one yet, it has not begun to read them
+    return n >= living || (!load_.valid() && places_.size() >= size_t(living + kNext));
 }
 
 P<ID3D11ShaderResourceView> AgentPool::anyPortrait() {
@@ -105,6 +107,6 @@ P<ID3D11ShaderResourceView> AgentPool::anyPortrait() {
 
 std::vector<int> AgentPool::bodies() const {
     std::vector<int> r;
-    for (const auto& p : places_) r.push_back(p ? p->body : -1);
+    for (size_t i = 0; i < places_.size(); i++) r.push_back(places_[i] && !isApart(i) ? places_[i]->body : -1);
     return r;
 }

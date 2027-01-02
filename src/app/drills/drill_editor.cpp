@@ -174,7 +174,7 @@ void DrillEditor::update(const Input& in, const World& world) {
                         s->path.push_back(aim_.ground);
                         // to where the player holds, if it can be seen from there
                         const Vec3 eyes{0, 0, 165};
-                        s->yaw = world.raycast(aim_.ground + eyes, plan.start + eyes).found ? yawTo(from, aim_.ground) : yawTo(aim_.ground, plan.start);
+                        s->yaw = world.isOpen(aim_.ground + eyes, plan.start + eyes) ? yawTo(aim_.ground, plan.start) : yawTo(from, aim_.ground);
                     });
             } else if (pressed('E')) {
                 const bool there = aim_.spot != selected_ && aim_.fits && flat(aim_.ground, s->pos) > 45;
@@ -210,7 +210,7 @@ void DrillEditor::update(const Input& in, const World& world) {
     for (int k = 0; k < 3; k++) {
         next_ = (next_ + 1) % marks;
         const Vec3 at = (next_ + 1 == marks ? plan.start : plan.spots[next_].pos) + Vec3{0, 0, 60};
-        inSight_[next_] = !world.raycast(eye, at).found;
+        inSight_[next_] = world.isOpen(eye, at);
     }
     for (size_t i = 0; i < marks; i++) shown_[i] += ((inSight_[i] ? 1.f : .3f) - shown_[i]) * (1 - std::exp(-in.dt * 10));
 }

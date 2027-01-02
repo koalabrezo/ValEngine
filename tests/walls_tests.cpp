@@ -1,4 +1,6 @@
 // Bullets through walls, what moves or breaks in a map, and the noise of the feet.
+#include "engine/assets/panes.h"
+#include "engine/render/air_light.h"
 #include "game/maps/map_parts.h"
 #include "game/maps/map_use.h"
 #include "game/maps/portals.h"
@@ -7,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <random>
 #include <string>
 
 static int failures = 0;
@@ -128,7 +131,7 @@ static void feet() {
         for (int i = 0; i < int(seconds / kStep); i++) {
             const Player before = now;
             stepMovement(now, c, a, ground);
-            const Foot foot = f.step(before, now, a, kStep);
+            const Foot foot = f.step(before, now, c, a, kStep);
             h.runs += foot == Foot::Run;
             h.jumps += foot == Foot::Jump;
             h.lands += foot == Foot::Land;
@@ -147,6 +150,28 @@ static void feet() {
     verifies("standing is silent", float(listen({}, 3).runs), 0, 0);
     verifies("a high fall is heard", float(listen({}, 2, 150).lands), 1, 1);
     verifies("a low one is not", float(listen({}, 2, 60).lands), 0, 0);
+    for (const bool walks : {false, true}) {
+        Command up;
+        (walks ? up.walk : up.crouch) = true;
+        Heard from;
+        {
+            Player now;
+            now.pos.z = 1;
+            for (int i = 0; i < 64; i++) stepMovement(now, up, a, ground);
+            Footsteps f;
+            for (int i = 0; i < 256; i++) {
+                const Player before = now;
+                Command j = up;
+                j.jump = i == 10;
+                stepMovement(now, j, a, ground);
+                const Foot foot = f.step(before, now, j, a, kStep);
+                from.jumps += foot == Foot::Jump;
+                from.lands += foot == Foot::Land;
+            }
+        }
+        verifies(walks ? "a jump while walking is silent" : "a jump while crouched is silent", float(from.jumps), 0, 0);
+        verifies("but not its landing", float(from.lands), 1, 1);
+    }
     // a jump
     Player now;
     now.pos.z = 1;
@@ -158,7 +183,7 @@ static void feet() {
         Command j;
         j.jump = i == 10;
         stepMovement(now, j, a, ground);
-        const Foot foot = f.step(before, now, a, kStep);
+        const Foot foot = f.step(before, now, j, a, kStep);
         jumps += foot == Foot::Jump;
         lands += foot == Foot::Land;
         others += foot == Foot::Run;
@@ -475,9 +500,165 @@ static void fallZones() {
     verifies("fall zone: opposite AABB corner is safe", float(diag.touches({-400, 6200, 800}, 196)), 0, 0);
 }
 
+// Solids put in the map while it is played: one turned by 45 degrees, which comes, moves and goes.
+static void loose() {
+    const auto box = [](float x, float z = -100) {
+        std::array<Vec3, 8> c;
+        const float half = 50 * std::sqrt(.5f);
+        for (int k = 0; k < 8; k++) {
+            const float a = k & 1 ? 1.f : -1.f, b = k & 2 ? 1.f : -1.f;
+            c[size_t(k)] = {x + (a - b) * half, (a + b) * half, k & 4 ? z + 200 : z};
+        }
+        return c;
+    };
+    const auto at = [](const World& w, bool invisible = false) {
+        const RayHit h = w.raycast({0, 1, 0}, {1000, 1, 0}, invisible);
+        return h.t < 1 ? h.t * 1000 : -1;
+    };
+    World w = create({{slab(800, 900), Hard}});
+    verifies("nothing loose", at(w), 799, 801);
+    w.setLoose(1, box(300), 0);
+    verifies("the corner of a turned one", at(w), 229, 232);
+    verifies("a body inside it is pushed", w.deeper({235, 0, -50}, 20, 100).background, 5, 60);
+    same("a bullet stops in it", shoot(w), "f");
+    w.setLoose(1, box(500), 0);
+    verifies("it moved", at(w), 429, 432);
+    verifies("and left where it was", w.deeper({235, 0, -50}, 20, 100).background, -.01f, .01f);
+    w.setLoose(1, box(500), 1);
+    verifies("only people: a bullet goes on", at(w), 799, 801);
+    verifies("only people: a person does not", at(w, true), 429, 432);
+    w.setLoose(1, box(500), 2);
+    verifies("only bullets: a person goes on", w.deeper({500, 0, -50}, 20, 100).background, -.01f, .01f);
+    verifies("only bullets: a bullet does not", at(w), 429, 432);
+    w.dropLoose(1);
+    verifies("it went", at(w), 799, 801);
+}
+
+// A window of glass, one of the same glass painted on a wall, and a simple pane, whose collision is cut along the other diagonal.
+static void glass() {
+    constexpr int kGlass = 8;
+    MapCpu map;
+    map.materials = {{"clear", 3, -1, -1, -1, {1, 1, 1}, -1, -1, -1, 0, {1, 1, 1}, {}, 10, 0},
+        {"painted", 1, -1, -1, -1, {1, 1, 1}, -1, -1, -1, 0, {1, 1, 1}, {}, 10, 0},
+        {"dark", 3, -1, -1, -1, {1, 1, 1}, -1, -1, -1, 1 << 21, {1, 1, 1}, {}, .03f, 0}};
+    map.materials[0].options = map.materials[2].options;
+    map.materials[0].x[0] = map.materials[2].x[0] = .8f;
+    MeshCpu square;  // faces -x
+    for (int k = 0; k < 4; k++) square.v.push_back({{0, k & 1 ? 100.f : 0.f, k & 2 ? 200.f : 0.f}, {-1, 0, 0}, 0, 0, 0, 0});
+    square.i = {0, 2, 1, 1, 2, 3};
+    square.s = {{0, 0, 6}};
+    map.meshes = {square};
+    const auto hang = [&](float y, int material, unsigned char surface, bool otherDiagonal) {
+        PieceCpu p{0, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1000, y, 0, 1}, {material}, {surface}, -1, -1, -1, {}};
+        map.pieces.push_back(p);
+        const std::array<uint32_t, 6> f = otherDiagonal ? std::array<uint32_t, 6>{0, 2, 3, 0, 3, 1} : std::array<uint32_t, 6>{0, 2, 1, 1, 2, 3};
+        for (size_t i = 0; i < 6; i += 3) {
+            const auto at = [&](size_t k) { return square.v[f[i + k]].p + Vec3{1000, y, 0}; };
+            map.collision.add(at(0), at(1), at(2), 0, surface);
+        }
+    };
+    hang(0, 0, kGlass, false);
+    hang(200, 1, kGlass, false);
+    hang(400, 0, kGlass, true);
+    hang(600, 0, Hard, false);
+    hang(800, 2, kGlass, false);
+    // the frame of the first window, and a wall behind everything; what closes the top shares two corners with it, and is not in its plane
+    map.collision.add(Box{{990, 100, 0}, {1010, 120, 200}}, 0, Hard);
+    map.collision.add({1000, 0, 200}, {1000, 100, 200}, {1100, 0, 200}, 0, kGlass);
+    map.collision.add(Box{{3000, -500, 0}, {3100, 1500, 500}}, 0, Hard);
+    map.collision.prepare();
+    const auto seen = [&](float y) { return float(map.collision.sees({0, y, 90}, {2900, y, 90})); };
+    verifies("glass stops the sight while nobody says it is glass", seen(50), 0, 0);
+    verifies("the two triangles of each of the two panes", float(map.collision.clear(findPanes(map))), 4, 4);
+    verifies("one sees through the window", seen(50), 1, 1);
+    verifies("   and through the simple pane", seen(470), 1, 1);
+    verifies("   and not through its frame", seen(110), 0, 0);
+    verifies("   nor through the painted one", seen(250), 0, 0);
+    verifies("   nor through what is not glass", seen(650), 0, 0);
+    verifies("   nor through the dark one", seen(850), 0, 0);
+    verifies("   nor through the wall behind", float(map.collision.sees({0, 50, 90}, {3200, 50, 90})), 0, 0);
+    verifies("   nor through what closes the top", float(map.collision.isOpen({1020, 20, 300}, {1020, 20, 100})), 0, 0);
+    verifies("bullets still find it", map.collision.raycast({0, 50, 90}, {2900, 50, 90}).t * 2900, 999, 1001);
+    verifies("   with all that crosses them", float(map.collision.through({0, 50, 90}, {2900, 50, 90}).size()), 1, 1);
+    verifies("people too", map.collision.deeper({970, 50, 0}, 42, 196).background, 11, 13);
+    MapCpu van;  // a window on each side
+    van.materials = map.materials;
+    van.meshes = map.meshes;
+    for (const float x : {1000.f, 1200.f}) {
+        van.pieces.push_back({0, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1}, {0}, {kGlass}, -1, -1, -1, {}});
+        for (size_t i = 0; i < 6; i += 3)
+            van.collision.add(square.v[square.i[i]].p + Vec3{x, 0, 0}, square.v[square.i[i + 1]].p + Vec3{x, 0, 0}, square.v[square.i[i + 2]].p + Vec3{x, 0, 0}, 0, kGlass);
+    }
+    van.collision.prepare();
+    van.collision.clear(findPanes(van));
+    verifies("one window of a van", float(van.collision.isOpen({2000, 50, 90}, {1100, 50, 90})), 1, 1);
+    verifies("   and not the two", float(van.collision.isOpen({2000, 50, 90}, {0, 50, 90})), 0, 0);
+    verifies("   but from behind they are not drawn", float(van.collision.isOpen({0, 50, 90}, {2000, 50, 90})), 1, 1);
+    map.collision.veils = {{{500, 50, 90}, 100}};
+    verifies("a smoke before the window hides", seen(50), 0, 0);
+    verifies("   and is no wall", float(map.collision.isOpen({0, 50, 90}, {2900, 50, 90})), 1, 1);
+}
+
+// What is looked for by place, against looking at everything.
+static void byPlace() {
+    std::mt19937 rng(7);
+    const auto any = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+    struct Side { Vec3 a, b, c; };
+    std::vector<Side> sides;
+    World m;
+    for (int i = 0; i < 3000; i++) {
+        const Vec3 a{any(-3000, 3000), any(-3000, 3000), any(-900, 900)};
+        const auto beside = [&] { return a + Vec3{any(-400, 400), any(-400, 400), any(-300, 300)}; };
+        sides.push_back({a, beside(), beside()});
+        m.add(sides.back().a, sides.back().b, sides.back().c);
+    }
+    m.prepare();
+    int wrong = 0, found = 0;
+    for (int i = 0; i < 2000; i++) {
+        const Vec3 from{any(-3300, 3300), any(-3300, 3300), any(-1000, 1000)};
+        // one in three goes straight down, as the ones that look for the ground
+        const Vec3 to = i % 3 ? Vec3{any(-3300, 3300), any(-3300, 3300), any(-1000, 1000)} : from - Vec3{0, 0, 600}, d = to - from;
+        float nearest = 1;
+        for (const Side& s : sides) {
+            const Vec3 e1 = s.b - s.a, e2 = s.c - s.a, p = cross(d, e2), v = from - s.a, q = cross(v, e1);
+            const float det = dot(e1, p), x = dot(v, p) / det, y = dot(d, q) / det, t = dot(e2, q) / det;
+            if (std::fabs(det) >= 1e-6f && x >= 0 && y >= 0 && x + y <= 1 && t >= 0 && t < nearest) nearest = t;
+        }
+        const RayHit hit = m.raycast(from, to);
+        found += hit.found;
+        wrong += std::fabs((hit.found ? hit.t : 1) - nearest) > 1e-4f;
+    }
+    verifies("lines that find another triangle", float(wrong), 0, 0);
+    verifies("   and they do find some", float(found), 500, 2000);
+
+    std::vector<AirLight::Sample> samples;
+    for (int i = 0; i < 4000; i++)
+        samples.push_back({{any(-5000, 5000), any(-5000, 5000), any(-500, 1500)}, i % 50 ? any(60, 700) : 3000, {any(0, 2), any(0, 2), any(0, 2)}});
+    AirLight air;
+    air.set(samples, {1, 1, 1});
+    float most = 0;
+    for (int i = 0; i < 500; i++) {
+        const Vec3 p{any(-9000, 9000), any(-9000, 9000), any(-3000, 4000)};
+        Vec3 sum, closest;
+        float total = 0, least = 1e30f;
+        for (const AirLight::Sample& s : samples) {
+            const Vec3 d = s.pos - p;
+            const float dd = dot(d, d), inverse = 1 / (s.radius * s.radius), w = (1 - dd * inverse) * inverse;
+            if (dd < least) least = dd, closest = s.color;
+            if (w > 0) sum = sum + s.color * w, total += w;
+        }
+        const Vec3 off = air.at(p) - (total > 0 ? sum * (1 / total) : closest);
+        most = std::max({most, std::fabs(off.x), std::fabs(off.y), std::fabs(off.z)});
+    }
+    verifies("light of the air, most it is off", most, 0, .001f);
+}
+
 int main() {
+    loose();
+    byPlace();
     walls();
     doors();
+    glass();
     doorsByThemselves();
     doorsThatTurnAndFall();
     botAtDoor();

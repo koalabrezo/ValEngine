@@ -261,7 +261,7 @@ void App::pollNet() {
                 if (hasSound && botRenderer.isReady() && s.gun < kBotGuns) {
                     const Vec3 ear = camera.eye;
                     const float dist = std::max(1.f, std::sqrt(dot(from - ear, from - ear)));
-                    sound.playDistant(botRenderer.shot[size_t(s.gun)], botRenderer.curves[int(s.gun)], dist, sideOf(from, ear),
+                    sound.playDistant(botRenderer.shot[size_t(s.gun)], botRenderer.curves[int(s.gun)], dist, directionOf(from, ear),
                         surfaceSounds.shotMuffle(detourTo(from, ear)));
                 }
                 // Apply damage if we were hit
@@ -432,7 +432,7 @@ void App::handleNetKill(const net::KillEventPkt& k) {
         celebrateKill(k.gun == net::kKnifeHit ? knife : weapon, head);
         abilityKill = false;
         if (k.gun == net::kAbilityHit && abilities) abilities->killed(true);
-        if (alive) life = mode->lifeAfterKill(life);
+        if (alive) life = mode->lifeAfterKill(life, settings);
     }
 
     if (k.victimId == program.net.localId()) {
@@ -470,7 +470,7 @@ void App::updateEchoes() {
         e.kit.pass(dt);
         if (e.view.isReady()) {
             for (const Echo::Throw& t : std::exchange(e.pendingThrows, {})) e.view.throws(t.to, t.sticks);
-            e.view.update(e.kit, hasSound ? &sound : nullptr, {camera.eye, [this](const Vec3& from) { return sideOf(from, camera.eye); }, dt}, 0);
+            e.view.update(e.kit, hasSound ? &sound : nullptr, {camera.eye, [this](const Vec3& from) { return directionOf(from, camera.eye); }, dt}, 0);
         } else if (readingAbilities || !echoError.empty()) {
             e.pendingThrows.clear();
             e.kit.events.clear();

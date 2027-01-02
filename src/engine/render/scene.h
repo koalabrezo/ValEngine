@@ -4,12 +4,17 @@
 #include "engine/render/air_light.h"
 #include "engine/render/occlusion.h"
 #include "engine/render/renderer.h"
+#include "engine/render/skin_points.h"
 #include <map>
 
 class Scene {
 public:
     bool init(Renderer& v, const MapCpu& m, std::string& error, const AirLight* air = nullptr);  // air: lights the pieces without light of their own
     void draw(Renderer& v, const Camera& cam, const Light& light);
+    // The glass, the water and the light in the air, with the camera and the light of the last draw(): after the solid things of the
+    // match, so that they cover whoever is behind them.
+    void drawTranslucent(Renderer& v);
+    bool hides(const TurnedBox& box) const;  // from the camera of the last draw(), nothing of it shows
     ID3D11ShaderResourceView* reflection() const { return srvR_.Get(); }
     static float study();  // VAL_VIEW; 1 to 9 show raw data, without the tone curve
     int visiblePieces = 0, calls = 0;
@@ -29,6 +34,14 @@ public:
         Vec3 by, up;
     };
     Bend bend;
+    // One more of a piece, that far from it, with the light the piece has where it is.
+    struct Copy {
+        int piece = -1;
+        Vec3 by;
+    };
+    Copy copy;
+    std::vector<SkinPoint> corners(ID3D11DeviceContext* x, int piece) const;  // three for each triangle, in the place of its model
+    const std::vector<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>>& textures() const { return tex_; }
 private:
     template <class T> using P = Microsoft::WRL::ComPtr<T>;
 
@@ -68,8 +81,10 @@ private:
     // Depth: only the solid part of the scene, so that what ends up covered costs no light
     enum class Pass { Shadow, Depth, Color };
     void findVisible(const float vp[16], const Camera& cam, float width);
+    void bind(ID3D11DeviceContext* x);  // what both halves of the image share; others draw in between
     void drawGroups(Renderer& v, const std::vector<Group>& gs, Pass pass);
     void makeShadow(Renderer& v);
+    void soil(const TurnedBox& box);  // the shadow there is no longer right
     bool makePrograms(ID3D11Device* d, const MapCpu& m, std::string& error);
     std::vector<Mesh> meshes_;
     std::vector<Piece> pieces_;
@@ -80,7 +95,7 @@ private:
     std::vector<Group> opaque_, transp_, sky_, effects_;
     std::vector<P<ID3D11ShaderResourceView>> tex_;
     std::vector<MaterialCpu> mat_;
-    P<ID3D11VertexShader> vs_, vsS_, vsC_, vsE_;
+    P<ID3D11VertexShader> vs_, vsS_, vsC_, vsE_, vsFar_;
     P<ID3D11PixelShader> ps_, psS_, psC_, psE_;
     P<ID3D11InputLayout> il_;
     P<ID3D11Buffer> cb_, inst_, place_;
@@ -100,14 +115,19 @@ private:
     P<ID3D11Buffer> view_;
     P<ID3D11SamplerState> repeats_[32];  // as PaintCpu says
     std::vector<char> visible_;
+    std::vector<PieceGpu> loaded_;  // and one more place after them, of the copy
+    std::vector<int> meshOf_;
+    static constexpr size_t kCopies = 64;  // the sections of a copy
     P<ID3D11SamplerState> sa_, sc_, sl_;
     P<ID3D11BlendState> blend_, added_;
-    P<ID3D11DepthStencilState> writes_, reads_, shadowDs_;
+    P<ID3D11DepthStencilState> writes_, reads_, shadowDs_, clears_;
     P<ID3D11RasterizerState> rs_, rsS_, front_, mirrored_;
     P<ID3D11DepthStencilView> dsS_;
     P<ID3D11ShaderResourceView> srvS_, srvP_, srvC_, srvR_, srvL_;
     float vpS_[16]{};
     Vec3 sun_, sunColor_, indirect_, mn_, mx_;
     float fog_[12]{};
-    bool shadowReady_ = false;
+    // The shadow of the whole map is slow to draw: once. Then only the rectangle of it where a part of the map moved, from -1 to 1.
+    bool shadowReady_ = false, soiled_ = false;
+    float soil_[4]{};
 };

@@ -27,6 +27,7 @@ Setup::Setup(const std::filesystem::path& data, bool ascentComes) : data_(data) 
     if (!pictures) add("Collection", {"icons", textOf(data)});
     if (!App::isCurrent(data / "Bot.bot", BotRenderer::kVersion)) add("Bots", {"bot", file("Bot.bot")});
     if (!App::isCurrent(data / "Spike.spike", SpikeView::kVersion)) add("Spike", {"spike", file("Spike.spike")});
+    if (!App::isCurrent(data / "Deathmatch.dm", DeathmatchView::kVersion)) add("Deathmatch", {"deathmatch", file("Deathmatch.dm")});
     if (!App::isCurrent(data / "Jett.abilities", AbilityView::kVersion)) add("Abilities", {"abilities", "Wushu", file("Jett.abilities")});
     // in groups, because each reader takes one weapon at a time
     struct Group {

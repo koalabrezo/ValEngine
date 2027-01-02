@@ -30,9 +30,7 @@ namespace {
         // Use the source field as the widget ID even if two translations happen to match.
         const auto name = [&](const char* key) { return side + tr(key) + "###" + key; };
         const auto lines = side + tr(" Lines");
-        std::string title = lines;
-        for (char& c : title) c = char(std::toupper(static_cast<unsigned char>(c)));
-        kit.section(title.c_str());
+        kit.section(upperCase(lines).c_str());
         ImGui::PushID(which);
         kit.onOff((tr("Show ") + lines).c_str(), l.shows);
         if (l.shows) {
