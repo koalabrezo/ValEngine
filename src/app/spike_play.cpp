@@ -18,9 +18,12 @@ void App::pollSpike() {
         if (r) readingSpike = false;
         if (r == 2) spikeError = "could not be read from the game";
     }
-    if (spikeView.isReady() || readingSpike || !spikeError.empty() || !hasWeapons || !(spikeHere() || editor)) return;
+    if (spikeView.isReady() || readingSpike || !spikeError.empty() || !hasWeapons || !(spikeHere() || editor || pendingTeam)) return;
     if (!isCurrent(spikeFile, SpikeView::kVersion)) readingSpike = spikeReader.init({"spike", textOf(spikeFile)});
-    else if (spikeView.init(renderer, spikeFile, spikeError)) botRenderer.defuser = spikeView.defuser();
+    else if (spikeView.init(renderer, spikeFile, spikeError)) {
+        botRenderer.defuser = spikeView.defuser();
+        botRenderer.planter = spikeView.planter();
+    }
 }
 
 bool App::canDefuse() {
@@ -30,21 +33,24 @@ bool App::canDefuse() {
 
 // Before each step of the movement: whoever is defusing stays crouched where it is.
 void App::holdDefuse(Command& c) {
-    if (!valid[ActSpike] || ui.shopOpen || defuse.leaves >= 0 || !canDefuse()) {
+    const bool plant = team() && team()->canPlant();
+    if (!valid[ActSpike] || ui.shopOpen || defuse.leaves >= 0 || (!plant && !canDefuse())) {
         letDefuse();
         return;
     }
     if (defuse.since < 0) {
         defuse.since = 0;
+        defuse.planting = plant;
         (hand == 2 ? knife : weapon).store(sound);
         if (settings.autoEquip > 0) pickStrongest();
-        if (narrates()) narrator.say(sound, narration.defuse(spikeHere()->left()));
+        if (!plant && narrates()) narrator.say(sound, narration.defuse(spikeHere()->left()));
     }
     defuse.since += kStep;
     c.forward = c.side = 0;
     c.jump = false;
     c.crouch = true;
-    spikeHere()->hold(Spike::kPlayer);
+    if (plant) team()->holdPlant(yaw);
+    else spikeHere()->hold(Spike::kPlayer);
 }
 
 // The defuser goes down before the weapon comes back.
@@ -95,8 +101,9 @@ void App::seeSpike(bool runs) {
 }
 
 void App::hudSpike() {
-    if (const bool defuses = defuse.since >= 0 && defuse.leaves < 0; defuses || canDefuse()) {
-        const auto& keys = settings.keys.t[ActSpike];
-        gameHud.drawDefuse(keys[0] ? keys[0] : keys[1], defuses ? spikeHere()->progress() / Spike::kDefuse : -1);
-    }
+    const auto& keys = settings.keys.t[ActSpike];
+    const int key = keys[0] ? keys[0] : keys[1];
+    const bool working = defuse.since >= 0 && defuse.leaves < 0;
+    if (team() && team()->canPlant()) gameHud.drawDefuse(key, working ? team()->progress() : -1, true);
+    else if (canDefuse()) gameHud.drawDefuse(key, working ? spikeHere()->progress() / Spike::kDefuse : -1);
 }

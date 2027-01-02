@@ -192,6 +192,9 @@ void Ways::find(const World& world, const std::vector<Vec3>& given, const WayAid
                 if (!at || (most == 2 && at->z > p.z - kClimbs)) continue;
                 const Vec3 over{p.x, p.y, std::max(at->z, p.z) + kChest}, chest{at->x, at->y, over.z};
                 if (world.raycast(over, chest, true).found) continue;
+                // The downward search can land under an overhanging stair or ramp.
+                // Make sure the drop itself is clear, not just its start and end.
+                if (p.z - at->z > kClimbs && world.raycast(chest, *at + Vec3{0, 0, 5}, true).found) continue;
                 int k = known(x, y, at->z);
                 if (k < 0) {
                     if (points_.size() >= kMost || !stands(world, *at)) continue;
@@ -221,7 +224,7 @@ std::vector<int> Ways::route(int from, int to, float most, bool sound) const {
     std::priority_queue<Open> open;
     // Trusting the straight line a bit too much costs a slightly longer way, and saves most of the search.
     constexpr float kStraight = 1.3f;
-    constexpr int kMostTried = 4000;  // points: nothing in the match waits longer than this for a way
+    const int kMostTried = !sound && most > 15000 ? 32000 : 4000;  // long team routes may cross the whole map
     int tried = 0;
     const Vec3& end = at(to);
     far[size_t(from)] = 0;

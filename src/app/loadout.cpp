@@ -48,7 +48,7 @@ const Skin* App::findSkin(const std::string& n, const std::string& color) {
 }
 
 void App::saveLoadout() {
-    if (test.on) return;
+    if (test.on || original || options.deathMode == DeathMode::Nightfall) return;
     const std::filesystem::path fresh = dataFolder / L"loadout.txt.tmp";
     std::ofstream f(fresh);
     f << "weapon\t" << wantedWeapon << "\nother\t" << loadout[size_t(1 - slotOf(wantedWeapon))] << '\n';
@@ -147,6 +147,10 @@ void App::startWeapons() {
     if (!test.on) readSavedLoadout();
     else if (findWeapon(test.weapon))
         wantedWeapon = test.weapon;
+    if (options.deathMode == DeathMode::Nightfall) {
+        agentInUse = "Wushu";
+        wantedWeapon = loadout[1] = "Classic";
+    }
     if (test.on && !test.trace.empty()) {
         traceFile.open(test.folder / L"trace.txt");
         weapon.traceOut = &traceFile;
@@ -219,6 +223,7 @@ const char* App::agentName() const {
 }
 
 void App::useHands(const std::string& agent) {
+    if (night() && agent != "Wushu") return;
     if (handsLoad.valid()) return;
     agentLoading = agent;
     handsLoad = std::async(std::launch::async, [d = renderer.dev(), file = handsFile(handsFolder, agent)] { return readHands(d, file); });
@@ -265,9 +270,9 @@ void App::pollAgents() {
         pool.refresh();
     }
     pool.wear(agentInUse);  // the body of the player is seen when it falls, with bots or without them
-    pool.apart = deathmatch() && test.agent.empty() ? agentInUse : "";
+    pool.apart = (deathmatch() || multiplayer()) && test.agent.empty() ? (original ? original->agent : agentInUse) : "";
     if (!mode->hasBots(settings)) return;
-    std::vector<int> used;
+    std::vector<int> used = bots.roster;
     for (const Bot& b : bots.list)
         if (b.exists || (bots.rules.everyone && b.agent >= 0)) used.push_back(b.agent);
     pool.step(used, bots.rules.living, test.on && elapsed() < 1);  // a test starts with every agent ready

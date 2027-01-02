@@ -37,6 +37,11 @@ public:
     float yaw() const { return yaw_; }
 
     void hold(int who);  // on every step of whoever is defusing it; only the first one counts
+    bool playerAsked() const { return asked_ == kPlayer; }
+    void transfer(int from, int to) {
+        if (holder_ == from) holder_ = to;
+        if (asked_ == from) asked_ = to;
+    }
     void step(float dt);
 
     State state() const { return state_; }

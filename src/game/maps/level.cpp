@@ -1,4 +1,5 @@
 #include "game/maps/level.h"
+#include "game/maps/arenas.h"
 #include <cmath>
 #include <filesystem>
 #include <iterator>
@@ -86,6 +87,99 @@ namespace {
         sky.fog[0] = 0;  // up here the air is clear: it shows what is below the floor
     }
 
+    // Floating sparring decks. Only load-bearing solids enter the physics world.
+    void arena(Level& l) {
+        const auto& m=Arenas::maps[Arenas::index(l.name)];
+        l.isBackdrop=true;
+        l.file=std::filesystem::path(l.file).replace_filename(L"Sky.map").wstring();
+        const float x=m.half,y=m.side;
+        const Vec3 iron{.058f,.088f,.131f}, floor{.233f,.278f,.34f};
+        const auto part=[&](float a,float b,float z,float w,float d,float h,Vec3 color,float line=0.f) {
+            l.blocks.push_back({{{a-w/2,b-d/2,z},{a+w/2,b+d/2,z+h}},color,line,kMetal});
+        };
+        l.start.pos={-x+270,0,1};
+        part(0,0,-66,2*x,2*y,66,floor,-.095f);
+        for(float sign:{-1.f,1.f}) {
+            part(sign*(x+30),0,-20,60,2*y+120,610,iron);
+            part(0,sign*(y+30),-20,2*x,60,256,iron);
+            l.playerWalls.push_back({{-x,sign*y-1,230},{x,sign*y+1,1600}});
+        }
+        Arenas::each(m,[&](Arenas::Cover c){part(c.x,c.y,0,c.w,c.d,c.h,iron);});
+        l.sign=SignSpot{std::wstring(l.name.begin()+4,l.name.end()),{x-14,0,414},770,7};
+        l.skyColor=Vec3{.4f,.55f,.81f};
+        l.map.sun={-.5f,.35f,.8f};
+    }
+    void dressArena(Level& l,int id) {
+        const auto& m=Arenas::maps[id];
+        const float x=m.half,y=m.side;
+        const Vec3 accent=m.accent, neon=accent*2.7f, iron{.053f,.07f,.105f}, matte{.105f,.134f,.17f};
+        const Vec3 white{.76f,.81f,.86f}, shell=white*.61f+accent*.26f, dark=accent*.17f+iron*.55f;
+        const auto trim=[&](float a,float b,float z,float w,float d,float h,Vec3 color,float angle=0.f,bool lit=false) {
+            l.blocks.push_back({{{a-w/2,b-d/2,z},{a+w/2,b+d/2,z+h}},color,lit?kGlows:0,kMetal,0,angle});
+        };
+        // Bevels, inlaid distance markings and contact shadows.
+        for(float s:{-1.f,1.f}) {
+            trim(0,s*(y-34),.2f,x*2,66,1,iron);
+            trim(0,s*(y-80),.2f,x*2,4,1,accent);
+            trim(0,s*325,.12f,x*2,4,1,white);
+            trim(s*(x-515),0,.22f,6,y*2,1,accent);
+            for(int j=-7;j<=7;++j)
+                trim(s*(x-535),100.f*j,.23f,j%3?16.f:27.f,4,1,white);
+            for(int j=-3;j<=3;++j) {
+                const float px=x*(j/3.5f);
+                trim(px,s*(y-2),29,x/3.5f-11,6,171,(j%2)?shell:matte);
+                trim(px,s*(y-6),214,x/3.5f-15,5,6,neon,0,true);
+                const float tall=(j%2==0?550.f:384.f)+id*24;
+                trim(px,s*(y+107),0,100,150,tall,iron);
+                trim(px,s*(y+27),243,61,13,tall-250,dark);
+                trim(px,s*(y+18),tall-160,8,7,125,neon,0,true);
+                trim(px,s*(y+107),tall,130,178,14,shell);
+                if(j%2==0) {
+                    trim(px,s*(y-60),tall+14,120,490,40,matte);
+                    trim(px,s*(y-197),tall+8,78,172,8,neon,0,true);
+                }
+            }
+            for(int j=-4;j<=4;++j) {
+                const float py=j*y/4.5f;
+                trim(s*(x-3),py,26,6,y/4.5f-11,244,j%2?matte:shell);
+                trim(s*(x-7),py,277,6,y/4.5f-20,6,neon,0,true);
+                if(std::abs(j)>1) trim(s*(x-4),py,304,6,y/4.5f-27,270,dark);
+            }
+            trim(s*x,0,588,95,2*y+118,25,shell);
+            for(int j=0;j<20;j++) {
+                const float ax=(j-9.5f)*x/10, h=135.f+float((j*727+id*209)%775);
+                trim(ax*2.7f,s*(y+2300+400*(j%3)),0,235+float(j%4)*80,480,h,dark);
+                trim(ax*2.7f,s*(y+2300+400*(j%3)),h,172,240,64,matte);
+            }
+        }
+        for(int i=0;i<36;i++) {
+            const float a=i*.17453293f;
+            trim(570*std::cos(a),570*std::sin(a),.3f,i%3?5.f:16.f,87,1,accent,a);
+        }
+        Arenas::each(m,[&](Arenas::Cover c) {
+            const float h=c.h, ax=c.x, by=c.y;
+            trim(ax,by,1.3f,c.w+23,c.d+23,1,matte);
+            trim(ax,by,h,c.w-8,c.d-8,1,shell);
+            const Vec3 face=h>350?dark:h<160?accent:shell;
+            for(float s:{-1.f,1.f}) {
+                const auto panel=[&](bool side,float along,float offset,float z,float length,float height,Vec3 tint,bool glow=false) {
+                    const float outer=s*((side?c.d:c.w)*.5f+offset);
+                    trim(ax+(side?along:outer),by+(side?outer:along),z,side?length:2,side?2:length,height,tint,0,glow);
+                };
+                for(bool side:{true,false}) {
+                    const float width=side?c.w:c.d;
+                    panel(side,0,.7f,18,width-22,h-48,face);
+                    panel(side,0,1, h-18,width-18,5,neon,true);
+                    panel(side,0,2.1f,26,width-38,10,matte);
+                    panel(side,-width*.33f,2.1f,45,13,h-92,h>350?shell:dark);
+                    panel(side,width*.29f,2.1f,h-67,width*.22f,16,dark);
+                    for(int i=0;i<4;i++) panel(side,width*.29f+7*i-11,3.3f,h-64,3,9,accent,true);
+                    if(h>350) for(int j=0;j<4;j++) panel(side,0,2.4f,h-95-26.f*j,width*.35f,8,matte);
+                }
+            }
+        });
+    }
+
     // Rooms made in code. The name is the file name requested, without extension.
     struct BuiltIn {
         const wchar_t* name;
@@ -105,11 +199,14 @@ void buildLevel(Level& level, const std::wstring& request) {
             build = b.build;
             isRoom = true;
         }
+    const int duel=Arenas::index(level.name);
+    if(duel>=0) build=arena;
     build(level);
     if (isRoom && !level.isBackdrop) level.file.clear();
     for (const Block& b : level.blocks) level.blocksWorld.add(b.box, 0, b.surface);
     for (const Box& b : level.playerWalls) level.blocksWorld.add(b, 1);
     level.blocksWorld.prepare();
+    if(duel>=0) dressArena(level,duel);
 }
 
 bool loadLevelFile(Level& level, std::string& error) {

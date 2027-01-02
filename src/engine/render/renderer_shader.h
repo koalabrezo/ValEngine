@@ -9,6 +9,7 @@ cbuffer C : register(b0) {
     float4 color;
     float4 sun;
     float4 light;  // light: sun, ambient, exposure
+    float4 bounds[32];
 };
 
 struct V {
@@ -18,6 +19,10 @@ struct V {
 };
 
 static const float3 N6[6] = { {1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1} };
+
+float2 spin(float2 q, float a) {
+    return q*cos(a)+float2(-q.y,q.x)*sin(a);
+}
 
 V vs(uint i : SV_VertexID) {
     static const float2 q[6] = { {0,0},{1,0},{1,1},{0,0},{1,1},{0,1} };
@@ -30,6 +35,14 @@ V vs(uint i : SV_VertexID) {
     else u = float3(c.x, c.y, side);
     V o;
     o.w = lerp(bmin.xyz, bmax.xyz, u);
+    if (bmin.w != 0 || bmax.w != 0 || sun.w != 0) {
+        float3 center = .5*(bmin.xyz+bmax.xyz);
+        float3 p = o.w-center;
+        p.yz = spin(p.yz,bmin.w); n.yz = spin(n.yz,bmin.w);
+        p.xz = spin(p.xz,sun.w); n.xz = spin(n.xz,sun.w);
+        p.xy = spin(p.xy,bmax.w); n.xy = spin(n.xy,bmax.w);
+        o.w = center+p;
+    }
     o.n = n;
     o.p = mul(vp, float4(o.w, 1));
     return o;
@@ -42,6 +55,29 @@ float4 ps(V i) : SV_Target {
     float ln = 1 - saturate(min(d.x, d.y));
     float3 base = color.rgb * (1 + color.w * ln);
     float diffuse = saturate(dot(i.n, normalize(sun.xyz)));
+    if(light.w>0) {
+        float3 p=i.w+4.0*i.n;
+        float3 inv=1.0/sun.xyz;
+        float shade=0, corner=120;
+        [loop] for(int j=0;j<int(light.w);j++) {
+            float3 lo=bounds[2*j].xyz, hi=bounds[2*j+1].xyz;
+            float3 a=(lo-p)*inv, b=(hi-p)*inv;
+            float3 nearT=min(a,b), farT=max(a,b);
+            float entry=max(max(nearT.x,nearT.y),max(nearT.z,0));
+            float exitT=min(farT.x,min(farT.y,farT.z));
+            shade=max(shade,saturate((exitT-entry)/(1.5+entry*.015)));
+            float3 delta=max(max(lo-p,p-hi),0);
+            if(dot(delta,i.n)<=0) corner=min(corner,length(delta));
+        }
+        float grit=frac(52.982*frac(dot(floor(g*.83),float2(.06711,.005837))));
+        float ridge=saturate(1-min(d.x,d.y)*.45);
+        float edge=min(corner,max(0,i.w.z+4*i.n.z));
+        if(i.n.z>.5) edge=corner;
+        float occlusion=.61+.39*smoothstep(0,91,edge);
+        float3 day=float3(1,.875,.68)*diffuse*1.14*(1-.88*shade);
+        float3 sky=float3(.54,.65,.87)*(.69+.26*i.n.z+.07*i.n.y);
+        return float4(base*(day+sky)*occlusion*(.969+.062*grit-.025*ridge),1);
+    }
     float3 c = base * (diffuse * light.x * float3(1, .95, .85) * 1.6 + light.y * float3(.8, .9, 1) * (.75 + .25 * i.n.z));
     return float4(c, 1);
 }
@@ -143,6 +179,13 @@ float3 finished(int2 at, float3 halo) {
     float3 x = tImg.Load(int3(at, 0)).rgb;
     if (light.w == 1) return x;
     x = max(x * light.z, 0) + halo;
+    if (light.w == 3) {
+        // Blue hour, with a warm response to bright emissive surfaces.
+        float2 uv = (at + .5) / bmax.xy * 2 - 1;
+        float3 dusk = x*float3(.28,.44,.74) + float3(.006,.011,.035);
+        dusk += x * smoothstep(.83,2.1,max(x.r,max(x.g,x.b))) * .49;
+        return toMonitor(tone(dusk * (1-.28*saturate(dot(uv,uv)*.65))));
+    }
     return toMonitor(light.w == 2 ? softTone(x) : tone(x));
 }
 

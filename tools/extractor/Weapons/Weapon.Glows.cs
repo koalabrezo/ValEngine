@@ -22,6 +22,11 @@ sealed partial class Weapon {
         try { p = original.Read(name, type, swap, rigid); } catch (Exception e) {
             Log.Step("Notice", $"original paint not read, ours stays: {Brief(name)}: {e.Message}");
         }
+        // An equip effect is a temporary shell over the weapon. When the source
+        // program is absent, a solid shell would cover both blades indefinitely.
+        if (primary == Knife && p == null && type == Paints.WithBones && allReady[^1].Color < 0
+            && name.Contains("/VFX_", StringComparison.OrdinalIgnoreCase) && name.Contains("_Equip", StringComparison.OrdinalIgnoreCase))
+            allReady[^1] = allReady[^1] with { Mode = Mode.Hidden };
         paints.Add(p);
     }
 

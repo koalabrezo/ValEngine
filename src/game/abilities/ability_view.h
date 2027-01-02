@@ -35,6 +35,7 @@ public:
     void draw(Renderer& v, const Frame& f, const AbilityKit& kit, const Vec3& feet);  // in the world
     // pace: the share of the speed of how the player moves; walks: slowly or crouched
     void drawHands(Renderer& v, const Frame& f, const Hands& hands, const AbilityKit& kit, float pace, bool walks, bool onGround);
+    void showKnives(Renderer& v, const Frame& f, Vec3 point, float t);
     void drawOver(Renderer& v, const Frame& f);  // on the eyes of the player, over the hands
     std::string list() const;  // for the tests: what is playing
 private:

@@ -17,7 +17,16 @@ std::filesystem::path App::drillsFolder() const { return dataFolder.parent_path(
 void App::changeMatch(const DrillPlan* plan) {
     stopRoundSounds();
     if (!drillHome) drillHome = {level.start, level.startYaw};
-    if (plan) {
+    if (team()) {
+        level.drill = team()->place();
+        drillTitle = "Spike 5v5";
+    } else if (night()) {
+        level.drill = night()->place();
+        drillTitle = "Nightfall";
+    } else if (dm()) {
+        level.drill = dm()->place();
+        drillTitle = dm()->duel() ? tr("SKIRMISH 1V1") : dm()->teams() ? tr("TEAM DM 5V5") : tr("FFA 100");
+    } else if (plan) {
         level.drill = plan->defense ? DefenseDrill::place(*plan) : AttackDrill::place(*plan);
         level.start = {};
         level.start.pos = plan->start + Vec3{0, 0, 1};
@@ -36,9 +45,9 @@ void App::changeMatch(const DrillPlan* plan) {
     Weapon::match.last = false;
     drillStreak = 0;
     stepTime = 0;
-    backToStart();
+    if (!multiplayer()) backToStart();
     restartBots();
-    if (weapon.ready()) weapon.reset();
+    if (!multiplayer() && weapon.ready()) weapon.reset();
     weapon.clearKills();
     bots.rules = editor ? editor->rehearsal.rules() : mode->botRules(settings, true);
 }
@@ -166,11 +175,16 @@ void App::editorFrame() {
 }
 
 // What whoever plays chooses, in any drill.
-void App::drillRows() {
+void App::difficultyRow() {
     std::vector<std::string> ranks;
     for (const RankSkill& r : kRanks) ranks.push_back(tr(r.name));
-    int rank = int(settings.botsRank), ammo = int(settings.drillAmmo);
+    int rank = int(settings.botsRank);
     if (kit.dropdown(tr("Difficulty of the Bots"), rank, ranks)) settings.botsRank = float(rank);
+}
+
+void App::drillRows() {
+    difficultyRow();
+    int ammo = int(settings.drillAmmo);
     if (kit.dropdown(tr("Ammo"), ammo, {tr("Endless magazine"), tr("Endless, with reloading"), tr("As in a match")})) settings.drillAmmo = float(ammo);
     abilityRow();
     kit.onOff(tr("Bots Shoot Back"), settings.botsShoot);

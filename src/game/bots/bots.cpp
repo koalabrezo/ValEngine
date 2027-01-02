@@ -119,6 +119,16 @@ void Bots::init(BotSkeleton e, std::vector<Vec3> points) {
 
 // A random agent among those ready, different from the ones already on the map while there are enough.
 void Bots::dress(Bot& b) {
+    const size_t slot = size_t(&b - list.data());
+    if (rules.multiplayer()) {
+        roster.resize(list.size(), -1);
+        const int chosen = roster[slot];
+        if (chosen >= 0 && size_t(chosen) < agents.size() && agents[size_t(chosen)] >= 0) {
+            b.agent = chosen;
+            b.body = agents[size_t(chosen)];
+            return;
+        }
+    }
     std::vector<int> all, free;
     for (int i = 0; i < int(agents.size()); i++) {
         if (agents[size_t(i)] < 0) continue;
@@ -127,6 +137,7 @@ void Bots::dress(Bot& b) {
     }
     const auto& from = free.empty() ? all : free;
     b.agent = from.empty() ? -1 : from[rng_() % from.size()];
+    if (rules.multiplayer()) roster[slot] = b.agent;
     b.body = b.agent < 0 ? 0 : agents[size_t(b.agent)];
 }
 
@@ -160,7 +171,8 @@ bool Bots::spawn(Bot& b, const World& m, const Player& player) {
         b = {};
         if (uses) uses->appeared(size_t(&b - list.data()));
         b.agent = last;
-        if (rules.everyone) b.foe = Bot::kNobody;
+        b.ally = int(&b - list.data()) < rules.allies;
+        if (rules.everyone || rules.multiplayer()) b.foe = Bot::kNobody;
         if (rules.everyone && last >= 0 && size_t(last) < agents.size() && agents[size_t(last)] >= 0) b.body = agents[size_t(last)];
         else dress(b);
         b.j.pos = p + Vec3{0, 0, 2};
@@ -235,7 +247,8 @@ bool Bots::spawn(Bot& b, const World& m, const Player& player) {
 static constexpr float kContinuous[3][4] = {{.88f, .83f, .89f, .91f}, {.84f, .69f, .85f, .88f}, {.71f, .46f, .72f, .83f}};
 
 bool Bots::mayFight(const Bot& b, int who, const Player&) const {
-    if (who == Bot::kPlayer) return !rules.playerOut;
+    if (who == Bot::kPlayer) return !rules.playerOut && !b.ally && (!rules.multiplayer() || !fallen);
+    if (rules.multiplayer() && !rules.freeForAll && who >= 0 && size_t(who) < list.size() && list[size_t(who)].ally == b.ally) return false;
     return who >= 0 && size_t(who) < list.size() && &list[size_t(who)] != &b && list[size_t(who)].alive;
 }
 
@@ -300,7 +313,7 @@ void Bots::fire(Bot& b, const World& m, const Vec3& from, const Vec3& dir, float
         c.insert(c.end(), {{eye, eye, 13, Head, who}, {j.pos + Vec3{0, 0, j.height * .5f}, eye - Vec3{0, 0, 38}, 19, Body, who},
             {j.pos + Vec3{0, 0, 14}, j.pos + Vec3{0, 0, j.height * .42f}, 14, Leg, who}});
     };
-    if (!rules.everyone) body(you_, Bot::kPlayer);
+    if (!rules.everyone && !rules.multiplayer()) body(you_, Bot::kPlayer);
     else for (int i = Bot::kPlayer; i < int(list.size()); i++) if (mayFight(b, i, you_)) body(bodyOf(i, you_), i);
     struct Wound { float damage = 0, most = 0, dist = 0; int region = Body; bool wall = false; };
     std::map<int, Wound> wounds;  // of the other bots
@@ -361,6 +374,9 @@ void Bots::fire(Bot& b, const World& m, const Vec3& from, const Vec3& dir, float
         t.kills = h.killed;
         if (h.killed) kills.push_back({t.who, who, b.gun, wound.region == Head, wound.wall});
     }
+    if (rules.multiplayer())
+        for (Bot& o : list)
+            if (o.alive && &o != &b && (rules.freeForAll || o.ally != b.ally) && norm(o.j.pos - from) < 2500) o.tCalled = 1;
     shots.push_back(t);
     b.tFlash = 0;
     b.nShot++;
@@ -571,7 +587,7 @@ void Bots::watch(Bot& b, const Vec3& eye, float dt) {
     const bool looksAhead = !b.aware || (rules.lifelike && b.tLost > kLost && b.guesses <= 0);
     if (b.defuses && b.faces) b.gaze = *b.faces;
     else if (b.guesses > 0) b.gaze = std::atan2(b.guess.y - from.y, b.guess.x - from.x);
-    else if (alert) b.gaze = g;
+    else if (alert && (!rules.multiplayer() || b.seesPlayer)) b.gaze = g;
     else if (b.faces && looksAhead) b.gaze = *b.faces;
     const float most = 540 * kDegrees * dt, k = 1 - std::exp(-dt * 14);
     b.yaw += std::clamp(turnTo(b.yaw, b.gaze) * k, -most, most);
@@ -667,7 +683,7 @@ void Bots::walk(Bot& b, const World& m, const Vec3& eye, bool looks, float dt, C
 std::vector<OtherBody> Bots::bodies(const Bot* less) const {
     std::vector<OtherBody> r;
     for (const Bot& b : list)
-        if (b.alive && &b != less) r.push_back({b.j.pos, b.j.height});
+        if (b.alive && &b != less && (!rules.allies || b.ally != (less ? less->ally : true))) r.push_back({b.j.pos, b.j.height});
     return r;
 }
 
@@ -678,6 +694,47 @@ void Bots::stepFallen(const World& m, const Player& player, float dt) {
     fallen->motion.death = fallen->tDeath += dt;
     fallen->j.pos = player.pos;
     if (!fallen->lean && player.onGround) lie(*fallen, m);
+}
+
+// In a team fight the same aim, hit capsules and weapon stats apply to any opponent.
+// Keep a visible target until it breaks sight. A new one must earn its own reaction time.
+const Player* Bots::opponent(Bot& b, const World& world, const Player& human, bool look) {
+    const auto candidate = [&](int id) -> const Player* {
+        if (id == Bot::kPlayer) return !b.ally && !fallen ? &human : nullptr;
+        if (id < 0 || size_t(id) >= list.size()) return nullptr;
+        const Bot& o = list[size_t(id)];
+        return o.alive && &o != &b && (rules.freeForAll || o.ally != b.ally) ? &o.j : nullptr;
+    };
+    const Player* previous = candidate(b.foe);
+    if (!look && previous) return previous;
+    const Vec3 from = b.j.pos + Vec3{0, 0, head(b)};
+    const auto visible = [&](const Player& p) {
+        return world.sees(from, p.pos + Vec3{0, 0, p.eye}) ||
+               world.sees(from, p.pos + Vec3{0, 0, p.height * .6f});
+    };
+    if (previous && visible(*previous)) return previous;
+    int chosen = Bot::kNobody;
+    float best = 1e9f;
+    if (look)
+        for (int id = Bot::kPlayer; id < int(list.size()); ++id) {
+            const Player* p = candidate(id);
+            if (!p) continue;
+            const Vec3 d = p->pos - b.j.pos;
+            const float distance = norm(d);
+            if (distance >= best) continue;
+            if (distance > 450 && b.tCalled <= 0 && std::fabs(turnTo(b.yaw, std::atan2(d.y, d.x))) > 65 * kDegrees) continue;
+            if (!visible(*p)) continue;
+            chosen = id;
+            best = distance;
+        }
+    if (chosen != b.foe) {
+        b.foe = chosen;
+        b.shooting = b.aware = b.knew = false;
+        b.guesses = b.tSees = 0;
+    }
+    b.seesPlayer = chosen != Bot::kNobody;
+    b.aware = b.seesPlayer;
+    return candidate(chosen);
 }
 
 void Bots::step(const World& m, const Player& player, const MovementSettings& mov, float dt) {
@@ -709,6 +766,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             }
         }
         const bool looks = (step_ + n++) % 8 == 0;
+        const Player* target = rules.multiplayer() && !rules.infected ? opponent(b, m, player, looks) : nullptr;
         if (rules.everyone) {
             b.safe = std::max(0.f, b.safe - dt);
             if (!mayFight(b, b.foe, player)) {
@@ -717,12 +775,12 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
                 b.guesses = b.tCalled = b.tSees = 0;
             }
             if (looks) chooseFoe(b, m, player);
-        } else if (looks) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
-        const Player foe = bodyOf(b.foe, player);
+        } else if (!rules.multiplayer() && looks) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
+        const Player foe = rules.multiplayer() ? (target ? *target : b.j) : bodyOf(b.foe, player);
         const Vec3 foeEye = foe.pos + Vec3{0, 0, foe.eye};
         b.ant = b.j;
         b.before = b.motion;
-        suspect(b, m, foe, dt);
+        if (!rules.multiplayer()) suspect(b, m, foe, dt);
         if (pilot) pilot->prepare(which, b, dt);
         else b.zoomed = isSniper(b.gun) && b.seesPlayer && b.aware;
         const WeaponStats& w = guns_[size_t(b.gun)];
@@ -749,15 +807,18 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             breakIn(b, did, dt);
         }
         auto others = bodies(&b);
-        if (!rules.playerOut) others.push_back({player.pos, player.height});
+        if (!rules.playerOut && !b.ally && (!rules.multiplayer() || !fallen)) others.push_back({player.pos, player.height});
         MovementSettings own = mov;
-        own.weaponFactor = w.speed;
+        own.weaponFactor = w.speed * b.speedScale;
         stepMovement(b.j, c, own, m, dt, &others);
         b.feet.pace = pace;
         b.feet.landing = landing;
         if (const Foot foot = b.feet.step(b.ant, b.j, mov, dt); foot != Foot::None) steps.push_back({b.j.pos, foot, b.agent});
         animate(b, dt);
-        if (b.j.pos.z < b.ant.pos.z - 200) b.alive = b.exists = false;
+        if (b.j.pos.z < b.ant.pos.z - 200) {
+            b.alive = b.exists = false;
+            if (rules.multiplayer() && pilot) pilot->died(which);
+        }
         if (pilot && b.alive && pilot->arrived(which, b)) {
             b.alive = b.exists = false;
             b.tDeath = 0;
@@ -815,7 +876,7 @@ Hit Bots::aimAt(const Vec3& from, const Vec3& dir, float until, float k, size_t*
     Hit a;
     a.dist = until;
     for (const Bot& b : list) {
-        if (!b.alive) continue;
+        if (!b.alive || b.ally) continue;
         const Vec3 v = b.j.pos + Vec3{0, 0, 100} - from;
         const float outside = norm(v - dir * dot(v, dir));
         if (dot(v, dir) < 0 || outside > 180) continue;
@@ -898,7 +959,7 @@ Hit Bots::strike(const Vec3& from, const Vec3& dir, const KnifeSwing& g, const W
     size_t which = 0;
     float best = 1e9f;
     for (const Bot& b : list) {
-        if (!b.alive) continue;
+        if (!b.alive || b.ally) continue;
         const Vec3 v = b.j.pos + Vec3{0, 0, 100} - from;
         if (norm(v) > g.range + g.radius + 200) continue;
         const auto o = bones(b, k);
@@ -944,7 +1005,7 @@ Hit Bots::shoot(const Vec3& from, const Vec3& dir, float until, const Damage& da
     if (pilot) pilot->heard(from);
     if (rules.shootBack && rules.hears)
         for (Bot& b : list)
-            if (b.alive && norm(b.j.pos - from) < kHeard) b.tCalled = 1;
+            if (b.alive && !b.ally && norm(b.j.pos - from) < kHeard) b.tCalled = 1;
     size_t which = 0;
     Hit a = aimAt(from, dir, until, k, &which);
     if (!a.found) return a;

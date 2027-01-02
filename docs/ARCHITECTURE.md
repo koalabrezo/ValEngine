@@ -91,6 +91,17 @@ how a new version is found, downloaded and installed.
 - **Ways of a map:** `Ways` (`src/game/maps/ways.h`) is its whole floor, walked once behind the loading (`App::findWays`). The bots find
   their way with it, and `Ways::detour` says how much longer than straight a sound comes, which is how much the walls muffle it
   (`SurfaceSounds::muffle`, with the curves and the equalizer read from the game).
+- **Spike 5v5** uses the map and the existing Drill lifecycle. `SpikeMatch` keeps the score, roles, routes and Spike ownership.
+  Slots 0–3 are friendly and 4–8 are hostile throughout the match. `BotRules::allies` enables multi-target aiming. Only shots
+  against the human go through the player's damage handler. `team_match.cpp` handles startup, the chase camera and the temporary
+  equipment used when a player takes over a bot. A takeover replaces one living slot and never grants another life to the team.
+  The original loadout is held in memory until the next round. `minimap.cpp` projects markers onto the local Ascent radar
+  texture with a navigation fallback. `knownSpike()` omits the enemy carrier. Spike format TRS3 includes this texture
+  and synchronized equip and activation tracks for the hands and the device. Deploy the matching extractor with the executable.
+  `MaterialFields.CheckWeaponLayout` probes first-person shader resources before adjusting incompatible in-memory field indices.
+- **Deathmatch** uses a persistent roster. Player seat zero and bot seats 1 through 13 each have individual kill counts.
+  Team mode sums seats 0 through 4 and 5 through 9. A death starts a separate respawn timer and creates a single-use pickup.
+  The arena, score and other fighters survive a human respawn. `BotRules::freeForAll` enables bot duels without allied slots.
 - **Defense drill:** in the file of the drill, `defense`: each place has a path. `DefenseDrill` sends the bots, `Walker` takes one
   along its path (jumps what is low, gives up on what is not), `watched` says what it aims at on the way,
   and `blockedAt` walks it for the editor, which marks where there is no way.

@@ -23,10 +23,13 @@ public:
         const std::vector<MaterialCpu>* mat = nullptr;
         const std::vector<P<ID3D11ShaderResourceView>>* tex = nullptr;
         const std::vector<Paint>* pin = nullptr;
-    } defuser;
+    } defuser, planter;
     bool init(Renderer& v, const std::wstring& file, BotSkeleton& skeleton, std::string& error);
     void draw(Renderer& v, const Bots& bots, float k, const Camera& cam, const Light& light, const World& world, const Vec3& sun,
         bool hasSun, const AirLight& air, ID3D11ShaderResourceView* reflection, float dt);
+    void prize(Renderer& v, const Camera& view, BotGun gun, Vec3 point, float angle, float scale);
+    bool loadCache(Renderer& v, const std::filesystem::path& file);
+    bool drawCache(Renderer& v, const Camera& view, Vec3 point, float hinge);
     BotHighlight highlight;
     AgentPool agents;
     std::vector<SoundEvent> sounds;  // body hit, head hit, kill
@@ -36,6 +39,10 @@ public:
     bool isSilenced(BotGun g) const { return guns_[size_t(g)].silenced; }
 private:
     Painter pi_;
+    Model cache_;
+    Vec3 pivot_;
+    std::vector<MaterialCpu> cacheMaterials_;
+    std::vector<P<ID3D11ShaderResourceView>> cacheTextures_;
     Model body_;  // while no agent is ready
     struct Gun {
         Model model;

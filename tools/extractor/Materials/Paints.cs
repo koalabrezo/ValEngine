@@ -512,7 +512,7 @@ sealed class Paints {
         UMaterialInterface? owner = null;
         FPackageIndex[]? refs = null;
         UMaterial? root = null;
-        for (UMaterialInterface? x = u; x != null; x = (x as UMaterialInstance)?.Parent?.Load<UMaterialInterface>()) {
+        for (UMaterialInterface? x = u; x != null; x = (x as UMaterialInstance).Source()?.Load<UMaterialInterface>()) {
             if (owner == null && x.LoadedMaterialResources?.Any(r => r.LoadedShaderMap != null) == true) owner = x;
             if (refs == null && owner != null && x.TryGetValue(out FStructFallback ce, "CachedExpressionData")
                 && ce.TryGetValue(out FPackageIndex[] rt, "ReferencedTextures") && rt.Length > 0)
@@ -526,12 +526,12 @@ sealed class Paints {
                 isObject ??= IsObject(m) == true;
             }
             if (x is not UMaterialInstanceConstant mi) continue;
-            foreach (var s in mi.ScalarParameterValues) esc.TryAdd(InLayer(s.Name, s.ParameterInfo), s.ParameterValue);
-            foreach (var v in mi.VectorParameterValues)
+            foreach (var s in mi.NumbersOf()) esc.TryAdd(InLayer(s.Name, s.ParameterInfo), s.ParameterValue);
+            foreach (var v in mi.ColorsOf())
                 if (v.ParameterValue is {} c) vet.TryAdd(InLayer(v.Name, v.ParameterInfo), c);
-            foreach (var t in mi.TextureParameterValues)
+            foreach (var t in mi.TexturesOf())
                 if (t.ParameterValue?.Load() is UTexture tt) tx.TryAdd(InLayer(t.Name, t.ParameterInfo), tt);
-            if (mi.BasePropertyOverrides is {} b) {
+            if (mi.OverridesOf() is {} b) {
                 if (b.bOverride_BlendMode) blend ??= b.BlendMode;
                 if (b.bOverride_TwoSided) two ??= b.TwoSided;
                 if (b.bOverride_OpacityMaskClipValue) cut ??= b.OpacityMaskClipValue;
@@ -705,7 +705,7 @@ sealed class Paints {
     public void StudyMeshes(string folder, string material) {
         Directory.CreateDirectory(folder);
         for (var x = game.LoadPackageObject<UMaterialInterface>(material); x != null;
-            x = (x as UMaterialInstance)?.Parent?.Load<UMaterialInterface>())
+            x = (x as UMaterialInstance).Source()?.Load<UMaterialInterface>())
             if (ForLow(x) is {} sm)
                 foreach (var m in ((FMaterialShaderMapContent)sm.Content).OrderedMeshShaderMaps)
                     for (var i = 0; i < m.Shaders.Length; i++) {

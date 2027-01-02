@@ -36,7 +36,7 @@ void App::startBots() {
 
 // In tests the bots only appear when asked for.
 bool App::botsActive() const {
-    return botRenderer.isReady() && botRenderer.agents.ready(bots.rules.living) && mode->hasBots(settings) && (!test.on || settings.botsEnabled > 0);
+    return botRenderer.isReady() && botRenderer.agents.ready(bots.rules.living) && mode->hasBots(settings) && (!test.on || multiplayer() || settings.botsEnabled > 0);
 }
 
 void App::restartBots() {
@@ -60,6 +60,20 @@ void App::restartBots() {
         bots.agents = botRenderer.agents.bodies();
     }
     if (drill) drill->reset(test.on ? 7u : std::random_device{}());
+    if (night()) {
+        alive = true;
+        nightPrimary = false;
+        knifeCharge = 0;
+        nightSound = -1;
+        loadout[1] = "Classic";
+        if (!weapon.ready() || wantedWeapon!="Classic" || weapon.name()!="Classic" || weapon.skinColor()!=skinInUse["Classic"])
+            use("Classic", std::string(skinInUse["Classic"]));
+        hand=1;
+    }
+    if (multiplayer()) {
+        backToStart();
+        if (weapon.ready()) weapon.reset();
+    }
     if (deathmatch()) standUp();
 }
 
@@ -80,7 +94,7 @@ void App::stopRoundSounds() {
 
 void App::restartDrill() {
     stopRoundSounds();
-    backToStart();
+    if (!multiplayer()) backToStart();
     restartBots();
     weapon.clearKills();
 }
@@ -93,26 +107,53 @@ void App::drillKills() {
     }
     drillStreak = drill->number();
     // the last one of a round, for the skins with a finisher
-    if (drill->remaining() >= 0) Weapon::match.last = drill->remaining() == 1;
+    if (dm()) Weapon::match.last = dm()->score()->first == dm()->target() - 1;
+    else if (drill->remaining() >= 0) Weapon::match.last = drill->remaining() == 1;
 }
 
 void App::backToStart() {
     dropDefuse(false);
+    if (multiplayer()) {
+        watching = -1;
+        restoreKit();
+        const DrillPlace p = team() ? team()->place() : night() ? night()->place() : dm()->place();
+        level.start = {};
+        level.start.pos = p.start + Vec3{0, 0, 1};
+        level.startYaw = p.yaw;
+        if (test.on && test.hasPosition) level.start.pos = test.position, level.startYaw = test.yaw;
+        level.veils().clear();
+    }
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
-    pitch = 0;
+    pitch = night() ? -.21f : 0.f;
     bots.rise();
     refillAbilities();
 }
 
 void App::respawn() {
+    if (dm()) {
+        dm()->playerBack();
+        if(dm()->duel()) {
+            bots.list.clear();
+            bots.shots.clear();
+            bots.steps.clear();
+            resetParts();
+        }
+        backToStart();
+        life = kFullLife;
+        alive = true;
+        triggerReleased = false;
+        if (weapon.ready()) weapon.reset();
+        return;
+    }
+    if (team()) team()->playerBack();
     backToStart();
     life = kFullLife;
     resetParts();
     bots.list.clear();
     bots.shots.clear();
     bots.steps.clear();
-    if (drill) drill->playerBack();
+    if (drill && !team()) drill->playerBack();
     if (weapon.ready()) weapon.reset();
 }
 
@@ -151,7 +192,7 @@ bool App::showsBanner() const { return (rhythm ? settings.musicBanner : settings
 void App::celebrateKill(Weapon& by, bool head) {
     Weapon::match.loops = settings.loopKills > 0;
     showsBanner() ? by.killSound(sound, head, abilityKill) : by.silentKill();
-    if (abilities && !abilityKill) abilities->killed(false);
+    if (abilities && !original && !abilityKill && !night()) abilities->killed(false);
 }
 
 // Counters and effects of the skins see each perfect as a kill. The kills of a song start from zero.
@@ -162,6 +203,8 @@ void App::rhythmKills() {
 }
 
 void App::feedKill(const Hit& hit, const std::string& weaponName, bool wall) {
+    if (dm()) dm()->frag(Bot::kPlayer);
+    if (team()) team()->playerKill();
     gameHud.killed({fighter(-1), fighter(hit.agent), weaponName, hit.region == Head, wall, Weapon::match.inRound}, time);
 }
 
@@ -170,7 +213,14 @@ void App::hitEffect(const Hit& hit, const Vec3& at, const Vec3& dir, float fallo
         hit.killed || hit.who < 0 ? -1 : hit.who * kBones + hit.bone);
 }
 
-void App::playerShot(std::vector<Bullet>& bullets, const Damage& damage, bool isNew) {
+void App::playerShot(std::vector<Bullet>& bullets, const Damage& base, bool isNew) {
+    Damage boost;
+    const bool powered = night() && night()->gunScale()>1;
+    if (powered) {
+        boost = base;
+        for (auto& r : boost.regions) r *= night()->gunScale();
+    }
+    const Damage& damage = powered ? boost : base;
     if (rhythm) return rhythmShot(bullets);
     if (!botsActive() || (drill && drill->wait() > 0)) return hitParts(bullets, damage);
     bool body = false, head = false;
@@ -184,6 +234,7 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& damage, bool is
         if (!c.found) continue;
         hitEffect(c, b.from + b.dir * c.dist, b.dir, damage.falloff(c.dist) * b.path.left(c.dist));
         (c.region == Head ? head : body) = true;
+        if (night()) night()->registerShot(c.region==Head,c.killed,true);
         dead += c.killed;
         if (!c.killed) continue;
         Weapon::match.victim = botRenderer.agents.portrait(c.agent);
@@ -258,6 +309,11 @@ BotGun App::gunInHand() const {
 
 void App::die(int region, const Vec3& dir) {
     deaths++;
+    if (multiplayer()) {
+        alive = false;
+        ui.shopOpen = false;
+        dropDefuse();
+    }
     if (drill) drill->playerDied();
     diedAt = now();
     if (usesAbilities()) abilities->drop();
@@ -270,10 +326,22 @@ void App::die(int region, const Vec3& dir) {
 void App::suffer(const Vec3& eye) {
     constexpr float kSeen = 6000;  // cm: farther than this, nobody sees the blood of a bot that another one hit
     Deathmatch* match = deathmatch();
+    if (multiplayer()) {
+        for (const BotKill& k : bots.kills) {
+            const Bot& shooter = bots.list[size_t(k.by)];
+            const Bot& victim = bots.list[size_t(k.who)];
+            if (dm()) dm()->frag(k.by);
+            auto killer = fighter(shooter.agent), lost = fighter(victim.agent);
+            killer.ally = shooter.ally;
+            lost.ally = victim.ally;
+            gameHud.killed({killer, lost, gunName(k.gun), k.head, k.wall}, time);
+        }
+        bots.kills.clear();
+    }
     for (const BotShot& b : bots.shots) {
         const Vec3 d = b.from - eye;
         const float n = std::max(1.f, std::sqrt(dot(d, d)));
-        if (hasSound)
+        if (hasSound && !night())
             sound.playDistant(botRenderer.shot[size_t(b.gun)], botRenderer.curves[int(b.gun)], n, sideOf(b.from, eye),
                 surfaceSounds.shotMuffle(detourTo(b.from, eye)));
         if (b.part >= 0) {
@@ -284,7 +352,7 @@ void App::suffer(const Vec3& eye) {
             impacts.body(b.struck, b.dir, b.regionHit == Head ? 1 : b.regionHit == Leg ? 2 : 0, b.kills, settings.blood > 0, b.dist, 1, -1);
         if (b.foe != Bot::kPlayer && b.damage <= 0) continue;  // the fight of two others
         measures.shotsAgainst++;
-        if (!botRenderer.isSilenced(b.gun)) gameHud.danger(b.who, b.from, time);
+        if (night() || !botRenderer.isSilenced(b.gun)) gameHud.danger(b.who, b.from, time);
         // who shoots without seeing leaves its marks on the wall: they say where the shots come through
         if (b.blind && bots.crosses)
             for (const Touch& touch : bots.crosses(level.world(), b.from, b.dir, b.dist + 600, b.gun).touches) {
@@ -292,8 +360,8 @@ void App::suffer(const Vec3& eye) {
                 const Vec3 at = b.from + b.dir * touch.dist, off = at - eye;
                 if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, std::sqrt(dot(off, off)), sideOf(at, eye));
             }
-        if (b.damage <= 0 || life <= 0 || (match && match->isSafe())) continue;
-        life -= b.damage;
+        if (b.damage <= 0 || life <= 0 || (match && match->isSafe()) || (multiplayer() && drill->holds())) continue;
+        life -= night() ? night()->incoming(b.damage) : b.damage;
         player.tag(b.wall ? Tag::ThroughWall : Tag::Bullet);
         measures.damageTaken += b.damage;
         gameHud.hurt(b.from, time);
@@ -301,6 +369,8 @@ void App::suffer(const Vec3& eye) {
         if (life <= 0) {
             if (match) match->killedBy(b.who);
             die(b.region, d * (-1 / n));
+            if (dm()) dm()->frag(b.who);
+            if (night()) continue;
             chatDeath(b);
             gameHud.killed({fighter(b.agent), fighter(-1), gunName(b.gun), b.region == Head, b.wall}, time);
         }

@@ -17,6 +17,21 @@ using CUE4Parse.UE4.Objects.Meshes;
 sealed partial class Weapon {
     public static List<string> ConvertSkin(CUE4Parse.FileProvider.DefaultFileProvider game, string output, string chroma,
         string level) {
+        MaterialFields.CheckWeaponLayout(game);
+        // Keep the selected chroma and resolve its highest sibling tier even with an older menu cache.
+        int Tier(string path) => System.Text.RegularExpressions.Regex.Match(path, @"(?i)_Lv(\d+)_Skin$") is { Success: true } m
+            && int.TryParse(m.Groups[1].Value, out var v) ? v : 0;
+        var prefix = level.LastIndexOf("_Lv", StringComparison.OrdinalIgnoreCase);
+        if (prefix > 0 && Tier(level) > 0) {
+            var folder = "ShooterGame/Content" + level[5..(prefix + 3)];
+            foreach (var key in game.Files.Keys.Where(k => k.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+                && k.EndsWith("_Skin.uasset", StringComparison.OrdinalIgnoreCase))) {
+                var candidate = "/Game" + key["ShooterGame/Content".Length..^7];
+                if (candidate[..candidate.LastIndexOf("_Lv", StringComparison.OrdinalIgnoreCase)].Equals(level[..prefix], StringComparison.OrdinalIgnoreCase)
+                    && Tier(candidate) > Tier(level)) level = candidate;
+            }
+        }
+        Log.Step("Skin level", Brief(level));
         var ofLevel = Stats.Inheritance(Stats.Standard(game, level));
         var n = Math.Max(1, Grips(ofLevel).Length);
         var done = new List<string>();

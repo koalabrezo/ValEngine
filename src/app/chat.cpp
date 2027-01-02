@@ -31,6 +31,18 @@ void App::startChat() {
 }
 
 void App::chatDrill() {
+    if (night()) {
+        chat.say(Channel::Match,"Nightfall / Follow the route. Defend the active relay. Hold Use to repair. Open the cache for a weapon.",time);
+        return;
+    }
+    if (dm()) {
+        chat.say(Channel::Match, drillTitle + " / " + kRanks[size_t(settings.botsRank)].name + " / First to " + std::to_string(dm()->target()) + " kills", time);
+        return;
+    }
+    if (team()) {
+        chat.say(Channel::Match, drillTitle + " / " + kRanks[size_t(settings.botsRank)].name + " / First to 13, sides switch after 12", time);
+        return;
+    }
     const char* kAmmo[]{tr("endless magazine"), tr("endless ammo, with reloading"), tr("ammo as in a match")};
     chat.say(Channel::Match, drillTitle + ", " + tr(kRanks[size_t(settings.botsRank)].name) + tr(" bots, ") + kAmmo[std::clamp(int(settings.drillAmmo), 0, 2)], time);
 }
@@ -183,11 +195,19 @@ void App::chatRounds() {
             chatFrom.board = scoreboard;
             chatFrom.at = matchTime;
         }
+        if (team() && !waits && !team()->holds()) {
+            const auto next = team()->objective();
+            if (auto& previous = chatTold["objective"]; next != previous) {
+                previous = next;
+                if (spikeHere()) chat.say(Channel::Match, "Spike planted / " + next, time);
+            }
+        }
         const std::string news = drill->news().text;
         if (std::exchange(chatFrom.news, news) != news && !news.empty()) {
             const auto score = drill->score();
+            if (team()) chatTold["objective"].clear();
             if (deathmatch()) chat.say(Channel::Match, drillTitle + ": " + tr(news) + ", " + chatNumbers(matchTime - chatFrom.at), time);
-            else chat.say(Channel::Match, std::string(drill->news().good ? tr("Round won") : tr("Round lost")) + (score ? line(" %d-%d", score->first, score->second) : "") + ": " + chatNumbers(matchTime - chatFrom.at), time);
+            else chat.say(Channel::Match, std::string(dm() || night() ? news : drill->news().good ? tr("Round won") : tr("Round lost")) + (score ? line(" %d-%d", score->first, score->second) : "") + ": " + chatNumbers(matchTime - chatFrom.at) + (team() ? " / " + drill->news().with : ""), time);
         }
     }
     if (rhythm)

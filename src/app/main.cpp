@@ -11,6 +11,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         options.map = std::filesystem::path(options.map).replace_filename(program.next->map + L".map").wstring();
         options.drill = program.next->drill;
         options.deathmatch = program.next->deathmatch;
+        options.teamMatch = program.next->deathMode == DeathMode::Spike;
+        options.deathMode = options.teamMatch ? DeathMode::Off : program.next->deathMode;
+        options.defendFirst = program.startDefense;
         options.test.clicks.clear();
     }
 }

@@ -23,6 +23,9 @@
 #include "game/bots/bot_renderer.h"
 #include "game/deathmatch/deathmatch_view.h"
 #include "game/drills/drill.h"
+#include "game/team/spike_match.h"
+#include "game/team/deathmatch.h"
+#include "game/team/nightfall.h"
 #include "game/modes/scoreboard.h"
 #include "game/maps/level.h"
 #include "game/maps/map_parts.h"
@@ -285,7 +288,7 @@ private:
     void rangeRows();
     void skinTestRows();
     void restartMatch();
-    void go(const std::wstring& map, const std::filesystem::path& drill = {}, bool deathmatch = false);  // closes this place and opens another
+    void go(const std::wstring& map, const std::filesystem::path& drill = {}, bool deathmatch = false, DeathMode local = DeathMode::Off);  // closes this place and opens another
 
     // menu/main_menu.cpp
     void playPage();
@@ -336,6 +339,34 @@ private:
     void newDrill(bool defense);
     void leaveDrill();
     void drillKeys();
+    LocalDeathmatch* dm() const { return dynamic_cast<LocalDeathmatch*>(drill.get()); }
+    Nightfall* night() const { return dynamic_cast<Nightfall*>(drill.get()); }
+    bool multiplayer() const { return team() || dm() || night(); }
+    void nightKeys();
+    void nightProps(const Camera& view, const Light& light);
+    void nightHud();
+    void nightBoard();
+    void nightPass(HudArt& a, bool interactive);
+    const Skin* nightSkin(int i);
+    void wearReward(int i, bool restoring=false);
+    void nightConsole(HudArt& a);
+    void nightOverlay(HudArt& a);
+    int consoleTab=1, pickedOp=0, pickedGrade=0, pickedSkill=0;
+    bool showPass = false;
+    bool nightPrimary = false;
+    float knifeCharge = 0;
+    int nightSound = -1;
+    void deathHud();
+    void deathBoard();
+    SpikeMatch* team() const { return dynamic_cast<SpikeMatch*>(drill.get()); }
+    void startTeam();
+    void teamKeys();
+    void restoreKit();
+    void teamHud();
+    void drawMinimap();
+    void buildMinimap(const Ways& floor);
+    void spectate();
+    void difficultyRow();
     void editorFrame();
     void drillRows();  // what whoever plays chooses, in any drill
     void drillsPage();
@@ -449,6 +480,22 @@ private:
     int hand = 0;  // 0 primary, 1 secondary, 2 knife
     int previousHand = 0, lastHand = 1;
     int abilityHand = 0;  // what was in the hand when the ability took its place
+    struct OriginalKit {
+        std::string agent, gun;
+        std::shared_ptr<const Hands> arms;
+        std::array<std::string, 2> slots;
+        int hand;
+    };
+    std::optional<OriginalKit> original;
+    int watching = -1;
+    bool pendingTeam = false;
+    struct Minimap {
+        HudImage floor;
+        bool native = false;
+        Vec3 center;
+        float scale = 0;
+        std::vector<BombSite> sites;
+    } minimap;
     bool hasWeapons = false;
     char filter[192]{};
     std::string previousFilter;
@@ -503,6 +550,7 @@ private:
     GameReader spikeReader;
     bool readingSpike = false;
     struct Defuse {
+        bool planting = false;
         float since = -1, leaves = -1;  // seconds since it began and since it was let go; below 0: no
     } defuse;
 

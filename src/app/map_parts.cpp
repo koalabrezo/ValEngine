@@ -9,7 +9,8 @@ namespace {
     // Switch_BlackMarket: what comes out of the switch of a door that broke, until the next round
     constexpr const char *kDeadSwitch = "Amb_DestroyedSwitch_VFX_Burst", *kDeadSwitchStays = "Amb_DestroyedSwitch_VFX_Loop";
 
-    Matrix matrixOf(const float (&m)[16], const Vec3& by = {}) {
+    using PartMatrix = float[16];
+    Matrix matrixOf(const PartMatrix& m, const Vec3& by = {}) {
         Matrix r;
         std::copy(m, m + 16, r.begin());
         r[12] += by.x;

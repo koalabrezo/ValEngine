@@ -52,6 +52,10 @@ add_library(val_rules STATIC
   src/game/rhythm/spectrum.cpp
   src/game/settings/keys.cpp
   src/game/spike/spike.cpp
+  src/game/team/spike_match.cpp
+  src/game/team/deathmatch.cpp
+  src/game/team/nightfall.cpp
+  src/game/team/operations.cpp
   src/game/settings/settings.cpp
   src/game/settings/valorant_config.cpp
   src/game/ui/chat_log.cpp
@@ -172,6 +176,11 @@ add_executable(ValEngine WIN32
   src/app/setup.cpp
   src/app/simulation.cpp
   src/app/test_run.cpp
+  src/app/team_match.cpp
+  src/app/deathmatch_hud.cpp
+  src/app/nightfall.cpp
+  src/app/operations.cpp
+  src/app/minimap.cpp
   src/app/updates.cpp
   src/app/window.cpp
   src/app/app.rc)
@@ -185,7 +194,7 @@ target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill deathmatch drill_code spike narration walls ways scene valorant_config)
+foreach(name language abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill deathmatch drill_code spike spike_match local_deathmatch nightfall narration walls ways scene valorant_config)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}")

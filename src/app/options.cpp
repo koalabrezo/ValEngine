@@ -95,6 +95,7 @@ namespace {
         t.songVideo = isOn("VAL_SONG_VIDEO");
         t.editor = isOn("VAL_EDITOR");
         t.drill = env("VAL_DRILL");
+        t.teamDown = float(number("VAL_TEAM_DOWN", -1));
         sscanf_s(env("VAL_DEATHMATCH").c_str(), "%d %d", &t.deathmatch, &t.deathmatchRank);
         t.clipboard = env("VAL_CLIPBOARD");
         t.newSong = isOn("VAL_NEW_SONG");
@@ -118,6 +119,10 @@ Options readOptions() {
             t.yaw = float(_wtof(argv[9])) * 0.0174532925f;
         }
         readEnvironment(t);
+        const auto side = env("VAL_TEAM");
+        o.deathMode = side == "duel" ? DeathMode::Duel : side == "night" ? DeathMode::Nightfall : side == "ffa" ? DeathMode::Solo : side == "tdm" ? DeathMode::Teams : DeathMode::Off;
+        o.teamMatch = side == "attack" || side == "defense";
+        o.defendFirst = side == "defense";
     } else if (argc >= 3 && std::wstring(argv[1]) == L"--map") {
         o.map = argv[2];
         if (argc >= 5 && std::wstring(argv[3]) == L"--drill") o.drill = argv[4];

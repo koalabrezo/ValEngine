@@ -39,6 +39,8 @@ struct BotSkeleton {
 
 // What the bot is doing. Angles in radians, times in seconds since it happened.
 struct BotMotion {
+    bool infected = false;
+    float lunge = 0;
     float look = 0, pitch = 0, feet = 0;  // where it aims and where the legs point
     float stride = 0, time = 0;  // laps of the walking cycle, and life of the bot
     float turn = 9, turnSide = 0;  // steps in place to follow the look
@@ -80,7 +82,7 @@ private:
     void aim(Pose& r, float yaw, float pitch, float crouch, int body, const std::vector<Held>& held, const Legs& own) const;
     // An arm: where its hand has to be and the side its elbow points to are bones that follow the weapon.
     struct Arm { int shoulder = -1, elbow = -1, hand = -1, target = -1, pole = -1; };
-    void reach(Pose& r, const Arm& arm) const;
+    void reach(Pose& r, const Arm& arm, const BotMotion& motion) const;
     void twist(Pose& r, int body) const;
     // Bones that help the skin of the arms and thighs: a share of the turn of another bone around its own length.
     struct Twist { int bone, of; float share; };

@@ -14,6 +14,7 @@ struct Block {
     Vec3 color;
     float line = -.35f;
     int surface = 1;  // what it is made of (EAresSurfaceType); 1: concrete
+    float roll = 0, yaw = 0, pitch = 0;
 };
 
 struct Camera {
@@ -43,8 +44,9 @@ public:
     float windowHeight() const { return float(windowH_); }
     bool isStretched() const { return screenW_ != windowW_ || screenH_ != windowH_; }
     void draw(const std::vector<Block>& blocks, const Camera& cam, const Light& light);
+    void drawProps(const std::vector<Block>&, const Camera&, const Light&, bool deck=false);
     bool targets();  // clears and binds the work image, in linear light
-    enum class Finish { Game, Raw, Soft };  // tone curve: of the game, none (studies) or the long one of the rhythm mode
+    enum class Finish { Game, Raw, Soft, Night };  // tone curve: of the game, none (studies) or the long one of the rhythm mode
     // the tone curve and copy to the window; after this, only the interface
     void close(float exposure, Finish finish = Finish::Game, float glow = 0);
     // Between these two, what is drawn shows its own color on the screen, cut at white: the tone curve does not touch it and it
