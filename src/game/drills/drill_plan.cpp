@@ -163,14 +163,23 @@ bool comesBefore(const std::string& a, const std::string& b) {
     return std::pair(siteOrder(a), upperCase(a)) < std::pair(siteOrder(b), upperCase(b));
 }
 
-std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const std::string& map) {
+std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const std::string& map, KnownDrills& known) {
     std::vector<SavedDrill> r;
+    KnownDrills fresh;
     std::error_code e;
     for (const auto& f : std::filesystem::directory_iterator(folder, e)) {
-        DrillPlan p;
-        if (f.path().extension() != L".drill" || !loadPlan(p, f.path()) || p.map != map) continue;
-        r.push_back({f.path(), p.fullTitle(), p.spots.size(), p.defense, p.site, p.title});
+        if (f.path().extension() != L".drill") continue;
+        std::error_code gone;
+        const auto changed = f.last_write_time(gone);
+        if (gone) continue;
+        SavedDrill d;
+        if (const auto old = known.find(f.path().native()); old != known.end() && old->second.changed == changed) d = std::move(old->second);
+        else if (DrillPlan p; loadPlan(p, f.path())) d = {f.path(), p.fullTitle(), p.spots.size(), p.defense, p.site, p.title, p.map, changed};
+        else continue;
+        if (d.map == map) r.push_back(d);
+        fresh.emplace(f.path().native(), std::move(d));
     }
+    known = std::move(fresh);
     std::sort(r.begin(), r.end(), [](const SavedDrill& a, const SavedDrill& b) {
         if (a.site != b.site) return comesBefore(a.site, b.site);
         return std::pair(upperCase(a.name), a.file) < std::pair(upperCase(b.name), b.file);

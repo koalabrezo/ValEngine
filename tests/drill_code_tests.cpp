@@ -1,5 +1,6 @@
 #include "game/drills/drill_code.h"
 #include "own_temp.h"
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -119,6 +120,37 @@ int main(int argc, char** argv) {
     verifies("a site the map does not have is others", read("title Long\nmap Ascent\nsite C") && q.site.empty());
     verifies("saved and read again", savePlan(p, file) && loadPlan(q, file) && same(p, q) && writeDrillCode(q) == code);
     std::filesystem::remove(file);
+
+    const auto folder = ownTemp("val_drill_list_test");
+    const auto put = [&](const char* name, const char* title, const char* map) {
+        DrillPlan one;
+        one.title = title;
+        one.map = map;
+        savePlan(one, folder / name);
+        return std::filesystem::last_write_time(folder / name);
+    };
+    KnownDrills known;
+    const auto listed = [&](const char* map) {
+        Names r;
+        for (const SavedDrill& s : savedDrills(folder, map, known)) r.push_back(s.name);
+        return r;
+    };
+    const auto madeCode = [&]() -> std::string& { return known.at((folder / "1.drill").native()).code; };
+    const auto before = put("1.drill", "Long", "Ascent");
+    put("2.drill", "Garden", "Ascent");
+    put("3.drill", "Lobby", "Triad");
+    put("4.txt", "Window", "Ascent");
+    verifies("the list has the drills of a map, by name", listed("Ascent") == Names{"Garden", "Long"} && listed("Triad") == Names{"Lobby"});
+    madeCode() = "made";
+    put("1.drill", "Main", "Ascent");
+    std::filesystem::last_write_time(folder / "1.drill", before);
+    verifies("   a file that did not change is not read again", listed("Ascent") == Names{"Garden", "Long"} && madeCode() == "made");
+    std::filesystem::last_write_time(folder / "1.drill", before + std::chrono::seconds(1));
+    verifies("   one that did is, and its code is made again", listed("Ascent") == Names{"Garden", "Main"} && madeCode().empty());
+    std::filesystem::remove(folder / "2.drill");
+    put("5.drill", "Market", "Ascent");
+    verifies("   and so are the ones that come, without the ones that go", listed("Ascent") == Names{"Main", "Market"});
+    std::filesystem::remove_all(folder);
 
     std::mt19937 dice(7);
     int taken = 0;

@@ -100,7 +100,7 @@ void App::shareDrill(const std::filesystem::path& file) {
 
 std::pair<std::filesystem::path, bool> App::keepDrill(const DrillPlan& plan) {
     const std::string code = writeDrillCode(plan);
-    for (const SavedDrill& d : savedDrills(drillsFolder(), plan.map))
+    for (const SavedDrill& d : savedDrills(drillsFolder(), plan.map, program.drills))
         if (DrillPlan had; loadPlan(had, d.file) && writeDrillCode(had) == code) return {d.file, false};
     const auto file = newDrillFile(drillsFolder());
     if (!savePlan(plan, file)) return {};
@@ -252,7 +252,7 @@ void App::planRows() {
 
 const std::vector<SavedDrill>& App::drillsOf(const std::string& map) {
     DrillList& list = drillLists[map];
-    if (time - list.read > 1 || list.read == 0) list = {savedDrills(drillsFolder(), map), time};
+    if (time - list.read > 1 || list.read == 0) list = {savedDrills(drillsFolder(), map, program.drills), time};
     return list.drills;
 }
 

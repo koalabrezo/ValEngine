@@ -36,8 +36,11 @@ void App::workshopPage() {
     local.drills = [this] {
         std::vector<WorkshopPage::Mine> all;
         for (const auto& [map, name] : mapTitles())
-            for (const SavedDrill& d : savedDrills(drillsFolder(), map))
-                if (DrillPlan plan; d.spots && loadPlan(plan, d.file)) all.push_back({d.file.filename().string(), plan.fullTitle(), map, writeDrillCode(plan), plan.defense});
+            for (const SavedDrill& d : savedDrills(drillsFolder(), map, program.drills)) {
+                std::string& code = program.drills.at(d.file.native()).code;
+                if (DrillPlan plan; code.empty() && d.spots && loadPlan(plan, d.file)) code = writeDrillCode(plan);
+                if (!code.empty()) all.push_back({d.file.filename().string(), d.title, map, code, d.defense});
+            }
         return all;
     };
     local.plays = [this](const workshop::Library::Entry& e) -> std::string {

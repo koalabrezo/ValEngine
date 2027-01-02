@@ -7,6 +7,7 @@
 #include "app/workshop/workshop_page.h"
 #include "engine/audio/sound.h"
 #include "engine/render/renderer.h"
+#include "game/drills/drill_plan.h"
 #include "game/weapons/skins.h"
 #include "update/updater.h"
 #include <filesystem>
@@ -35,6 +36,7 @@ struct Program {
         std::filesystem::path drill;  // one made in the editor, to play as soon as the map opens
         bool deathmatch = false;  // or this
     };
+    KnownDrills drills;  // what was read of their files
     std::wstring map;  // the one chosen in the main menu
     enum class Side { Attack, Defense, Deathmatch } side = Side::Attack;  // and what is seen of it: the drills of a side, or the deathmatch
     // The sounds of the menus: the click that opens a place is heard to its end while the place opens.
