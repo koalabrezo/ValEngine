@@ -52,6 +52,18 @@ std::string trCount(const char* english, int count) {
     return text;
 }
 
+std::string trWith(const char* english, std::initializer_list<std::string> values) {
+    std::string text = tr(english);
+    size_t from = 0;
+    for (const std::string& value : values) {
+        const auto pos = text.find("%s", from);
+        if (pos == text.npos) break;
+        text.replace(pos, 2, value);
+        from = pos + value.size();
+    }
+    return text;
+}
+
 std::string doorPrompt(int seconds) {
     if (!seconds) return tr("TOGGLE DOOR");
     return trCount(seconds == 1 ? "Available in %d Second" : "Available in %d Seconds", seconds);

@@ -1,6 +1,7 @@
 // The menu over the match, which is also the main menu: the bar with its pages, and the page of the match itself. Each other page has
 // a file of its own.
 #include "app/app.h"
+#include "game/drills/fight_drill.h"
 #include "game/ui/language.h"
 #include <algorithm>
 #include <cctype>
@@ -51,7 +52,8 @@ void App::drawMenu() {
     if (page == CollectionPage) where = shelf.agents ? tr("AGENT") : shelf.weapon.empty() ? tr("COLLECTION") : shelf.weapon == kKnife ? tr("MELEE") : tr(shelf.weapon);
     for (char& c : where) c = char(std::toupper(static_cast<unsigned char>(c)));
     const bool inside = page == CollectionPage && (!shelf.weapon.empty() || shelf.agents);
-    if (!playing && kit.back(where.c_str())) {
+    if (playing) backToModes();
+    else if (kit.back(where.c_str())) {
         if (inside) {
             shelf.weapon.clear();
             shelf.agents = false;
@@ -103,6 +105,10 @@ void App::drawMenu() {
 void App::go(const std::wstring& map, const std::filesystem::path& toPlay) {
     if (editor) editor->save();
     if (map != L"Menu") say(HudArt::MapEntered);  // it goes on while the place opens
+    if (!level.isMenu) {
+        program.trains = dynamic_cast<FightDrill*>(drill.get());
+        if (program.trains) program.map = level.name;
+    }
     program.next = Program::Next{map, toPlay};
     ui.quit = true;
 }
@@ -137,15 +143,22 @@ void App::matchPage() {
     std::vector<const char*> names;
     if (own) names.push_back(own);
     const bool hasOptions = takesDrills() && !editor;
-    if (hasOptions) names.insert(names.end(), {tr("DEFENSE"), tr("OPTIONS")});
+    auto* fights = editor ? nullptr : dynamic_cast<FightDrill*>(drill.get());
+    if (hasOptions) names.push_back(tr("DEFENSE"));
+    if (fights) names.push_back(tr("FIGHTS"));
+    if (hasOptions) names.push_back(tr("OPTIONS"));
     names.push_back(tr("SKIN TEST"));
     int& sub = subpage[MatchPage];
+    // the ones after FIGHTS stay where they were when it comes and goes
+    if (const bool has = fights; has != std::exchange(hadFights, has)) sub += has ? sub >= 2 : -(sub > 2);
     sub = std::clamp(sub, 0, int(names.size()) - 1);
     kit.subtabs(names, sub);
     if (sub == int(names.size()) - 1) return skinTestRows();
-    if (sub == 2) {
+    if (fights && sub == 2) return fightsPage(*fights);
+    if (hasOptions && sub == (fights ? 3 : 2)) {
+        if (fights) fightSide(*fights);
         kit.beginList("options", MenuKit::kUnderSubtabs);
-        kit.section(tr("DRILLS"));
+        if (fights) fightRows(*fights);
         drillRows();
         return kit.endList();
     }

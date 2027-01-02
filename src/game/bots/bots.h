@@ -68,6 +68,7 @@ struct Bot {
     std::optional<BotGun> loaded;  // the one the magazine is of
     float tReload = 99;
     // what a pilot decides
+    float weaponFactor = 0;  // of its speed; 0: the one of its weapon
     bool holdsFire = false, zoomed = false, dozes = false;  // dozes: notices nobody
     bool defuses = false;  // the spike, with the device in its hands
     bool busy = false;  // on a rope, or with a door in the way: it is not stuck

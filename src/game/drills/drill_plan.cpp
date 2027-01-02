@@ -17,6 +17,27 @@ namespace {
     }
     bool good(const Vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
     int siteOrder(const std::string& site) { return site.empty() ? 2 : site.size() == 1 ? 0 : 1; }
+
+    // Only its first lines: the list is read again every second.
+    bool readTraining(const std::filesystem::path& file, const std::string& map, SavedDrill& d) {
+        std::ifstream in(file);
+        std::string line, place;
+        if (!std::getline(in, line) || !line.starts_with("fights 1")) return false;
+        d = {file, "", 0, false, "", "", true};
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            std::istringstream s(line);
+            std::string what;
+            s >> what >> std::ws;
+            if (what == "fight") break;
+            if (what == "title") std::getline(s, d.name);
+            else if (what == "map") std::getline(s, place);
+            else if (what == "side") s >> what, d.defense = what == "defense";
+            else if (what == "count") s >> d.spots;
+        }
+        d.title = d.name;
+        return place == map;
+    }
 }
 
 bool DrillPlan::settle() {
@@ -171,6 +192,10 @@ std::vector<SavedDrill> savedDrills(const std::filesystem::path& folder, const s
     std::error_code e;
     for (const auto& f : std::filesystem::directory_iterator(folder, e)) {
         DrillPlan p;
+        if (SavedDrill d; f.path().extension() == L".drill" && readTraining(f.path(), map, d)) {
+            r.push_back(d);
+            continue;
+        }
         if (f.path().extension() != L".drill" || !loadPlan(p, f.path()) || p.map != map) continue;
         r.push_back({f.path(), p.fullTitle(), p.spots.size(), p.defense, p.site, p.title});
     }

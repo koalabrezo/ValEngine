@@ -2,8 +2,11 @@
 #include "game/ui/crosshair.h"
 #include "game/ui/language.h"
 #include "game/player/movement.h"
+#include "game/drills/fight_rules.h"
 #include "game/settings/keys.h"
 #include <filesystem>
+#include <map>
+#include <set>
 #include <string>
 
 inline constexpr size_t kMaxCrosshairs = 15;
@@ -43,6 +46,9 @@ struct Settings {
     float killBanner = 1, skull = 1;
     float botsGun = 13;  // see BotGun; -1: each one with any of them
     float botsRank = 3;  // see kRanks
+    std::map<std::string, FightChanges> modes;  // of the training modes, by title
+    std::map<std::string, std::set<std::string>> leftOut;  // fights that are not trained, by mode and map: see leftOutKey
+    float guideLine = 1, fightName = 1;  // of the training modes: the way to go on the floor, and what the fight is called
     float drillAmmo = 1;  // in drills: 0 the magazine never empties, 1 only the reserve, 2 as in a match
     float outline = 1, outlineColor = 0;  // see BotHighlight
     // only for the tests: bots that appear around the player on an open map; see BotsMode
@@ -50,5 +56,6 @@ struct Settings {
     bool botsNear = false;
 };
 
+inline std::string leftOutKey(const std::string& mode, const std::string& map) { return mode + '.' + map; }
 bool loadSettings(Settings& a, const std::filesystem::path& file);
 bool saveSettings(const Settings& a, const std::filesystem::path& file);

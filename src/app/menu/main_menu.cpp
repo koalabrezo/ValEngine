@@ -15,15 +15,34 @@ namespace {
         return s;
     }
 
+    enum Subpage { Maps, Modes };
+
     // One card for each. A new mode is a line here and its image in Hud.cs ("mode:" and the name of its map).
     const std::vector<Place>& modes() {
         static const std::vector<Place> all = [] {
-            std::vector<Place> r{{L"Skins", "SKINS RANGE", "Five still targets, to try weapons and skins."},
+            std::vector<Place> r{{L"Triad", "TRAINING", "Nine modes of short fights, on 12 maps."}, {L"Skins", "SKINS RANGE", "Five still targets, to try weapons and skins."},
                 {L"Rhythm", "RHYTHM", "Shoot the orbs of a song."}};
             return r;
         }();
         return all;
     }
+
+    // What each training mode is, by the title of its files. One that is not here is shown too, after these.
+    struct TrainingMode {
+        const char *title, *about;
+        bool defense;
+    };
+    constexpr TrainingMode kTraining[]{
+        {"Angle Trainer", "Follow the green line and clear up to three bots holding angles.", false},
+        {"Duels", "One bot at a time. It holds its place or swings.", false},
+        {"Post-plant", "Hold your spot while up to three bots come for it.", false},
+        {"Quickfire", "Four to eight bots, one right after the other.", false},
+        {"Repeek", "The same place five times, then the next one.", false},
+        {"Retake", "Follow the green line into a site with up to four bots.", false},
+        {"Blitz", "Five bots push the place you hold.", true},
+        {"Defender", "Hold the opening and the middle of a round.", true},
+        {"Waves", "Three waves run at you with knives. They do not shoot.", true},
+    };
 
     // Every map of the game, and any other in the data folder.
     std::vector<MapCard> mapsIn(const std::filesystem::path& data) {
@@ -63,6 +82,11 @@ std::string mapName(const std::wstring& map) {
 // It is here, but from a version before this one, and is being read again. One that could not be stays as it was.
 bool App::updates(const std::wstring& map) const {
     return mapReads.renews(map);
+}
+
+// Out of the training modes, to the other ones.
+void App::backToModes() {
+    if (subpage[MatchPage] == kTrainingPage && kit.back(tr("MODES"))) subpage[MatchPage] = Modes;
 }
 
 // The card of a place, with its picture. True when it was chosen. A map that is not here yet is dark, and says so.
@@ -132,7 +156,8 @@ namespace {
     constexpr float kListX = kSide, kListWide = 372, kStageX = 476;
 }
 
-void App::mapsPage() {
+// The maps, at the left: the one chosen is the same in every page that has them.
+const MapCard& App::chooseMap() {
     // a reading that just ended changes the card at once, and not on the next look at the folder
     if (time - mapsRead > 2 || mapsRead == 0 || mapsEnded != mapReads.ended()) {
         mapsRead = time;
@@ -153,8 +178,101 @@ void App::mapsPage() {
         if (placeCard(map, {kListX + (wide + kApart) * float(k % columns), kTopY + (tall + kApart) * float(k / columns)}, {wide, tall}, tr(title), "", map == chosen, isHere && !updates(map))) chosen = map;
     }
     mapReads.hurry(chosen);
-    for (const auto& [map, title, isHere] : mapCards)
-        if (map == chosen) mapDrills(map, tr(title));
+    return *std::find_if(mapCards.begin(), mapCards.end(), [&](const MapCard& m) { return m.map == chosen; });
+}
+
+void App::mapsPage() {
+    const MapCard& m = chooseMap();
+    mapDrills(m.map, tr(m.title));
+}
+
+// A training mode, over its part of the picture of the map: all the cards are windows to the same one.
+bool App::trainingCard(ImVec2 at, ImVec2 size, const std::string& title, const std::string& about, size_t fights, const HudImage* picture, ImVec2 pictureAt, ImVec2 pictureSize) {
+    HudArt& art = kit.art;
+    const bool on = fights > 0;
+    ImGui::BeginDisabled(!on);
+    const bool chosen = kit.zone(title.c_str(), at, size);
+    ImGui::EndDisabled();
+    const float w = kit.warm(), light = on ? .6f + .3f * w : .3f, up = 6 * w, alpha = on ? 1.f : .6f;
+    art.rect(at, size, MenuKit::dark());
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->PushClipRect({at.x * art.unit(), at.y * art.unit()}, {(at.x + size.x) * art.unit(), (at.y + size.y) * art.unit()}, true);
+    art.cover(picture, pictureAt, pictureSize, {light, light, light});
+    list->PopClipRect();
+    const HudColor none = MenuKit::dark(0), full = MenuKit::dark(.95f);
+    kit.skewed(at.x, at.x + size.x, at.y, at.y + size.y, 0, {none, none, full, full});
+    if (on) {
+        const std::string many = trCount(fights == 1 ? "%d fight" : "%d fights", int(fights));
+        art.text(HudArt::Medium, 10, {at.x + size.x - 16 - art.measure(HudArt::Medium, 10, many).x, at.y + 13}, many, MenuKit::cream(.8f));
+    }
+    const std::string line = kit.shortened(HudArt::Regular, 11, about, size.x - 36);
+    art.text(HudArt::Title, 25, {at.x + 18, at.y + size.y - (about.empty() ? 48 : 76) - up}, kit.shortened(HudArt::Title, 25, title, size.x - 36), MenuKit::cream(alpha));
+    art.text(HudArt::Regular, 11, {at.x + 19, at.y + size.y - 38 - up}, line, MenuKit::cream((.65f + .3f * w) * alpha));
+    if (line != about && w > .3f) kit.bubble(about);
+    if (w > .01f) art.rect(at, size, MenuKit::green(.05f * w + .1f * kit.held()));
+    kit.cardEdge(at, size);
+    return chosen;
+}
+
+// The training modes of the map chosen: a click plays one.
+void App::trainingPage() {
+    struct Card {
+        std::string title, about;
+        const SavedDrill* file = nullptr;
+    };
+    HudArt& art = kit.art;
+    const MapCard& m = chooseMap();
+    const bool isHere = m.isHere && !updates(m.map);
+    std::array<std::vector<Card>, 2> sides;
+    for (const TrainingMode& t : kTraining) sides[t.defense].push_back({upper(tr(t.title)), tr(t.about)});
+    bool any = false;
+    for (const SavedDrill& d : drillsOf(textOf(m.map))) {
+        if (!d.fights) continue;
+        any = true;
+        std::vector<Card>& side = sides[d.defense];
+        const auto known = std::find_if(side.begin(), side.end(), [&](const Card& c) { return !c.file && c.title == upper(tr(d.name)); });
+        if (known != side.end()) known->file = &d;
+        else side.push_back({upper(d.name), "", &d});
+    }
+
+    constexpr int kAcross = 3;
+    constexpr float kApart = 16, kDown = 10, kHead = 40, kBetween = 16, kTall = kBottom - kTopY;
+    const float wide = kit.width() - kSide - kStageX, across = (wide - kApart * (kAcross - 1)) / kAcross;
+    const auto rowsOf = [](const std::vector<Card>& c) { return (int(c.size()) + kAcross - 1) / kAcross; };
+    const int rows = rowsOf(sides[0]) + rowsOf(sides[1]);
+    // they fill the page; with more modes than the ones of always, it scrolls
+    const float tall = std::max(150.f, (kTall - 2 * kHead - kBetween - kDown * float(rows - 2)) / float(rows));
+    const HudImage* picture = art.find("mode:" + textOf(m.map));
+    const std::filesystem::path* plays = nullptr;
+    ImGui::PushID(textOf(m.map).c_str());
+    kit.beginArea("training", {kStageX, kTopY}, {wide, kTall});
+    float down = 0;
+    for (const bool defense : {false, true}) {
+        const float y = kit.areaTop() + down;
+        art.image(defense ? "defenders" : "attackers", {kStageX, y + 2}, {28, 28}, MenuKit::cream());
+        const char* name = defense ? tr("DEFENSE") : tr("ATTACK");
+        art.text(HudArt::Title, 22, {kStageX + 38, y - 2}, name, MenuKit::cream());
+        if (!defense) {
+            const float left = kStageX + 38 + art.measure(HudArt::Title, 22, name).x + 30, right = kStageX + wide;
+            if (any && !isHere) addMapLine(m.map, left, right, y);
+            else {
+                const std::string map = inEnglish() ? mapName(m.map) : tr(m.title);
+                const std::string about = kit.shortened(HudArt::Regular, 11, trWith(any ? "On %s. Choose another map on the left." : "There are no training modes of %s in the drills folder.", {map}), right - left);
+                art.text(HudArt::Regular, 11, {right - art.measure(HudArt::Regular, 11, about).x, y + 7}, about, MenuKit::cream(.75f));
+            }
+        }
+        down += kHead;
+        const std::vector<Card>& side = sides[defense];
+        for (size_t k = 0; k < side.size(); k++) {
+            const ImVec2 at{kStageX + (across + kApart) * float(k % kAcross), kit.areaTop() + down + (tall + kDown) * float(k / kAcross)};
+            const Card& c = side[k];
+            if (kit.shows(at.y, tall) && trainingCard(at, {across, tall}, c.title, c.about, c.file && isHere ? c.file->spots : 0, picture, {kStageX, kTopY}, {wide, kTall})) plays = &c.file->file;
+        }
+        down += (tall + kDown) * float(rowsOf(side)) - kDown + (defense ? 0 : kBetween);
+    }
+    kit.endArea(down);
+    ImGui::PopID();
+    if (plays) go(m.map, *plays);
 }
 
 // The map chosen: its picture and, under it, its drills: a side at a time, with a column for each site.
@@ -179,7 +297,8 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
     art.text(HudArt::Regular, 11, {button.x - 20 - art.measure(HudArt::Regular, 11, why).x, button.y + 14}, why, MenuKit::cream(.75f));
 
     std::array<std::vector<const SavedDrill*>, 2> sides;
-    for (const SavedDrill& d : drillsOf(textOf(map))) sides[d.defense].push_back(&d);
+    for (const SavedDrill& d : drillsOf(textOf(map)))
+        if (!d.fights) sides[d.defense].push_back(&d);
 
     ImGui::PushID(title.c_str());
     float y = kTopY + kTall + 18, x = kStageX;
@@ -274,21 +393,41 @@ void App::addMap(const std::wstring& map, ImVec2 at, ImVec2 size) {
     else kit.paragraph(HudArt::Regular, 11.5f, {at.x, y}, size.x, "This map is not here yet. Adding it reads it from your VALORANT, and takes up to 550 MB of your disk.", MenuKit::cream(.75f));
 }
 
+// The same in a single line, over the training modes of a map that is not here. left, right: its ends.
+void App::addMapLine(const std::wstring& map, float left, float right, float y) {
+    HudArt& art = kit.art;
+    constexpr float kButton = 180;
+    const MapReads::State s = mapReads.of(map);
+    const bool reads = s == MapReads::State::Reading, waits = s == MapReads::State::Waiting, failed = s == MapReads::State::Failed;
+    const char* button = reads ? updates(map) ? "UPDATING..." : "ADDING..." : waits ? "IN LINE" : failed ? "TRY AGAIN" : "ADD MAP";
+    const ImVec2 at{right - kButton, y}, size{kButton, 34};
+    if (kit.button(button, at, size, reads || waits ? MenuKit::Look::Plain : MenuKit::Look::Main, !reads && !waits)) mapReads.want(map);
+    if (reads) art.rect({at.x, at.y + size.y - 4}, {size.x * kit.glide("adding line", mapReads.part(), 3), 4}, MenuKit::green());
+    const std::string about = reads ? mapReads.doing() + "..." : waits ? "It starts when the one before it ends." : failed ? "It could not be read: " + mapReads.failure(map)
+        : "This map is not here yet. Adding it reads it from your VALORANT, and takes up to 550 MB of your disk.";
+    const std::string line = kit.shortened(HudArt::Regular, 11, about, at.x - 20 - left);
+    art.text(HudArt::Regular, 11, {at.x - 20 - art.measure(HudArt::Regular, 11, line).x, y + 7}, line, failed ? MenuKit::red() : MenuKit::cream(.75f));
+}
+
 void App::playPage() {
     HudArt& art = kit.art;
     int& sub = subpage[MatchPage];
-    sub = std::clamp(sub, 0, 1);
+    sub = std::clamp(sub, int(Maps), kTrainingPage);
     if (kit.button(tr("QUIT GAME"), {kSide, 988}, {220, 52})) kit.ask("quit");
     updateButton(false);
     const std::string version = "ValEngine " + options.version;
     art.text(HudArt::Regular, 9, {kit.width() - kSide - art.measure(HudArt::Regular, 9, version).x, 1010}, version, MenuKit::cream(.5f));
-    kit.subtabs({tr("MAPS"), tr("MODES")}, sub);
-    if (sub == 0) mapsPage();
+    kit.subtabs({tr("MAPS"), tr("MODES")}, std::min(sub, int(Modes)));
+    if (sub == Maps) mapsPage();
+    else if (sub == kTrainingPage) trainingPage();
     else {
         const float n = float(modes().size()), wide = (kit.width() - 2 * kSide - kGap * (n - 1)) / n;
         float x = kSide;
         for (const Place& p : modes()) {
-            if (placeCard(p.map, {x, kTopY}, {wide, kBottom - kTopY}, tr(p.title), tr(p.about))) go(p.map);
+            if (placeCard(p.map, {x, kTopY}, {wide, kBottom - kTopY}, tr(p.title), tr(p.about))) {
+                if (&p == &modes().front()) sub = kTrainingPage;
+                else go(p.map);
+            }
             x += wide + kGap;
         }
     }

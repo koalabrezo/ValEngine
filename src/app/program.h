@@ -33,6 +33,7 @@ struct Program {
     };
     std::wstring map;  // the one chosen in the main menu
     bool defense = false;  // and the side of its drills
+    bool trains = false;  // a training mode was played: the main menu opens where they are
     // The sounds of the menus: the click that opens a place is heard to its end while the place opens.
     std::vector<SoundEvent> menuSounds;
     Sound menuSound;

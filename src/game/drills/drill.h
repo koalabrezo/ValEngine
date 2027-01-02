@@ -15,6 +15,11 @@ struct DrillPlace {
     bool heals = true;  // each kill gives the life back
 };
 
+struct DrillStand {
+    Vec3 pos;
+    float yaw = 0;
+};
+
 class Drill : public BotPilot {
 public:
     static constexpr float kCountdown = 3;
@@ -38,6 +43,11 @@ public:
         float since = 0, left = 0;  // seconds since it ended and until the next round
     };
     virtual News news() const = 0;  // how the round ended
+    // Of those where each round has a place of its own.
+    virtual std::optional<DrillStand> stand() const { return {}; }  // where the next one starts
+    virtual std::string label() const { return {}; }  // what this round is called
+    virtual const std::vector<Vec3>* trail() const { return nullptr; }  // the way to go, on the floor
+    virtual std::optional<Vec3> caught() { return {}; }  // once: a bot got to the player and kills them, from there
     float wait() const { return wait_; }  // seconds until it starts
     Spike* spike() { return spike_ ? &*spike_ : nullptr; }  // null in those without one
 protected:

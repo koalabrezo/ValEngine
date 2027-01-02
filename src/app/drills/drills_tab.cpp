@@ -2,9 +2,13 @@
 #include "app/app.h"
 #include "game/ui/language.h"
 #include "game/drills/drill_code.h"
+#include "game/drills/fight_drill.h"
 #include "game/modes/ranks.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <map>
 
 // Only in a map of the game.
 bool App::takesDrills() const {
@@ -14,11 +18,11 @@ bool App::takesDrills() const {
 std::filesystem::path App::drillsFolder() const { return dataFolder.parent_path() / L"drills"; }
 
 // The rules of the match change to those of what is open now: a drill, the editor or the map as it was.
-void App::changeMatch(const DrillPlan* plan) {
+void App::changeMatch(const DrillPlan* plan, const DrillPlace* place) {
     stopRoundSounds();
     if (!drillHome) drillHome = {level.start, level.startYaw};
     if (plan) {
-        level.drill = plan->defense ? DefenseDrill::place(*plan) : AttackDrill::place(*plan);
+        level.drill = place ? *place : plan->defense ? DefenseDrill::place(*plan) : AttackDrill::place(*plan);
         level.start = {};
         level.start.pos = plan->start + Vec3{0, 0, 1};
         level.startYaw = plan->yaw;
@@ -41,7 +45,23 @@ void App::changeMatch(const DrillPlan* plan) {
 }
 
 void App::playDrill(const std::filesystem::path& file) {
+    onlyFight.clear();
     DrillPlan plan;
+    if (FightPlan fights; isFightPlan(file)) {
+        if (!loadFights(fights, file)) return tellOfDrills(tr("Could not read this training mode."));
+        plan.title = fights.title;
+        plan.map = fights.map;
+        plan.start = fights.fights[0].start;
+        plan.yaw = fights.fights[0].yaw;
+        const DrillPlace place = FightDrill::place(fights);
+        drillFile = file;
+        editor.reset();
+        drill = std::make_unique<FightDrill>(std::move(fights), level.world(), ways.valid() ? ways.get() : nullptr);
+        changeMatch(&plan, &place);
+        chatDrill();
+        ui.menuOpen = ui.shopOpen = false;
+        return;
+    }
     if (!loadPlan(plan, file)) return;
     drillFile = file;
     editor.reset();
@@ -53,6 +73,7 @@ void App::playDrill(const std::filesystem::path& file) {
 }
 
 void App::editDrill(const std::filesystem::path& file) {
+    if (isFightPlan(file)) return tellOfDrills(tr("The editor does not open the training modes."));
     DrillPlan plan;
     if (!loadPlan(plan, file)) return;
     const Vec3 eye = camera.eye;
@@ -86,6 +107,7 @@ void App::newDrill(bool defense) {
 }
 
 void App::shareDrill(const std::filesystem::path& file) {
+    if (isFightPlan(file)) return tellOfDrills(tr("A training mode is too big for a code: send its .drill file, from the drills folder."));
     DrillPlan plan;
     if (!loadPlan(plan, file)) return tellOfDrills(tr("Could not read this drill."));
     if (plan.spots.empty()) return tellOfDrills(tr("Mark where the bots may be before sharing it."));
@@ -162,17 +184,228 @@ void App::editorFrame() {
     hearSteps(editor->eye);
 }
 
+// How a number of a row is written.
+static std::string numberOf(float v, const char* unit) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%g%s", std::round(v * 100) / 100, unit);
+    return text;
+}
+
+// What is kept of each training mode: only what is not as the mode was made.
+void App::fightRows(FightDrill& fights) {
+    const std::string& title = fights.plan().title;
+    FightChanges now = settings.modes[title];
+    // draws a row: of a switch, off and on are what the mode was made with
+    const auto rule = [&](FightRule r, const std::string& made, const auto& row) {
+        const float before = fights.made(r);
+        float v = fights.rule(r);
+        if (now[r]) kit.changed(made);
+        const bool moved = row(v);
+        if (kit.undone()) now[r].reset();
+        else if (moved && std::fabs(v - before) < .001f) now[r].reset();
+        else if (moved) now[r] = v;
+    };
+    const auto onOff = [&](FightRule r, const char* name, const char* hint) {
+        rule(r, tr(fights.made(r) > 0 ? "On" : "Off"), [&](float& v) { return kit.onOff(tr(name), v, tr(hint)); });
+    };
+    const auto pair = [&](FightRule r, const char* name, const char* zero, const char* one) {
+        rule(r, tr(fights.made(r) > 0 ? one : zero), [&](float& v) { return kit.pair(tr(name), v, tr(zero), tr(one)); });
+    };
+    const auto slider = [&](FightRule r, const char* name, int decimals, const char* unit, const char* hint) {
+        const FightRuleInfo& k = kFightRules[size_t(r)];
+        rule(r, numberOf(fights.made(r), unit), [&](float& v) { return kit.slider(tr(name), v, k.least, k.most, decimals, tr(hint), nullptr, unit); });
+    };
+    const std::string scope = trWith("Only %s, on every map", {title});
+    kit.section(tr("SPAWNS"), scope.c_str());
+    onOff(FightRule::Hidden, "Bots Can't Spawn in Sight",
+        "A bot never appears where you can see it. Its start moves to a hidden spot near its way, or it waits until there is one.");
+    kit.section(tr("FLOW"), scope.c_str());
+    slider(FightRule::Pace, "Pace", 0, "%", "How fast the bots of a fight come, one after the other. 100% is how the mode was made.");
+    slider(FightRule::Gap, "Delay Between Fights", 1, " s", "From the last kill of a fight to the start of the next one.");
+    slider(FightRule::Ready, "Time to Get Ready", 1, " s", "At the start of each fight, before any bot comes out. The ones that hold a place are already there.");
+    if (fights.rule(FightRule::Ready) > 0) {
+        kit.inside(true);
+        onOff(FightRule::Freeze, "Stand Still Until Then", "You can aim but not walk until the time to get ready is over.");
+        kit.inside(false);
+    }
+    pair(FightRule::InOrder, "Order of the Fights", "Shuffled", "In Order");
+    pair(FightRule::NextAfterDeath, "After You Die", "Same Fight", "Next Fight");
+    onOff(FightRule::Learn, "Lost Fights Come Back Sooner", "A fight you lost comes again a few fights after you win it, and not only once all the others have.");
+    if (now.count()) settings.modes[title] = now;
+    else settings.modes.erase(title);
+    tellFights();
+}
+
+// The part of the map it starts in, out of its name: "Opening: A Long vs A Site" is of A.
+static std::string areaOf(std::string name) {
+    for (const char* before : {"Opening: ", "Mid round: "})
+        if (name.starts_with(before)) name.erase(0, std::strlen(before));
+    const std::string first = name.substr(0, name.find(' '));
+    for (const char* area : {"A", "B", "C", "MID"})
+        if (first == area || (first == "Mid" && area[0] == 'M')) return area;
+    return "OTHERS";
+}
+
+static std::string detailOf(const FightChoice& c) {
+    if (c.groups > 1) return trCount("%d fights", c.groups);
+    const std::string bots = c.varies && c.bots > 1 ? trCount("up to %d bots", c.bots) : trCount(c.bots == 1 ? "%d bot" : "%d bots", c.bots);
+    return c.waves > 1 ? trCount("%d waves, ", c.waves) + bots : bots;
+}
+
+void App::fightsPage(const FightDrill& fights) {
+    const FightPlan& plan = fights.plan();
+    const std::string key = leftOutKey(plan.title, plan.map);
+    std::map<std::string, std::vector<FightChoice>> areas;
+    int all = 0, picked = 0;
+    for (FightChoice& c : plan.choices()) areas[areaOf(c.name)].push_back(std::move(c)), all++;
+    const auto count = [&](const std::vector<FightChoice>& some) {
+        return int(std::count_if(some.begin(), some.end(), [&](const FightChoice& c) { return !leavesOut.contains(c.name); }));
+    };
+    const auto total = [&] {
+        int n = 0;
+        for (const auto& [area, some] : areas) n += count(some);
+        return n;
+    };
+    // whoever comes back after leaving none finds what was there before
+    if (const int frame = ImGui::GetFrameCount(); frame - std::exchange(fightsSeen, frame) > 1) {
+        const auto kept = settings.leftOut.find(key);
+        leavesOut = kept == settings.leftOut.end() ? std::set<std::string>{} : kept->second;
+        if (!total()) leavesOut.clear();
+    }
+    picked = total();
+    const auto pickAll = [&](const std::vector<FightChoice>& some, bool on) {
+        for (const FightChoice& c : some)
+            if (on) leavesOut.erase(c.name);
+            else leavesOut.insert(c.name);
+    };
+
+    const bool one = !onlyFight.empty();
+    std::string only = onlyFight;
+    kit.sideTitle(tr("TRAINING"), one ? tr("ONLY ONE FIGHT") : trWith("%s OF %s FIGHTS", {std::to_string(picked), std::to_string(all)}));
+    if (one) {
+        const std::string mine = picked == all ? tr("BACK TO ALL FIGHTS") : trCount(picked == 1 ? "BACK TO MY %d FIGHT" : "BACK TO MY %d FIGHTS", picked);
+        if (kit.side(mine.c_str(), MenuKit::Look::Green)) only.clear();
+        kit.sideText(trWith("%s comes again and again, won or lost.", {onlyFight}) + (picked == all ? "" : tr(" The fights you picked are kept.")));
+    } else {
+        if (kit.side(tr("SELECT ALL"), MenuKit::Look::Plain, picked < all)) leavesOut.clear();
+        if (kit.side(tr("SELECT NONE"), MenuKit::Look::Plain, picked > 0))
+            for (const auto& [area, some] : areas) pickAll(some, false);
+        std::string map = tr(mapTitle(level.name));
+        if (inEnglish())
+            for (size_t i = 1; i < map.size(); i++)
+                if (map[i - 1] != ' ') map[i] = char(std::tolower(static_cast<unsigned char>(map[i])));
+        kit.sideText(picked ? trWith("Click a fight to pick it or leave it out. Your choice is kept for %s on %s.", {plan.title, map})
+                            : tr("Pick at least one. If you leave with none, your last choice comes back."));
+    }
+
+    const std::string playing = plan.choiceOf(fights.current());
+    bool starts = false;
+    kit.beginList("fights", MenuKit::kUnderSubtabs);
+    // another mode of this map, without leaving it
+    std::vector<const SavedDrill*> others;
+    std::vector<std::string> names;
+    int which = 0;
+    for (const SavedDrill& d : drillsOf(plan.map)) {
+        if (!d.fights || !d.spots) continue;
+        if (d.file == drillFile) which = int(others.size());
+        others.push_back(&d);
+        names.push_back(tr(d.name));
+    }
+    std::filesystem::path other;
+    if (others.size() > 1 && kit.dropdown(tr("Mode"), which, names, tr("Another training mode, on this same map.")) && others[size_t(which)]->file != drillFile) other = others[size_t(which)]->file;
+    for (const char* area : {"A", "B", "C", "MID", "OTHERS"}) {
+        const auto found = areas.find(area);
+        if (found == areas.end()) continue;
+        auto& some = found->second;
+        std::sort(some.begin(), some.end(), [](const FightChoice& a, const FightChoice& b) { return a.name < b.name; });
+        const int n = count(some), size = int(some.size());
+        ImGui::PushID(area);
+        const int button = kit.sectionOfPicks(tr(area), trWith("%s of %s", {std::to_string(n), std::to_string(size)}), n == size ? 0 : n ? -1 : 1, !one);
+        if (button >= 0) pickAll(some, button == 0);
+        for (int i = 0; i < size; i++) {
+            const FightChoice& c = some[size_t(i)];
+            MenuKit::Pick p;
+            p.on = !leavesOut.contains(c.name);
+            p.locked = one;
+            p.only = c.name == onlyFight;
+            const int part = kit.pick(c.name, detailOf(c), c.name == playing ? tr("PLAYING") : "", p, i % 2, i + 1 == size);
+            if (part == 0) pickAll({c}, !p.on);
+            else if (part == 1 && p.only) only.clear();
+            else if (part == 1) only = c.name, starts = true;
+        }
+        ImGui::PopID();
+    }
+    kit.endList();
+
+    if (total()) {
+        if (leavesOut.empty()) settings.leftOut.erase(key);
+        else settings.leftOut[key] = leavesOut;
+    }
+    onlyFight = only;
+    tellFights();
+    if (!other.empty()) return playDrill(other);  // the one drawn here is gone
+    if (starts) restartMatch();
+}
+
+void App::fightSide(const FightDrill& fights) {
+    const std::string& title = fights.plan().title;
+    const auto own = settings.modes.find(title);
+    const int n = own == settings.modes.end() ? 0 : own->second.count();
+    std::string big = title;
+    for (char& c : big) c = char(std::toupper(static_cast<unsigned char>(c)));
+    const std::string reset = trWith("RESET %s", {big});
+    if (kit.side(reset.c_str(), MenuKit::Look::Plain, n > 0)) {
+        settings.modes.erase(title);
+        tellFights();
+    }
+    kit.sideText(!n ? trWith("%s is as it was made. What you change here is kept for the next time you play it.", {title})
+        : n == 1 ? trWith("1 setting of %s is changed. This puts it back to how the mode was made. The ones for all modes stay.", {title})
+                 : trWith("%s settings of %s are changed. This puts them back to how the mode was made. The ones for all modes stay.", {std::to_string(n), title}));
+}
+
 // What whoever plays chooses, in any drill.
 void App::drillRows() {
-    std::vector<std::string> ranks;
+    static const Settings kMade;
+    const auto* fights = dynamic_cast<FightDrill*>(drill.get());
+    const bool rush = fights && fights->plan().reach > 0;  // its bots never shoot
+    const char* scope = fights ? tr("All modes") : nullptr;
+    const auto onOff = [&](const char* name, float Settings::* field, const char* hint = nullptr) {
+        if ((settings.*field > 0) != (kMade.*field > 0)) kit.changed(tr(kMade.*field > 0 ? "On" : "Off"));
+        kit.onOff(tr(name), settings.*field, tr(hint));
+        if (kit.undone()) settings.*field = kMade.*field;
+    };
+    // first: the number of the first option
+    const auto list = [&](const char* name, float Settings::* field, const std::vector<std::string>& options, int first = 0) {
+        if (settings.*field != kMade.*field) kit.changed(options[size_t(int(kMade.*field) - first)]);
+        int now = int(settings.*field) - first;
+        if (kit.dropdown(tr(name), now, options)) settings.*field = float(now + first);
+        if (kit.undone()) settings.*field = kMade.*field;
+    };
+    std::vector<std::string> ranks, guns{tr("Random")};
     for (const RankSkill& r : kRanks) ranks.push_back(tr(r.name));
-    int rank = int(settings.botsRank), ammo = int(settings.drillAmmo);
-    if (kit.dropdown(tr("Difficulty of the Bots"), rank, ranks)) settings.botsRank = float(rank);
-    if (kit.dropdown(tr("Ammo"), ammo, {tr("Endless magazine"), tr("Endless, with reloading"), tr("As in a match")})) settings.drillAmmo = float(ammo);
-    abilityRow();
-    kit.onOff(tr("Bots Shoot Back"), settings.botsShoot);
-    kit.onOff(tr("Armor"), settings.botsArmor);
-    kit.onOff(tr("Show Hitboxes"), settings.botsHitboxes);
+    for (int g = 0; g < kBotGuns; g++) guns.push_back(tr(gunName(BotGun(g))));
+    kit.section(tr("BOTS"), scope);
+    if (rush) {
+        kit.absent(tr("Difficulty of the Bots"), tr("Not in this mode: it is how well they shoot"));
+        kit.absent(tr("Bots Shoot Back"), tr("Not in this mode: they run at you instead"));
+        kit.absent(tr("Weapon"), tr("Not in this mode: they run at you instead"));
+    } else {
+        list("Difficulty of the Bots", &Settings::botsRank, ranks);
+        onOff("Bots Shoot Back", &Settings::botsShoot);
+        if (fights) list("Weapon", &Settings::botsGun, guns, -1);
+    }
+    onOff("Armor", &Settings::botsArmor);
+    onOff("Show Hitboxes", &Settings::botsHitboxes);
+    kit.section(tr("PLAYER"), scope);
+    list("Ammo", &Settings::drillAmmo, {tr("Endless magazine"), tr("Endless, with reloading"), tr("As in a match")});
+    onOff("Infinite Abilities", &Settings::endlessAbilities, "Off, abilities are spent and recharge as they do in a match. On, they never run out.");
+    if (!fights) return;
+    const auto& all = fights->plan().fights;
+    if (std::any_of(all.begin(), all.end(), [](const Fight& f) { return !f.trail.empty(); }))
+        onOff("Show Guide Line", &Settings::guideLine, "The green line on the floor, with the way to go.");
+    else kit.absent(tr("Show Guide Line"), tr("This mode has none"));
+    onOff("Show Fight Name", &Settings::fightName, "What the fight is called, at the top of the screen.");
+    tellFights();
 }
 
 // What is being made in the editor.
@@ -259,14 +492,15 @@ void App::drillsPage() {
         return planRows();
     }
     if (drill) {
-        if (kit.side(tr("EDIT THIS DRILL"))) return editDrill(drillFile);
-        if (kit.side(tr("COPY DRILL CODE"))) shareDrill(drillFile);
+        const bool edits = !dynamic_cast<FightDrill*>(drill.get());  // the editor does not open the training modes
+        if (edits && kit.side(tr("EDIT THIS DRILL"))) return editDrill(drillFile);
+        if (edits && kit.side(tr("COPY DRILL CODE"))) shareDrill(drillFile);
         if (kit.side(tr("LEAVE THE DRILL"))) {
             leaveDrill();
             ui.menuOpen = false;
             return;
         }
-        kit.sideText(tr(keyName(settings.keys.t[ActRestart][0])) + tr(" starts it again and F6 goes to the editor."));
+        kit.sideText(tr(keyName(settings.keys.t[ActRestart][0])) + (edits ? tr(" starts it again and F6 goes to the editor.") : tr(" starts it again.")));
     } else {
         const bool defense = subpage[MatchPage] == 1;
         if (kit.side(defense ? tr("NEW DEFENSE DRILL") : tr("NEW ATTACK DRILL"))) return newDrill(defense);
@@ -286,7 +520,7 @@ void App::drillList(bool defense) {
     std::string site;
     bool any = false;
     for (const SavedDrill& d : all) {
-        if (d.defense != defense) continue;
+        if (d.defense != defense || d.fights) continue;
         if (const std::string now = siteTitle(d.site); !any || now != site) kit.section(tr((site = now).c_str()));
         any = true;
         ImGui::PushID(textOf(d.file.filename()).c_str());
@@ -303,7 +537,7 @@ void App::drillList(bool defense) {
     }
     if (!any) {
         kit.section(defense ? tr("DEFENSE") : tr("ATTACK"));
-        kit.note(tr("None yet. Make one with the button on the left: fly over the map and click where each bot may be."));
+        kit.note(drill ? tr("None yet. Leave this drill to make one.") : tr("None yet. Make one with the button on the left: fly over the map and click where each bot may be."));
     }
     kit.endList();
     const auto doomed = std::find_if(all.begin(), all.end(), [&](const SavedDrill& d) { return d.file == drillToDelete; });

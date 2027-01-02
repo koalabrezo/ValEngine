@@ -42,6 +42,7 @@ int main() {
     for (const char* tag : {"", "en-GB", "zh-TW", "pt-BR", "unknown"})
         check(languageFor(tag) == Language::English, tag);
     check(languageFor("zh-CN") == Language::Chinese && languageFor("ZH_cn") == Language::Chinese, "opt in to Chinese");
+    check(trWith("%s of %s", {"%s", "9"}) == "%s of 9", "a value is never taken for a place of another");
     setLanguage(Language::Chinese);
     check(tr("GENERAL") == "常规"sv, "Chinese override");
     check(tr("Warden") == "悍狼"sv && tr("Bandit") == "追猎"sv, "Simplified Chinese weapon names");

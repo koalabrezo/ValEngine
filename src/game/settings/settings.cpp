@@ -7,6 +7,10 @@
 
 // start of the key lines: key.jump=32 0
 static const std::string kKeyPrefix = "key.";
+// and of what was changed of a training mode: mode.Angle Trainer.pace=140
+static const std::string kModePrefix = "mode.";
+// and of each fight that is not trained: left_out.Duels.Haven=A Site vs A Site
+static const std::string kLeftOutPrefix = "left_out.";
 
 template <class F> static void fields(Settings& a, F f) {
     // The values of the game (movement, view, weapons, bots) are not listed here: neither the menu nor the file can change them.
@@ -47,6 +51,8 @@ template <class F> static void fields(Settings& a, F f) {
     f("show_info", a.showInfo, 0.f, 1.f);
     f("bots_weapon", a.botsGun, -1.f, 19.f);
     f("bots_rank", a.botsRank, 0.f, 8.f);
+    f("guide_line", a.guideLine, 0.f, 1.f);
+    f("fight_name", a.fightName, 0.f, 1.f);
     f("drill_ammo", a.drillAmmo, 0.f, 2.f);
     f("bots_armor", a.botsArmor, 0.f, 1.f);
     f("bots_hitboxes", a.botsHitboxes, 0.f, 1.f);
@@ -84,6 +90,10 @@ bool loadSettings(Settings& a, const std::filesystem::path& file) {
             }
             continue;
         }
+        if (name.starts_with(kLeftOutPrefix)) {
+            if (std::string fight = line.substr(p + 1); !fight.empty()) a.leftOut[name.substr(kLeftOutPrefix.size())].insert(std::move(fight));
+            continue;
+        }
         if (name.starts_with(kKeyPrefix)) {
             std::istringstream ts(line.substr(p + 1));
             int k0 = 0, k1 = 0;
@@ -98,6 +108,12 @@ bool loadSettings(Settings& a, const std::filesystem::path& file) {
         std::istringstream ss(line.substr(p + 1));
         float v;
         if (!(ss >> v) || !std::isfinite(v)) continue;
+        if (const auto dot = name.rfind('.'); name.starts_with(kModePrefix) && dot > kModePrefix.size()) {
+            for (size_t r = 0; r < kFightRules.size(); r++)
+                if (name.substr(dot + 1) == kFightRules[r].key)
+                    a.modes[name.substr(kModePrefix.size(), dot - kModePrefix.size())][FightRule(r)] = std::clamp(v, kFightRules[r].least, kFightRules[r].most);
+            continue;
+        }
         fields(a, [&](const char* n, float& target, float lo, float hi) { if (name == n) target = std::clamp(v, lo, hi); });
     }
     // an action newer than the file does not take a key that already does something
@@ -119,6 +135,12 @@ bool saveSettings(const Settings& a, const std::filesystem::path& file) {
     fields(copy, [&](const char* n, float& v, float, float) { out << n << '=' << v << '\n'; });
     for (size_t i = 0; i < kActionCount; i++)
         out << kKeyPrefix << kActionInfos[i].lookupKey << '=' << a.keys.t[i][0] << ' ' << a.keys.t[i][1] << '\n';
+    for (const auto& [mode, changes] : a.modes)
+        for (size_t r = 0; r < kFightRules.size(); r++)
+            if (const auto& v = changes[FightRule(r)]; v && mode.find('=') == mode.npos) out << kModePrefix << mode << '.' << kFightRules[r].key << '=' << *v << '\n';
+    for (const auto& [mode, fights] : a.leftOut)
+        for (const std::string& f : fights)
+            if (mode.find('=') == mode.npos) out << kLeftOutPrefix << mode << '=' << f << '\n';
     for (const Crosshair& c : a.crosshairs) out << "crosshair=" << c.name << '\t' << writeCode(c) << '\n';
     out.close();
     return out && settleFile(fresh, file);

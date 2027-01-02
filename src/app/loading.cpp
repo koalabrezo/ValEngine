@@ -1,5 +1,6 @@
 // What is seen while a place opens, with the layout of the game's own (MapIntroV3): its picture, its name and what will be played there.
 #include "app/app.h"
+#include "game/drills/fight_plan.h"
 #include "game/ui/language.h"
 #include <imgui_impl_dx11.h>
 #include <algorithm>
@@ -34,7 +35,9 @@ void App::loadingPicture(float done, float alpha) {
         title = level.hasMap || !level.file.empty() ? mapTitle(level.name) : upper(textOf(level.name));
         if (level.isSkinsRange) title = "SKINS RANGE";
         DrillPlan plan;
+        FightPlan fights;
         if (!options.drill.empty() && loadPlan(plan, options.drill)) what = plan.fullTitle();
+        else if (!options.drill.empty() && loadFights(fights, options.drill)) what = fights.title;
         what = upper(what);
     }
     const HudColor cream = MenuKit::cream(.95f * alpha), pale = HudColor{1, 1, 1, .75f * alpha}, faint = HudColor{1, 1, 1, .5f * alpha};

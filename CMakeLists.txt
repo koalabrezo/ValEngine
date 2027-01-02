@@ -33,6 +33,9 @@ add_library(val_rules STATIC
   src/game/drills/defense_drill.cpp
   src/game/drills/drill_code.cpp
   src/game/drills/drill_plan.cpp
+  src/game/drills/fight_drill.cpp
+  src/game/drills/fight_plan.cpp
+  src/game/drills/hidden_start.cpp
   src/game/drills/instincts.cpp
   src/game/drills/spike_routes.cpp
   src/game/drills/walker.cpp
@@ -75,6 +78,7 @@ add_library(val_engine STATIC
   src/engine/render/shader.cpp
   src/engine/render/screen.cpp
   src/engine/render/glass.cpp
+  src/engine/render/guide_line.cpp
   src/engine/render/sign.cpp
   src/engine/render/ball_paint.cpp
   src/engine/video/video_player.cpp)
@@ -178,9 +182,13 @@ set_target_properties(launcher PROPERTIES OUTPUT_NAME ValEngine RUNTIME_OUTPUT_D
 target_link_libraries(launcher PRIVATE val_install)
 target_compile_definitions(launcher PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 
+# Walks every way of the training modes on a map read from the game: fights_check <map file> <drill files>...
+add_executable(fights_check EXCLUDE_FROM_ALL tools/openaim/fights_check.cpp)
+target_link_libraries(fights_check PRIVATE val_engine)
+
 enable_testing()
 set(STATS_FILE "${CMAKE_SOURCE_DIR}/tests/weapon_stats.txt")
-foreach(name language abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code spike narration walls ways scene valorant_config)
+foreach(name language abilities chat movement recoil bots crosshair rhythm light attack_drill defense_drill drill_code fight_drill spike narration walls ways scene valorant_config)
   add_executable(${name}_tests tests/${name}_tests.cpp)
   target_link_libraries(${name}_tests PRIVATE val_rules)
   target_compile_definitions(${name}_tests PRIVATE STATS_FILE="${STATS_FILE}")

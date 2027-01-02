@@ -663,7 +663,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         auto others = bodies(&b);
         others.push_back({player.pos, player.height});
         MovementSettings own = mov;
-        own.weaponFactor = w.speed;
+        own.weaponFactor = b.weaponFactor > 0 ? b.weaponFactor : w.speed;
         stepMovement(b.j, c, own, m, dt, &others);
         b.feet.pace = pace;
         b.feet.landing = landing;

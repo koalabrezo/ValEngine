@@ -16,6 +16,7 @@
 #include "engine/render/gpu_timer.h"
 #include "engine/render/renderer.h"
 #include "engine/render/scene.h"
+#include "engine/render/guide_line.h"
 #include "engine/render/sign.h"
 #include "game/audio/narrator.h"
 #include "game/audio/ambience.h"
@@ -51,6 +52,8 @@
 
 std::string mapTitle(const std::wstring& map);  // the name people know it by, and not the one of its file
 std::string mapName(const std::wstring& map);  // the same, as in a sentence
+
+class FightDrill;
 
 class App {
 public:
@@ -274,7 +277,12 @@ private:
     // menu/main_menu.cpp
     void playPage();
     bool placeCard(const std::wstring& map, ImVec2 at, ImVec2 size, const std::string& title, const std::string& about, bool isChosen = false, bool isHere = true);
+    const MapCard& chooseMap();
     void mapsPage();
+    void trainingPage();
+    bool trainingCard(ImVec2 at, ImVec2 size, const std::string& title, const std::string& about, size_t fights, const HudImage* picture, ImVec2 pictureAt, ImVec2 pictureSize);
+    void backToModes();
+    void addMapLine(const std::wstring& map, float left, float right, float y);
     void mapDrills(const std::wstring& map, const std::string& title);
     void addMap(const std::wstring& map, ImVec2 at, ImVec2 size);
     bool updates(const std::wstring& map) const;
@@ -314,7 +322,10 @@ private:
     // drills/drills_tab.cpp: the drills made in the editor
     bool takesDrills() const;
     std::filesystem::path drillsFolder() const;
-    void changeMatch(const DrillPlan* plan);
+    void changeMatch(const DrillPlan* plan, const DrillPlace* place = nullptr);  // place: of a training mode
+    void standForRound();  // where the round that comes starts
+    void stepFights();  // who got to the player
+    void hudFight();  // the name of the fight and the way to go
     void playDrill(const std::filesystem::path& file);
     void editDrill(const std::filesystem::path& file);
     void newDrill(bool defense);
@@ -322,6 +333,10 @@ private:
     void drillKeys();
     void editorFrame();
     void drillRows();  // what whoever plays chooses, in any drill
+    void fightsPage(const FightDrill& fights);  // which of them are trained
+    void fightRows(FightDrill& fights);  // of the training mode being played
+    void fightSide(const FightDrill& fights);  // the button that puts them back
+    void tellFights();
     void drillsPage();
     void planRows();
     const std::vector<SavedDrill>& drillsOf(const std::string& map);
@@ -368,11 +383,16 @@ private:
     Portals portals;
     MapUse mapUse;  // of the bots
     Sign sign;
+    GuideLine guideLine;
     Glass glass;
     std::unique_ptr<RhythmStage> rhythm;  // only in the rhythm room
     std::unique_ptr<Drill> drill;  // only in a drill of a map
     std::string drillTitle, drillNotice, settingsNotice;
     double drillNoticeAt = 0, drillSharedAt = -9, settingsNoticeAt = -99;
+    std::string onlyFight;  // the only one trained, until the mode is left
+    std::set<std::string> leavesOut;  // as the page of the fights shows it; kept in the settings while there is something to train
+    int fightsSeen = -9;  // the last frame of that page
+    bool hadFights = false;  // the menu of the match had it
     DrillPlan importedDrill;
     std::unique_ptr<DrillEditor> editor;  // instead of the drill, while it is being made
     std::filesystem::path drillShared;
@@ -596,6 +616,7 @@ private:
     MenuKit kit{gameHud.art};
     SkinPictures pictures;
     int page = MatchPage;
+    static constexpr int kTrainingPage = 2;  // of the main menu, inside its modes
     std::array<int, kPages> subpage{};
     struct Shelf {
         std::string weapon, color;  // open in the Collection, and the skin being looked at

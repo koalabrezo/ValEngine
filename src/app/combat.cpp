@@ -1,5 +1,6 @@
 // Who hits whom: the player's bullets and knife on the bots, the bots' bullets on the player, death and respawn.
 #include "app/app.h"
+#include "game/drills/fight_drill.h"
 #include <algorithm>
 #include <chrono>
 #include <random>
@@ -51,7 +52,39 @@ void App::restartBots() {
     waitsToStart = true;
     resetParts();
     bots.reset(test.on ? 7u : std::random_device{}());
-    if (drill) drill->reset(test.on ? 7u : std::random_device{}());
+    if (!drill) return;
+    tellFights();
+    drill->reset(test.on ? 7u : std::random_device{}());
+    if (drill->stand()) backToStart();
+}
+
+// What the settings say of the training mode being played.
+void App::tellFights() {
+    auto* fights = dynamic_cast<FightDrill*>(drill.get());
+    if (!fights) return;
+    const auto own = settings.modes.find(fights->plan().title);
+    fights->change(own == settings.modes.end() ? FightChanges{} : own->second);
+    fights->gun = int(settings.botsGun);
+    const auto out = settings.leftOut.find(leftOutKey(fights->plan().title, fights->plan().map));
+    fights->pick(out == settings.leftOut.end() ? std::set<std::string>{} : out->second, onlyFight);
+}
+
+void App::standForRound() {
+    const auto s = drill && !editor ? drill->stand() : std::nullopt;
+    if (!s) return;
+    level.start = {};
+    level.start.pos = s->pos + Vec3{0, 0, 1};
+    level.startYaw = s->yaw;
+}
+
+void App::stepFights() {
+    const auto from = drill ? drill->caught() : std::nullopt;
+    if (!from || life <= 0) return;
+    const Vec3 d = player.pos - *from;
+    const float n = std::max(1.f, std::sqrt(dot(d, d)));
+    life = 0;
+    gameHud.hurt(*from, time);
+    die(Body, d * (1 / n));
 }
 
 // Its own key: everything from the start, with the 3, 2, 1.
@@ -89,6 +122,7 @@ void App::drillKills() {
 
 void App::backToStart() {
     dropDefuse(false);
+    standForRound();
     player = previousPlayer = shown = level.start;
     yaw = level.startYaw;
     pitch = 0;
