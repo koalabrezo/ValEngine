@@ -204,6 +204,88 @@ static void echoes() {
     verifies("nobody fills the map with smokes", double(k.clouds.size()), 1, 16);
 }
 
+static void matchScores() {
+    net::Session host, one, two, late;
+    std::string error;
+    constexpr uint16_t kPort = 43819;
+    verifies("match room opens", host.host(kPort, "Ascent", "Host", "Wushu", error, net::Access::Loopback), 1, 1);
+    const std::string where = "127.0.0.1:" + std::to_string(kPort);
+    one.join(where, "One", "Breach", error);
+    two.join(where, "Two", "Sarge", error);
+    int hostKillsEv = 0, oneKillsEv = 0, twoKillsEv = 0, maxStreak = 0;
+    double t = 200;
+    bool joinedLate = false;
+    auto run = [&](double seconds) {
+        for (const double until = t + seconds; t < until; t += .004) {
+            net::PlayerStatePkt s;
+            s.flags = net::kFlagAlive | net::kFlagGround;
+            s.life = 150;
+            host.poll(t, s);
+            one.poll(t + 1, s);
+            two.poll(t + 2, s);
+            if (joinedLate) late.poll(t + 3, s);
+            for (const auto& e : host.takeEvents())
+                if (e.kind == net::RoomEvent::Kind::Kill) { hostKillsEv++; maxStreak = std::max(maxStreak, int(e.kill.killerStreak)); }
+            for (const auto& e : one.takeEvents())
+                if (e.kind == net::RoomEvent::Kind::Kill) oneKillsEv++;
+            for (const auto& e : two.takeEvents())
+                if (e.kind == net::RoomEvent::Kind::Kill) twoKillsEv++;
+            if (joinedLate) late.takeEvents();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
+    run(1.2);
+    // Host kills One (streak 1) and Two (streak 2), then One kills Host (resets Host streak), then One falls.
+    one.sendKill({host.localId(), 0, 13, net::kKillHead, 0});
+    run(.2);
+    two.sendKill({host.localId(), 0, 13, 0, 0});
+    run(.2);
+    host.sendKill({one.localId(), 0, net::kAbilityHit, 0, 0});
+    run(.2);
+    one.sendKill({0, 0, net::kFallHit, 0, 0});
+    run(1.2);
+
+    verifies("all 4 kills arrived on host, one and two", double(hostKillsEv + oneKillsEv + twoKillsEv), 12, 12);
+    verifies("peak streak reached 2", maxStreak, 2, 2);
+    verifies("host score (2K / 1D / 0 streak)", double(host.localScore().kills * 100 + host.localScore().deaths * 10 + host.localScore().streak), 210, 210);
+    verifies("one score (1K / 2D / 0 streak)", double(one.localScore().kills * 100 + one.localScore().deaths * 10 + one.localScore().streak), 120, 120);
+    verifies("two sees one's ping from host, ms", [&] {
+        for (const auto& p : two.remotePlayers()) if (p.name == "One") return double(p.pingMs);
+        return 0.0;
+    }(), 1, 50);
+
+    // Late joiner gets the full scoreboard and wall vision setting immediately
+    verifies("wall vision starts off", double(host.wallVision() || one.wallVision() || two.wallVision()), 0, 0);
+    host.setWallVision(true);
+    run(.4);
+    verifies("host enables wall vision for guests", double(one.wallVision() && two.wallVision()), 1, 1);
+
+    late.join(where, "Late", "Wushu", error);
+    joinedLate = true;
+    run(1.0);
+    int lateSawHostKills = -1, lateSawOneDeaths = -1;
+    for (const auto& p : late.remotePlayers()) {
+        if (p.name == "Host") lateSawHostKills = p.kills;
+        if (p.name == "One") lateSawOneDeaths = p.deaths;
+    }
+    verifies("late joiner sees host's 2 kills", lateSawHostKills, 2, 2);
+    verifies("late joiner sees one's 2 deaths", lateSawOneDeaths, 2, 2);
+    verifies("late joiner inherits wall vision", double(late.wallVision()), 1, 1);
+
+    host.setWallVision(false);
+    run(.4);
+    verifies("host disables wall vision for everyone", double(one.wallVision() || two.wallVision() || late.wallVision()), 0, 0);
+
+    // Host resets scores across all clients
+    host.resetScores();
+    run(.5);
+    verifies("reset clears scores on all peers", double(host.localScore().kills + one.localScore().kills + one.localScore().deaths + two.localScore().deaths), 0, 0);
+    late.leave();
+    one.leave();
+    two.leave();
+    host.leave();
+}
+
 int main() {
     reliable();
     motion("steady connection", .001, 0, 14, .1);
@@ -212,6 +294,7 @@ int main() {
     versions();
     echoes();
     rooms();
+    matchScores();
     std::printf(failures ? "%d FAILURES\n" : "net_link_tests: OK\n", failures);
     return failures ? 1 : 0;
 }

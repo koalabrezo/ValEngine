@@ -90,7 +90,7 @@ bool parseHeader(const uint8_t* data, size_t len, PacketHeader& out) {
     uint8_t ver = 0, type = 0;
     if (!r.u16(magic) || !r.u8(ver) || !r.u8(type)) return false;
     if (magic != kPacketMagic || ver != kProtocolVersion) return false;
-    if (type < uint8_t(PacketType::JoinRequest) || type > uint8_t(PacketType::Flying)) return false;
+    if (type < uint8_t(PacketType::JoinRequest) || type > uint8_t(PacketType::MatchState)) return false;
     out = {PacketType(type), r.pos};
     return true;
 }
@@ -262,6 +262,54 @@ bool readFlying(const uint8_t* data, size_t len, FlyingPkt& out) {
         && r.u8(out.playerId) && r.u32(out.thing)
         && r.f32(out.x) && r.f32(out.y) && r.f32(out.z)
         && r.f32(out.vx) && r.f32(out.vy) && r.f32(out.vz);
+}
+
+std::vector<uint8_t> writeKillEvent(const KillEventPkt& p) {
+    Writer w(PacketType::KillEvent);
+    w.u8(p.killerId);
+    w.u8(p.victimId);
+    w.u8(p.gun);
+    w.u8(p.flags);
+    w.u8(p.killerStreak);
+    return w.buf;
+}
+
+bool readKillEvent(const uint8_t* data, size_t len, KillEventPkt& out) {
+    Reader r;
+    return initReader(data, len, PacketType::KillEvent, r)
+        && r.u8(out.killerId) && r.u8(out.victimId) && r.u8(out.gun)
+        && r.u8(out.flags) && r.u8(out.killerStreak);
+}
+
+std::vector<uint8_t> writeMatchState(const MatchStatePkt& p) {
+    Writer w(PacketType::MatchState);
+    w.u32(p.matchSeconds);
+    w.u8(p.flags);
+    const size_t n = std::min<size_t>(p.players.size(), kMaxPlayers);
+    w.u8(uint8_t(n));
+    for (size_t i = 0; i < n; i++) {
+        const PlayerScore& s = p.players[i];
+        w.u8(s.playerId);
+        w.u16(s.kills);
+        w.u16(s.deaths);
+        w.u16(s.pingMs);
+        w.u8(s.streak);
+    }
+    return w.buf;
+}
+
+bool readMatchState(const uint8_t* data, size_t len, MatchStatePkt& out) {
+    Reader r;
+    uint8_t count = 0;
+    if (!initReader(data, len, PacketType::MatchState, r) || !r.u32(out.matchSeconds) || !r.u8(out.flags) || !r.u8(count) || count > kMaxPlayers)
+        return false;
+    out.players.resize(count);
+    for (uint8_t i = 0; i < count; i++) {
+        PlayerScore& s = out.players[i];
+        if (!r.u8(s.playerId) || !r.u16(s.kills) || !r.u16(s.deaths) || !r.u16(s.pingMs) || !r.u8(s.streak))
+            return false;
+    }
+    return true;
 }
 
 std::vector<uint8_t> writeReliable(const ReliablePkt& p) {

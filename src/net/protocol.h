@@ -31,6 +31,8 @@ enum class PacketType : uint8_t {
     Ack         = 12,
     Ability     = 13,  // something an ability did
     Flying      = 14,  // where what an ability threw is now
+    KillEvent   = 15,  // authoritative elimination broadcast to the room
+    MatchState  = 16,  // shared scoreboard, streaks, pings and match clock
 };
 
 struct JoinRequestPkt {
@@ -114,8 +116,35 @@ struct FlyingPkt {
     float x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0;
 };
 
-// What is not a weapon of the list, in ShotEventPkt::gun.
-inline constexpr uint8_t kKnifeHit = 254, kAbilityHit = 255;
+// What is not a weapon of the list, in ShotEventPkt::gun and KillEventPkt::gun.
+inline constexpr uint8_t kFallHit = 253, kKnifeHit = 254, kAbilityHit = 255;
+
+inline constexpr uint8_t kKillHead = 1u << 0;
+inline constexpr uint8_t kKillWall = 1u << 1;
+
+struct KillEventPkt {
+    uint8_t killerId = 0;      // 0: environment (fall)
+    uint8_t victimId = 0;
+    uint8_t gun = 13;          // BotGun, kKnifeHit, kAbilityHit, or kFallHit
+    uint8_t flags = 0;         // kKillHead | kKillWall
+    uint8_t killerStreak = 0;  // killer's streak in the current life
+};
+
+struct PlayerScore {
+    uint8_t playerId = 0;
+    uint16_t kills = 0;
+    uint16_t deaths = 0;
+    uint16_t pingMs = 0;
+    uint8_t streak = 0;
+};
+
+inline constexpr uint8_t kRoomWallVision = 1u << 0;  // off by default: players hidden behind walls
+
+struct MatchStatePkt {
+    uint32_t matchSeconds = 0;
+    uint8_t flags = 0;  // kRoomWallVision
+    std::vector<PlayerScore> players;
+};
 
 struct ReliablePkt {
     uint32_t seq = 0;
@@ -162,6 +191,12 @@ bool readAbility(const uint8_t* data, size_t len, AbilityPkt& out);
 
 std::vector<uint8_t> writeFlying(const FlyingPkt& p);
 bool readFlying(const uint8_t* data, size_t len, FlyingPkt& out);
+
+std::vector<uint8_t> writeKillEvent(const KillEventPkt& p);
+bool readKillEvent(const uint8_t* data, size_t len, KillEventPkt& out);
+
+std::vector<uint8_t> writeMatchState(const MatchStatePkt& p);
+bool readMatchState(const uint8_t* data, size_t len, MatchStatePkt& out);
 
 std::vector<uint8_t> writeReliable(const ReliablePkt& p);
 bool readReliable(const uint8_t* data, size_t len, ReliablePkt& out);

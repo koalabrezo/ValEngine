@@ -34,9 +34,14 @@ void App::hostPrivateRoom(uint16_t port) {
         chat.say(ChatLog::Channel::Error, "Could not host room: " + err, time);
         return;
     }
+    if (roomWallVision) program.net.setWallVision(true);
     const std::string code = program.net.shareCode();
     if (!test.on && !roomRouter && !code.empty() && ImGui::GetCurrentContext()) ImGui::SetClipboardText(code.c_str());
     forgetRemotes();
+    scoreboard = {};
+    deaths = 0;
+    lastRoomSpawn = -1;
+    gameHud.clear();
     if (level.isMenu) go(toWide(targetMap));
     else ui.menuOpen = false;
 }
@@ -55,6 +60,10 @@ void App::joinPrivateRoom(const std::string& target) {
         return;
     }
     forgetRemotes();
+    scoreboard = {};
+    deaths = 0;
+    lastRoomSpawn = -1;
+    gameHud.clear();
     if (!level.isMenu) ui.menuOpen = false;
 }
 
@@ -65,6 +74,10 @@ void App::leavePrivateRoom() {
     }
     program.net.leave("left");
     forgetRemotes();
+    scoreboard = {};
+    deaths = 0;
+    lastRoomSpawn = -1;
+    gameHud.clear();
     chat.say(ChatLog::Channel::Room, "Left the private room.", time);
 }
 
@@ -118,14 +131,43 @@ void App::runChatCommand(const std::string& input) {
                 chat.say(ChatLog::Channel::Room, "Not in a private room.", time);
                 return;
             }
-            std::string list = "Players (" + std::to_string(program.net.playerCount()) + "): " + program.net.localName() + " (you)";
-            for (const auto& rp : program.net.remotePlayers())
-                list += ", " + rp.name + (rp.pingMs > 0 ? " [" + std::to_string(rp.pingMs) + "ms]" : "");
+            const auto mine = program.net.localScore();
+            std::string list = "Players (" + std::to_string(program.net.playerCount()) + "): " + program.net.localName()
+                + " (you, " + std::to_string(mine.kills) + "/" + std::to_string(mine.deaths)
+                + (mine.pingMs > 0 ? ", " + std::to_string(mine.pingMs) + "ms" : "") + ")";
+            for (const auto& rp : program.net.remotePlayers()) {
+                const int ping = rp.id == 1 ? 0 : rp.pingMs;
+                list += ", " + rp.name + " (" + std::to_string(rp.kills) + "/" + std::to_string(rp.deaths)
+                    + (rp.id == 1 ? ", host" : ping > 0 ? ", " + std::to_string(ping) + "ms" : "") + ")";
+            }
             chat.say(ChatLog::Channel::Room, list, time);
             return;
         }
+        case net::ChatCmdKind::Reset:
+            if (program.net.mode() != net::Mode::Hosting) {
+                chat.say(ChatLog::Channel::Error, "Only the host can reset scores.", time);
+                return;
+            }
+            program.net.resetScores();
+            return;
+        case net::ChatCmdKind::WallVision: {
+            if (program.net.mode() != net::Mode::Hosting) {
+                chat.say(ChatLog::Channel::Error, "Only the host can change wall vision.", time);
+                return;
+            }
+            bool next = !program.net.wallVision();
+            if (cmd.arg == "on" || cmd.arg == "1" || cmd.arg == "true") next = true;
+            else if (cmd.arg == "off" || cmd.arg == "0" || cmd.arg == "false") next = false;
+            else if (!cmd.arg.empty()) {
+                chat.say(ChatLog::Channel::Error, "Usage: /walls [on|off]", time);
+                return;
+            }
+            roomWallVision = next;
+            program.net.setWallVision(next);
+            return;
+        }
         case net::ChatCmdKind::Help:
-            chat.say(ChatLog::Channel::Room, "Commands: /host [port] | /join <code> | /leave | /code | /name <nick> | /players", time);
+            chat.say(ChatLog::Channel::Room, "Commands: /host [port] | /join <code> | /leave | /code | /name <nick> | /players | /reset | /walls [on|off]", time);
             return;
         case net::ChatCmdKind::Unknown:
             chat.say(ChatLog::Channel::Error, "Unknown command '/" + cmd.arg + "'. Type /help for room commands.", time);
@@ -194,6 +236,15 @@ void App::pollNet() {
             case net::RoomEvent::Kind::Flying:
                 hearAbility(ev);
                 break;
+            case net::RoomEvent::Kind::Kill:
+                handleNetKill(ev.kill);
+                break;
+            case net::RoomEvent::Kind::MatchState: {
+                const auto sc = program.net.localScore();
+                scoreboard.kills = sc.kills;
+                deaths = sc.deaths;
+                break;
+            }
             case net::RoomEvent::Kind::Shot: {
                 const net::ShotEventPkt& s = ev.shot;
                 const Vec3 from{s.fx, s.fy, s.fz};
@@ -216,12 +267,12 @@ void App::pollNet() {
                 // Apply damage if we were hit
                 if (s.targetId == program.net.localId() && life > 0 && s.damage > 0 && s.damage <= 10000) {
                     life -= s.damage;
+                    measures.damageTaken += s.damage;
                     gameHud.hurt(from, time);
                     if (life <= 0) {
                         die(s.region, dir);
-                        chat.say(ChatLog::Channel::Match, "Eliminated by " + ev.sender
-                            + " (" + std::string(s.gun == net::kAbilityHit ? "Blade Storm" : s.gun == net::kKnifeHit ? "Knife"
-                                : gunName(BotGun(std::min<int>(s.gun, kBotGuns - 1)))) + ")", time);
+                        const uint8_t flags = uint8_t((s.region == Head ? net::kKillHead : 0) | (s.wall ? net::kKillWall : 0));
+                        program.net.sendKill({s.shooterId, program.net.localId(), s.gun, flags, 0});
                     }
                 }
                 break;
@@ -341,6 +392,53 @@ void App::hearAbility(const net::RoomEvent& ev) {
     } else e.kit.hear({a.name, int(a.thing & 0xFFFF), {a.x, a.y, a.z}, a.strength}, late);
 }
 
+void App::handleNetKill(const net::KillEventPkt& k) {
+    const auto sc = program.net.localScore();
+    scoreboard.kills = sc.kills;
+    deaths = sc.deaths;
+
+    const auto remotes = program.net.remotePlayers();
+    const auto lookup = [&](uint8_t id) -> GameHud::Fighter {
+        if (id == program.net.localId()) return {program.net.localName(), agentInUse, true};
+        for (const auto& rp : remotes)
+            if (rp.id == id) return {rp.name, rp.agent, false};
+        return {"Player", "Wushu", false};
+    };
+    const GameHud::Fighter victim = lookup(k.victimId);
+    const GameHud::Fighter killer = k.killerId ? lookup(k.killerId) : victim;
+    const bool head = (k.flags & net::kKillHead) != 0;
+    const bool wall = (k.flags & net::kKillWall) != 0;
+    const std::string weaponIcon = k.gun == net::kAbilityHit ? "Jett:X"
+        : k.gun == net::kKnifeHit ? kKnife
+        : k.gun == net::kFallHit ? "Fall"
+        : gunName(BotGun(std::min<int>(k.gun, kBotGuns - 1)));
+    const std::string weaponLabel = k.gun == net::kAbilityHit ? "Blade Storm"
+        : k.gun == net::kKnifeHit ? "Knife"
+        : k.gun == net::kFallHit ? "Fall"
+        : gunName(BotGun(std::min<int>(k.gun, kBotGuns - 1)));
+
+    gameHud.killed({killer, victim, weaponIcon, head, wall, int(k.killerStreak)}, time);
+
+    if (k.victimId != program.net.localId()) netGuesses[k.victimId] = {0.f, now() + .35};
+
+    if (k.killerId == program.net.localId() && k.victimId != program.net.localId()) {
+        const int place = botRenderer.agents.placeOf(victim.face);
+        Weapon::match.victim = place >= 0 ? botRenderer.agents.portrait(place) : botRenderer.agents.anyPortrait();
+        scoreboard.headshotKills += head ? 1 : 0;
+        abilityKill = k.gun == net::kAbilityHit;
+        celebrateKill(k.gun == net::kKnifeHit ? knife : weapon, head);
+        abilityKill = false;
+        if (k.gun == net::kAbilityHit && abilities) abilities->killed(true);
+        if (alive) life = mode->lifeAfterKill(life);
+    }
+
+    if (k.victimId == program.net.localId()) {
+        chat.say(ChatLog::Channel::Match, k.killerId != 0
+            ? "Eliminated by " + killer.name + " (" + weaponLabel + ")"
+            : "Killed by the fall", time);
+    }
+}
+
 void App::updateEchoes() {
     const auto remotes = program.net.remotePlayers();
     std::erase_if(echoes, [&](auto& p) {
@@ -436,18 +534,27 @@ void App::drawNetNames() {
         if (name.empty()) continue;
 
         const Vec3 p = b.j.pos + Vec3{0, 0, bots.head(b) + 28.f};
-        // not through the walls nor the smokes, where it would give them away
+        // Hidden behind walls and smokes by default; host can enable wall vision for the room.
         const Vec3 face = b.j.pos + Vec3{0, 0, bots.head(b)};
-        if (!level.world().sees(camera.eye, face) || smokeBetween(camera.eye, face)) continue;
+        const bool visible = level.world().sees(camera.eye, face) && !smokeBetween(camera.eye, face);
+        if (!visible && !program.net.wallVision()) continue;
         const float cw = mv[12] * p.x + mv[13] * p.y + mv[14] * p.z + mv[15];
         if (cw < 10.f) continue;
         const float sx = (1.f + (mv[0] * p.x + mv[1] * p.y + mv[2] * p.z + mv[3]) / cw) * screen.x * 0.5f;
         const float sy = (1.f - (mv[4] * p.x + mv[5] * p.y + mv[6] * p.z + mv[7]) / cw) * screen.y * 0.5f;
         if (sx < 0 || sx > screen.x || sy < 0 || sy > screen.y) continue;
 
-        const ImVec2 ts = ImGui::CalcTextSize(name.c_str());
-        dl->AddRectFilled({sx - ts.x * 0.5f - 6, sy - ts.y - 4}, {sx + ts.x * 0.5f + 6, sy + 2}, IM_COL32(12, 16, 20, 170), 3.f);
-        dl->AddText({sx - ts.x * 0.5f, sy - ts.y - 1}, IM_COL32(48, 220, 164, 255), name.c_str());
+        std::string label = name;
+        if (!visible) {
+            const Vec3 d = face - camera.eye;
+            const int meters = std::max(1, int(std::lround(std::sqrt(dot(d, d)) / 100.f)));
+            label += " (" + std::to_string(meters) + "m)";
+        }
+        const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+        dl->AddRectFilled({sx - ts.x * 0.5f - 6, sy - ts.y - 4}, {sx + ts.x * 0.5f + 6, sy + 2},
+            visible ? IM_COL32(12, 16, 20, 170) : IM_COL32(12, 16, 20, 140), 3.f);
+        dl->AddText({sx - ts.x * 0.5f, sy - ts.y - 1},
+            visible ? IM_COL32(48, 220, 164, 255) : IM_COL32(235, 195, 110, 215), label.c_str());
     }
 }
 
@@ -467,6 +574,7 @@ void App::privateRoomRows() {
         const std::wstring map = level.isMenu ? (program.map.empty() ? L"Ascent" : program.map) : level.name;
         for (const auto& entry : gameMaps()) if (entry.first == map) kit.note("Map: " + entry.second);
         kit.onOff("Internet via UPnP", roomRouter, "Requests a 1-hour port mapping on your router and looks up your public IP. Leave off for LAN or VPN.");
+        kit.onOff("See Players Through Walls", roomWallVision, "Off by default. When on, everyone sees player nameplates through walls.");
         if (const int act = kit.actions("Host on this PC", roomRouter ? "UDP 27777. Wait for the Internet code." : "LAN / VPN only. UDP 27777.", {"CREATE ROOM"}); act == 0) {
             hostPrivateRoom(net::kDefaultPort);
         }
@@ -504,9 +612,26 @@ void App::privateRoomRows() {
 
         if (program.net.active()) {
             kit.section("PLAYERS");
-            kit.note(program.net.localName() + " (You)");
-            for (const auto& rp : program.net.remotePlayers())
-                kit.note(rp.name + (rp.pingMs > 0 ? " — " + std::to_string(rp.pingMs) + " ms" : ""));
+            const auto mine = program.net.localScore();
+            kit.note(program.net.localName() + " (You) — " + std::to_string(mine.kills) + "K / " + std::to_string(mine.deaths) + "D"
+                + (m == net::Mode::Hosting ? " — Host" : mine.pingMs > 0 ? " — " + std::to_string(mine.pingMs) + " ms" : ""));
+            for (const auto& rp : program.net.remotePlayers()) {
+                const int ping = rp.id == 1 ? 0 : rp.pingMs;
+                kit.note(rp.name + " — " + std::to_string(rp.kills) + "K / " + std::to_string(rp.deaths) + "D"
+                    + (rp.id == 1 ? " — Host" : ping > 0 ? " — " + std::to_string(ping) + " ms" : ""));
+            }
+            if (m == net::Mode::Hosting) {
+                bool wv = program.net.wallVision();
+                if (kit.onOff("See Players Through Walls", wv, "Synced to all players in the room. Also available via /walls [on|off].")) {
+                    roomWallVision = wv;
+                    program.net.setWallVision(wv);
+                }
+                if (kit.actions("Match", "Reset everyone's kills, deaths and timer.", {"RESET SCORES"}) == 0) {
+                    program.net.resetScores();
+                }
+            } else {
+                kit.note(std::string("See Players Through Walls: ") + (program.net.wallVision() ? "On (set by host)" : "Off (set by host)"));
+            }
         }
     }
     kit.endList();

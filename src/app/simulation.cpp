@@ -241,6 +241,10 @@ void App::dieOfMap(const std::string& by) {
     if (player.rope) letGo(player);
     die(Body, {std::cos(yaw), std::sin(yaw), 0});
     if (narrates()) narrator.say(sound, narration.died());
+    if (program.net.active()) {
+        program.net.sendKill({0, program.net.localId(), net::kFallHit, 0, 0});
+        return;
+    }
     chat.say(ChatLog::Channel::Match, by == "Fall" ? "Killed by the fall" : "Killed by the door", time);
     gameHud.killed({fighter(-1), fighter(-1), "Fall"}, time);
 }

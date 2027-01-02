@@ -13,8 +13,10 @@ enum class ChatCmdKind {
     Leave,    // /leave
     Code,     // /code
     Name,     // /name <nickname>
-    Players,  // /players
-    Help,     // /help
+    Players,    // /players
+    Reset,      // /reset (host only: reset match scores)
+    WallVision, // /walls [on|off] (host only: toggle seeing players through walls)
+    Help,       // /help
 };
 
 struct ChatCommand {

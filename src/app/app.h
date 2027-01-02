@@ -261,6 +261,7 @@ private:
     void followRemotes();
     void shareAbilities();  // what ours just did, for the others
     void hearAbility(const net::RoomEvent& ev);
+    void handleNetKill(const net::KillEventPkt& k);
     void updateEchoes();  // the abilities of the others
     void forgetRemotes();
     bool smokeBetween(const Vec3& from, const Vec3& to) const;  // of the others: ours are in the veils of the map
@@ -559,6 +560,7 @@ private:
     char chatInput[256]{};
     char roomCodeBuf[64]{};
     bool roomRouter = false;
+    bool roomWallVision = false;
     std::string roomError;
     char roomNameBuf[32]{};
     std::vector<uint8_t> netRemoteIds;
@@ -578,6 +580,7 @@ private:
     std::string echoError;
     bool readingEcho = false;
     double flyingSent = 0;
+    int lastRoomSpawn = -1;
     struct ChatJob {
         int line = 0;  // of the chat; 0: nothing being read
         double since = 0;

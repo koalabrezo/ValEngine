@@ -12,6 +12,7 @@ constexpr double kStateInterval = 1.0 / 128;  // as often as the movement change
 constexpr double kCrowdInterval = 1.0 / 64;   // with many guests, to spare the connection of the host
 constexpr size_t kCrowd = 5;                  // guests
 constexpr double kPingInterval = .5;
+constexpr double kMatchStateInterval = 1.0;
 constexpr uint8_t kHostId = 1;
 constexpr double kPeerTimeout = 45.0;
 constexpr double kConnectTimeout = 6.0;
@@ -175,6 +176,13 @@ bool Session::host(uint16_t port, const std::string& map, const std::string& pla
     port_ = port;
     seq_ = 0;
     epoch_ = -1;
+    lastNow_ = -1;
+    matchStart_ = -1;
+    syncedMatchSeconds_ = 0;
+    matchSyncedAt_ = -1;
+    lastMatchSent_ = 0;
+    roomFlags_ = 0;
+    localScore_ = {localId_, 0, 0, 0, 0};
     if (!playerName.empty()) localName_ = playerName.substr(0, kMaxNameLen);
     if (!agent.empty()) localAgent_ = agent.substr(0, kMaxNameLen);
     if (!map.empty()) currentMap_ = map.substr(0, kMaxMapLen);
@@ -223,6 +231,13 @@ bool Session::join(const std::string& target, const std::string& playerName, con
     port_ = ep->port;
     seq_ = 0;
     epoch_ = -1;
+    lastNow_ = -1;
+    matchStart_ = -1;
+    syncedMatchSeconds_ = 0;
+    matchSyncedAt_ = -1;
+    lastMatchSent_ = 0;
+    roomFlags_ = 0;
+    localScore_ = {};
     joinedEndpoint_ = *ep;
     hostAddr_ = {ipToNet(ep->ip), htons(ep->port)};
     if (!playerName.empty()) localName_ = playerName.substr(0, kMaxNameLen);
@@ -247,6 +262,11 @@ void Session::leave(const std::string& reason) {
     peers_.clear();
     mode_ = Mode::Offline;
     localId_ = 0;
+    localScore_ = {};
+    roomFlags_ = 0;
+    matchStart_ = -1;
+    syncedMatchSeconds_ = 0;
+    matchSyncedAt_ = -1;
 }
 
 void Session::setName(const std::string& name) {
@@ -264,7 +284,17 @@ void Session::setAgent(const std::string& agent) {
 void Session::setMap(const std::string& map) {
     if (map.empty() || map == currentMap_) return;
     currentMap_ = map.substr(0, kMaxMapLen);
-    if (mode_ == Mode::Hosting) tell(writeMapChange({currentMap_}));
+    if (mode_ == Mode::Hosting) {
+        localScore_ = {localId_, 0, 0, 0, 0};
+        for (auto& [id, peer] : peers_) {
+            peer.info.kills = peer.info.deaths = 0;
+            peer.info.streak = 0;
+        }
+        matchStart_ = lastNow_ >= 0 ? lastNow_ : -1;
+        tell(writeMapChange({currentMap_}));
+        tell(writeMatchState(buildMatchState(lastNow_ >= 0 ? lastNow_ : 0)));
+        events_.push_back({RoomEvent::Kind::MatchState, "", "", {}});
+    }
 }
 
 void Session::sendChat(const std::string& text) {
@@ -294,6 +324,101 @@ void Session::sendFlying(FlyingPkt flying) {
     flying.playerId = localId_;
     if (mode_ == Mode::Hosting) broadcast(writeFlying(flying));
     else sendTo(hostAddr_, writeFlying(flying));
+}
+
+MatchStatePkt Session::buildMatchState(double now) const {
+    MatchStatePkt m{};
+    m.matchSeconds = uint32_t(std::max(0.0, matchStart_ >= 0 && now >= matchStart_ ? now - matchStart_ : 0.0));
+    m.flags = roomFlags_;
+    m.players.push_back({localId_, localScore_.kills, localScore_.deaths, 0, localScore_.streak});
+    for (const auto& [id, peer] : peers_) {
+        if (m.players.size() >= kMaxPlayers) break;
+        const uint16_t ping = uint16_t(std::clamp(peer.info.pingMs, 0, 65535));
+        m.players.push_back({id, peer.info.kills, peer.info.deaths, ping, peer.info.streak});
+    }
+    return m;
+}
+
+void Session::recordKill(KillEventPkt kill, double now) {
+    if (kill.victimId == localId_) {
+        localScore_.deaths++;
+        localScore_.streak = 0;
+    } else if (const auto v = peers_.find(kill.victimId); v != peers_.end()) {
+        v->second.info.deaths++;
+        v->second.info.streak = 0;
+    } else return;
+
+    uint8_t streak = 0;
+    if (kill.killerId != 0 && kill.killerId != kill.victimId) {
+        if (kill.killerId == localId_) {
+            localScore_.kills++;
+            if (localScore_.streak < 255) localScore_.streak++;
+            streak = localScore_.streak;
+        } else if (const auto k = peers_.find(kill.killerId); k != peers_.end()) {
+            k->second.info.kills++;
+            if (k->second.info.streak < 255) k->second.info.streak++;
+            streak = k->second.info.streak;
+        } else {
+            kill.killerId = 0;
+        }
+    }
+    kill.killerStreak = streak;
+    // Send updated MatchState before KillEvent in the same reliable stream so guests read up-to-date scores on Kill.
+    tell(writeMatchState(buildMatchState(now)));
+    tell(writeKillEvent(kill));
+    RoomEvent ev{RoomEvent::Kind::Kill, "", "", {}};
+    ev.kill = kill;
+    events_.push_back(std::move(ev));
+}
+
+void Session::sendKill(KillEventPkt kill) {
+    if (!active()) return;
+    kill.victimId = localId_;
+    if (mode_ == Mode::Hosting) {
+        if (kill.killerId != 0 && kill.killerId != localId_ && !peers_.count(kill.killerId)) kill.killerId = 0;
+        recordKill(kill, lastNow_ >= 0 ? lastNow_ : 0);
+    } else {
+        tell(writeKillEvent(kill));
+    }
+}
+
+void Session::resetScores() {
+    if (mode_ != Mode::Hosting) return;
+    localScore_ = {localId_, 0, 0, 0, 0};
+    for (auto& [id, peer] : peers_) {
+        peer.info.kills = peer.info.deaths = 0;
+        peer.info.streak = 0;
+    }
+    matchStart_ = lastNow_ >= 0 ? lastNow_ : -1;
+    tell(writeMatchState(buildMatchState(lastNow_ >= 0 ? lastNow_ : 0)));
+    tell(writeChatMsg({0, "Room", "Scores reset"}));
+    pushNotice("Scores reset");
+    events_.push_back({RoomEvent::Kind::MatchState, "", "", {}});
+}
+
+void Session::setWallVision(bool on) {
+    if (mode_ != Mode::Hosting) return;
+    const uint8_t next = on ? uint8_t(roomFlags_ | kRoomWallVision) : uint8_t(roomFlags_ & ~kRoomWallVision);
+    if (next == roomFlags_) return;
+    roomFlags_ = next;
+    tell(writeMatchState(buildMatchState(lastNow_ >= 0 ? lastNow_ : 0)));
+    const std::string msg = on ? "See players through walls: ON" : "See players through walls: OFF";
+    tell(writeChatMsg({0, "Room", msg}));
+    pushNotice(msg);
+    events_.push_back({RoomEvent::Kind::MatchState, "", "", {}});
+}
+
+PlayerScore Session::localScore() const {
+    PlayerScore s = localScore_;
+    s.playerId = localId_;
+    s.pingMs = mode_ == Mode::Joined ? uint16_t(std::clamp(pingMs(), 0, 65535)) : 0;
+    return s;
+}
+
+double Session::matchSeconds() const {
+    if (mode_ == Mode::Hosting) return matchStart_ >= 0 && lastNow_ >= matchStart_ ? lastNow_ - matchStart_ : 0.0;
+    if (mode_ == Mode::Joined) return matchSyncedAt_ >= 0 && lastNow_ >= matchSyncedAt_ ? syncedMatchSeconds_ + (lastNow_ - matchSyncedAt_) : syncedMatchSeconds_;
+    return 0.0;
 }
 
 std::string Session::shareCode() const {
@@ -344,6 +469,8 @@ std::vector<RoomEvent> Session::takeEvents() {
 void Session::poll(double now, const PlayerStatePkt& localState) {
     if (mode_ == Mode::Offline) return;
     if (epoch_ < 0) epoch_ = now;
+    lastNow_ = now;
+    if (mode_ == Mode::Hosting && matchStart_ < 0) matchStart_ = now;
 
     // Check async UPnP/external IP discovery
     if (mode_ == Mode::Hosting && netFuture_.valid()
@@ -403,8 +530,15 @@ void Session::poll(double now, const PlayerStatePkt& localState) {
         else sendTo(hostAddr_, writePing(PacketType::Ping, ping));
     }
 
+    // Periodic match state sync (live pings and shared clock)
+    if (mode_ == Mode::Hosting && !peers_.empty() && now - lastMatchSent_ >= kMatchStateInterval) {
+        lastMatchSent_ = now;
+        broadcast(writeMatchState(buildMatchState(now)));
+    }
+
     // Timeout checks
     if (mode_ == Mode::Hosting) {
+        bool removed = false;
         for (auto it = peers_.begin(); it != peers_.end();) {
             if (now - it->second.info.lastHeard > kPeerTimeout) {
                 const uint8_t gone = it->first;
@@ -412,10 +546,12 @@ void Session::poll(double now, const PlayerStatePkt& localState) {
                 it = peers_.erase(it);
                 tell(writeLeave({gone, "timed out"}));
                 pushNotice(name + " timed out");
+                removed = true;
             } else {
                 ++it;
             }
         }
+        if (removed) tell(writeMatchState(buildMatchState(now)));
     } else if (mode_ == Mode::Joined && lastHostHeard_ > 0 && now - lastHostHeard_ > kPeerTimeout) {
         pushError("Lost connection to room host");
         leave("host timeout");
@@ -455,6 +591,7 @@ void Session::handleHostPacket(const PeerAddr& from, const uint8_t* data, size_t
             p.link.send(writePlayerInfo({localId_, localName_, localAgent_}));
             for (const auto& [other, peer] : peers_)
                 if (other != id) p.link.send(writePlayerInfo({other, peer.info.name, peer.info.agent}));
+            tell(writeMatchState(buildMatchState(now)));
         }
         peers_[id].info.lastHeard = now;
         sendTo(from, writeJoinAccept({id, currentMap_, localName_}));
@@ -482,6 +619,7 @@ void Session::readAsHost(uint8_t senderId, const uint8_t* data, size_t len, doub
             const std::string name = peer.info.name;
             peers_.erase(senderId);
             tell(writeLeave({senderId, "left"}));
+            tell(writeMatchState(buildMatchState(now)));
             pushNotice(name + " left the room");
             break;
         }
@@ -535,6 +673,14 @@ void Session::readAsHost(uint8_t senderId, const uint8_t* data, size_t len, doub
             s.shooterId = senderId;
             tell(writeShotEvent(s), senderId);
             events_.push_back({RoomEvent::Kind::Shot, peer.info.name, "", s});
+            break;
+        }
+        case PacketType::KillEvent: {
+            KillEventPkt k;
+            if (!readKillEvent(data, len, k)) break;
+            k.victimId = senderId;
+            if (k.killerId != 0 && k.killerId != localId_ && !peers_.count(k.killerId)) k.killerId = 0;
+            recordKill(k, now);
             break;
         }
         case PacketType::ChatMsg: {
@@ -652,6 +798,36 @@ void Session::readAsGuest(const uint8_t* data, size_t len, double now) {
             if (!readShotEvent(data, len, s) || s.shooterId == localId_) break;
             const auto it = peers_.find(s.shooterId);
             events_.push_back({RoomEvent::Kind::Shot, it != peers_.end() ? it->second.info.name : "Player", "", s});
+            break;
+        }
+        case PacketType::KillEvent: {
+            KillEventPkt k;
+            if (!readKillEvent(data, len, k)) break;
+            RoomEvent e{RoomEvent::Kind::Kill, "", "", {}};
+            e.kill = k;
+            events_.push_back(std::move(e));
+            break;
+        }
+        case PacketType::MatchState: {
+            MatchStatePkt m;
+            if (!readMatchState(data, len, m)) break;
+            syncedMatchSeconds_ = double(m.matchSeconds);
+            matchSyncedAt_ = now;
+            roomFlags_ = m.flags;
+            for (const PlayerScore& ps : m.players) {
+                if (ps.playerId == localId_) {
+                    localScore_.kills = ps.kills;
+                    localScore_.deaths = ps.deaths;
+                    localScore_.streak = ps.streak;
+                } else if (const auto it = peers_.find(ps.playerId); it != peers_.end()) {
+                    it->second.info.kills = ps.kills;
+                    it->second.info.deaths = ps.deaths;
+                    it->second.info.streak = ps.streak;
+                    // Keep our measured RTT to the host intact; other guests' pings come from the host.
+                    if (ps.playerId != kHostId) it->second.info.pingMs = ps.pingMs;
+                }
+            }
+            events_.push_back({RoomEvent::Kind::MatchState, "", "", {}});
             break;
         }
         case PacketType::ChatMsg: {

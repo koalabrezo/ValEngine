@@ -24,17 +24,21 @@ struct RemotePlayer {
     PlayerStatePkt state;  // the last one that arrived, or in remotePlayers the one to show now
     double lastHeard = 0;
     int pingMs = 0;
+    uint16_t kills = 0;
+    uint16_t deaths = 0;
+    uint8_t streak = 0;
     bool hasState = false;
 };
 
 struct RoomEvent {
-    enum class Kind { Notice, Error, Chat, MapChange, Shot, Ability, Flying };
+    enum class Kind { Notice, Error, Chat, MapChange, Shot, Ability, Flying, Kill, MatchState };
     Kind kind = Kind::Notice;
     std::string sender;
     std::string text;
     ShotEventPkt shot;
     AbilityPkt ability{};
     FlyingPkt flying{};
+    KillEventPkt kill{};
 };
 
 enum class Access { Local, Router, Loopback };
@@ -57,6 +61,9 @@ public:
     void sendShot(const ShotEventPkt& shot);
     void sendAbility(AbilityPkt ability);
     void sendFlying(FlyingPkt flying);  // many times per second: one that is lost is not repeated
+    void sendKill(KillEventPkt kill);   // victim notifies room of an authoritative elimination
+    void resetScores();                 // host only: clears kills, deaths, streaks and match clock
+    void setWallVision(bool on);        // host only: allow or hide nameplates through walls
 
     // Call once per frame with current wall-clock time (seconds) and local player snapshot.
     void poll(double now, const PlayerStatePkt& localState);
@@ -74,6 +81,9 @@ public:
 
     std::vector<RemotePlayer> remotePlayers(double now);  // where each one is seen at that time
     std::vector<RemotePlayer> remotePlayers() const;  // who is there
+    PlayerScore localScore() const;
+    double matchSeconds() const;
+    bool wallVision() const { return (roomFlags_ & kRoomWallVision) != 0; }
     int pingMs() const;  // to the host, or the worst of the guests
     size_t playerCount() const { return active() ? peers_.size() + 1 : 0; }
     std::vector<RoomEvent> takeEvents();
@@ -113,6 +123,8 @@ private:
     uint8_t allocateId() const;
     void handleHostPacket(const PeerAddr& from, const uint8_t* data, size_t len, double now);
     void handleClientPacket(const PeerAddr& from, const uint8_t* data, size_t len, double now);
+    MatchStatePkt buildMatchState(double now) const;
+    void recordKill(KillEventPkt kill, double now);
     void pushNotice(const std::string& text);
     void pushError(const std::string& text);
 
@@ -123,6 +135,13 @@ private:
     uint16_t port_ = kDefaultPort;
     uint32_t seq_ = 0;
     double epoch_ = -1;  // what the stamps count from
+    double lastNow_ = -1;
+    double matchStart_ = -1;        // host clock when the match started or reset
+    double syncedMatchSeconds_ = 0; // guest: last received matchSeconds
+    double matchSyncedAt_ = -1;     // guest: local clock when syncedMatchSeconds_ arrived
+    double lastMatchSent_ = 0;
+    uint8_t roomFlags_ = 0;
+    PlayerScore localScore_{};
     std::string localName_ = "Player";
     std::string localAgent_ = "Wushu";
     std::string currentMap_ = "Ascent";

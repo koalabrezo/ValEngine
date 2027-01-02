@@ -53,6 +53,16 @@ public:
         float width;
         std::vector<std::string> values;
         std::string weapon;
+        bool isWeapon = false;
+    };
+
+    struct BoardRow {
+        std::string face, name;
+        bool alive = true;
+        bool me = false;
+        std::vector<std::vector<std::string>> cells;  // parallel to Board::columns
+        std::string weapon;
+        bool hasArmor = true;
     };
 
     struct Board {
@@ -60,6 +70,7 @@ public:
         std::string face, name, place;
         bool alive = true;
         std::vector<Column> columns;
+        std::vector<BoardRow> rows;  // non-empty: multi-player room scoreboard
     };
 
     // The end of a round.
@@ -108,6 +119,7 @@ public:
     // The panel of the announcements of the game: what is behind it out of focus, a line above and another below, with their ends.
     void drawFrame(ImVec2 at, ImVec2 size, const HudColor& tint, float alpha = 1);
     void drawStats(const std::vector<std::pair<std::string, std::string>>& stats);
+    void drawPing(const std::string& label, const std::string& value);
     void drawDamage(const Vec3& eye, float yaw);
     static constexpr float kWeak = 35;  // life under which it is about to end
     void drawWeak(bool weak);  // once per frame

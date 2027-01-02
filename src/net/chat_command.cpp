@@ -46,6 +46,8 @@ ChatCommand parseChatCommand(const std::string& raw) {
     if (cmd == "code" || cmd == "room") return {ChatCmdKind::Code, rest};
     if (cmd == "name" || cmd == "nick") return {ChatCmdKind::Name, rest};
     if (cmd == "players" || cmd == "who" || cmd == "list") return {ChatCmdKind::Players, rest};
+    if (cmd == "reset" || cmd == "restart") return {ChatCmdKind::Reset, rest};
+    if (cmd == "walls" || cmd == "wallvision" || cmd == "xray") return {ChatCmdKind::WallVision, lower(rest)};
     if (cmd == "help" || cmd == "?") return {ChatCmdKind::Help, rest};
     return {ChatCmdKind::Unknown, cmd};
 }

@@ -43,8 +43,8 @@ void App::drawHud() {
         hudChat();
         if (valid[ActScoreboard]) hudBoard();
     }
-    if (botsActive() && settings.botsHitboxes > 0) hudHitboxes();
-    if (settings.showHud > 0 && settings.showInfo > 0) hudInfo();
+    if (botsActive() && settings.botsHitboxes > 0 && !program.net.active()) hudHitboxes();
+    if (settings.showHud > 0 && (settings.showInfo > 0 || program.net.active())) hudInfo();
 }
 
 // How narrow what is drawn on the screen has to be, to have the shape of the world when the window stretches it.
@@ -177,6 +177,15 @@ void App::hudTop() {
         top.mine.score = s.combo;
         top.theirs.score = s.misses;
         top.clock = std::ceil(s.left);
+    } else if (program.net.active()) {
+        top.mine.score = program.net.localScore().kills;
+        int bestRival = 0;
+        for (const auto& rp : program.net.remotePlayers()) bestRival = std::max<int>(bestRival, rp.kills);
+        top.theirs.score = bestRival;
+        top.clock = program.net.matchSeconds();
+        if (botsActive())
+            for (const Bot& b : bots.list)
+                if (const AgentBody* a = b.alive ? botRenderer.agents.at(b.agent) : nullptr) top.theirs.alive.push_back(a->file);
     } else {
         top.mine.score = drill ? drill->number() : scoreboard.kills;
         if (drill && drill->wait() > 0) top.clock = std::ceil(drill->wait());
@@ -216,6 +225,51 @@ void App::hudBoard() {
         board.columns = {{tr("KILLS"), 0, {text(s.kills)}}, {tr("DEATHS"), 0, {text(deaths)}}, {tr("ACCURACY"), 0, {percent(s.hits, s.shots)}},
             {tr("HS %"), 0, {percent(s.head, s.hits)}}};
         for (const auto& [name, value] : drill->columns()) board.columns.push_back({name, 0, {value}});
+    } else if (program.net.active()) {
+        struct Entry {
+            uint8_t id = 0;
+            uint16_t kills = 0, deaths = 0;
+            uint8_t streak = 0;
+            int ping = 0;
+            bool isHost = false, me = false, alive = true;
+            std::string name, face, weapon;
+        };
+        std::vector<Entry> list;
+        const auto mine = program.net.localScore();
+        const std::string myWeapon = abilityInHand() && abilities->ammo > 0 ? "Jett:X"
+            : hand == 2 ? kKnife
+            : !loadout[size_t(hand)].empty() ? loadout[size_t(hand)]
+            : !loadout[0].empty() ? loadout[0] : loadout[1];
+        list.push_back({program.net.localId(), mine.kills, mine.deaths, mine.streak, int(mine.pingMs),
+            program.net.mode() == net::Mode::Hosting, true, alive, program.net.localName(), agentInUse, myWeapon});
+        for (const auto& rp : program.net.remotePlayers()) {
+            const net::PlayerStatePkt& st = rp.state;
+            const bool up = !rp.hasState || (st.flags & net::kFlagAlive) != 0;
+            const std::string w = st.knives > 0 ? "Jett:X"
+                : (st.flags & net::kFlagKnife) ? kKnife
+                : gunName(BotGun(std::min<int>(st.gun, kBotGuns - 1)));
+            list.push_back({rp.id, rp.kills, rp.deaths, rp.streak, rp.id == 1 ? 0 : rp.pingMs,
+                rp.id == 1, false, up, rp.name, rp.agent, w});
+        }
+        std::sort(list.begin(), list.end(), [](const Entry& a, const Entry& b) {
+            if (a.kills != b.kills) return a.kills > b.kills;
+            if (a.deaths != b.deaths) return a.deaths < b.deaths;
+            return a.id < b.id;
+        });
+        board.columns = {
+            {tr("KILLS"), 90, {}},
+            {tr("DEATHS"), 90, {}},
+            {"STREAK", 90, {}},
+            {tr("LOADOUT"), 180, {}, "", true},
+            {tr("PING"), 84, {}},
+        };
+        for (const Entry& e : list) {
+            const std::string pingText = e.isHost ? "HOST" : e.ping > 0 ? std::to_string(e.ping) + " ms" : "-";
+            board.rows.push_back({e.face, e.name, e.alive, e.me,
+                {{text(e.kills)}, {text(e.deaths)}, {text(e.streak)}, {}, {pingText}},
+                e.weapon, true});
+        }
+        board.place += "  DEATHMATCH (" + std::to_string(list.size()) + ")";
     } else {
         // nobody plays from afar: the ping never changes
         board.columns = {{tr("ULTIMATE"), 144, {abilities ? text(abilities->ultimate.now) + " / " + text(abilities->ultimate.most) : "0 / 7"}}, {"KDA", 144, {text(s.kills), text(deaths), "0"}},
@@ -235,9 +289,18 @@ void App::hudInfo() {
         std::snprintf(b, sizeof b, "%.1fms", v);
         return std::string(b);
     };
-    std::vector<std::pair<std::string, std::string>> stats{{tr("Client FPS"), whole(averageFps)}, {tr("1% Low"), whole(worstFps)},
-        {tr("CPU (Game) Time"), ms(cost.game)}, {tr("CPU (Render) Time"), ms(cost.render)}, {tr("GPU Render Time"), ms(cost.gpu)},
-        {tr("Used Physical Memory"), whole(memoryMb) + "MB"}, {tr("Speed"), whole(horizontalSpeed(player))}};
-    if (updateReady()) stats.push_back({tr("New version"), "Esc"});
-    gameHud.drawStats(stats);
+    if (settings.showInfo > 0) {
+        std::vector<std::pair<std::string, std::string>> stats{{tr("Client FPS"), whole(averageFps)}, {tr("1% Low"), whole(worstFps)},
+            {tr("CPU (Game) Time"), ms(cost.game)}, {tr("CPU (Render) Time"), ms(cost.render)}, {tr("GPU Render Time"), ms(cost.gpu)},
+            {tr("Used Physical Memory"), whole(memoryMb) + "MB"}, {tr("Speed"), whole(horizontalSpeed(player))}};
+        if (updateReady()) stats.push_back({tr("New version"), "Esc"});
+        gameHud.drawStats(stats);
+    }
+    if (program.net.active()) {
+        const int p = program.net.pingMs();
+        const std::string label = program.net.mode() == net::Mode::Hosting
+            ? (p > 0 ? "Host (" + std::to_string(p) + "ms)" : "Host")
+            : (p > 0 ? std::to_string(p) + "ms" : "...");
+        gameHud.drawPing(tr("Ping"), label);
+    }
 }

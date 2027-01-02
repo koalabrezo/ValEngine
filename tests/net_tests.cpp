@@ -66,6 +66,18 @@ static void testChatCommands() {
         assert(c.kind == net::ChatCmdKind::None && c.arg == "hello everyone");
     }
     {
+        const auto c = net::parseChatCommand("/reset");
+        assert(c.kind == net::ChatCmdKind::Reset);
+    }
+    {
+        const auto c = net::parseChatCommand("/walls ON");
+        assert(c.kind == net::ChatCmdKind::WallVision && c.arg == "on");
+    }
+    {
+        const auto c = net::parseChatCommand("/walls");
+        assert(c.kind == net::ChatCmdKind::WallVision && c.arg.empty());
+    }
+    {
         const auto c = net::parseChatCommand("/foobar");
         assert(c.kind == net::ChatCmdKind::Unknown && c.arg == "foobar");
     }
@@ -121,6 +133,28 @@ static void testProtocol() {
         net::MapChangePkt out;
         assert(net::readMapChange(bytes.data(), bytes.size(), out));
         assert(out.map == "Bonsai");
+    }
+    {
+        const net::KillEventPkt in{1, 2, net::kAbilityHit, net::kKillHead | net::kKillWall, 4};
+        const auto bytes = net::writeKillEvent(in);
+        net::KillEventPkt out;
+        assert(net::readKillEvent(bytes.data(), bytes.size(), out));
+        assert(out.killerId == 1 && out.victimId == 2 && out.gun == net::kAbilityHit);
+        assert(out.flags == (net::kKillHead | net::kKillWall) && out.killerStreak == 4);
+    }
+    {
+        const net::MatchStatePkt in{125, net::kRoomWallVision, {{1, 7, 2, 0, 3}, {2, 4, 5, 28, 1}}};
+        const auto bytes = net::writeMatchState(in);
+        net::MatchStatePkt out;
+        assert(net::readMatchState(bytes.data(), bytes.size(), out));
+        assert(out.matchSeconds == 125 && out.flags == net::kRoomWallVision && out.players.size() == 2);
+        assert(out.players[0].playerId == 1 && out.players[0].kills == 7 && out.players[0].deaths == 2 && out.players[0].streak == 3);
+        assert(out.players[1].playerId == 2 && out.players[1].kills == 4 && out.players[1].pingMs == 28);
+        // Oversized count must be rejected safely
+        auto bad = bytes;
+        bad[9] = net::kMaxPlayers + 1;
+        net::MatchStatePkt junk;
+        assert(!net::readMatchState(bad.data(), bad.size(), junk));
     }
     // Truncated packet must fail safely
     const uint8_t garbage[3]{0x45, 0x56, 1};

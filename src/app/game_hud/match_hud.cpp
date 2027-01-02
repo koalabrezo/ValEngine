@@ -82,15 +82,86 @@ void GameHud::drawTop(const Top& top) {
     art.centered(HudArt::Regular, 28, {center, 49}, clock, kWhite, kNone, kClockSpacing);
 }
 
-// scoreboardHeader, scoreboardPlayerCardAllyExtended3 and the line that closes the panel, with the player alone in it
+// scoreboardHeader, scoreboardPlayerCardAllyExtended3 and the line that closes the panel
 void GameHud::drawBoard(const Board& board) {
-    constexpr float kWidth = 776, kHead = 30, kCard = 34, kFoot = 20, kPortrait = 71, kColumns = 242;
-    const float left = art.width() / 2 - kWidth / 2, top = 534 - (kHead + kCard + kFoot) / 2, row = top + kHead, foot = row + kCard;
-    const auto line = [&](float y) {
+    constexpr float kWidth = 776, kHead = 30, kCard = 34, kGap = 2, kFoot = 20, kPortrait = 71, kColumns = 242;
+    constexpr HudColor kEnemyRow{.78f, .16f, .19f, .46f};
+    const auto line = [&](float left, float y) {
         art.rect({left, y}, {kWidth, 1}, kWhite.faded(.5f));
         art.rect({left, y}, {4, 1}, kWhite);
         art.rect({left + kWidth - 4, y}, {4, 1}, kWhite);
     };
+
+    if (!board.rows.empty()) {
+        const size_t n = board.rows.size();
+        const float bodyH = float(n) * kCard + float(n - 1) * kGap;
+        const float left = art.width() / 2 - kWidth / 2;
+        const float top = std::max(120.f, 534.f - (kHead + bodyH + kFoot) / 2);
+        const float firstRow = top + kHead, foot = firstRow + bodyH;
+        art.rect({left, top}, {kWidth, kHead}, kBoard);
+        art.rect({left, foot}, {kWidth, kFoot}, kBoard);
+        line(left, firstRow - 1);
+        line(left, foot);
+
+        const ImVec2 title = art.measure(HudArt::Medium, 9, tr("NAME"), kTitleSpacing);
+        art.centered(HudArt::Medium, 9, {left + 77 + title.x / 2, top + kHead / 2}, tr("NAME"), kWhite, kNone, kTitleSpacing);
+        float hx = left + kColumns;
+        for (const Column& c : board.columns) {
+            art.centered(HudArt::Medium, 9, {hx + c.width / 2, top + kHead / 2}, c.title, kWhite, kNone, kTitleSpacing);
+            hx += c.width;
+        }
+
+        for (size_t i = 0; i < n; i++) {
+            const BoardRow& r = board.rows[i];
+            const float row = firstRow + float(i) * (kCard + kGap), middle = row + kCard / 2;
+            const float shown = r.alive ? 1.f : .45f;
+            const HudColor base = r.me ? kAllyRow : kEnemyRow;
+            const HudColor fg = (r.me ? kMe : kText).faded(shown);
+            const HudColor iconTint = kText.faded(shown);
+            art.rect({left, row}, {kWidth, kCard}, kRow);
+            const auto band = [&](float x, float width, float alpha) {
+                art.rect({x, row}, {width, kCard}, base.faded(r.alive ? alpha : alpha * .35f));
+            };
+            band(left, kPortrait, .69f);
+            band(left + kPortrait, kColumns - kPortrait, .557f);
+            art.image(art.find("face:" + r.face), {left + 1, row}, {kCard, kCard - 1}, kWhite.faded(shown));
+            std::string label = r.name;
+            while (label.size() > 1 && art.measure(HudArt::Medium, 12, label).x > kColumns - 82) label.pop_back();
+            const ImVec2 nm = art.measure(HudArt::Medium, 12, label);
+            art.centered(HudArt::Medium, 12, {left + 75 + nm.x / 2, middle}, label, fg);
+
+            float x = left + kColumns;
+            bool dark = false;
+            for (size_t ci = 0; ci < board.columns.size(); ci++) {
+                const Column& c = board.columns[ci];
+                band(x, c.width, std::exchange(dark, !dark) ? .3f : .5f);
+                if (c.isWeapon) {
+                    const HudImage* gun = art.find("gun:" + r.weapon);
+                    if (!gun) gun = art.find("kill:" + r.weapon);
+                    if (gun) {
+                        const float s = std::min({1.f, 108.8f / gun->w, 28.f / gun->h});
+                        const ImVec2 size{gun->w * s, gun->h * s};
+                        art.image(gun, {x + (c.width - 30 - size.x) / 2, middle - size.y / 2}, size, iconTint);
+                        if (r.hasArmor) art.image("armor", {x + c.width - 25, middle - 10}, {20, 20}, iconTint);
+                    }
+                } else if (ci < r.cells.size()) {
+                    const auto& vals = r.cells[ci];
+                    const float each = c.width / float(std::max<size_t>(vals.size(), 1));
+                    for (size_t k = 0; k < vals.size(); k++)
+                        art.centered(HudArt::Medium, 11, {x + each * (float(k) + .5f), middle}, vals[k], fg);
+                }
+                x += c.width;
+            }
+            if (r.me) {
+                for (const float y : {row, row + kCard - 1}) art.rect({left, y}, {kWidth, 1}, kMe);
+                for (const float side : {left, left + kWidth - 1}) art.rect({side, row}, {1, kCard}, kMe);
+            }
+        }
+        art.centered(HudArt::Regular, 9, {left + kWidth / 2, foot + kFoot / 2}, board.place, kWhite, kNone, kTitleSpacing);
+        return;
+    }
+
+    const float left = art.width() / 2 - kWidth / 2, top = 534 - (kHead + kCard + kFoot) / 2, row = top + kHead, foot = row + kCard;
     art.rect({left, top}, {kWidth, kHead}, kBoard);
     art.rect({left, row}, {kWidth, kCard}, kRow);
     const auto band = [&](float x, float width, float alpha) {
@@ -99,8 +170,8 @@ void GameHud::drawBoard(const Board& board) {
     band(left, kPortrait, .69f);
     band(left + kPortrait, kColumns - kPortrait, .557f);
     art.rect({left, foot}, {kWidth, kFoot}, kBoard);
-    line(row - 1);
-    line(foot);
+    line(left, row - 1);
+    line(left, foot);
 
     const float shown = board.alive ? 1 : .5f, middle = row + kCard / 2;
     const HudColor mine = kMe.faded(shown), text = kText.faded(shown);
@@ -152,4 +223,14 @@ void GameHud::drawStats(const std::vector<std::pair<std::string, std::string>>& 
         art.text(HudArt::Bold, 10, {x + 2 + a.x, 8.5f - b.y / 2}, value, kValue);
         x += width + 10.5f;
     }
+}
+
+void GameHud::drawPing(const std::string& name, const std::string& value) {
+    constexpr HudColor kBack{.06f, .08f, .11f, .55f}, kName{.8125f, .8125f, .8125f}, kValue{.2396f, .8567f, 1};
+    const std::string label = name + ": ";
+    const ImVec2 a = art.measure(HudArt::Regular, 10, label), b = art.measure(HudArt::Bold, 10, value);
+    const float width = a.x + b.x + 10, x = art.width() - 16 - width;
+    art.rect({x, 0}, {width, 17}, kBack);
+    art.text(HudArt::Regular, 10, {x + 5, 8.5f - a.y / 2}, label, kName);
+    art.text(HudArt::Bold, 10, {x + 5 + a.x, 8.5f - b.y / 2}, value, kValue);
 }

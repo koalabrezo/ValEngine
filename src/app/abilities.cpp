@@ -140,8 +140,11 @@ void App::throwKnives(const AbilityShot& s) {
         b.path.until = wall.found ? wall.t * kDaggerRange : kDaggerRange;
         const Hit hit = botsActive() && !(drill && drill->wait() > 0)
             ? bots.shoot(b.from, dir, b.path.until, damage, drawAlpha, &b.path, s.count > 1) : Hit{};
-        if (hit.found && program.net.active()) netPlayerShot({b}, {hit}, net::kAbilityHit);
-        scoreboard.shot(hit, std::exchange(isNew, false));
+        const bool inRoom = program.net.active();
+        if (hit.found && inRoom) netPlayerShot({b}, {hit}, net::kAbilityHit);
+        Hit scored = hit;
+        if (inRoom) scored.killed = false;
+        scoreboard.shot(scored, std::exchange(isNew, false));
         const float reach = hit.found ? hit.dist : b.path.until;
         abilityView.flies(s.first + k + 1, b.from + dir * reach, !hit.found && wall.found);
         const Vec3 to = b.from + dir * reach;
@@ -157,7 +160,7 @@ void App::throwKnives(const AbilityShot& s) {
         }
     }
     if ((head || body) && hasSound) sound.play(botRenderer.sounds[head ? 1 : 0]);
-    if (dead.empty()) return;
+    if (dead.empty() || program.net.active()) return;
     for (size_t i = 0; i < dead.size(); i++) {
         const Hit& hit = dead[i].first;
         Weapon::match.victim = botRenderer.agents.portrait(hit.agent);
