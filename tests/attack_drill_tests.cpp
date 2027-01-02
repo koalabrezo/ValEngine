@@ -226,6 +226,7 @@ int main() {
         DrillPlan one = p;
         one.spots = {p.spots[4]};
         one.few = one.many = 100;
+        one.seconds = 0;
         Match g(one, m, 3);
         g.player.pos = {2600, -300, 1};
         g.run(9);
