@@ -15,3 +15,4 @@
 - Replaced the rushing defense drills with 60 1v5 clutch retakes: three start approaches per bombsite, five enemies holding randomized post-plant angles, planted spike, no infinite respawns.
 - Added 40 dedicated bombsite-corner and entrance-angle attack drills and refocused existing entry-clear drills around site cover and chokes. Total: 203 drills (143 attack, 60 defense) across nine maps.
 - Validated the 203 drill files and codes, candidate floor/clearance checks, and the finite five-enemy defense behavior.
+- Bounded spike-route and post searches so a disconnected or distant candidate position cannot hold up retake startup; Haven B 1v5 verified in the Windows runtime.

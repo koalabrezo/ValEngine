@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <queue>
+#include <chrono>
 
 namespace {
     constexpr float kClimbs = 60, kDrops = 450, kChest = 100;  // cm: what a jump gets up to, and how far down it may let itself fall
@@ -44,7 +45,14 @@ void SpikeRoutes::find(const World& world, const Vec3& spike, const std::vector<
 void SpikeRoutes::walk(const std::vector<Vec3>& wanted) {
     constexpr size_t kMost = 20000, kLooks = 200;
     constexpr float kAround = 400;  // cm past the last place: the bots do not stand exactly on them
-    float until = 1e9f;
+    // Some marked angles may lie on another level that is unreachable from
+    // the planted spike. Keep a usable local route graph instead of blocking
+    // the entire match while searching the whole map for every marked angle.
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    float until = kRing + kAround;
+    for (const Vec3& p : wanted) until = std::max(until, flat(p, spike_) * 1.8f + kAround);
+    until = std::min(until, 6500.f);
     const World& world = *world_;
     const Vec3& spike = spike_;
     points_.assign(1, {spike, -1, 0});
@@ -58,13 +66,13 @@ void SpikeRoutes::walk(const std::vector<Vec3>& wanted) {
     };
     std::priority_queue<Open> open;
     open.push({0, 0, 0, 0});
-    for (size_t n = 1; !open.empty() && points_.size() < kMost; n++) {
+    for (size_t n = 1; !open.empty() && points_.size() < kMost && Clock::now() < deadline; n++) {
         const Open o = open.top();
         open.pop();
         if (o.far > until) return;
         if (n % kLooks == 0 && !left.empty()) {
             std::erase_if(left, [&](const Vec3& p) { return nearest(p) >= 0; });
-            if (left.empty()) until = std::max(o.far, kRing) + kAround;
+            if (left.empty()) until = std::min(until, std::max(o.far, kRing) + kAround);
         }
         const Vec3 p = points_[size_t(o.which)].at;
         for (int dx = -2; dx <= 2; dx++)
@@ -116,6 +124,8 @@ void SpikeRoutes::findPosts() {
     constexpr float kGate = 900, kApart = 300, kNear = 380, kFar = 1300, kLeast = 300, kIdeal = 700, kBetween = 230, kLean = 80;  // cm
     constexpr size_t kMostWays = 8, kRounds = 3;
     posts_.clear();
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::seconds(5);
     const Vec3 eyes{0, 0, kEyes}, chest{0, 0, kChest};
     const auto at = [&](int i) -> const Vec3& { return points_[size_t(i)].at; };
     // The ways to the spike: those that are still apart when they get near it.
@@ -124,7 +134,7 @@ void SpikeRoutes::findPosts() {
     const float ring = std::min(kRing, farthest - 90);
     std::vector<std::vector<int>> ways;
     std::vector<Vec3> gates;
-    for (int i = 0; i < int(points_.size()) && ways.size() < kMostWays; i++) {
+    for (int i = 0; i < int(points_.size()) && ways.size() < kMostWays && Clock::now() < deadline; i++) {
         if (points_[size_t(i)].left < ring || points_[size_t(i)].left > ring + 90) continue;
         std::vector<int> way = chain(i);
         Vec3 gate = at(i);
@@ -143,7 +153,7 @@ void SpikeRoutes::findPosts() {
         std::vector<int> first;  // of each way, the first point of it that comes into sight; -1: none does
     };
     std::vector<Seen> seen;
-    for (int i = 0; i < int(points_.size()); i++) {
+    for (int i = 0; i < int(points_.size()) && Clock::now() < deadline; i++) {
         const Point& p = points_[size_t(i)];
         const int x = int(std::lround((p.at.x - spike_.x) / kStep)), y = int(std::lround((p.at.y - spike_.y) / kStep));
         if (p.left < kNear || p.left > kFar || x % 2 || y % 2 || world_->raycast(p.at + eyes, spike_ + Vec3{0, 0, 60}).found) continue;
