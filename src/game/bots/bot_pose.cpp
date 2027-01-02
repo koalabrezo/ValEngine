@@ -447,3 +447,233 @@ std::vector<Bone> BotPose::ride(const Ride& q, int body) const {
     twist(r, body);
     return r;
 }
+
+namespace {
+    Quat quatFromColumns(const Vec3& ex, const Vec3& ey, const Vec3& ez) {
+        const float m00 = ex.x, m10 = ex.y, m20 = ex.z;
+        const float m01 = ey.x, m11 = ey.y, m21 = ey.z;
+        const float m02 = ez.x, m12 = ez.y, m22 = ez.z;
+        const float tr = m00 + m11 + m22;
+        if (tr > 0.f) {
+            const float s = std::sqrt(tr + 1.f) * 2.f;
+            return normal({(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25f * s});
+        }
+        if (m00 > m11 && m00 > m22) {
+            const float s = std::sqrt(std::max(1e-9f, 1.f + m00 - m11 - m22)) * 2.f;
+            return normal({0.25f * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s});
+        }
+        if (m11 > m22) {
+            const float s = std::sqrt(std::max(1e-9f, 1.f + m11 - m00 - m22)) * 2.f;
+            return normal({(m01 + m10) / s, 0.25f * s, (m12 + m21) / s, (m02 - m20) / s});
+        }
+        const float s = std::sqrt(std::max(1e-9f, 1.f + m22 - m00 - m11)) * 2.f;
+        return normal({(m02 + m20) / s, (m12 + m21) / s, 0.25f * s, (m10 - m01) / s});
+    }
+
+    Quat makeAxisBind(Vec3 ex, const Vec3& eyHint) {
+        const auto unit = [](const Vec3& v) { return v * (1.f / std::max(1e-6f, std::sqrt(dot(v, v)))); };
+        ex = unit(ex);
+        const Vec3 ez = unit(cross(ex, eyHint));
+        const Vec3 ey = unit(cross(ez, ex));
+        return quatFromColumns(ex, ey, ez);
+    }
+
+    struct AnimBoneMap {
+        const char* name;
+        int slot;
+        const char* child;  // for BinaryAbs bind basis direction (null for axial/toe/tips)
+    };
+
+    constexpr AnimBoneMap kAnimBoneMap[] = {
+        {"Splitter", 0, nullptr}, {"Pelvis", 0, nullptr},
+        {"Spine1", 3, nullptr}, {"Spine2", 5, nullptr}, {"Spine3", 6, nullptr}, {"Spine4", 8, nullptr},
+        {"Neck", 9, nullptr}, {"Head", 11, nullptr},
+        {"L_Clavicle", 12, "L_Shoulder"}, {"L_Shoulder", 13, "L_Elbow"}, {"L_Elbow", 14, "L_Hand"}, {"L_Hand", 15, "L_Middle1"},
+        {"L_Thumb1", 16, "L_Thumb2"}, {"L_Thumb2", 17, "L_Thumb3"}, {"L_Thumb3", 18, "L_Thumb3"},
+        {"L_Index1", 20, "L_Index2"}, {"L_Index2", 21, "L_Index3"}, {"L_Index3", 22, "L_Index3"},
+        {"L_Middle1", 24, "L_Middle2"}, {"L_Middle2", 25, "L_Middle3"}, {"L_Middle3", 26, "L_Middle3"},
+        {"L_Ring1", 28, "L_Ring2"}, {"L_Ring2", 29, "L_Ring3"}, {"L_Ring3", 30, "L_Ring3"},
+        {"L_Pinky1", 32, "L_Pinky2"}, {"L_Pinky2", 33, "L_Pinky3"}, {"L_Pinky3", 34, "L_Pinky3"},
+        {"L_Hip", 35, "L_Knee"}, {"L_Knee", 36, "L_Foot"}, {"L_Foot", 37, "L_Toe"}, {"L_Toe", 38, nullptr},
+        {"R_Clavicle", 39, "R_Shoulder"}, {"R_Shoulder", 40, "R_Elbow"}, {"R_Elbow", 41, "R_Hand"}, {"R_Hand", 42, "R_Middle1"},
+        {"R_Thumb1", 43, "R_Thumb2"}, {"R_Thumb2", 44, "R_Thumb3"}, {"R_Thumb3", 45, "R_Thumb3"},
+        {"R_Index1", 47, "R_Index2"}, {"R_Index2", 48, "R_Index3"}, {"R_Index3", 49, "R_Index3"},
+        {"R_Middle1", 51, "R_Middle2"}, {"R_Middle2", 52, "R_Middle3"}, {"R_Middle3", 53, "R_Middle3"},
+        {"R_Ring1", 55, "R_Ring2"}, {"R_Ring2", 56, "R_Ring3"}, {"R_Ring3", 57, "R_Ring3"},
+        {"R_Pinky1", 59, "R_Pinky2"}, {"R_Pinky2", 60, "R_Pinky3"}, {"R_Pinky3", 61, "R_Pinky3"},
+        {"R_Hip", 62, "R_Knee"}, {"R_Knee", 63, "R_Foot"}, {"R_Foot", 64, "R_Toe"}, {"R_Toe", 65, nullptr},
+    };
+
+    bool isSideFinger(const std::string& nm, const char* prefix) {
+        if (nm.rfind(prefix, 0) != 0) return false;
+        return nm.find("Index") != std::string::npos || nm.find("Middle") != std::string::npos
+            || nm.find("Ring") != std::string::npos || nm.find("Pinky") != std::string::npos;
+    }
+
+    float percentileOf(std::vector<float>& vals, float p) {
+        if (vals.empty()) return 0.f;
+        std::sort(vals.begin(), vals.end());
+        const size_t idx = size_t(std::clamp(p, 0.f, 1.f) * float(vals.size() - 1));
+        return vals[idx];
+    }
+}
+
+std::vector<Bone> BotPose::animate(const AnimClip& clip, float time, bool loop, int body) const {
+    const size_t n = s_->names.size();
+    const int bIdx = std::clamp(body, 0, 1);
+    const Pose& local = s_->base[size_t(bIdx)];
+    if (clip.frames <= 0 || n == 0) return local;
+
+    const auto findBone = [&](const std::string& name) {
+        const auto it = std::find(s_->names.begin(), s_->names.end(), name);
+        return it == s_->names.end() ? -1 : int(it - s_->names.begin());
+    };
+
+    // Global bind pose of this skeleton body
+    Pose gBind(n);
+    for (size_t i = 0; i < n; i++) gBind[i] = s_->parents[i] < 0 ? local[i] : inside(local[i], gBind[size_t(s_->parents[i])]);
+
+    // Map each skeleton bone to an animation slot (-1 if unmapped) and precompute BinaryAbs bind basis
+    std::vector<int> slotIdx(n, -1);
+    std::vector<Quat> bindAbs(n);
+    for (const AnimBoneMap& m : kAnimBoneMap) {
+        const int bi = findBone(m.name);
+        if (bi < 0) continue;
+        slotIdx[size_t(bi)] = m.slot;
+        if (clip.mode != AnimClip::Mode::BinaryAbs) continue;
+        const std::string nm = m.name;
+        const auto pitchedUp = [](float deg) {
+            const float rad = deg * (kPi / 180.f);
+            return makeAxisBind({0.f, std::sin(rad), std::cos(rad)}, {0.f, std::cos(rad), -std::sin(rad)});
+        };
+        if (nm == "Splitter" || nm == "Pelvis") bindAbs[size_t(bi)] = makeAxisBind({0, 0, -1}, {0, 1, 0});
+        else if (nm == "Spine1") bindAbs[size_t(bi)] = pitchedUp(-5.f);
+        else if (nm == "Spine2") bindAbs[size_t(bi)] = pitchedUp(-12.f);
+        else if (nm == "Spine3") bindAbs[size_t(bi)] = pitchedUp(1.f);
+        else if (nm == "Spine4") bindAbs[size_t(bi)] = pitchedUp(36.f);
+        else if (nm == "Neck")   bindAbs[size_t(bi)] = pitchedUp(35.f);
+        else if (nm == "Head")   bindAbs[size_t(bi)] = pitchedUp(8.f);
+        else if (nm == "L_Toe" || nm == "R_Toe") bindAbs[size_t(bi)] = makeAxisBind({0, 1, 0}, {0, 0, 1});
+        else {
+            std::string srcNm = nm;
+            if (!srcNm.empty() && srcNm.back() == '3') srcNm.back() = '2';
+            const int srcBi = findBone(srcNm);
+            const int chBi = m.child ? findBone(m.child) : -1;
+            const Vec3 dirVal = (srcBi >= 0 && chBi >= 0) ? (gBind[size_t(chBi)].t - gBind[size_t(srcBi)].t) : Vec3{1, 0, 0};
+            const Vec3 exAxis{dirVal.y, dirVal.x, dirVal.z};  // swap X/Y from engine space (+X fwd, +Y right, +Z up)
+            Vec3 eyHint{0, 1, 0};
+            if (isSideFinger(nm, "L_")) eyHint = {-1, 0, 0};
+            else if (isSideFinger(nm, "R_")) eyHint = {1, 0, 0};
+            else if (nm == "L_Foot" || nm == "R_Foot") eyHint = {0, 0, 1};
+            bindAbs[size_t(bi)] = makeAxisBind(exAxis, eyHint);
+        }
+    }
+
+    const int splitter = findBone("Splitter");
+    const int lFoot = findBone("L_Foot");
+    const int rFoot = findBone("R_Foot");
+    constexpr float kScale = 1.18f;
+
+    const auto evalGlobal = [&](const Vec3& rootPos, const std::array<Quat, 66>& qs, const Vec3& offset, Pose& g) {
+        g.resize(n);
+        for (size_t i = 0; i < n; i++) {
+            const int p = s_->parents[i];
+            const int si = slotIdx[i];
+            if (si >= 0) {
+                const Quat q = qs[size_t(si)];
+                Quat qDeltaVal;
+                if (clip.mode == AnimClip::Mode::ValDelta) {
+                    qDeltaVal = q;
+                } else if (clip.mode == AnimClip::Mode::BinaryDelta) {
+                    qDeltaVal = normal({q.y, q.x, -q.z, q.w});
+                } else {
+                    const Quat qAbs = normal(q * inverse(bindAbs[i]));
+                    qDeltaVal = normal({-qAbs.y, -qAbs.x, -qAbs.z, qAbs.w});
+                }
+                g[i].r = normal(qDeltaVal * gBind[i].r);
+            } else {
+                g[i].r = p < 0 ? local[i].r : normal(g[size_t(p)].r * local[i].r);
+            }
+            if (p < 0) {
+                g[i].t = local[i].t;
+                g[i].s = local[i].s;
+            } else {
+                const Bone& o = g[size_t(p)];
+                g[i].s = {local[i].s.x * o.s.x, local[i].s.y * o.s.y, local[i].s.z * o.s.z};
+                if (int(i) == splitter) {
+                    g[i].t = gBind[i].t + rootPos * kScale + offset;
+                } else {
+                    const Vec3 st{local[i].t.x * o.s.x, local[i].t.y * o.s.y, local[i].t.z * o.s.z};
+                    g[i].t = o.t + turned(o.r, st);
+                }
+            }
+        }
+    };
+
+    // Lazy per-body ground & horizontal center calibration across up to 64 evenly-spaced frames
+    if (!clip.calibrated[bIdx] && lFoot >= 0 && rFoot >= 0) {
+        const int step = std::max(1, clip.frames / 64);
+        std::vector<float> minZs, midXs, midYs;
+        Pose tmp;
+        for (int fi = 0; fi < clip.frames; fi += step) {
+            evalGlobal(clip.rootPos[size_t(fi)], clip.quats[size_t(fi)], {}, tmp);
+            const Vec3 lf = tmp[size_t(lFoot)].t, rf = tmp[size_t(rFoot)].t;
+            minZs.push_back(std::min(lf.z, rf.z));
+            midXs.push_back(0.5f * (lf.x + rf.x));
+            midYs.push_back(0.5f * (lf.y + rf.y));
+        }
+        clip.floorShift[bIdx] = gBind[size_t(lFoot)].t.z - percentileOf(minZs, 0.05f);
+        clip.centerOffset[bIdx] = {percentileOf(midXs, 0.5f), percentileOf(midYs, 0.5f), 0.f};
+        clip.calibrated[bIdx] = true;
+    }
+
+    // Compute frame index & SLERP fraction respecting introFrame and loop
+    const int last = std::max(0, clip.frames - 1);
+    const float fps = std::max(1.f, clip.fps);
+    const float introT = float(clip.introFrame) / fps;
+    float f = 0.f;
+    if (last == 0) f = 0.f;
+    else if (time < introT) f = std::clamp(time * fps, 0.f, float(last));
+    else if (loop) {
+        const float loopLen = float(std::max(1, last - clip.introFrame));
+        f = float(clip.introFrame) + std::fmod(std::max(0.f, time - introT) * fps, loopLen);
+    } else f = std::clamp(time * fps, 0.f, float(last));
+
+    const int i0 = std::clamp(int(std::floor(f)), 0, last);
+    const int i1 = std::min(last, i0 + 1);
+    const float frac = f - float(i0);
+
+    const Vec3 rootPos = clip.rootPos[size_t(i0)] + (clip.rootPos[size_t(i1)] - clip.rootPos[size_t(i0)]) * frac;
+    std::array<Quat, 66> qs;
+    for (size_t b = 0; b < 66; b++) qs[b] = mix(clip.quats[size_t(i0)][b], clip.quats[size_t(i1)][b], frac);
+
+    const Vec3 offset{-clip.centerOffset[bIdx].x, -clip.centerOffset[bIdx].y, clip.floorShift[bIdx]};
+    Pose g;
+    evalGlobal(rootPos, qs, offset, g);
+
+    // Convert global transforms back to parent-local poses
+    Pose r(n);
+    for (size_t i = 0; i < n; i++) {
+        const int p = s_->parents[i];
+        r[i] = g[i];
+        if (p < 0) continue;
+        const Bone& o = g[size_t(p)];
+        const Vec3 d = turned(inverse(o.r), g[i].t - o.t);
+        r[i].r = normal(inverse(o.r) * g[i].r);
+        r[i].t = {d.x / o.s.x, d.y / o.s.y, d.z / o.s.z};
+        r[i].s = local[i].s;
+    }
+
+    // Apply twist helpers cleanly (matching each forearm/shoulder/hip to its OWN side)
+    for (const Twist& k : twists_) {
+        int src = k.of;
+        if (s_->names[size_t(k.bone)] == "R_Elbow_Twst2") {
+            const int rh = findBone("R_Hand");
+            if (rh >= 0) src = rh;
+        }
+        const Quat d = inverse(local[size_t(src)].r) * r[size_t(src)].r;
+        const float half = std::remainder(2.f * std::atan2(d.x, d.w), 2.f * kPi) / 2.f * k.share;
+        r[size_t(k.bone)].r = normal(local[size_t(k.bone)].r * Quat{std::sin(half), 0.f, 0.f, std::cos(half)});
+    }
+    return r;
+}

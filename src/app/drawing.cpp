@@ -14,6 +14,7 @@ static BotPose::Ride rideOf(const ModPose& p) {
 
 void App::standBody(float since) {
     const AgentBody* mine = botRenderer.agents.at(AgentPool::kPlayer);
+    if (const auto& ap = mods.bridge.animPosed; ap && mine) bots.animHeld = *ap;
     if (const auto& posed = mods.bridge.posed; posed && mine) bots.held.emplace(Bots::Held{posed->place, rideOf(posed->pose)});
     Player body = player;
     body.pos = shown.pos;
@@ -42,6 +43,7 @@ void App::renderWorld(bool advance) {
     ID3D11ShaderResourceView* reflection = level.hasMap ? scene.reflection() : weapon.reflection();
     // the body of the player, when it is seen from outside
     bots.held.reset();
+    bots.animHeld.reset();
     bots.bare = points.spread;
     bots.unseen = !outside() || mods.rules[RuleNoBody] > 0;
     if (outside() || points.spread) standBody(advance ? dt : 0.f);

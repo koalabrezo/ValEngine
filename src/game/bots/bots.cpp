@@ -914,6 +914,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
 
 std::vector<Matrix> Bots::bones(const Bot& b, float k) const {
     const bool mine = standing && &b == &*standing;
+    if (animHeld && mine && animHeld->clip) return pose_.place(pose_.animate(*animHeld->clip, animHeld->time, animHeld->loop, b.body), animHeld->place);
     if (held && mine) return pose_.place(pose_.ride(held->how, b.body), held->place);
     if (bare && mine) {
         Bot as = b;  // not the one standing: it goes the common way below

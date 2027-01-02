@@ -100,6 +100,7 @@ public:
     virtual void drive(const Vec3& pos, const Vec3& vel, bool onGround) = 0;  // where it is after this step, with the rule own_movement
     virtual float between() = 0;  // the part of a step that has passed since the last one, for who draws
     virtual void pose(const Matrix& place, const ModPose& p) = 0;  // in this image
+    virtual bool animate(const ModFile& who, const std::string& name, const std::filesystem::path& file, const Matrix& place, float time, bool loop) = 0;  // skeletal animation clip (.viana, .json, .txt)
 
     virtual std::string mesh(const ModFile& who, const std::string& name, const std::filesystem::path& file, const Matrix& place, const ModLook& look) = 0;  // why not, or empty
     virtual void shadow(const Matrix& place, float dark) = 0;

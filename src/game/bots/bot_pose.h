@@ -3,6 +3,7 @@
 // leaves the hands a little off the weapon, more so in the body with narrower shoulders, so in the end both arms reach for it again.
 #pragma once
 #include "engine/render/skeleton.h"
+#include "game/mods/mod_anim.h"
 #include <array>
 #include <map>
 #include <string>
@@ -66,6 +67,7 @@ public:
         float nod = 0;               // the head, up
     };
     std::vector<Bone> ride(const Ride& q, int body) const;  // inside their parents
+    std::vector<Bone> animate(const AnimClip& clip, float time, bool loop, int body) const;  // full 66-bone clip, inside their parents
     std::vector<Matrix> place(const std::vector<Bone>& pose, const Matrix& world) const;
 private:
     using Pose = std::vector<Bone>;

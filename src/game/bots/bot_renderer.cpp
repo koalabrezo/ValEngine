@@ -442,7 +442,7 @@ void BotRenderer::draw(Renderer& v, const Scene* scene, const Bots& bots, float 
             os.fill(place);
             for (bool t : {false, true}) pi_.draw(x, *defuser.model, os, *defuser.mat, *defuser.tex, *defuser.pin, place, t);
         } else if (!which && bots.fallen && holdsOwn()) drawOwn(v, hand);
-        else if (which || bots.fallen || !(bots.held || bots.bare)) drawGun(x, gun, b, hand, pin_);
+        else if (which || bots.fallen || !(bots.held || bots.animHeld || bots.bare)) drawGun(x, gun, b, hand, pin_);
         if (wears) {
             wear(which, b, agent, g).draw(v, pi_.originals, cam);
             pi_.bind(x);

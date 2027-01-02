@@ -821,6 +821,15 @@ struct ModApi {
         p.nod = angle("nod");
         return me(l).host_.pose(place, p), 0;
     }
+    static int animate(lua_State* l) {
+        needDraw(l);
+        const Matrix place = placeAt(l, 1);
+        const std::string name = words(l, 2);
+        const float time = real(l, 3, 0);
+        const bool loop = lua_isnoneornil(l, 4) || lua_toboolean(l, 4) != 0;
+        const bool ok = me(l).host_.animate(me(l).file, name, file(l, name), place, time, loop);
+        return lua_pushboolean(l, ok), 1;
+    }
 
     static int effect(lua_State* l) {
         const std::string kind = words(l, 1);
@@ -1524,7 +1533,7 @@ struct ModApi {
         };
         table("game", {{"time", time}, {"map", map}, {"score", score}, {"say", say}, {"sees", sees}, {"on_screen", onScreen}, {"fps", fps}, {"restart", restart}, {"send", send}, {"date", date}, {"between", between}});
         table("place", {{"at", placeNew}, {"join", placeJoin}, {"inverse", placeInverse}, {"point", placePoint}, {"around", placeAround}});
-        table("player", {{"get", player}, {"set_health", setHealth}, {"hurt", hurt}, {"push", pushes}, {"teleport", teleport}, {"look", look}, {"set_speed", setSpeed}, {"set_gravity", setGravity}, {"aims_at", aimed}, {"drive", drive}, {"pose", pose}});
+        table("player", {{"get", player}, {"set_health", setHealth}, {"hurt", hurt}, {"push", pushes}, {"teleport", teleport}, {"look", look}, {"set_speed", setSpeed}, {"set_gravity", setGravity}, {"aims_at", aimed}, {"drive", drive}, {"pose", pose}, {"animate", animate}});
         table("bots", {{"list", bots}, {"hurt", hurtBot}, {"set_health", healBot}, {"push", pushBot}, {"teleport", teleportBot}, {"stun", stunBot}, {"doubting", doubting}, {"spawn", callBot}, {"remove", dismissBot}, {"give", armBot}, {"order", order}, {"bone", bone}, {"bones", bones}});
         table("rules", {{"set", ruleSet}, {"get", ruleGet}, {"reset", ruleReset}});
         table("weapon", {{"list", weapons}, {"give", give}, {"set_ammo", ammo}, {"stats", stats}, {"set", change}, {"shoot", shoot}});

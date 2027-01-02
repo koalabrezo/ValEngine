@@ -205,6 +205,9 @@ public:
     // That body sitting on something, or holding on to it, with nothing in the hands.
     struct Held { Matrix place; BotPose::Ride how; };
     std::optional<Held> held;
+    // That body playing a skeletal animation clip (.viana, .json, .txt), with all fingers animated.
+    struct AnimHeld { Matrix place; std::shared_ptr<AnimClip> clip; float time = 0; bool loop = true; };
+    std::optional<AnimHeld> animHeld;
     std::optional<float> bare;  // or standing with nothing in the hands; the value: how much it is in the air, from 0 to 1
     bool unseen = false;        // that body is not drawn
     void emptyHands(std::vector<Matrix>& bones, float yaw, float air) const;  // the arms down, and swinging with the steps

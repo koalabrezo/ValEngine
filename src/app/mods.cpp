@@ -351,6 +351,7 @@ App::Aim App::aim() const {
 void App::drawMods() {
     mods.bridge.meshes.clear();
     mods.bridge.posed.reset();
+    mods.bridge.animPosed.reset();
     mods.bridge.pointsOf.clear();
     for (auto& [id, l] : mods.live)
         if (l.runs) l.script->draw();

@@ -80,6 +80,7 @@ void ModBridge::forget(const std::string& mod) {
         } else ++i;
     app.gameHud.art.disownAll(start);
     std::erase_if(models_, [&](const auto& m) { return m.first.starts_with(start); });
+    std::erase_if(anims_, [&](const auto& a) { return a.first.starts_with(start); });
     std::erase_if(loops_, [&](const auto& l) {
         if (l.second->mod != mod) return false;
         app.sound.stop(l.second->sound);
@@ -94,6 +95,7 @@ void ModBridge::forget(const std::string& mod) {
     if (changes_.erase(mod)) renumber();
     meshes.clear();
     posed.reset();
+    animPosed.reset();
     pointsOf.forget();
 }
 
@@ -488,6 +490,17 @@ void ModBridge::drive(const Vec3& pos, const Vec3& vel, bool onGround) {
 float ModBridge::between() { return float(app.stepTime / kStep); }
 
 void ModBridge::pose(const Matrix& place, const ModPose& p) { posed = {place, p}; }
+
+bool ModBridge::animate(const ModFile& who, const std::string& name, const std::filesystem::path& file, const Matrix& place, float time, bool loop) {
+    const std::string key = "mod:" + who.id + ':' + name;
+    auto it = anims_.find(key);
+    if (it == anims_.end()) {
+        it = anims_.emplace(key, readAnim(file)).first;
+    }
+    if (!it->second) return false;
+    animPosed = Bots::AnimHeld{place, it->second, time, loop};
+    return true;
+}
 
 std::string ModBridge::mesh(const ModFile& who, const std::string& name, const std::filesystem::path& file, const Matrix& place, const ModLook& look) {
     const std::string key = "mod:" + who.id + ':' + name;
