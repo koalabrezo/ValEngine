@@ -10,6 +10,7 @@ ValEngine is under the [GNU GPL 3.0](LICENSE). It uses the software below, each 
 | [Dear ImGui](https://github.com/ocornut/imgui) | MIT | input and triangles of the interface |
 | [ww2ogg](https://github.com/hcs64/ww2ogg), only its codebooks | BSD 3-Clause | sounds |
 | [NVorbis](https://github.com/NVorbis/NVorbis) | MIT | sounds |
+| [Open aim](https://github.com/unkwsr/open-aim), only fights made for it, in `extras/training-modes` with its license | MIT | training modes |
 | [.NET](https://github.com/dotnet/runtime), inside the releases | MIT | running the extractor |
 
 CUE4Parse brings these, all in the releases:
