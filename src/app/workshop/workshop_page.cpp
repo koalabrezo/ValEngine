@@ -248,7 +248,7 @@ void WorkshopPage::followed(MenuKit& kit, const Local& local) {
     const bool frees = std::any_of(view_.entries.begin(), view_.entries.end(), [](const Entry& e) { return e.item.kind == Kind::Song && e.state == State::Ready && !e.keep; });
     if (kit.side(tr("FREE SPACE"), MenuKit::Look::Plain, frees)) kit.ask("free space");
     kit.sideText(tr("When there is no more space, the videos you played the longest ago are deleted first. Their songs stay here, and the video comes back with a click. What you made yourself is never touched."));
-    if (kit.confirm("free space", tr("FREE SPACE"), tr("Delete the videos of every song, except the ones you keep? The songs stay in the list, and a click downloads them again."), tr("FREE")))
+    if (kit.confirm("free space", tr("FREE SPACE"), tr("Delete the videos of every song, except the ones you keep? The songs stay in the list, and a click downloads them again."), tr("FREE SPACE")))
         library_->freeSpace();
     std::vector<const Item*> items;
     for (const Entry& e : view_.entries) items.push_back(&e.item);
