@@ -52,6 +52,7 @@ add_library(val_rules STATIC
   src/game/drills/drill_plan.cpp
   src/game/drills/instincts.cpp
   src/game/drills/peek.cpp
+  src/game/drills/prefire_route.cpp
   src/game/drills/spike_routes.cpp
   src/game/drills/walker.cpp
   src/game/maps/map_parts.cpp
@@ -231,6 +232,10 @@ foreach(name language abilities mods chat chat_commands movement recoil bots cro
   add_test(NAME ${name} COMMAND ${name}_tests)
   target_link_options(${name}_tests PRIVATE /STACK:8388608)  # they keep whole matches in main
 endforeach()
+add_executable(prefire_route_tests tests/prefire_route_tests.cpp)
+target_link_libraries(prefire_route_tests PRIVATE val_rules)
+add_test(NAME prefire_route COMMAND prefire_route_tests)
+
 add_executable(peek_tests tests/peek_tests.cpp)
 target_link_libraries(peek_tests PRIVATE val_rules)
 add_test(NAME peek COMMAND peek_tests)
