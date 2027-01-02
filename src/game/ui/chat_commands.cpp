@@ -108,8 +108,10 @@ std::vector<ChatCommand> ChatCommands::list(const std::string& filter) const {
     std::sort(out.begin(), out.end(), [](const ChatCommand& a, const ChatCommand& b) {
         const bool aBuilt = a.ownerId.empty(), bBuilt = b.ownerId.empty();
         if (aBuilt != bBuilt) return aBuilt;
-        if (a.ownerName != b.ownerName) return lower(a.ownerName) < lower(b.ownerName);
-        return a.name < b.name;
+        const std::string la = lower(a.ownerName), lb = lower(b.ownerName);
+        if (la != lb) return la < lb;
+        if (a.name != b.name) return a.name < b.name;
+        return a.ownerId < b.ownerId;
     });
     return out;
 }
