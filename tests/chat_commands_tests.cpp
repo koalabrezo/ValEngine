@@ -1,4 +1,5 @@
 #include "game/ui/chat_commands.h"
+#include "game/ui/language.h"
 #include <cstdio>
 #include <string>
 
@@ -34,6 +35,21 @@ int main() {
         check(utf8 == "hola", "popUtf8Char removes whole multibyte codepoint");
         ChatCommands::popUtf8Char(utf8);
         check(utf8 == "hol", "popUtf8Char removes ASCII char");
+    }
+
+    {
+        ChatCommands help;
+        setLanguage(Language::English);
+        const std::string description = "Clear the chat window";
+        help.registerCommand("clear", "", "ValEngine", description);
+        help.registerCommand("clear", "custom", "Custom", description);
+        setLanguage(Language::Chinese);
+        const auto translated = help.list("/clear");
+        check(translated.size() == 2 && translated[0].about == "清空聊天窗口" && translated[1].about == description,
+            "help follows the current language and keeps mod text verbatim");
+        setLanguage(Language::English);
+        const auto original = help.list();
+        check(original.size() == 2 && original[0].about == description, "switching back restores English without registering again");
     }
 
     ChatCommands cmds;

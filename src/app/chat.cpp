@@ -28,10 +28,10 @@ namespace {
 void App::startChat() {
     chat.keepIn(test.on ? test.folder / L"chat.txt" : dataFolder / L"chat.log");
     chat.say(Channel::System, "ValEngine " + options.version + tr(" on ") + (inEnglish() ? mapName(level.name) : levelTitle()), time);
-    chatCommands.registerCommand("help", "", "ValEngine", tr("List available commands, or /help <name>"));
-    chatCommands.registerCommand("mods", "", "ValEngine", tr("List active mods and their commands"));
-    chatCommands.registerCommand("restart", "", "ValEngine", tr("Restart the current drill or match"));
-    chatCommands.registerCommand("clear", "", "ValEngine", tr("Clear the chat window"));
+    chatCommands.registerCommand("help", "", "ValEngine", trLater("List available commands, or /help <name>"));
+    chatCommands.registerCommand("mods", "", "ValEngine", trLater("List active mods and their commands"));
+    chatCommands.registerCommand("restart", "", "ValEngine", trLater("Restart the current drill or match"));
+    chatCommands.registerCommand("clear", "", "ValEngine", trLater("Clear the chat window"));
 }
 
 void App::chatDrill() {
