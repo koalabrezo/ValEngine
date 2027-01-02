@@ -6,6 +6,12 @@
 `language_tests` 驗證繁體語系別名、官方臺灣名稱、格式參數、英文回退與設定檔往返儲存。
 `hud_text_tests` 使用實際 ImGui 字型路徑，檢查繁體中文字形與語言切換；不開啟遊戲視窗、不需要遊戲資產。
 
+`skin_text_tests` 以合成的 `zh-TW` 名稱驗證：語系快取隔離、缺漏與過期時英文回退、樣式名稱、混合搜尋，
+以及切換語言後不顯示上一語系名稱。基礎資源路徑與配裝識別碼保持不變。
+收藏頁的讀取狀態也透過翻譯目錄顯示；測試確認時間戳、資源路徑與英文行為不變，未知內部紀錄仍不顯示。
+`skin-text <data folder> <first weapon> zh-TW` 使用遊戲內對應語言包的官方名稱；缺少語言包時不產生替代譯名。
+省略語系參數仍使用 `zh-CN`，以維持舊版指令相容性。此處不附任何遊戲資產或語言包。
+
 The computer may be in use, and the game may be open, while someone works on the project. So everything goes through
 `tools/dev.ps1`, which opens no window, makes no sound, leaves the mouse alone and runs with low priority:
 

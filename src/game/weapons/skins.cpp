@@ -162,38 +162,38 @@ int GameReader::checkSession() {
 
 // The log file keeps the extractor's full messages. The screen shows the step and, from the detail, only game names and paths;
 // the notices stay in the file.
-static const std::pair<const char*, const char*> kSteps[] = { {"Opening the game packages", "Opening the game packages"},
-    {"Check the .env file", "Check the key and the mappings in the .env file"},
-    {"Moving water", "Moving water"}, {"Charm animation this skin does not have", "Charm animation this skin does not have"},
-    {"Animation read", "Animation read"}, {"Weapon ready", "Weapon ready"}, {"Weapon bullets", "Weapon bullets"},
-    {"Init bank read", "Init bank read"}, {"Bot ready", "Bot ready"}, {"Glows read", "Glows read"},
-    {"Hitboxes read", "Hitboxes read"}, {"Action layer", "Action layer"}, {"Skin layers", "Skin layers"},
-    {"Permanent effect loop", "Permanent effect loop"}, {"Kill flash", "Kill flash"},
-    {"Collision and spawns", "Collision and spawns"}, {"Distance curve", "Distance curve"}, {"Sight effect", "Sight effect"},
-    {"Effect hidden while aiming", "Effect hidden while aiming"}, {"Effect spawned by script", "Effect spawned by script"},
-    {"Effects read", "Effects read"}, {"Grip", "Grip"}, {"Weapon attachment", "Weapon attachment"},
-    {"Heats up while firing", "Heats up while firing"}, {"Skin states", "Skin states"},
-    {"FAILED to read the lighting", "FAILED to read the lighting"},
-    {"FAILED to read the sublevel", "FAILED to read the sublevel"}, {"Left out", "Left out"}, {"Impacts ready", "Impacts ready"},
-    {"Reading the map lighting", "Reading the map lighting"}, {"Reading the fog", "Reading the fog"},
-    {"Reading the color grading", "Reading the color grading"}, {"Reading the scenery", "Reading the scenery"},
-    {"Reading materials and textures", "Reading materials and textures"}, {"Reading the reflections", "Reading the reflections"},
-    {"Reading the sun", "Reading the sun"}, {"Skin list ready", "Skin list ready"}, {"Map ready", "Map ready"},
-    {"Audio markers", "Audio markers"}, {"Action material", "Action material"}, {"Weapon material", "Weapon material"},
-    {"Random material on equip and kill", "Random material on equip and kill"},
-    {"Material changed by script", "Material changed by script"}, {"Music meter", "Music meter"},
-    {"Animated sight", "Animated sight"}, {"Model read", "Model read"}, {"Change with kills", "Change with kills"},
-    {"Music read", "Music read"}, {"Running number", "Running number"}, {"Weapon numbers read", "Weapon numbers read"},
-    {"Bone matched to the model", "Bone matched to the model"}, {"Packages open", "Packages open"},
-    {"Extra part attached to", "Extra part attached to"}, {"Part read", "Part read"}, {"Spinning part", "Spinning part"},
-    {"Part shown only with ", "Part shown only with "}, {"Part shown only during an action", "Part shown only during an action"},
-    {"Loose part", "Loose part"}, {"Skin character", "Skin character"}, {"Reticle read", "Reticle read"},
-    {"Animation pace", "Animation pace"}, {"Kill sound", "Kill sound"}, {"Effect sound", "Effect sound"},
-    {"Sound read", "Sound read"}, {"Looping sound", "Looping sound"}, {"Contact shadows", "Contact shadows"},
-    {"State sounds", "State sounds"}, {"Sublevel of another mode, not read", "Sublevel of another mode, not read"},
-    {"Surfaces", "Surfaces"}, {"Light textures", "Light textures"},
-    {"Material change during an action", "Material change during an action"},
-    {"Variant stored on the player", "Variant stored on the player"}, {"Skin voice", "Skin voice"}};
+static const std::pair<const char*, const char*> kSteps[] = { {"Opening the game packages", trLater("Opening the game packages")},
+    {"Check the .env file", trLater("Check the key and the mappings in the .env file")},
+    {"Moving water", trLater("Moving water")}, {"Charm animation this skin does not have", trLater("Charm animation this skin does not have")},
+    {"Animation read", trLater("Animation read")}, {"Weapon ready", trLater("Weapon ready")}, {"Weapon bullets", trLater("Weapon bullets")},
+    {"Init bank read", trLater("Init bank read")}, {"Bot ready", trLater("Bot ready")}, {"Glows read", trLater("Glows read")},
+    {"Hitboxes read", trLater("Hitboxes read")}, {"Action layer", trLater("Action layer")}, {"Skin layers", trLater("Skin layers")},
+    {"Permanent effect loop", trLater("Permanent effect loop")}, {"Kill flash", trLater("Kill flash")},
+    {"Collision and spawns", trLater("Collision and spawns")}, {"Distance curve", trLater("Distance curve")}, {"Sight effect", trLater("Sight effect")},
+    {"Effect hidden while aiming", trLater("Effect hidden while aiming")}, {"Effect spawned by script", trLater("Effect spawned by script")},
+    {"Effects read", trLater("Effects read")}, {"Grip", trLater("Grip")}, {"Weapon attachment", trLater("Weapon attachment")},
+    {"Heats up while firing", trLater("Heats up while firing")}, {"Skin states", trLater("Skin states")},
+    {"FAILED to read the lighting", trLater("FAILED to read the lighting")},
+    {"FAILED to read the sublevel", trLater("FAILED to read the sublevel")}, {"Left out", trLater("Left out")}, {"Impacts ready", trLater("Impacts ready")},
+    {"Reading the map lighting", trLater("Reading the map lighting")}, {"Reading the fog", trLater("Reading the fog")},
+    {"Reading the color grading", trLater("Reading the color grading")}, {"Reading the scenery", trLater("Reading the scenery")},
+    {"Reading materials and textures", trLater("Reading materials and textures")}, {"Reading the reflections", trLater("Reading the reflections")},
+    {"Reading the sun", trLater("Reading the sun")}, {"Skin list ready", trLater("Skin list ready")}, {"Map ready", trLater("Map ready")},
+    {"Audio markers", trLater("Audio markers")}, {"Action material", trLater("Action material")}, {"Weapon material", trLater("Weapon material")},
+    {"Random material on equip and kill", trLater("Random material on equip and kill")},
+    {"Material changed by script", trLater("Material changed by script")}, {"Music meter", trLater("Music meter")},
+    {"Animated sight", trLater("Animated sight")}, {"Model read", trLater("Model read")}, {"Change with kills", trLater("Change with kills")},
+    {"Music read", trLater("Music read")}, {"Running number", trLater("Running number")}, {"Weapon numbers read", trLater("Weapon numbers read")},
+    {"Bone matched to the model", trLater("Bone matched to the model")}, {"Packages open", trLater("Packages open")},
+    {"Extra part attached to", trLater("Extra part attached to")}, {"Part read", trLater("Part read")}, {"Spinning part", trLater("Spinning part")},
+    {"Part shown only with ", trLater("Part shown only with ")}, {"Part shown only during an action", trLater("Part shown only during an action")},
+    {"Loose part", trLater("Loose part")}, {"Skin character", trLater("Skin character")}, {"Reticle read", trLater("Reticle read")},
+    {"Animation pace", trLater("Animation pace")}, {"Kill sound", trLater("Kill sound")}, {"Effect sound", trLater("Effect sound")},
+    {"Sound read", trLater("Sound read")}, {"Looping sound", trLater("Looping sound")}, {"Contact shadows", trLater("Contact shadows")},
+    {"State sounds", trLater("State sounds")}, {"Sublevel of another mode, not read", trLater("Sublevel of another mode, not read")},
+    {"Surfaces", trLater("Surfaces")}, {"Light textures", trLater("Light textures")},
+    {"Material change during an action", trLater("Material change during an action")},
+    {"Variant stored on the player", trLater("Variant stored on the player")}, {"Skin voice", trLater("Skin voice")}};
 
 std::string screenLogLine(const std::string& l) {
     const size_t f = l.find("] ");
@@ -210,7 +210,7 @@ std::string screenLogLine(const std::string& l) {
     if (d.starts_with(": ")) d = d.substr(2);
     d = d.substr(0, d.find_first_of(" ,:;"));
     const bool name = d.size() > 4 && (d.find('_') != d.npos || d.find('/') != d.npos);
-    return moment + at + (name ? ": " + d : "");
+    return moment + tr(at) + (name ? ": " + d : "");
 }
 
 void GameReader::readLog() {
@@ -259,7 +259,9 @@ bool progress(const std::vector<std::string>& log, Progress& a) {
 }
 
 namespace {
-    fs::path textFile(const fs::path& source) { return source.parent_path() / L"zh-CN" / source.filename(); }
+    // 英文收藏頁保留既有中文搜尋，其餘中文語系各自使用獨立快取。
+    Language skinLanguage() { return inChinese() ? currentLanguage() : Language::Chinese; }
+    fs::path textFile(const fs::path& source) { return source.parent_path() / localeInfo(skinLanguage()).code / source.filename(); }
 
     // Keep multibyte UTF-8 intact. Pinyin and the source names only need ASCII case folding.
     std::string compact(std::string_view text) {
@@ -320,9 +322,10 @@ std::vector<Skin> loadSkins(const fs::path& file) {
             skin.name = english;
             skin.terms += '\n' + compact(english);
         }
-        skin.chinese = std::move(name);
+        skin.local = std::move(name);
+        skin.language = skinLanguage();
         skin.variant = std::move(variant);
-        skin.terms += '\n' + compact(skin.chinese) + '\n' + compact(skin.variant);
+        skin.terms += '\n' + compact(skin.local) + '\n' + compact(skin.variant);
         addTerms(skin, pinyin);
         addTerms(skin, tint);
     }
@@ -334,20 +337,20 @@ std::string_view Skin::family() const {
 }
 
 std::string_view Skin::title() const {
-    return inChinese() && !chinese.empty() ? std::string_view(chinese) : family();
+    return !inEnglish() && currentLanguage() == language && !local.empty() ? std::string_view(local) : family();
 }
 
 std::string_view Skin::variantName() const {
-    if (inChinese() && !chinese.empty() && !variant.empty()) return variant;
+    if (!inEnglish() && currentLanguage() == language && !local.empty() && !variant.empty()) return variant;
     const auto pos = name.find(" (Variant");
     if (pos == name.npos || !name.ends_with(')')) return {};
     return std::string_view(name).substr(pos + 2, name.size() - pos - 3);
 }
 
 std::string Skin::displayName() const {
-    if (!inChinese() || chinese.empty()) return name;
+    if (inEnglish() || currentLanguage() != language || local.empty()) return name;
     const auto v = variantName();
-    return v.empty() ? chinese : chinese + "（" + std::string(v) + "）";
+    return v.empty() ? local : local + "（" + std::string(v) + "）";
 }
 
 SkinQuery::SkinQuery(std::string_view input) {
@@ -372,7 +375,7 @@ SkinQuery::SkinQuery(std::string_view input) {
 
 bool SkinQuery::matches(const Skin* skin) const {
     if (alternatives_.empty()) return true;
-    const std::string_view terms = skin ? std::string_view(skin->terms) : "standard\n标准\n默认\n原皮\nbiaozhun\nbz";
+    const std::string_view terms = skin ? std::string_view(skin->terms) : "standard\n\u6807\u51c6\n\u9ed8\u8ba4\n原皮\nbiaozhun\nbz\n標準\n預設\n原版";
     return std::any_of(alternatives_.begin(), alternatives_.end(), [&](const auto& group) {
         return std::all_of(group.begin(), group.end(), [&](const Term& term) {
             return (terms.find(term.text) != terms.npos) != term.exclude;

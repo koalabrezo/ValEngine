@@ -8,9 +8,10 @@ using CUE4Parse.UE4.Objects.Core.i18N;
 sealed partial class Weapon {
     // A separate reader keeps the base catalog, its paths and its order independent of the UI language.
     // The localized files live only in the player's data folder. A missing text pack is not a setup error.
-    public static int SkinText(DefaultFileProvider game, string data, string first) {
-        if (!game.TryChangeCulture("zh-CN") || game.Internationalization.Count == 0) return 0;
-        var folder = Directory.CreateDirectory(Path.Combine(data, "zh-CN")).FullName;
+    public static int SkinText(DefaultFileProvider game, string data, string first, string culture = "zh-CN") {
+        if (culture is not ("zh-CN" or "zh-TW")) throw new ArgumentException("不支援的造型名稱語系", nameof(culture));
+        if (!game.TryChangeCulture(culture) || game.Internationalization.Count == 0) return 0;
+        var folder = Directory.CreateDirectory(Path.Combine(data, culture)).FullName;
         using var pinyin = new Pinyin();
         foreach (var weapon in All.Select(w => w.Name).Append("Knife").OrderByDescending(w => w == first)) {
             var source = Path.Combine(data, weapon + ".skins");
@@ -41,8 +42,8 @@ sealed partial class Weapon {
                     }
                 }
                 if (!Regex.IsMatch(name, @"[\u3400-\u9fff]")) continue;
-                name = Regex.Replace(name, @"\s*等级\s*\d+\s*(?=[（(]炫彩|$)", "").Trim();
-                var variant = Regex.Match(name, @"\s*[（(](炫彩[^）)]+)[）)]$");
+                name = Regex.Replace(name, @"\s*(?:等級|\u7b49\u7ea7)\s*\d+\s*(?=[（(](?:樣式|炫彩|幻彩|變體)|$)", "").Trim();
+                var variant = Regex.Match(name, @"\s*[（(]((?:樣式|炫彩|幻彩|變體)[^）)]+)[）)]$");
                 var title = name[..(variant.Success ? variant.Index : name.Length)].Trim();
                 if (title.Length == 0) continue;
                 var colour = variant.Groups[1].Value;

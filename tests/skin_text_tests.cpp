@@ -46,6 +46,35 @@ int main() {
         }
         check(blue.title() == "Moon Light" && blue.variantName() == "Variant 1 Blue", "English display after switching");
     }
+    const auto traditionalFolder = folder / "zh-TW", traditionalText = traditionalFolder / base.filename();
+    fs::create_directories(traditionalFolder);
+    setLanguage(languageFor("zh-TW"));
+    check(screenLogLine("[12:34] Skin list ready: Vandal") == "[12:34] 造型清單已就緒", "收藏讀取狀態也必須翻譯");
+    check(screenLogLine("[12:34] Weapon ready: /Game/Test_Weapon") == "[12:34] 武器已就緒: /Game/Test_Weapon", "翻譯狀態時保留資源識別碼");
+    check(needsSkinText(base), "其他語系的快取不能代替繁體中文");
+    check(loadSkins(base)[1].title() == "Moon Light", "繁中名稱缺漏時回退英文");
+    std::ofstream(traditionalText) << "blue\t測試月光\t樣式1 藍色\tceshiyueguang csyg\tyangshi1lanse\t\n"
+                                 << "plain\t測試月光\t\tceshiyueguang csyg\t\t\n";
+    fs::last_write_time(traditionalText, fs::last_write_time(base));
+    const auto traditional = loadSkins(base);
+    check(!needsSkinText(base) && traditional.size() == 3, "依繁中目錄判斷快取有效性");
+    check(traditional[1].title() == "測試月光" && traditional[1].variantName() == "樣式1 藍色", "繁中造型名稱與樣式");
+    check(traditional[1].displayName() == "測試月光（樣式1 藍色）", "繁中完整顯示名稱");
+    check(SkinQuery("測試月光 BLUE").matches(&traditional[1]) && SkinQuery("csyg").matches(&traditional[1]), "繁中與英文混合搜尋");
+    check(traditional[1].color == skins[1].color && traditional[1].level == skins[1].level, "語系不改變資源識別碼");
+    check(SkinQuery("標準").matches(nullptr) && SkinQuery("預設").matches(nullptr), "繁中預設造型搜尋");
+    setLanguage(Language::Chinese);
+    check(traditional[1].title() == "Moon Light", "切換語言後不顯示上一語系名稱");
+    setLanguage(Language::English);
+    check(traditional[1].displayName() == traditional[1].name, "英文仍顯示原始名稱");
+    check(screenLogLine("[12:34] Skin list ready: Vandal") == "[12:34] Skin list ready", "英文讀取狀態保持原樣");
+    check(screenLogLine("[12:34] Unknown internal message").empty(), "不顯示未知的原始內部訊息");
+    setLanguage(languageFor("zh-TW"));
+    fs::last_write_time(base, fs::last_write_time(traditionalText) + std::chrono::seconds(5));
+    check(needsSkinText(base) && loadSkins(base)[1].title() == "Moon Light", "忽略過期的繁中名稱");
+    fs::remove(traditionalText);
+    fs::remove(traditionalFolder);
+    setLanguage(Language::Chinese);
     fs::last_write_time(base, fs::last_write_time(text) + std::chrono::seconds(5));
     const auto stale = loadSkins(base);
     check(needsSkinText(base) && stale.size() == 3 && !SkinQuery("月光").matches(&stale.front()), "ignore outdated translations");
