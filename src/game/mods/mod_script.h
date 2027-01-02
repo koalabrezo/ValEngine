@@ -6,6 +6,7 @@
 #include "engine/render/skeleton.h"
 #include "engine/render/skin_points.h"
 #include "game/mods/mod_file.h"
+#include "game/settings/keys.h"
 #include <array>
 #include <deque>
 #include <functional>
@@ -38,6 +39,9 @@ extern const std::array<ModRule, kModRules> kModRuleInfos;
 using ModRules = std::array<float, kModRules>;
 ModRules standardRules();
 void joinRules(ModRules& all, const ModRules& one);
+
+// The names of the keys of the game in input.down, press and stop (docs/MODS.md).
+const std::map<std::string, Action>& modActions();
 
 // How a 3D model of a mod is drawn.
 struct ModLook {
@@ -86,6 +90,7 @@ public:
     virtual void send(const ModFile& who, const std::string& name, const ModValue& value) = 0;  // to on_message of every mod
     virtual Score score() = 0;
     virtual void say(const ModFile& who, const std::string& text) = 0;
+    virtual void setCommand(const ModFile&, const std::string&, const std::string&, bool) {}
 
     virtual Player player() = 0;
     virtual void setHealth(float health) = 0;
@@ -239,6 +244,7 @@ public:
     void draw();            // on_draw
     void press(const std::string& key, bool down);  // one of its keys
     void release();  // the game stopped: on_pause, and it holds nothing anymore
+    bool runCommand(const std::string& name, const std::string& args);  // a slash command registered by this mod
 
     const ModFile file;
     std::string error;  // why it stopped
@@ -269,4 +275,5 @@ private:
     int nextPoints_ = 1;
     std::vector<Timer> timers_;
     std::map<std::string, bool> keys_;
+    std::map<std::string, int> commands_;  // slash command name -> Lua registry ref
 };

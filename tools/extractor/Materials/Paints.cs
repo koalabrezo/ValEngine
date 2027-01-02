@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using CUE4Parse.Compression;
 using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Assets.Exports;
@@ -43,8 +44,7 @@ sealed class Paints {
 
     readonly DefaultFileProvider game;
     readonly Materials mats;
-    Dictionary<string, (FIoStoreShaderCodeArchive A, int I)>? map;
-    IoStoreReader[] readers = [];
+    ShaderLibrary? shaders;
     public readonly SortedDictionary<string, int> Notices = [];
     void Notify(string m) => Notices[m] = Notices.GetValueOrDefault(m) + 1;
 
@@ -68,30 +68,52 @@ sealed class Paints {
         0x9721 => Block.Sun, 0xCAFB => Block.IndirectLight, 0x426D => Block.Vertices, 0x8EB4 => Block.Sheet, 0x4BA6 => Block.Mesh,
         0x83C9 => Block.Ribbon, 0x365A => Block.Baked, 0x198D => Block.BakedImages, _ => Block.Other };
 
-    void Open() {
-        if (map != null) return;
-        map = [];
-        readers = [.. game.MountedVfs.OfType<IoStoreReader>()];
-        foreach (var a in game.Files.Values.Where(f => f.Extension == "ushaderbytecode" && f.Path.Contains("SM5")
-            && !f.Path.Contains("Global")).AsParallel().Select(f => {
-            using var r = f.CreateReader();
-            return new FShaderCodeArchive(r).SerializedShaders as FIoStoreShaderCodeArchive;
-        }).OfType<FIoStoreShaderCodeArchive>())
-            for (var i = 0; i < a.ShaderMapHashes.Length; i++) map.TryAdd(a.ShaderMapHashes[i].ToString()!, (a, i));
+    // The archive directory and decompressed groups do not depend on the weapon.
+    // Texture indices, overrides, and animation state still belong to one output.
+    static readonly ConditionalWeakTable<DefaultFileProvider, Lazy<ShaderLibrary>> libraries = new();
+    static ShaderLibrary Library(DefaultFileProvider game) =>
+        libraries.GetValue(game, static g => new(() => new ShaderLibrary(g))).Value;
+
+    sealed class ShaderLibrary {
+        readonly Dictionary<string, (FIoStoreShaderCodeArchive A, int I)> map = [];
+        readonly IoStoreReader[] readers;
+        readonly Dictionary<(FIoStoreShaderCodeArchive, uint), byte[]> groups = [];
+        int bytes;
+
+        public ShaderLibrary(DefaultFileProvider game) {
+            readers = [.. game.MountedVfs.OfType<IoStoreReader>()];
+            foreach (var a in game.Files.Values.Where(f => f.Path.EndsWith(".ushaderbytecode", StringComparison.OrdinalIgnoreCase) && f.Path.Contains("SM5")
+                && !f.Path.Contains("Global")).AsParallel().Select(f => {
+                using var r = f.CreateReader();
+                return new FShaderCodeArchive(r).SerializedShaders as FIoStoreShaderCodeArchive;
+            }).OfType<FIoStoreShaderCodeArchive>())
+                for (var i = 0; i < a.ShaderMapHashes.Length; i++) map.TryAdd(a.ShaderMapHashes[i].ToString()!, (a, i));
+        }
+
+        public byte[]? Code(string set, int index) {
+            if (!map.TryGetValue(set, out var q)) return null;
+            var s = q.A.ShaderEntries[q.A.ShaderIndices[q.A.ShaderMapEntries[q.I].ShaderIndicesOffset + index]];
+            var key = (q.A, s.ShaderGroupIndex);
+            byte[]? b;
+            lock (groups) groups.TryGetValue(key, out b);
+            if (b == null) {
+                var g = q.A.ShaderGroupEntries[s.ShaderGroupIndex];
+                var id = q.A.ShaderGroupIoHashes[s.ShaderGroupIndex];
+                if (readers.FirstOrDefault(r => r.DoesChunkExist(id)) is not {} l) return null;
+                var c = l.Read(id);
+                b = g.CompressedSize == g.UncompressedSize ? c : Compression.Decompress(c, (int)g.UncompressedSize,
+                    CompressionMethod.Oodle);
+                lock (groups) {
+                    const int capacity = 32 << 20;
+                    if (bytes + b.Length > capacity) { groups.Clear(); bytes = 0; }
+                    if (b.Length <= capacity && groups.TryAdd(key, b)) bytes += b.Length;
+                }
+            }
+            return b[(int)s.UncompressedOffsetInGroup..];
+        }
     }
 
-    byte[]? Code(string set, int index) {
-        Open();
-        if (!map!.TryGetValue(set, out var q)) return null;
-        var s = q.A.ShaderEntries[q.A.ShaderIndices[q.A.ShaderMapEntries[q.I].ShaderIndicesOffset + index]];
-        var g = q.A.ShaderGroupEntries[s.ShaderGroupIndex];
-        var id = q.A.ShaderGroupIoHashes[s.ShaderGroupIndex];
-        if (readers.FirstOrDefault(r => r.DoesChunkExist(id)) is not {} l) return null;
-        var c = l.Read(id);
-        var b = g.CompressedSize == g.UncompressedSize ? c : Compression.Decompress(c, (int)g.UncompressedSize,
-            CompressionMethod.Oodle);
-        return b[(int)s.UncompressedOffsetInGroup..];
-    }
+    byte[]? Code(string set, int index) => (shaders ??= Library(game)).Code(set, index);
 
     // The color that the Low version of a material always multiplies its texture by, when it is written in the program and not in a parameter.
     public FLinearColor? WrittenTint(UMaterial m) {
@@ -176,14 +198,56 @@ sealed class Paints {
     Dictionary<string, float[]>? collections;
     CUE4Parse.UE4.Assets.IPackage? ofMaterial;
 
-    float[] Collection(FGuid id) {
-        if (collections == null) {
-            collections = [];
+    // Start with the same immutable default values for every output. Imported
+    // exceptions and the per-action replacements in Weapon.Glows remain local.
+    sealed class Defaults {
+        public readonly Dictionary<string, float[]> Values = [];
+        public readonly Dictionary<float[], Collections> Names = [];
+        public Defaults(DefaultFileProvider game) {
             foreach (var k in game.Files.Keys.Where(k => k.EndsWith(".uasset") && k[(k.LastIndexOf('/') + 1)..] is var n
                 && (n.Contains("MPC") || n.Contains("_MC") || n.Contains("Gachapon_VFX")
                 || n.Contains("Collection", StringComparison.OrdinalIgnoreCase)
                 || n.Contains("GlobalParam", StringComparison.OrdinalIgnoreCase))))
-                if (game.TryLoadPackage(k, out var pac)) Store(pac);
+                if (game.TryLoadPackage(k, out var pac)) Store(pac, Values, Names);
+        }
+    }
+
+    static readonly ConditionalWeakTable<DefaultFileProvider, Lazy<Defaults>> defaults = new();
+    static Defaults Globals(DefaultFileProvider game) =>
+        defaults.GetValue(game, static g => new(() => new Defaults(g))).Value;
+
+    public static void Prepare(DefaultFileProvider game) {
+        _ = Library(game);
+        _ = Globals(game);
+        // The background scan needs no package objects after building the tables.
+        if (game is ImportFiles files) files.ReleaseWindow();
+    }
+
+    static void Store(CUE4Parse.UE4.Assets.IPackage pac, Dictionary<string, float[]> values, Dictionary<float[], Collections> names) {
+        foreach (var o in pac.GetExports().OfType<UMaterialParameterCollection>()) {
+            var e = o.GetOrDefault<FStructFallback[]>("ScalarParameters", []);
+            var v = o.GetOrDefault<FStructFallback[]>("VectorParameters", []);
+            var l = new float[((e.Length + 3) / 4 + v.Length) * 4];
+            var ini = (e.Length + 3) / 4 * 4;
+            for (var i = 0; i < e.Length; i++) l[i] = e[i].GetOrDefault<float>("DefaultValue");
+            for (var i = 0; i < v.Length; i++) {
+                var c = v[i].GetOrDefault<FLinearColor>("DefaultValue");
+                l[ini + i * 4] = c.R;
+                l[ini + i * 4 + 1] = c.G;
+                l[ini + i * 4 + 2] = c.B;
+                l[ini + i * 4 + 3] = c.A;
+            }
+            values[o.GetOrDefault<FGuid>("StateId").ToString()] = l;
+            names[l] = new(o.Name, [.. e.Select(x => x.GetOrDefault<FName>("ParameterName").Text)],
+                [.. v.Select(x => x.GetOrDefault<FName>("ParameterName").Text)]);
+        }
+    }
+
+    float[] Collection(FGuid id) {
+        if (collections == null) {
+            var cached = Globals(game);
+            collections = new(cached.Values);
+            foreach (var (values, names) in cached.Names) Owners.Add(values, names);
         }
         // Name outside the pattern: searches the packages the material itself uses (its functions, up to four steps). Without
         // this the gold of the Evori creature came out almost black.
@@ -196,28 +260,9 @@ sealed class Paints {
                 if (pk is not CUE4Parse.UE4.Assets.IoPackage io) continue;
                 foreach (var q in io.ImportedPackages.Value)
                     if (q != null && already.Add(q.Name)) {
-                        Store(q);
+                        Store(q, collections, Owners);
                         if (n < 4) queue.Enqueue((q, n + 1));
                     }
-            }
-        }
-        void Store(CUE4Parse.UE4.Assets.IPackage pac) {
-            foreach (var o in pac.GetExports().OfType<UMaterialParameterCollection>()) {
-                var e = o.GetOrDefault<FStructFallback[]>("ScalarParameters", []);
-                var v = o.GetOrDefault<FStructFallback[]>("VectorParameters", []);
-                var l = new float[((e.Length + 3) / 4 + v.Length) * 4];
-                var ini = (e.Length + 3) / 4 * 4;
-                for (var i = 0; i < e.Length; i++) l[i] = e[i].GetOrDefault<float>("DefaultValue");
-                for (var i = 0; i < v.Length; i++) {
-                    var c = v[i].GetOrDefault<FLinearColor>("DefaultValue");
-                    l[ini + i * 4] = c.R;
-                    l[ini + i * 4 + 1] = c.G;
-                    l[ini + i * 4 + 2] = c.B;
-                    l[ini + i * 4 + 3] = c.A;
-                }
-                collections[o.GetOrDefault<FGuid>("StateId").ToString()] = l;
-                Owners[l] = new(o.Name, [.. e.Select(x => x.GetOrDefault<FName>("ParameterName").Text)],
-                    [.. v.Select(x => x.GetOrDefault<FName>("ParameterName").Text)]);
             }
         }
         if (collections.TryGetValue(id.ToString(), out var r)) return r;

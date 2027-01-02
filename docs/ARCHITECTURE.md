@@ -143,6 +143,10 @@ how a new version is found, downloaded and installed.
 - **New map:** a line in `gameMaps` (`src/app/map_reads.cpp`) and its picture in `Maps` (`Hud.cs`) are enough for the main menu to offer it. Only
   Ascent is read by `Setup`; the others when the player adds them, one at a time, by `MapReads`, which `Program` keeps from one place to another.
   A `.map` put in the data folder by hand shows up too.
+- **Mouse:** `RawMouse` (`engine/core/raw_mouse.h`) takes the messages of the window, in `App::frame`, `whileLoading` and `setup`, and adds up the
+  raw counts, which `App::readKeys` empties once per frame. `GetRawInputBuffer` takes first all the readings that are
+  waiting; those that come meanwhile arrive as `WM_INPUT`. There is no setting for it: VALORANT took its own away and leaves it on. While playing,
+  `HeldCursor` keeps the cursor on one point, so Windows has no movement of it to tell; in the menus only the last of several in a row reaches the window.
 - **Setting:** a field in `Settings`, a line in `fields()` and a row in its page, in `menu/settings_tabs.cpp`. If VALORANT has it too, a `readFlag`
   or `readNumber` in `importValorantConfig` (`valorant_config.cpp`), with the name and the default of the game. Every text goes through `tr()`
   or `trLater()`, only in English ([Translating](TRANSLATING.md)).

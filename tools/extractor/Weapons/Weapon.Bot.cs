@@ -70,6 +70,15 @@ sealed partial class Weapon {
         for (var k = 1; k < bodies.Length; k++) bodies[k] = Like(m, bodies[k]);
         var standIn = Open("/Game/Characters/TrainingBot/S0/3P/Models/TP_TrainingBot_S0_Skelmesh");
         var guns = All.Select(x => ReadBotGun(x.Name)).ToArray();
+        // These sounds do not depend on the models or clips. Keep one buffer per
+        // weapon so they can still be written in the order of the catalog.
+        var shots = Task.Run(() => guns.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount / 4, 1, 3))
+            .Select(g => {
+                var samples = new MemoryStream();
+                using var writer = new BinaryWriter(samples, System.Text.Encoding.UTF8, true);
+                WriteSounds(writer, [g.Sound], true);
+                return samples;
+            }).ToArray());
         using var body = new MemoryStream();
         using var w = new BinaryWriter(body);
         Write(w, standIn, null, Used(standIn));
@@ -86,14 +95,14 @@ sealed partial class Weapon {
         WriteClips(w, bodies, [.. Clips(), .. guns.SelectMany(g => g.Clips)]);
         WriteSounds(w, ["Play_Hit_Confirm_Body", "Play_Hit_Confirm_Head", "Play_UI_KillBanner_Base_1"]);
         // how each weapon sounds when an enemy shoots, with the volume by distance
-        foreach (var g in guns) WriteSounds(w, [g.Sound], true);
+        foreach (var samples in shots.GetAwaiter().GetResult()) samples.WriteTo(w.BaseStream);
         WriteHighlight(w);
         var tmp = output + ".parcial";
-        using (var f = new BinaryWriter(File.Create(tmp))) {
+        using (var f = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             f.Write("TRB9"u8);
             Map.WriteMaterials(f, mats.Textures, allReady);
             Paints.Write(f, paints);
-            f.Write(body.ToArray());
+            body.WriteTo(f.BaseStream);
         }
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{k}: {n}");

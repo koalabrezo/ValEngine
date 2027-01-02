@@ -40,6 +40,8 @@ public:
     void confine(Player& p) override { eye_ = p.pos + Vec3{0, 0, p.eye}, mind_.step(p, kStep); }
     void heard(const Vec3& from) override { mind_.shot(from); }
     void noise(const Vec3& at) override { mind_.noise(at); }
+    void bullet(const Vec3& from, const Vec3& dir) override;
+    void hit(size_t which) override;
     int number() const override { return killed_; }
     std::vector<std::pair<const char*, std::string>> columns() const override;
     bool over() const override { return sinceEnd_ > shown(); }
@@ -62,6 +64,7 @@ private:
         DrillSpot as;  // the spot, coming out a little more or less than marked
         Opener opener;
         Instincts instincts;
+        UnderFire fire;
         Reaction reaction;
         Vec3 feet;
         float shows = 0;  // seconds in sight before going back; 0: it comes to fight
@@ -103,7 +106,7 @@ private:
     std::mt19937 rng_{1};
     std::vector<size_t> drawn_;
     std::vector<Actor> actors_;
-    Vec3 eye_;
+    Vec3 eye_, shooter_;  // shooter_: the feet of the player in the last shot
     std::vector<float> away_;  // of each bot: cm of walking to the spike, while it holds a post
     std::vector<float> level_;  // of each spot: how far up or down a head would be
     End end_ = End::None;

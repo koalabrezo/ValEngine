@@ -61,11 +61,7 @@ void App::whileLoading(const std::vector<std::function<void()>>& jobs) {
     };
     double before = now();
     do {
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
+        ui.mouse.pump();
         const double t = now();
         drawLoading(float(std::min(t - std::exchange(before, t), .05)));
         limiter.waitFor(settings.menuFps > 0 ? settings.menuFps : 240);

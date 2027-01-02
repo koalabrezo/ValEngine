@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <set>
+#include <utility>
 static int failures = 0;
 
 static void verifies(const char* name, float v, float lo, float hi) {
@@ -140,6 +142,37 @@ int main() {
         verifies("   and none of their shots hurts who is not there", damage, 0, 0);
     }
 
+    std::printf("\n== with room around ==\n");
+    {
+        // closed rooms, with everybody in the ones at the left when it begins: from any of them nobody sees another one
+        constexpr float kRoom = 1300;
+        constexpr int kWide = 10, kTall = 5;
+        World rooms;
+        rooms.add({{-kRoom, -kRoom, -50}, {kRoom * kWide, kRoom * kTall, 0}});
+        for (int x = 0; x < kWide; x++) rooms.add({{kRoom * (float(x) + .5f) - 20, -kRoom, 0}, {kRoom * (float(x) + .5f) + 20, kRoom * kTall, 400}});
+        for (int y = 0; y < kTall; y++) rooms.add({{-kRoom, kRoom * (float(y) + .5f) - 20, 0}, {kRoom * kWide, kRoom * (float(y) + .5f) + 20, 400}});
+        rooms.prepare();
+        std::vector<FreeStart> places;
+        for (int x = 0; x < kWide; x++)
+            for (int y = 0; y < kTall; y++) places.push_back({{kRoom * float(x), kRoom * float(y), 0}, {0}, x < 4});
+        int close = 0;
+        std::set<std::pair<float, float>> used;
+        for (unsigned seed = 1; seed <= 60; seed++) {
+            Deathmatch g(places, rooms, std::make_shared<Ways>(), 20);
+            g.reset(seed);
+            std::vector<Vec3> others;
+            for (size_t k = 0; k < Deathmatch::kBots; k++) others.push_back(*g.appear(k, {}, {}));
+            for (size_t i = 0; i < places.size(); i++) g.tick(kStep);
+            g.playerDied();
+            g.comeBack();
+            const Vec3 at = g.stand().feet;
+            used.insert({at.x, at.y});
+            close += std::any_of(others.begin(), others.end(), [&](const Vec3& o) { return std::hypot(o.x - at.x, o.y - at.y) < 1500; });
+        }
+        verifies("nobody comes back beside another one while there is room", float(close), 0, 0);
+        verifies("   and not always in the same places", float(used.size()), 10, 50);
+    }
+
     std::printf("\n== who comes back ==\n");
     {
         Match g(world, ways, 11, 3);
@@ -255,6 +288,34 @@ int main() {
             last = g.bots.list[0].yaw;
         }
         verifies("alone, it keeps looking around: turns in 20 s", turned / 6.2831853f, 2, 30);
+    }
+
+    std::printf("\n== they keep moving ==\n");
+    for (const int rank : {0, 4, 8}) {
+        Match g(world, ways, 100, 21, rank);
+        g.game.setRank(rank);
+        g.run(7);
+        std::vector<float> stands(13);
+        float longest = 0, still = 0, free = 0;
+        constexpr float kSeconds = 90;
+        for (float t = 0; t < kSeconds; t += kStep) {
+            g.step();
+            for (size_t i = 0; i < stands.size(); i++) {
+                const Bot& b = g.bots.list[i];
+                const bool stays = b.alive && !b.dozes && !b.fights() && horizontalSpeed(b.j) < 60;
+                stands[i] = stays ? stands[i] + kStep : 0;
+                longest = std::max(longest, stands[i]);
+                still += stays * kStep;
+                free += (b.alive && !b.dozes && !b.fights()) * kStep;
+            }
+        }
+        int peeks = 0;
+        for (const int n : g.game.peeks) peeks += n;
+        std::printf("rank %d: %d kills, %d peeks, %d holds\n", rank, g.kills, peeks, g.game.held);
+        verifies("nobody camps: the longest one stays in a place, in seconds", longest, 0, 4);
+        verifies("   and the share of the time without moving", still / free, 0, .6f - .03f * float(rank));
+        if (rank == 8) verifies("   the good ones peek", float(peeks), 20, 1e6f);
+        verifies("   and hold an angle only now and then, each one in a minute", float(g.game.held) / 13 / (kSeconds / 60), 0, 1.5f);
     }
 
     std::printf("\n== what they hold ==\n");

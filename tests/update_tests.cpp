@@ -3,6 +3,7 @@
 #include "engine/core/data_versions.h"
 #include "update/install.h"
 #include "update/updater.h"
+#include "own_temp.h"
 #include <winsock2.h>
 #include <windows.h>
 #include <atomic>
@@ -157,7 +158,7 @@ static void rules() {
     check(readOffer(good) && readOffer(good)->whole.size == 20, "the offer is read");
     check(!readOffer("<html>not found</html>") && !readOffer(good.substr(0, good.size() - 9)) && !readOffer(std::string(good).replace(good.find("a.update"), 8, "../../ab")), "and refused when it is not whole");
 
-    const fs::path file = fs::temp_directory_path() / L"val_update_tests_sum";
+    const fs::path file = ownTemp("val_update_tests_sum");
     write(file, "abc");
     check(sha256Of(file) == std::string("ba7816bf8f01cfea414140de5dae2223") + "b00361a396177a9cb410ff61f20015ad", "SHA-256");
     fs::remove(file);
@@ -340,6 +341,21 @@ int wmain(int argc, wchar_t** argv) {
     CloseHandle(held);
     check(!went && read(third.play() / "extractor/extractor.dll") == "old" && read(third.play() / "next/app/extractor/extractor.dll") == "new", "if one file cannot go in, none does");
     check(update::install(third.root) && read(third.play() / "extractor/extractor.dll") == "new", "and it goes in the next time");
+
+    // interrupted in the middle, and then with a file that cannot be replaced
+    Install fourth(folder / "fourth", launcher, game);
+    write(fourth.play() / "next/app/version.txt", version + "\n");
+    write(fourth.play() / "previous/installing", "1");
+    fs::create_directories(fourth.play() / "previous/app/extractor");
+    fs::rename(fourth.play() / "extractor/extractor.dll", fourth.play() / "previous/app/extractor/extractor.dll");
+    write(fourth.play() / "extractor/extractor.dll", "new");
+    const HANDLE busy = CreateFileW((fourth.play() / L"version.txt").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    const bool mixed = update::install(fourth.root);
+    CloseHandle(busy);
+    check(!mixed && read(fourth.play() / "extractor/extractor.dll") == "old" && read(fourth.play() / "version.txt") == "1.13.09.1\n", "what was put before the interruption goes back too");
+    check(update::install(fourth.root) && read(fourth.play() / "extractor/extractor.dll") == "new" && read(fourth.play() / "version.txt") == version + "\n", "   and all of it goes in the next time");
+    update::goBack(fourth.root);
+    check(read(fourth.play() / "extractor/extractor.dll") == "old" && read(fourth.play() / "version.txt") == "1.13.09.1\n", "   with the whole version before to go back to");
 
     u.reset();
     for (int k = 0; k < 10; k++) {

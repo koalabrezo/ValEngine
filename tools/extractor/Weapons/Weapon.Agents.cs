@@ -69,11 +69,11 @@ sealed partial class Weapon {
         w.Write(0);
         WriteHighlight(w);
         var tmp = output + ".partial";
-        using (var f = new BinaryWriter(File.Create(tmp))) {
+        using (var f = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             f.Write(AgentMark);
             Map.WriteMaterials(f, mats.Textures, allReady);
             Paints.Write(f, paints);
-            f.Write(body.ToArray());
+            body.WriteTo(f.BaseStream);
         }
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{a.Name}: {k}: {n}");

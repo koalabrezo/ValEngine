@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Assets.Exports.Texture;
@@ -21,7 +22,18 @@ static partial class KillBanners {
         && p.Name.Length < beginning.Length + 40)?.Value;
 
     // ---- game files, as structured text
-    sealed class Packages(DefaultFileProvider game) {
+    // Shared only during one run. Per-frame panel state stays in each Reader.
+    sealed class TextureFile {
+        public string? Banner, Asset;
+        public (int, int) Size;
+        public bool Written;
+    }
+    sealed class SharedArt {
+        public readonly ConcurrentDictionary<string, TextureFile> Textures = new(StringComparer.OrdinalIgnoreCase);
+        public readonly ConcurrentDictionary<string, Lazy<JArray>> CommonPanels = new();
+    }
+
+    sealed class Packages(DefaultFileProvider game, SharedArt? shared = null) {
         readonly Dictionary<string, JArray> loaded = [];
         public readonly DefaultFileProvider Game = game;
         public void Relieve() {
@@ -30,10 +42,12 @@ static partial class KillBanners {
                 segments.Clear();
             }
         }
+        JArray ReadPackage(string p) => JArray.Parse(JsonConvert.SerializeObject(Game.LoadPackage(p).GetExports()));
+
         public JArray Read(string p) {
-            if (!loaded.TryGetValue(p, out var a))
-                loaded[p] = a = JArray.Parse(JsonConvert.SerializeObject(Game.LoadPackage(p).GetExports()));
-            return a;
+            if (loaded.TryGetValue(p, out var a)) return a;
+            return loaded[p] = shared != null && p.StartsWith(Common, StringComparison.Ordinal)
+                ? shared.CommonPanels.GetOrAdd(p, path => new(() => ReadPackage(path))).Value : ReadPackage(p);
         }
         public JObject? Find(JToken? r) {
             if ((r as JObject)?["ObjectPath"]?.Value<string>() is not {} c) return null;
@@ -67,12 +81,22 @@ static partial class KillBanners {
         var every = Data(game).Where(d => filter == null || filter.Split(',')
             .Any(x => d.Contains(x, StringComparison.OrdinalIgnoreCase))).ToList();
         int good = 0, bad = 0;
-        var queue = new System.Collections.Concurrent.ConcurrentQueue<string>(every);
+        // Process variants on the same reader to reuse their panels and
+        // sprites. Put large families first to keep the workers busy.
+        static string Family(string path) {
+            var name = Brief(path);
+            var collection = name[(name.IndexOf('_') + 1)..].Split('_')[0];
+            return collection.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+        }
+        var families = every.GroupBy(Family, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.ToArray()).OrderByDescending(g => g.Length);
         var n = Math.Clamp(Environment.ProcessorCount / 2, 1, 5);
         game.ReadScriptData = true;
-        Parallel.For(0, n, _ => {
-            var l = new Reader(game, tex);
-            while (queue.TryDequeue(out var d))
+        var art = new SharedArt();
+        Parallel.ForEach(Partitioner.Create(families, EnumerablePartitionerOptions.NoBuffering),
+            new ParallelOptions { MaxDegreeOfParallelism = n }, family => {
+            var l = new Reader(game, tex, art);
+            foreach (var d in family) {
                 try {
                     var rel = System.Diagnostics.Stopwatch.StartNew();
                     l.ConvertAsset(d, Path.Combine(folder, Brief(d) + ".banner"));
@@ -84,6 +108,7 @@ static partial class KillBanners {
                     Console.WriteLine(
                         $"FAILED\t{Brief(d)}\t{e.GetType().Name}: {e.Message} {(Environment.GetEnvironmentVariable("EXTRACTOR_LOGIC") != null ? e.StackTrace : "")}");
                 }
+            }
         });
         Log.Step("Kill banners ready", $"{good} read, {bad} failures");
         foreach (var a in Notices) Log.Step("Notice", a);

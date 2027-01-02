@@ -315,6 +315,10 @@ void paintCamera(const PaintFrame& q, float v[256][4]) {
         for (int k = 0; k < 3; k++) line(b + k, rr[k] / tx, uu[k] / ty, 0, ff[k]);
         line(b + 3, 0, 0, 5, 0);
     }
+    // The same from the absolute world, for what finds its own place on the screen: the scan lines of the burning fist of the Power Fist
+    // (K.nock O.ut!!). With zeros it divided zero by zero, and the whole fist came out black.
+    for (int k = 0; k < 3; k++) line(20 + k, rr[k] / tx, uu[k] / ty, 0, ff[k]);
+    line(23, -dot(r, o) / tx, -dot(u, o) / ty, 5, -dot(f, o));
     // To the view and back, then to the camera and back: outside of shadows the two are the same. The sheets that widen toward the
     // screen (vines of Gaia's Vengeance, on the equip) read the second pair; with zeros they had no width.
     for (int b : {28, 36}) {

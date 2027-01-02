@@ -181,6 +181,19 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
             if (const Anim* a = anim(shotAnim_, im); a && tShot_ < a->dur && tShot_ + dt >= a->dur) ends |= 1 << im;
     const PoseSnapshot beforeEnd = ends ? snapshot() : PoseSnapshot{};
     applySway(dt, yaw, tilt, state.onGround);
+    const float speedCm = std::hypot(walking.x, walking.y);
+    const bool grounded = state.onGround || state.onRope;
+    for (int im = 0; im < 3; im++) {
+        const Anim *j = anim(names::kJump, im), *l = anim(names::kLand, im),
+            *ci = anim(names::kCrouch, im), *co = anim(names::kStandUp, im);
+        nav_[im].step(dt, grounded, state.crouched, speedCm,
+            {j != nullptr, l ? l->dur : 0.f, ci ? ci->dur : 0.f, co ? co->dur : 0.f});
+        if (im > 0) {
+            const Anim *aj = anim(names::kAimJump, im), *al = anim(names::kAimLand, im);
+            navAim_[im - 1].step(dt, grounded, state.crouched, speedCm,
+                {aj != nullptr, al ? al->dur : 0.f, 0.f, 0.f});
+        }
+    }
     run(dt);
     dtFx_ += dt;
     const float acts = (quick_ ? dt * n.quickPace : dt) * (reloading() ? reloads : 1);
@@ -350,18 +363,15 @@ void Weapon::update(float dt, const WeaponButtons& b, ShotState state, const Vec
     // Aiming: hold or toggle. Toggling goes through every zoom level; holding stays in the first one, as in the game.
     const int levels = int(n.zoom.size());
     const bool ofScope = lens() != nullptr, toggle = ofScope ? b.toggleScope : b.toggleAim;
-    if (!levels) wanted_ = 0;
-    else if (reloading() || equipping()) {
-        if (attachedTo) wanted_ = 0;
-        else if (!toggle)
-            wanted_ = b.aim;
-    }
-    if (levels && !attachedTo) {
+    if (!levels || attachedTo || reloading()) wanted_ = 0;
+    else if (equipping() && !toggle)
+        wanted_ = b.aim;
+    if (levels && !attachedTo && !reloading()) {
         if (!toggle) wanted_ = b.aim;
         else if (clickedAim)
             wanted_ = (wanted_ + 1) % (levels + 1);
     }
-    const bool target = wanted_ > 0 && !attachedTo && closes_ <= 0;
+    const bool target = wanted_ > 0 && !attachedTo && !reloading() && closes_ <= 0;
     if (target && action_ == names::kInspect) cut(true);
     if (target) level_ = wanted_ - 1;
     tSight_ += dt;

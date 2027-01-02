@@ -69,14 +69,39 @@ sealed partial class Map {
         return l;
     }
 
-    // Next to the map, in a file of its own: the waves, each one once; the sounds, with their voices; the rooms; the places.
-    public void SaveAmbience(string map) {
+    sealed record Ambience(List<string> Names, List<List<Sounds.Voice>> Voices, List<Sounds.Variant> Waves, List<byte[]> Packed);
+
+    // Gather the room geometry on the map thread. The independent audio work
+    // can run during scenery conversion, with deterministic ordering on disk.
+    Task<Ambience> PrepareAmbience() {
         ReadAmbience();
         var names = rooms.Select(r => r.Event).Concat(emitters.Select(e => e.Event)).Distinct().ToList();
-        var reader = new Sounds(game) { Enemy = true, Ambient = true };
-        var voices = names.Select(n => reader.Voices(n).Where(v => v.Db > -60).ToList()).ToList();
-        var waves = voices.SelectMany(l => l).SelectMany(v => v.Variants).Distinct(ReferenceEqualityComparer.Instance).Cast<Sounds.Variant>().ToList();
-        var packed = waves.AsParallel().AsOrdered().Select(v => Adpcm.Pack(v.Pcm, v.Channels, v.Rate)).ToList();
+        return Task.Run(() => {
+            var shared = new System.Collections.Concurrent.ConcurrentDictionary<uint, Lazy<Sounds.Variant?>>();
+            var jobs = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 3, 1, 4) };
+            var voices = new List<Sounds.Voice>[names.Count];
+            Parallel.For(0, names.Count, jobs, i => {
+                voices[i] = new Sounds(game) { Enemy = true, Ambient = true, Waves = shared }
+                    .Voices(names[i]).Where(v => v.Db > -60).ToList();
+            });
+            var waves = voices.SelectMany(l => l).SelectMany(v => v.Variants).Distinct(ReferenceEqualityComparer.Instance).Cast<Sounds.Variant>().ToList();
+            // Long loops can take much longer than short effects. Queue them
+            // first and store the result at the original wave's index.
+            var packed = new byte[waves.Count][];
+            var order = Enumerable.Range(0, waves.Count).OrderByDescending(i => waves[i].Pcm.Length);
+            Parallel.ForEach(order, jobs, i => {
+                var v = waves[i];
+                packed[i] = Adpcm.Pack(v.Pcm, v.Channels, v.Rate);
+            });
+            return new Ambience(names, [.. voices], waves, [.. packed]);
+        });
+    }
+
+    public void SaveAmbience(string map) => SaveAmbience(map, PrepareAmbience().GetAwaiter().GetResult());
+
+    // Publish only after the matching map and light have been written.
+    void SaveAmbience(string map, Ambience ambience) {
+        var (names, voices, waves, packed) = ambience;
         var output = Path.ChangeExtension(map, ".amb");
         using (var w = new BinaryWriter(new BufferedStream(File.Create(output + ".partial")))) {
             w.Write("TRN2"u8);

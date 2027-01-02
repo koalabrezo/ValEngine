@@ -7,6 +7,7 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <system_error>
 
 namespace fs = std::filesystem;
 
@@ -123,10 +124,10 @@ ModFile readMod(const fs::path& folder) {
         static constexpr const char* kKinds[]{"key", "switch", "number", "choice"};
         const size_t space = what.find(' ');
         const auto kind = std::find(std::begin(kKinds), std::end(kKinds), what.substr(0, space));
-        if (what == "name") m.name = value.empty() ? m.id : value.substr(0, 60);
-        else if (what == "author") m.author = value.substr(0, 60);
-        else if (what == "version") m.version = value.substr(0, 20);
-        else if (what == "about") m.about = value.substr(0, 400);
+        if (what == "name") m.name = value.empty() ? m.id : startOf(value, 60);
+        else if (what == "author") m.author = startOf(value, 60);
+        else if (what == "version") m.version = startOf(value, 20);
+        else if (what == "about") m.about = startOf(value, 400);
         else if (what == "api") {
             if (float n = 0; !number(value, n) || n < 1) fails("api has to be a number");
             else if (n > float(ModFile::kApi)) fails("it was made for a newer ValEngine");
@@ -160,7 +161,12 @@ fs::path modPath(const fs::path& folder, const std::string& name) {
     for (const std::string& part : split(name, '/'))
         if (part.empty() || part.back() == '.' || part[0] == '.') return {};
     std::error_code e;
-    const fs::path file = folder / fs::path(std::u8string(name.begin(), name.end()));
+    fs::path file;
+    try {
+        file = folder / fs::path(std::u8string(name.begin(), name.end()));
+    } catch (const std::system_error&) {  // it is not UTF-8, as in a main.lua saved with another encoding
+        return {};
+    }
     // a link inside the folder could still lead out of it
     const fs::path home = fs::weakly_canonical(folder, e), real = fs::weakly_canonical(file, e);
     const fs::path way = real.lexically_relative(home);
@@ -194,6 +200,7 @@ float ModChoices::value(const ModFile& m, const ModOption& o) const {
 }
 
 bool ModChoices::read(const fs::path& file) {
+    if ((locked = isLocked(file))) return false;
     std::ifstream f(file);
     if (!f) return false;
     for (std::string l; std::getline(f, l);) {
@@ -218,6 +225,7 @@ bool ModChoices::read(const fs::path& file) {
 }
 
 bool ModChoices::write(const fs::path& file) const {
+    if (locked) return false;
     std::error_code e;
     fs::create_directories(file.parent_path(), e);
     fs::path fresh = file;

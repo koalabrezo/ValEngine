@@ -29,7 +29,9 @@ public:
     ~GameReader();
     explicit GameReader(std::filesystem::path cache, const wchar_t* log = L"read.log");
     bool available() const { return !exe_.empty(); }
-    bool running() const { return process_ != nullptr; }
+    bool running() const { return process_ && (!send_ || !pending_.empty()); }
+    void prepareSkins(bool inCollection, double time);
+    void background(bool low);
     bool init(const std::vector<std::string>& args);  // false if a read is already in progress or if it did not start
     void stop();  // ends the read; what was already saved stays
     int check();  // -1 nothing, 0 reading, 1 finished well, 2 failed
@@ -38,8 +40,15 @@ public:
     std::string failure() const;  // what the log says went wrong
 private:
     void readLog();
+    bool start(const std::vector<std::string>& args, bool session);
+    int checkSession();
     std::filesystem::path cache_, exe_, log_;
     void* process_ = nullptr;
+    void* send_ = nullptr;
+    void* replies_ = nullptr;
+    std::vector<std::string> pending_;
+    double lastVisit_ = 0;
+    bool attempted_ = false, begun_ = false, low_ = false;
     int result_ = 0;
     std::vector<std::string> lines_;
 };

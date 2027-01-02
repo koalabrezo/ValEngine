@@ -443,13 +443,19 @@ namespace {
         Keys next;
         next.standard();
         next.t[ActRestart] = {};
+        // VALORANT allows multiple actions to share a key, and BackupKeybinds.json only lists overrides from defaults
+        // (explicitly writing "None" for unbound defaults). Keep bindings on other actions intact.
+        const auto assign = [&](int act, int slot, int code) {
+            if (code && next.t[size_t(act)][size_t(1 - slot)] == code) next.t[size_t(act)][size_t(1 - slot)] = 0;
+            next.t[size_t(act)][size_t(slot)] = code;
+        };
         if (const Json* actions = root.get("actionMappings"); actions && actions->kind == Json::Array) {
             for (const Json& entry : actions->items) {
                 if (!isForAll(entry) || isCombination(entry)) continue;
                 const int act = actionOf(entry.get("name") ? entry.get("name")->asString() : "");
                 const int slot = entry.get("bindIndex") ? int(entry.get("bindIndex")->asNumber(-1)) : -1;
                 const int code = keyCodeOf(entry.get("key") ? entry.get("key")->asString() : "");
-                if (act >= 0 && (slot == 0 || slot == 1) && code >= 0) next.bind(act, slot, code);
+                if (act >= 0 && (slot == 0 || slot == 1) && code >= 0) assign(act, slot, code);
             }
         }
         if (const Json* axes = root.get("axisMappings"); axes && axes->kind == Json::Array) {
@@ -462,7 +468,7 @@ namespace {
                 int act = -1;
                 if (name == "MoveForward") act = scale >= 0 ? ActForward : ActBack;
                 else if (name == "MoveRight") act = scale >= 0 ? ActRight : ActLeft;
-                if (act >= 0 && (slot == 0 || slot == 1) && code >= 0) next.bind(act, slot, code);
+                if (act >= 0 && (slot == 0 || slot == 1) && code >= 0) assign(act, slot, code);
             }
         }
 
