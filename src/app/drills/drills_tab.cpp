@@ -130,10 +130,22 @@ void App::leaveDrill() {
     changeMatch(nullptr);
 }
 
-// The keys of the drills made here: from playing one to changing it and back.
+// The keys of the drills made here: from playing one to changing it and back, plus F9 for next playlist step.
 void App::drillKeys() {
     const bool changes = pressed[VK_F6] && !std::exchange(drillKeyDown, pressed[VK_F6]);
     drillKeyDown = pressed[VK_F6];
+    const bool nextStep = pressed[VK_F9] && !std::exchange(playlistNextKeyDown, pressed[VK_F9]);
+    playlistNextKeyDown = pressed[VK_F9];
+    if (nextStep && !ui.shopOpen && !editor && program.playlist.active()) {
+        if (program.playlist.hasNext()) playPlaylistStep(program.playlist.index + 1);
+        else {
+            chat.say(ChatLog::Channel::System, tr("Playlist finished!"), time);
+            program.playlist.stop();
+            playlistStepTold = false;
+            playlistAliveTime = 0;
+        }
+        return;
+    }
     if (drillFile.empty() || ui.shopOpen) return;
     if (editor && (changes || clicked[ActRestart])) playDrill(drillFile);
     else if (!editor && changes) editDrill(drillFile);

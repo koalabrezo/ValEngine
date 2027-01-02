@@ -6,6 +6,7 @@ obj/
 play/
 /beatmaps/
 /drills/
+/playlists/
 /mods/mods.txt
 *.log
 

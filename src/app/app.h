@@ -429,6 +429,18 @@ private:
     const DrillPlan* importDrill();  // the one of the code in the clipboard, already saved; null: there is none, and the notice says why
     void tellOfDrills(const std::string& text) { drillNotice = text, drillNoticeAt = time; }
     bool drillNoticeShows() const { return !drillNotice.empty() && time - drillNoticeAt < 10; }
+
+    // drills/playlists_ui.cpp: multi-map drill & deathmatch playlists
+    std::filesystem::path playlistsFolder() const;
+    const std::vector<SavedPlaylist>& playlistsList();
+    std::string stepTitle(const PlaylistStep& s);
+    void startPlaylist(const std::filesystem::path& file, size_t at = 0);
+    void playPlaylistStep(size_t index);
+    void stepPlaylistTimer();
+    void playlistMatchSide();
+    void drawPlaylistEditor(const std::filesystem::path& file, bool inMatch);
+    void playlistsPage();
+    void matchPlaylistPage();
     void loadoutCard(ImVec2 at);
     bool updateReady();  // a new version is in play/next: downloaded, or left there by tools/dev.ps1 publish
     void startUpdater();
@@ -483,6 +495,14 @@ private:
     std::unique_ptr<DrillEditor> editor;  // instead of the drill, while it is being made
     std::filesystem::path drillShared;
     std::filesystem::path drillFile, drillToDelete;  // drillFile: the one open, made in the editor
+    std::vector<SavedPlaylist> playlistsCache;
+    double playlistsRead = 0, playlistNoticeAt = -99;
+    std::filesystem::path editingPlaylistFile, loadedPlaylistFile;
+    Playlist editingPlaylist;
+    std::string playlistNotice;
+    int playlistAddMap = 0, playlistAddDrill = 0, playlistAddDur = 2;  // 2 -> 60s default
+    double playlistAliveTime = 0;  // active alive play time on current step (pauses when dead, paused, or in countdown)
+    bool playlistStepTold = false, playlistNextKeyDown = false;
     struct DrillList {
         std::vector<SavedDrill> drills;
         double read = 0;
