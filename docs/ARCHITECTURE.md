@@ -50,7 +50,9 @@ how a new version is found, downloaded and installed.
   its name in `DrillEditor::drawCard`. The editor is `src/app/drills/drill_editor.cpp` (keys) and `drill_editor_view.cpp`
   (marks and panels); going in and out of a drill, without reading the map again, is `App::changeMatch`, in `drills_tab.cpp`.
   `regionsOf` says which regions a map has, and a new map goes there. `drill_code.cpp` writes a drill as the text that friends send each
-  other: what is added to `DrillPlan` has to go there too, with a new `kVersion` that still reads the previous ones.
+  other: the map and the site in plain words (`VALDRILL3-Ascent-B-`) and the drill after them in base 64, with the places in centimeters.
+  What is added to `DrillPlan` has to go there too, with a new `kVersion` that still reads the previous ones, whose map and site are
+  inside the base 64 and whose places are in tenths of a centimeter.
 - **Volume:** each sound goes to one of two mixes of `Sound`, as in the game: who speaks (`SoundEvent::speech`, set by `Narrator`) and everything
   else. Both are 1 until somebody changes them, and the overall volume comes after both. What `playApart` plays has its own.
 - **Sound with a place:** `App::directionOf` says where it comes from and `Sound::playDistant` pans it. With "Simulate Surround Sound (HRTF)"
