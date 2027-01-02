@@ -34,6 +34,9 @@ sealed class Paints {
     // enemies, with the outline the application draws.
     public bool OfPerson { get; init; }
 
+    static readonly string? DumpDir = Environment.GetEnvironmentVariable("EXTRACTOR_DUMP");
+    static readonly string? DumpName = Environment.GetEnvironmentVariable("EXTRACTOR_DUMP_NAME");
+
     readonly DefaultFileProvider game;
     readonly Materials mats;
     Dictionary<string, (FIoStoreShaderCodeArchive A, int I)>? map;
@@ -63,14 +66,7 @@ sealed class Paints {
 
     void Open() {
         if (map != null) return;
-        map = [];
-        readers = [.. game.MountedVfs.OfType<IoStoreReader>()];
-        foreach (var a in game.Files.Values.Where(f => f.Extension == "ushaderbytecode" && f.Path.Contains("SM5")
-            && !f.Path.Contains("Global")).AsParallel().Select(f => {
-            using var r = f.CreateReader();
-            return new FShaderCodeArchive(r).SerializedShaders as FIoStoreShaderCodeArchive;
-        }).OfType<FIoStoreShaderCodeArchive>())
-            for (var i = 0; i < a.ShaderMapHashes.Length; i++) map.TryAdd(a.ShaderMapHashes[i].ToString()!, (a, i));
+        (map, readers) = FastCache.For(game).GetShaderIndex();
     }
 
     byte[]? Code(string set, int index) {
@@ -170,30 +166,19 @@ sealed class Paints {
     CUE4Parse.UE4.Assets.IPackage? ofMaterial;
 
     float[] Collection(FGuid id) {
-        if (collections == null) {
-            collections = [];
-            foreach (var k in game.Files.Keys.Where(k => k.EndsWith(".uasset") && k[(k.LastIndexOf('/') + 1)..] is var n
-                && (n.Contains("MPC") || n.Contains("_MC") || n.Contains("Gachapon_VFX")
-                || n.Contains("Collection", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("GlobalParam", StringComparison.OrdinalIgnoreCase))))
-                if (game.TryLoadPackage(k, out var pac)) Store(pac);
+        var key = id.ToString();
+        if (collections != null && collections.TryGetValue(key, out var r)) return r;
+        collections ??= [];
+        var cache = FastCache.For(game);
+
+        float[] Adopt(string k, float[] values, Collections owner) {
+            if (collections.TryGetValue(k, out var existing)) return existing;
+            var copy = (float[])values.Clone();
+            collections[k] = copy;
+            Owners[copy] = owner;
+            return copy;
         }
-        // Name outside the pattern: searches the packages the material itself uses (its functions, up to four steps). Without
-        // this the gold of the Evori creature came out almost black.
-        if (!collections.ContainsKey(id.ToString()) && ofMaterial != null) {
-            var queue = new Queue<(CUE4Parse.UE4.Assets.IPackage P, int N)>();
-            queue.Enqueue((ofMaterial, 0));
-            var already = new HashSet<string>();
-            while (queue.Count > 0 && already.Count < 400 && !collections.ContainsKey(id.ToString())) {
-                var (pk, n) = queue.Dequeue();
-                if (pk is not CUE4Parse.UE4.Assets.IoPackage io) continue;
-                foreach (var q in io.ImportedPackages.Value)
-                    if (q != null && already.Add(q.Name)) {
-                        Store(q);
-                        if (n < 4) queue.Enqueue((q, n + 1));
-                    }
-            }
-        }
+
         void Store(CUE4Parse.UE4.Assets.IPackage pac) {
             foreach (var o in pac.GetExports().OfType<UMaterialParameterCollection>()) {
                 var e = o.GetOrDefault<FStructFallback[]>("ScalarParameters", []);
@@ -208,12 +193,67 @@ sealed class Paints {
                     l[ini + i * 4 + 2] = c.B;
                     l[ini + i * 4 + 3] = c.A;
                 }
-                collections[o.GetOrDefault<FGuid>("StateId").ToString()] = l;
-                Owners[l] = new(o.Name, [.. e.Select(x => x.GetOrDefault<FName>("ParameterName").Text)],
+                var stateId = o.GetOrDefault<FGuid>("StateId").ToString();
+                var owner = new Collections(o.Name, [.. e.Select(x => x.GetOrDefault<FName>("ParameterName").Text)],
                     [.. v.Select(x => x.GetOrDefault<FName>("ParameterName").Text)]);
+                cache.Mpcs[stateId] = (l, owner);
+                Adopt(stateId, l, owner);
             }
         }
-        if (collections.TryGetValue(id.ToString(), out var r)) return r;
+
+        if (cache.Mpcs.TryGetValue(key, out var cached)) return Adopt(key, cached.Values, cached.Owner);
+
+        // Search the packages the material itself imports first (its functions, up to four steps).
+        // Usually finds the MPC immediately without loading hundreds of unrelated candidate assets.
+        if (ofMaterial != null) {
+            var queue = new Queue<(CUE4Parse.UE4.Assets.IPackage P, int N)>();
+            queue.Enqueue((ofMaterial, 0));
+            var already = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (queue.Count > 0 && already.Count < 400 && !cache.Mpcs.ContainsKey(key)) {
+                var (pk, n) = queue.Dequeue();
+                if (pk is not CUE4Parse.UE4.Assets.IoPackage io) continue;
+                foreach (var q in io.ImportedPackages.Value)
+                    if (q != null && already.Add(q.Name)) {
+                        if (cache.ScannedMpcPackages.Add(q.Name)) Store(q);
+                        if (n < 4) queue.Enqueue((q, n + 1));
+                    }
+            }
+            if (cache.Mpcs.TryGetValue(key, out cached)) return Adopt(key, cached.Values, cached.Owner);
+        }
+
+        // Fallback tier 1: narrow MPC naming patterns (cached once per provider).
+        if (!cache.ScannedMpcTier1) {
+            cache.ScannedMpcTier1 = true;
+            foreach (var k in game.Files.Keys) {
+                if (!k.EndsWith(".uasset")) continue;
+                var n = k[(k.LastIndexOf('/') + 1)..];
+                if ((n.Contains("MPC") || n.Contains("_MC") || n.Contains("Gachapon_VFX")
+                    || n.Contains("GlobalParam", StringComparison.OrdinalIgnoreCase))
+                    && game.TryLoadPackage(k, out var pac)) {
+                    cache.ScannedMpcPackages.Add(pac.Name);
+                    Store(pac);
+                }
+            }
+            if (cache.Mpcs.TryGetValue(key, out cached)) return Adopt(key, cached.Values, cached.Owner);
+        }
+
+        // Fallback tier 2: broader "Collection" pattern (cached once per provider).
+        if (!cache.ScannedMpcTier2) {
+            cache.ScannedMpcTier2 = true;
+            foreach (var k in game.Files.Keys) {
+                if (!k.EndsWith(".uasset")) continue;
+                var n = k[(k.LastIndexOf('/') + 1)..];
+                if (n.Contains("Collection", StringComparison.OrdinalIgnoreCase)
+                    && !(n.Contains("MPC") || n.Contains("_MC") || n.Contains("Gachapon_VFX")
+                    || n.Contains("GlobalParam", StringComparison.OrdinalIgnoreCase))
+                    && game.TryLoadPackage(k, out var pac)) {
+                    cache.ScannedMpcPackages.Add(pac.Name);
+                    Store(pac);
+                }
+            }
+            if (cache.Mpcs.TryGetValue(key, out cached)) return Adopt(key, cached.Values, cached.Owner);
+        }
+
         Notify("global values not found, read as zero: " + whose + " " + id);
         return new float[64];
     }
@@ -492,7 +532,7 @@ sealed class Paints {
     static string InLayer(string name, FMaterialParameterInfo? q) => q == null ? name : InLayer(name, q.Association, q.Index);
 
     public Paint? Read(string name, ulong type = WithBones, Swap? swap = null, bool rigid = false, ulong[]? pixelOnly = null) {
-        if (name == "" || !game.TryLoadPackageObject(name, out var ob) || ob is not UMaterialInterface u) return null;
+        if (name == "" || !FastCache.For(game).TryGetMaterialObject(name, out var ob) || ob is not UMaterialInterface u) return null;
         var esc = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         var vet = new Dictionary<string, FLinearColor>(StringComparer.OrdinalIgnoreCase);
         var tx = new Dictionary<string, UTexture?>(StringComparer.OrdinalIgnoreCase);
@@ -577,10 +617,9 @@ sealed class Paints {
             return null;
         }
 
-        if (Environment.GetEnvironmentVariable("EXTRACTOR_DUMP") is {} dp
+        if (DumpDir is {} dp
             && (mesh.VertexFactoryTypeName.Hash == ScreenSpace
-            || u.Name.Contains(Environment.GetEnvironmentVariable("EXTRACTOR_DUMP_NAME") ?? "?",
-            StringComparison.OrdinalIgnoreCase))) {
+            || u.Name.Contains(DumpName ?? "?", StringComparison.OrdinalIgnoreCase))) {
             File.WriteAllBytes($"{dp}/{u.Name}.vs", vs.Code);
             File.WriteAllBytes($"{dp}/{u.Name}.ps", ps.Code);
             Console.WriteLine(
@@ -643,7 +682,7 @@ sealed class Paints {
                     | (Is("Filter", "TF_Nearest") || Is("LODGroup", "TEXTUREGROUP_Pixels2D") ? 4 : 0)
                     | (Is("AddressX", "TA_Mirror") ? 8 : 0) | (Is("AddressY", "TA_Mirror") ? 16 : 0)));
             }
-        if (Environment.GetEnvironmentVariable("EXTRACTOR_DUMP_NAME") is {} dn
+        if (DumpName is {} dn
             && u.Name.Contains(dn, StringComparison.OrdinalIgnoreCase))
             Console.WriteLine(
                 $"   names {u.Name}: {string.Join(";", e.UniformNumericParameters.Select(q => q.ParameterInfo.Name.Text + ":" + q.ParameterType + "=" + q.Value))}\n   numbers {u.Name}: {string.Join(" ", num.Chunk(4).Select((c, i) => $"[{i}]({string.Join(",", c.Select(x => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)))})"))} textures {string.Join(" ", ts.Select(t => t.Item1))} swaps {string.Join(" ", vet.Select(x => x.Key + "=" + x.Value))}");

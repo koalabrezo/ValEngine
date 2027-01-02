@@ -20,6 +20,7 @@ sealed record Material(string Name, Mode Mode, int Color, int Normal, int Mra, f
 
 // Resolves each material climbing the parent chain; the value closest to the instance wins.
 sealed class Materials(DefaultFileProvider game) {
+    static readonly bool DebugMaterials = Environment.GetEnvironmentVariable("VAL_DEBUG") != null;
     Paints? paints;
     public int Largest = int.MaxValue;  // side of the largest texture: the bigger mips of the others stay out
     public bool OfWeapon;  // weapon materials follow their own glow rules
@@ -32,6 +33,11 @@ sealed class Materials(DefaultFileProvider game) {
     int Cube(UTextureCube t) {
         var name = t.GetPathName();
         if (index.TryGetValue(name, out var i)) return i;
+        var cache = FastCache.For(game);
+        if (cache.TryGetTexture(name, Largest, OfWeapon, out var cached) && cached != null) {
+            Textures.Add(cached);
+            return index[name] = Textures.Count - 1;
+        }
         var packed = t.Format.ToString() == "PF_BC6H" && !OfWeapon;
         if (t.Format.ToString() != "PF_FloatRGBA" && !packed) {
             Notify("cube format not read: " + t.Format);
@@ -54,7 +60,9 @@ sealed class Materials(DefaultFileProvider game) {
             Notify("cube without data: " + t.Name);
             return index[name] = -1;
         }
-        Textures.Add(new Texture(name, packed ? (byte)106 : (byte)110, false, l, l, [.. mips]));
+        var tex = new Texture(name, packed ? (byte)106 : (byte)110, false, l, l, [.. mips]);
+        cache.PutTexture(name, Largest, OfWeapon, tex);
+        Textures.Add(tex);
         return index[name] = Textures.Count - 1;
     }
     public int AnyTex(UTexture? t) => t is UTextureCube c ? Cube(c) : Tex(t as UTexture2D);
@@ -66,6 +74,11 @@ sealed class Materials(DefaultFileProvider game) {
         if (t == null) return -1;
         var name = t.GetPathName();
         if (index.TryGetValue(name, out var i)) return i;
+        var cache = FastCache.For(game);
+        if (cache.TryGetTexture(name, Largest, OfWeapon, out var cached) && cached != null) {
+            Textures.Add(cached);
+            return index[name] = Textures.Count - 1;
+        }
         byte f = t.Format.ToString() switch { "PF_DXT1" => 1, "PF_DXT5" => 3, "PF_BC5" => 5, "PF_BC7" => 7, "PF_BC4" => 4,
             "PF_G8" => 61, "PF_B8G8R8A8" => 87, "PF_BC6H" when OfWeapon => 6, "PF_FloatRGBA" when OfWeapon => 10, _ => 0 };
         if (f == 0) {
@@ -95,7 +108,9 @@ sealed class Materials(DefaultFileProvider game) {
             Notify($"texture without usable data: {t.Name} {w}x{h}");
             return index[name] = -1;
         }
-        Textures.Add(new Texture(name, f, t.SRGB, w, h, [.. mips]));
+        var tex = new Texture(name, f, t.SRGB, w, h, [.. mips]);
+        cache.PutTexture(name, Largest, OfWeapon, tex);
+        Textures.Add(tex);
         return index[name] = Textures.Count - 1;
     }
 
@@ -261,7 +276,7 @@ sealed class Materials(DefaultFileProvider game) {
             Notify("surface without material, invisible");
             return new Material(name, Mode.Hidden, -1, -1, -1, 1, 1, 1);
         }
-        if (!game.TryLoadPackageObject(name, out var o)) {
+        if (!FastCache.For(game).TryGetMaterialObject(name, out var o)) {
             Notify("material did not open");
             return new Material(name, Mode.Opaque, -1, -1, -1, .5f, .5f, .5f);
         }
@@ -331,7 +346,7 @@ sealed class Materials(DefaultFileProvider game) {
         }
         if (name.Contains("/M_Sky_"))
             return new Material(name, color < 0 ? Mode.Hidden : Mode.Sky, color, -1, -1, 1, 1, 1);
-        if (Environment.GetEnvironmentVariable("VAL_DEBUG") != null)
+        if (DebugMaterials)
             Console.WriteLine(
                 $"MAT {name.Split('.')[^1]} base={u?.Name} mist={blend} color={(color >= 0 ? Textures[color].Name.Split('.')[^1] : "-")} source={string.Join(",", tx.Where(k => k.Value != null).Select(k => k.Key + ":" + k.Value!.Name))} vet={string.Join(",", colors.Select(k => $"{k.Key}:{k.Value.R:F2}/{k.Value.G:F2}/{k.Value.B:F2}"))} keys={string.Join(",", keys.Select(k => k.Key + ":" + k.Value))} num={string.Join(",", stats.Select(k => $"{k.Key}:{k.Value:F2}"))}");
         var mode = blend switch { EBlendMode.BLEND_Masked => Mode.Cutout, null or EBlendMode.BLEND_Opaque => Mode.Opaque,
@@ -425,7 +440,7 @@ sealed class Materials(DefaultFileProvider game) {
                     end = new Material(name, mode == Mode.Hidden ? Mode.Hidden : mode, color, nor, mra, br.R / mx, br.G / mx,
                         br.B / mx) { Options = 32 | 64 };
                 }
-                if (Environment.GetEnvironmentVariable("VAL_DEBUG") != null)
+                if (DebugMaterials)
                     Console.WriteLine($"GLOW {name.Split('.')[^1]} base={u?.Name} " + string.Join(" ",
                         colors.Select(c => $"{c.Key}=({c.Value.R:0.00},{c.Value.G:0.00},{c.Value.B:0.00})")));
             }
