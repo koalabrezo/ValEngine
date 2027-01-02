@@ -24,9 +24,9 @@ struct Command {
     float yaw = 0, pitch = 0;  // radians
     bool jump = false, crouch = false, walk = false;
     bool jumpHeld = false;
-    // of the abilities: added to the speed after everything else (uu/s2), and times the gravity and the most speed
+    // of the abilities: added to the speed after everything else (uu/s2), and times the gravity, the most speed and the acceleration
     Vec3 force;
-    float gravity = 1, top = 1;
+    float gravity = 1, top = 1, accel = 1;
     std::optional<Vec3> to;  // of a bot: the next place on its way
 };
 

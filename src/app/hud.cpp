@@ -110,7 +110,7 @@ void App::hudGame() {
     if (weaponInHand() && alive && !mode->endlessMagazine(settings))
         gameHud.drawAmmo(weapon.name(), weapon.bullets, weapon.num().magazine, weapon.reserve, weapon.reloading());
     if (alive) hudAbilities();
-    if (alive && abilityInHand() && abilities->ammo >= 0) gameHud.drawAmmo("Jett:X", abilities->ammo, abilities->magazine, -1, false);
+    if (alive && abilityInHand() && abilities->ammo >= 0) gameHud.drawAmmo(abilities->shotCause(), abilities->ammo, abilities->magazine, -1, false);
     std::array<GameHud::Item, 3> items;
     for (size_t k = 0; k < items.size(); k++) {
         const std::string name = k < 2 ? loadout[k] : kKnife;

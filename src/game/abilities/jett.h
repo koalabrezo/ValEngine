@@ -15,6 +15,9 @@ public:
     bool takesHands() const override { return hands_ != Weapon; }
     bool blocksWeapons() const override { return hands_ == Smoke || hands_ == Updraft || hands_ == Dash; }
     bool gliding() const { return gliding_; }
+    Damage shotDamage() const override;
+    float shotRange() const override { return 10000; }
+    const char* shotCause() const override { return "Jett:X"; }
 
 private:
     enum Hands { Weapon, Smoke, Updraft, Dash, Knives };
@@ -24,7 +27,9 @@ private:
     void drawKnives(float ready, const char* as);
     void answer(const AbilityInput& in, const Player& player);
     bool canDash() const { return hands_ != Dash && (wind_ == Primed || wind_ == Bonus); }
-    void say(const std::string& name, int id = 0, const Vec3& at = {}, float strength = 1) { events.push_back({name, id, at, strength}); }
+    void say(const std::string& name, int id = 0, const Vec3& at = {}, float strength = 1, bool loud = false) {
+        events.push_back({name, id, at, strength, loud});
+    }
     void glide(bool glides, const AbilityInput& in, const Player& player, float dt);
     void throwSmoke(const AbilityInput& in);
     void fly(const AbilityInput& in, const World& world, float dt);
