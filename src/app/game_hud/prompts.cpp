@@ -40,7 +40,7 @@ void GameHud::drawUse(int key, const std::string& what, bool ready, const std::f
 }
 
 // DefusedtUsableHUDComponent
-void GameHud::drawDefuse(int key, float progress) {
+void GameHud::drawDefuse(int key, float progress, bool plant) {
     constexpr HudColor kWhite{};
     constexpr float kTop = kFrom, kSide = 10, kHeight = 48, kIcon = 64, kGap = 8;
     const float center = art.width() / 2, middle = kTop + kHeight / 2;
@@ -56,16 +56,16 @@ void GameHud::drawDefuse(int key, float progress) {
         return at.x;
     };
     if (progress < 0) {
-        const float hold = wide(tr("HOLD")) + 2 * kSide, use = wide(tr("TO DEFUSE")) + 2 * kSide, icon = keyIcon::kHeight;
+        const float hold = wide(tr("HOLD")) + 2 * kSide, use = wide((plant ? tr("TO PLANT") : tr("TO DEFUSE"))) + 2 * kSide, icon = keyIcon::kHeight;
         const float x = panel(hold + icon + use);
         art.centered(HudArt::Medium, kPoints, {x + hold / 2, middle}, tr("HOLD"), kWhite);
         keyIcon::boxed(art, key, {x + hold, middle - keyIcon::kHeight / 2}, 1);
-        art.centered(HudArt::Medium, kPoints, {x + hold + icon + use / 2, middle}, tr("TO DEFUSE"), kWhite);
+        art.centered(HudArt::Medium, kPoints, {x + hold + icon + use / 2, middle}, (plant ? tr("TO PLANT") : tr("TO DEFUSE")), kWhite);
         art.image(art.find("spike"), {center - kIcon / 2, kTop + kHeight + kGap}, {kIcon, kIcon}, kWhite, false, true);
         return;
     }
-    panel(wide(tr("DEFUSING")) + 2 * kSide);
-    art.centered(HudArt::Medium, kPoints, {center, middle}, tr("DEFUSING"), kWhite);
+    panel(wide((plant ? tr("PLANTING") : tr("DEFUSING"))) + 2 * kSide);
+    art.centered(HudArt::Medium, kPoints, {center, middle}, (plant ? tr("PLANTING") : tr("DEFUSING")), kWhite);
     constexpr ImVec2 kBar{256, 20}, kTick{2, 20};
     constexpr float kFrame = 6;
     const ImVec2 at{center - kBar.x / 2, kTop + kHeight + kGap + kFrame};
@@ -74,5 +74,5 @@ void GameHud::drawDefuse(int key, float progress) {
     art.rect(at, kBar, {0, 0, 0, .55f});
     art.rect(at, {kBar.x * std::clamp(progress, 0.f, 1.f), kBar.y}, {.8308f, .855f, .4452f});
     // the half that is kept
-    art.rect({center - kTick.x / 2, at.y}, kTick, kWhite.faded(.75f));
+    if (!plant) art.rect({center - kTick.x / 2, at.y}, kTick, kWhite.faded(.75f));
 }

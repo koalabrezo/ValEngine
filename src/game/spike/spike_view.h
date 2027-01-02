@@ -12,9 +12,11 @@
 
 class SpikeView {
 public:
-    static constexpr const char* kVersion = "TRS2";
+    static constexpr const char* kVersion = "TRS3";
     bool init(Renderer& v, const std::filesystem::path& file, std::string& error);
     bool isReady() const { return data_ != nullptr; }
+    P<ID3D11ShaderResourceView> mapArt() const;
+    BotRenderer::Held planter() const;
     BotRenderer::Held defuser() const;  // as the others see it
     std::vector<BombSite> sites(const std::string& map) const;
 
@@ -42,7 +44,7 @@ public:
     void draw(Renderer& v, const Frame& f);
     // The hands of the player on it. t: seconds since it began; leaves: seconds since it let go, or below 0
     static constexpr float kLeaves = .2f;
-    void drawHands(Renderer& v, const Frame& f, const Hands& hands, float t, float leaves, float progress);
+    void drawHands(Renderer& v, const Frame& f, const Hands& hands, float t, float leaves, float progress, bool planting);
     void lowerHands() { inHands_.clear(); }
 private:
     enum Sounds { Beep, LongBeep, Stage1, Stage5 = Stage1 + 4, Charge, Explosion, Ring, DefuseStart, ShutDown, KillsPlayer, KillsBot, kSounds };

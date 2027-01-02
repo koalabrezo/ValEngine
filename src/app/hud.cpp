@@ -38,12 +38,12 @@ void App::drawHud() {
         if (const float dark = darkness(); dark > 0) gameHud.art.rect({0, 0}, {gameHud.art.width(), 1080}, {0, 0, 0, dark});
         if (!rhythm) hudGame();
         hudTop();
-        gameHud.drawVersion(options.version);
-        hudChat();
+        if (!night()) gameHud.drawVersion(options.version);
+        if (!night() || chatOpen) hudChat();
         if (valid[ActScoreboard]) hudBoard();
     }
     if (botsActive() && settings.botsHitboxes > 0) hudHitboxes();
-    if (settings.showHud > 0 && settings.showInfo > 0) hudInfo();
+    if (!night() && settings.showHud > 0 && settings.showInfo > 0) hudInfo();
 }
 
 // How narrow what is drawn on the screen has to be, to have the shape of the world when the window stretches it.
@@ -102,14 +102,16 @@ void App::hudGame() {
     gameHud.drawDamage(eye, yaw);
     gameHud.drawWeak(alive && lifeAndArmor().first < GameHud::kWeak);
     if (alive) gameHud.drawDanger(eye, yaw, 2 / .0174532925f * std::atan(std::tan(camera.fovH * .00872664626f) * 9 / 16 * renderer.aspect()));
+    if (night()) return;
     const auto [health, armor] = lifeAndArmor();
     if (alive) gameHud.drawLife(health, armor, 50);
     if (weaponInHand() && alive && !mode->endlessMagazine(settings))
         gameHud.drawAmmo(weapon.name(), weapon.bullets, weapon.num().magazine, weapon.reserve, weapon.reloading());
-    if (alive) hudAbilities();
+    if (alive && !night()) hudAbilities();
     if (alive && abilityInHand() && abilities->ammo >= 0) gameHud.drawAmmo("Jett:X", abilities->ammo, abilities->magazine, -1, false);
     std::array<GameHud::Item, 3> items;
     for (size_t k = 0; k < items.size(); k++) {
+        if (!k && night() && !nightPrimary) continue;
         const std::string name = k < 2 ? loadout[k] : kKnife;
         const auto& keys = settings.keys.t[size_t(ActPrimary) + k];
         const Skin* skin = skinInUse[name].empty() ? nullptr : findSkin(name, skinInUse[name]);
@@ -159,10 +161,12 @@ void App::hudHitboxes() {
 
 // The score of each mode: kills against deaths, kills against who got to the center, or the combo against the misses.
 void App::hudTop() {
+    if (night()) return nightHud();
     if (deathmatch()) return hudDeathmatch();
     GameHud::Top top;
     if (alive) top.mine.alive = {agentInUse};
     top.life = lifeAndArmor().first / 100;
+    if (alive) top.mine.health.push_back(top.life);
     top.clock = matchTime;
     top.now = time;
     if (usesAbilities() && alive)
@@ -179,7 +183,10 @@ void App::hudTop() {
         top.theirs.score = deaths;
         if (botsActive())
             for (const Bot& b : bots.list)
-                if (const AgentBody* a = b.alive ? botRenderer.agents.at(b.agent) : nullptr) top.theirs.alive.push_back(a->file);
+                if (const AgentBody* a = b.alive ? botRenderer.agents.at(b.agent) : nullptr) {
+                    (b.ally ? top.mine : top.theirs).alive.push_back(a->file);
+                    if (b.ally) top.mine.health.push_back(std::clamp(b.life / kFullLife, 0.f, 1.f));
+                }
     }
     if (drill) {
         if (const auto score = drill->score()) std::tie(top.mine.score, top.theirs.score) = *score;
@@ -187,15 +194,20 @@ void App::hudTop() {
     }
     if (const Spike* s = spikeHere()) top.spike = s->state() == Spike::Planted && drill->wait() <= 0;
     // the free game of a map starts where the defenders do
-    if (drill ? !drill->attacks() : level.hasMap && !level.isBackdrop) top.role = GameHud::Role::Defender;
+    if (dm()) top.role = GameHud::Role::None;
+    else if (drill ? !drill->attacks() : level.hasMap && !level.isBackdrop) top.role = GameHud::Role::Defender;
     else if (drill) top.role = GameHud::Role::Attacker;
     gameHud.drawTop(top);
+    if (team() || pendingTeam) teamHud();
+    if (dm()) deathHud();
     if (!drill) return;
     if (const Drill::News news = drill->news(); !news.text.empty())
         gameHud.drawOutcome({tr(news.text), news.with, news.good, news.since, news.left});
 }
 
 void App::hudBoard() {
+    if (night()) return nightBoard();
+    if (dm()) return deathBoard();
     if (deathmatch()) return boardDeathmatch();
     const auto percent = [](int part, int all) { return std::to_string(all ? 100 * part / all : 0) + "%"; };
     const auto text = [](int n) { return std::to_string(n); };

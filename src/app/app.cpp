@@ -118,7 +118,8 @@ int App::run(HINSTANCE instance) {
         playDrill(options.drill);
         startClock();
     }
-    if ((options.deathmatch || test.deathmatch > 0) && level.hasMap) {
+    pendingTeam = options.teamMatch || options.deathMode != DeathMode::Off;
+    if (!pendingTeam && (options.deathmatch || test.deathmatch > 0) && level.hasMap) {
         placeCamera();
         if (test.deathmatch > 0) settings.deathmatchGoal = float(test.deathmatch), settings.botsEnabled = 1;
         if (test.deathmatchRank >= 0) settings.botsRank = float(std::min(test.deathmatchRank, int(kRanks.size()) - 1));
@@ -201,7 +202,10 @@ bool App::loadLevel() {
     }
     if (std::string e; !level.glass.empty() && !glass.init(renderer.dev(), level.glass, e) && test.on)
         std::ofstream(test.folder / L"glass.txt") << e;
-    if (level.isBackdrop) openBackdrop();
+    if (level.isBackdrop) {
+        openBackdrop();
+        if(options.deathMode==DeathMode::Duel) findWays();
+    }
     else if (!level.file.empty()) {
         std::string error;
         const bool isRead = loadLevelFile(level, error);
@@ -358,6 +362,7 @@ bool App::frame() {
     pollReaders();
     if (!options.preview) pollUpdater();
     pollSpike();
+    if (pendingTeam) startTeam();
     pollAbilities();
     pollWeapons();
     // in a drill, the end of the round is what brings the player back
@@ -370,6 +375,8 @@ bool App::frame() {
     const bool isPlaying = playing();
     readKeys();
     drillKeys();
+    if (team() && isPlaying) teamKeys();
+    if (night() && isPlaying) nightKeys();
     if (rhythm) {
         rhythm->update(dt, isPlaying && !ui.shopOpen, test.on ? test.volume : settings.musicVolume, settings);
         if (isPlaying && !ui.shopOpen && clicked[ActReload]) rhythm->restart();
@@ -388,13 +395,13 @@ bool App::frame() {
             countdown.update(sound, drill->wait());
         } else countdown.reset();
     }
-    if (isPlaying && !editor && !(drill && drill->wait() > 0)) matchTime += dt;
+    if (isPlaying && !editor && !(drill && drill->wait() > 0) && !(dm() && dm()->finished()) && !(night() && night()->finished)) matchTime += dt;
     // the game goes on behind the buy menu, as in a round of the game, and the player walks with it open
     if (editor) isPlaying ? editorFrame() : editor->release();
-    else if (isPlaying) simulate();
+    else if (isPlaying && !pendingTeam) simulate();
     else jumpRequested = false;
     placeCamera();
-    if (isPlaying && !editor) updateWeapons();
+    if (isPlaying && !editor && !pendingTeam) updateWeapons();
     else triggerReleased = false;  // the click on "Resume" does not become a shot
     if (isPlaying) stepDeathmatch();
     seeSpike(isPlaying && drill && drill->wait() <= 0);
@@ -444,6 +451,7 @@ bool App::frame() {
 }
 
 void App::close() {
+    if (night()) night()->save(true);
     if (ui.ready) chatMatch();
     sound.muteAll();
     if (!ui.unattended) ClipCursor(nullptr);

@@ -91,6 +91,67 @@ A map also has a deathmatch: you against 13 bots, each one for itself, until som
 The rank you choose says how well the bots fight and which weapons they bring. Ammo runs out: a kill gives some back, and
 whoever dies leaves a pack on the floor that fills your life and ammo.
 
+### Skirmish 1v1
+
+Under **Play > Skirmish 1v1**, choose one of five built-in decks and a bot rank. The first to ten points wins.
+Both players regain full armor and health and switch ends after each point. The single opponent uses a Vandal.
+The deck preview and walkable collision use the same geometry in `src/game/maps/arenas.h`.
+**Duel 1v1** on the Maps page also supports locally installed maps with navigable ground.
+
+### Nightfall (solo survival)
+Choose a bot rank and **Zombies** under **Play > Maps > Ascent**. Defend one relay per wave.
+Follow the route through Courtyard, Site A, Mid, Site B and Plaza. Runners pursue you between defenses.
+Hold **F** to repair the active relay, or tap **F** to roll the box, take its reward or pick up a weapon.
+Walk over health drops. Losing the relay or dying ends the run. Use **F5** for a fresh start.
+
+Hold **Tab** and press the arrow keys to preview the two free tracks. Equip unlocked skins under
+**Esc > Match > Battle Pass**. Perks activate automatically. Career data is saved in `nightfall.sav` beside the data folder.
+
+**Esc > Match > Operations** combines eight enemy variants with five objectives, each playable at four grades.
+Clear the wave target and the optional extra waves needed to fulfill the objective. Each medal has a one-off XP reward.
+There are eight passive relics and 100 freely reassignable mastery points. **B** opens the workshop for run-only purchases.
+Use **C** to protect yourself and repair remotely, **Q** to freeze and **E** for an area attack. Collect supply caches
+on the route between defenses. The save reader accepts earlier career files and writes the new NIGHTFALL-3 format.
+Back up nightfall.sav before switching versions. Old versions cannot read new saves.
+
+The optional animated box uses the locally supplied rigged GLB by `_M_P3p3_` (see
+[the model](https://sketchfab.com/3d-models/rigged-cod-zombies-mystery-box-ba7c191d4e88431db5ffc15c47540947),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The converter adapts scale, geometry and materials
+for the animated lid and in-game lighting. On Windows with Python 3 and NumPy, run
+`python tools/import_night_box.py path/to/model.glb build/Nightfall.box` and place the output beside ValEngine.exe.
+Keep the model credit with the converted file. A basic cache is used when the asset is unavailable.
+
+### Deathmatch and Team DM 5v5
+
+In **Play → Maps → Ascent**, choose the bot rank and select **FFA 100** for 14 independent players, or **Team DM 5v5**
+for a team score. First to 100 wins. After 1.5 seconds you respawn while the others keep fighting. Walk over a green cross
+within six seconds for full health and armor. Bots can collect these too. **Tab** shows the ranking, **B** opens the shop,
+and **F5** restarts the match. The solo mode uses weapons only.
+
+### Spike 5v5
+
+In **Play → Maps**, select a map, a starting side and a bot difficulty, then choose **Spike 5v5**. The first team to win 13 rounds wins
+the match. Teams change sides after 12 rounds. At 12–12 the next round decides the result.
+
+- You play with four allied bots against five enemy bots. Allies have a teal outline when outlines are enabled.
+- The minimap in the top left shows both sites, your direction in white and allies in teal. Red portraits indicate visual contacts.
+  It turns at halftime so that your starting side stays at the bottom. The yellow icon shows the Spike on attack.
+  Once planted it pulses red for both sides. Spectating follows the ally you are watching.
+- On attack you start with the Spike. Follow the site call or take it to another site. Hold **4** for four seconds inside a site to
+  plant. A teammate can recover a dropped Spike by walking over it.
+- On defense hold **4** near a planted Spike for seven seconds. Halfway progress is retained. The fuse lasts 45 seconds. Eliminating
+  every attacker after a plant still leaves the Spike to defuse.
+- After dying, use **left click** to watch the next surviving ally, **right click** for the previous ally and **F** to play as the one on screen. The ally keeps its position,
+  health, weapon, magazine and Spike role. Your own agent and loadout return next round. The bots use firearms and objectives.
+  They have no ability kit to transfer.
+- **B** opens the training shop. **Esc → Match** changes difficulty, **Tab** shows your stats and **F5** restarts the entire match.
+  The spectator keys follow the fire, aim and use-object bindings.
+
+The mode uses the map's own two spawn groups and reachable plant sites. It has a three-second countdown, 100 seconds to plant,
+one life per body and no economy. It does not need a saved drill.
+
+### Drills
+
 A map has drills: rounds in one part of it, which the main menu lists by side, attack or defense, and by bomb site. F5 starts one again.
 
 You make them yourself: choose "Walk the map" in the main menu, and in the Match page of the Esc menu open the editor. There you fly over the map, click where each bot may be, and say its weapon, where it

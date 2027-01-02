@@ -11,6 +11,7 @@
 struct Constants {
     float vp[16];
     float bmin[4], bmax[4], color[4], sun[4], light[4];
+    float bounds[32][4];
 };
 
 bool Renderer::failed(HRESULT hr, const char* stage) {
@@ -396,7 +397,10 @@ void Renderer::endScreenColors(float exposure) {
 }
 
 void Renderer::draw(const std::vector<Block>& blocks, const Camera& cam, const Light& light) {
-    if (!targets()) return;
+    if (targets()) drawProps(blocks, cam, light);
+}
+
+void Renderer::drawProps(const std::vector<Block>& blocks, const Camera& cam, const Light& light, bool deck) {
     ctx_->RSSetState(rs_.Get());
     ctx_->OMSetDepthStencilState(ds_.Get(), 0);
     ctx_->OMSetBlendState(nullptr, nullptr, 0xffffffff);
@@ -407,6 +411,17 @@ void Renderer::draw(const std::vector<Block>& blocks, const Camera& cam, const L
     c.sun[2] = .8f;
     c.light[0] = light.sun;
     c.light[1] = light.ambient;
+    if(deck) {
+        // Only the walls and cover cast shadows. Trim is decorative and never affects visibility.
+        int n=0;
+        for(const auto& b:blocks) {
+            if(n>=16 || b.box.min.z>0 || b.box.max.z<100) continue;
+            std::memcpy(c.bounds[2*n],&b.box.min,12);
+            std::memcpy(c.bounds[2*n+1],&b.box.max,12);
+            ++n;
+        }
+        c.light[3]=float(n);
+    }
     ctx_->IASetInputLayout(nullptr);
     ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ctx_->VSSetShader(vs_.Get(), nullptr, 0);
@@ -418,6 +433,9 @@ void Renderer::draw(const std::vector<Block>& blocks, const Camera& cam, const L
         std::memcpy(c.bmax, &b.box.max, 12);
         std::memcpy(c.color, &b.color, 12);
         c.color[3] = b.line;
+        c.bmin[3] = b.roll;
+        c.bmax[3] = b.yaw;
+        c.sun[3] = b.pitch;
         D3D11_MAPPED_SUBRESOURCE map;
         if (FAILED(ctx_->Map(cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) return;
         std::memcpy(map.pData, &c, sizeof c);

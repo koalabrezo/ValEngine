@@ -80,9 +80,12 @@ void App::testHunt() {
     const int headBone = int(std::find(bots.skeleton.names.begin(), bots.skeleton.names.end(), "Head")
         - bots.skeleton.names.begin());
     for (const Bot& b : bots.list)
-        if (b.alive) {
+        if (b.alive && !b.ally) {
             const Matrix ca = bots.bones(b, drawAlpha)[size_t(headBone)];
-            const Vec3 d = Vec3{ca[12], ca[13], ca[14]} + Vec3{0, 0, 6} - eye;
+            // Aim at the torso for the survival run. Its infected sway while lunging.
+            const Vec3 point = night() ? b.j.pos + Vec3{0,0,124} : Vec3{ca[12], ca[13], ca[14]+6};
+            if (night() && !level.world().sees(eye,point)) continue;
+            const Vec3 d = point - eye;
             const float n = std::sqrt(dot(d, d));
             if (n < best) {
                 best = n;
@@ -170,6 +173,11 @@ WeaponButtons App::testButtons(bool fire) {
 }
 
 void App::testSequence() {
+    if (multiplayer() && alive && !drill->holds() && test.teamDown >= 0 && elapsed() >= test.teamDown) {
+        test.teamDown = -1;
+        life = 0;
+        die(Body, {1, 0, 0});
+    }
     weapon.noEffects = test.noEffects;
     size_t n = 0;
     char left[16];
@@ -312,6 +320,41 @@ void App::testFinish() {
         return;
     }
     if (elapsed() <= test.time) return;
+    if (night()) {
+        auto& g = *night();
+        std::ofstream out(test.folder / "nightfall.txt");
+        out << "wave " << g.wave << " left " << g.remaining() << " kills " << g.kills << " xp " << g.career.xp << " time " << g.age
+            << " pads " << g.relays[0].hp << ' ' << g.relays[1].hp << " life " << life << " cr " << g.credits << " weapon " << weapon.name()
+            << " offer " << (g.offer ? g.offer->name() : "-") << " kunai " << g.legendary << " inHand " << abilityInHand()
+            << " zone " << g.zoneName() << " route " << g.trail.size() << " districts " << g.relays.size() << " result " << g.news().text << '\n';
+        out << "op " << g.op << " grade " << g.grade << " medals " << g.career.stars() << " mastery " << g.career.freePoints() << " gear " << g.gear[0]
+            << " powers " << g.timers[0] << " " << g.timers[1] << " " << g.timers[2] << " fields " << g.fields.size() << '\n';
+        for (const auto& pad : g.relays) out << "pad " << pad.pos.x << ' ' << pad.pos.y << ' ' << pad.pos.z << '\n';
+        for (auto& b : bots.list) if (b.alive) out << "bot " << b.j.pos.x << ' ' << b.j.pos.y << ' ' << b.j.pos.z << " hp " << b.life << '\n';
+    }
+    if (dm()) {
+        std::ofstream out(test.folder / L"deathmatch.txt");
+        const auto [mine, theirs] = *dm()->score();
+        out << drillTitle << " score " << mine << "-" << theirs << " bots " << bots.list.size()
+            << " deaths " << deaths << " life " << life << " packs " << dm()->packs().size() << " heals " << dm()->healed()
+            << " result " << dm()->news().text << '\n';
+        if(dm()->duel()) {
+            out<<"duel "<<bots.list.size()<<" bot scoreTarget "<<dm()->target()<<" at "<<player.pos.x<<" "<<player.pos.y<<" "<<player.pos.z<<'\n';
+            for(const auto& b:bots.list) out<<"rival "<<b.alive<<" "<<b.j.pos.x<<" "<<b.j.pos.y<<" "<<b.j.pos.z<<" hp "<<b.life<<'\n';
+        }
+        for (auto& pack : dm()->packs()) out << "pack " << pack.point.x << ' ' << pack.point.y << ' ' << pack.point.z << ' ' << pack.left << '\n';
+        for (auto k : dm()->order()) out << k << ' ' << dm()->seats()[k].kills << ' ' << dm()->seats()[k].deaths << '\n';
+    }
+    if (team()) {
+        std::ofstream out(test.folder / L"team.txt");
+        const auto score = *team()->score();
+        out << "round " << team()->round() << " score " << score.first << "-" << score.second
+            << " attack " << team()->attacks() << " watching " << watching << " takeover " << original.has_value()
+            << " agent " << agentInUse << " life " << life << " objective " << team()->objective() << '\n';
+        for (const Bot& b : bots.list)
+            out << (b.ally ? "friend " : "enemy ") << b.alive << " hp " << b.life << " at " << b.j.pos.x << ' ' << b.j.pos.y
+                << ' ' << b.j.pos.z << " target " << b.foe << '\n';
+    }
     if (drill) std::ofstream(test.folder / L"drill.txt") << "kills " << scoreboard.kills << " streak " << drill->number() << " of_skins "
         << Weapon::match.total << " in_round " << Weapon::match.inRound << '\n';
     if (const Deathmatch* d = deathmatch()) {

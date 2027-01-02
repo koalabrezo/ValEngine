@@ -8,9 +8,9 @@ const std::array<ActionInfo, kActionCount> kActionInfos{{{"forward", "Forward", 
     {"walk", "Walk", VK_LSHIFT}, {"primary", "Equip Primary Weapon", '1'}, {"secondary", "Equip Secondary Weapon", '2'},
     {"melee", "Equip Melee Weapon", '3'}, {"last_weapon", "Equip Last Used Weapon", 0}, {"fire", "Primary Fire", VK_LBUTTON},
     {"aim", "Alternate Fire / Aim Down Sights", VK_RBUTTON}, {"reload", "Reload", 'R'}, {"inspect", "Inspect Weapon", 'Y'},
-    {"use", "Use Object (Doors)", 'F'}, {"spike", "Use Spike (Defuse)", '4'}, {"ability1", "Use/Equip Ability: 1", 'C'}, {"ability2", "Use/Equip Ability: 2", 'Q'},
+    {"use", "Use Object / Take Over Ally", 'F'}, {"spike", "Use Spike (Plant / Defuse)", '4'}, {"ability1", "Use/Equip Ability: 1", 'C'}, {"ability2", "Use/Equip Ability: 2", 'Q'},
     {"signature", "Use/Equip Ability: Signature", 'E'}, {"ultimate", "Use/Equip Ability: Ultimate", 'X'}, {"shop", "Weapon Menu", 'B'}, {"scoreboard", "Show Scoreboard", VK_TAB}, {"chat", "Open Chat", VK_RETURN},
-    {"restart", "Restart Drill", VK_F5}}};
+    {"restart", "Restart Drill / Match", VK_F5}}};
 void Keys::standard() { for (size_t i = 0; i < t.size(); i++) t[i] = {kActionInfos[i].standard, 0}; }
 
 void Keys::bind(int action, int place, int key) {

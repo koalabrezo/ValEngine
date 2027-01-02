@@ -39,6 +39,10 @@ struct BotRules {
     bool everyone = false;  // deathmatch: each one for itself. They look for each other as they do for the player, and keep their agents
     bool playerOut = false;  // with everyone: the player is dead, and nobody looks for them
     std::vector<BotGun> guns{BotGun::Vandal};  // each one that appears rolls one of these; a pilot may give another
+    bool freeForAll = false;
+    bool infected = false;
+    bool multiplayer() const { return infected || allies > 0 || freeForAll; }
+    int allies = 0;  // first slots on the player's team. Zero keeps single-target drills unchanged.
 };
 
 // Points of the map where one can stand, found from the player's spawn.
@@ -49,6 +53,8 @@ struct Bot {
     Player j, ant;
     int foe = kPlayer;  // who it fights: a place in Bots::list, or one of the above. What is said of the player below is of this one
     float safe = 0;  // seconds in which nothing hurts it
+    bool ally = false;
+    float speedScale = 1;
     float yaw = 0, life = 0, side = 0, tSwap = 0, tDeath = 0, tFirst = -1;
     bool alive = false, exists = false;
     BotMotion motion, before;  // of this step and of the previous one
@@ -75,7 +81,7 @@ struct Bot {
     float tReload = 99;
     // what a pilot decides
     bool holdsFire = false, zoomed = false, dozes = false;  // dozes: notices nobody
-    bool defuses = false;  // the spike, with the device in its hands
+    bool plants = false, defuses = false;  // the spike, with the device in its hands
     bool busy = false;  // on a rope, or with a door in the way: it is not stuck
     float tBreaks = 0;  // seconds until its next shot at that door
     float nods = 0;  // while it looks where the pilot says, how far up or down
@@ -151,6 +157,7 @@ public:
     void reset(unsigned seed) {
         rng_.seed(seed);
         list.clear();
+        roster.clear();
         shots.clear();
         steps.clear();
         crossings.clear();
@@ -170,6 +177,12 @@ public:
     // multiplier
     Hit strike(const Vec3& from, const Vec3& dir, const KnifeSwing& g, const World& m, Vec3& where, float k = 1);
     std::vector<Matrix> bones(const Bot& b, float k = 1) const;  // in the world; k interpolates between the last two steps
+    void impact(Bot& b, float damage, const Vec3& dir) {
+        if (!b.alive || damage<=0) return;
+        Hit hit{};
+        hit.damage = damage;
+        hurt(b,hit,dir);
+    }
     std::vector<Vec3> blast(const Vec3& center, float radius);  // kills whoever is within it, and says where each one was
     std::vector<BotShot> shots;  // shots fired by the bots since the last read; the reader empties it
     std::vector<BotStep> steps;  // the same for the feet that made noise
@@ -184,6 +197,7 @@ public:
     void rise() { fallen.reset(); }
     std::optional<Bot> fallen;
     Vec3 waist(const Bot& b, float k = 1) const;
+    std::vector<int> roster;  // pinned agent slots between rounds of a team match
     std::vector<int> agents;  // body of each agent ready to appear, -1 for an empty place
     BotRules rules;
     // How each weapon goes through walls; without it the first one stops the bullet.
@@ -201,6 +215,7 @@ private:
     void chooseFoe(Bot& b, const World& m, const Player& player);
     void walk(Bot& b, const World& m, const Vec3& eye, bool looks, float dt, Command& c);
     bool hideout(Bot& b, const World& m, const Vec3& eye, const Vec3& p);
+    const Player* opponent(Bot& b, const World& world, const Player& human, bool look);
     void watch(Bot& b, const Vec3& eye, float dt);
     void animate(Bot& b, float dt);
     void lie(Bot& b, const World& m) const;

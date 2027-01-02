@@ -87,6 +87,15 @@ int main() {
     verifies("behind the wall it goes around it", w.detour(m, a + up, b + up), 1100, 1450);
     verifies("   and from beside its end, only a little", w.detour(m, {-300, 1000, 166}, {300, 900, 166}), 1, 150);
     verifies("from a closed room it is as far as it gets", w.detour(m, a + up, {1500, -1500, 166}), 6000, 6000);
+    // A lower collision surface is under the ramp, not a way down through its top.
+    World stairs;
+    stairs.add({{-500, -500, 300}, {0, 500, 320}});
+    stairs.add({{0, -500, 385}, {500, 500, 400}});
+    stairs.add({{0, -500, -20}, {500, 500, 0}});
+    stairs.prepare();
+    Ways steps;
+    steps.find(stairs, {{-225, 0, 320}});
+    verifies("no route under a step through the stair surface", float(steps.nearest({225, 0, 0})), -1, -1);
     std::printf("%d failed\n", failures);
     return failures;
 }

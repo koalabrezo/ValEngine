@@ -191,17 +191,24 @@ static Quat between(Vec3 a, Vec3 b) {
 
 // TwoBoneIK of the game: the hand takes the place and the turn of its target, and the elbow bends to the side of the pole. An arm
 // nearly straight grows up to a tenth.
-void BotPose::reach(Pose& r, const Arm& arm) const {
+void BotPose::reach(Pose& r, const Arm& arm, const BotMotion& motion) const {
     if (std::min({arm.shoulder, arm.elbow, arm.hand, arm.target, arm.pole}) < 0) return;
     const auto place = [&](int i) {
         Bone b = r[size_t(i)];
         for (int p = s_->parents[size_t(i)]; p >= 0; p = s_->parents[size_t(p)]) b = inside(b, r[size_t(p)]);
         return b;
     };
-    const Bone above = place(s_->parents[size_t(arm.shoulder)]), target = place(arm.target);
+    const Bone above = place(s_->parents[size_t(arm.shoulder)]);
+    Bone target = place(arm.target);
     Bone a = inside(r[size_t(arm.shoulder)], above), b = inside(r[size_t(arm.elbow)], a), c = inside(r[size_t(arm.hand)], b);
     const auto length = [](const Vec3& v) { return std::sqrt(dot(v, v)); };
     float upper = length(b.t - a.t), lower = length(c.t - b.t);
+    if (motion.infected) {
+        const float side = &arm == &arms_[0] ? -1.f : 1.f;
+        const float swing = side*std::sin(motion.time*6.4f);
+        const float strike = std::sin(motion.lunge*2.7f);
+        target.t = a.t + Vec3{48+7*swing+15*strike,side*(9-6*strike),-17+13*swing+26*strike};
+    }
     const Vec3 way = target.t - a.t;
     const float far = length(way);
     if (far < .01f || upper < .01f || lower < .01f) return;
@@ -314,7 +321,7 @@ std::vector<Bone> BotPose::of(const BotMotion& m, const Vec3& velocity, float cr
             if (hands_[i]) legs[i] = before[i];
     }
     aim(legs, std::remainder(m.look - m.feet, 2 * kPi), m.pitch, crouch, body, held, own);
-    for (const Arm& arm : arms_) reach(legs, arm);
+    for (const Arm& arm : arms_) reach(legs, arm, m);
     if (!alive) join(legs, s_->clip(m.deathClip), m.death, false, body, std::min(1.f, m.death / .1f));
     twist(legs, body);
     return legs;

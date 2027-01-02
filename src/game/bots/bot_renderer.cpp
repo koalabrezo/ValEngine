@@ -174,6 +174,75 @@ void BotRenderer::drawGun(ID3D11DeviceContext* x, const Gun& gun, const Bot& b, 
     }
 }
 
+bool BotRenderer::loadCache(Renderer& v, const std::filesystem::path& file) try {
+    FileReader data = openLook(file, "NFB1");
+    pivot_ = data.one<Vec3>();
+    std::vector<TextureCpu> textures;
+    readMaterials(data, textures, cacheMaterials_);
+    auto mesh = readModel(data, v.dev(), cacheMaterials_.size());
+    if (mesh.names.size()!=2 || data.p!=data.b.size()) return false;
+    cacheTextures_ = createTextures(v.dev(),textures);
+    cache_ = std::move(mesh);
+    return true;
+} catch (const std::exception&) {
+    return false;
+}
+
+bool BotRenderer::drawCache(Renderer& v, const Camera& view, Vec3 p, float hinge) {
+    if (!cache_.vb) return false;
+    ModelFrame q{};
+    cameraMatrix(view,v.aspect(),q.vp);
+    std::memcpy(q.eye,&view.eye,12);
+    q.sun[0]=-.35f;
+    q.sun[1]=-.65f;
+    q.sun[2]=.67f;
+    q.sun[3]=1;
+    q.light[0]=1.7f;
+    q.light[1]=2.f;
+    q.light[2]=1;
+    auto* x=v.ctx();
+    pi_.bind(x);
+    pi_.models(x);
+    pi_.climb(x,pi_.cb.Get(),&q,sizeof q);
+    BoneMatrices pose{};
+    const float s=std::sin(hinge), c=std::cos(hinge);
+    pose[0]={1,0,0,0,0,1,0,0,0,0,1,0,p.x,p.y,p.z,1};
+    pose[1]={1,0,0,0,0,c,s,0,0,-s,c,0,p.x,p.y+pivot_.y*(1-c)+pivot_.z*s,p.z+pivot_.z*(1-c)-pivot_.y*s,1};
+    pi_.draw(x,cache_,pose,cacheMaterials_,cacheTextures_,{},pose[0],false);
+    return true;
+}
+
+// The cache displays a complete weapon in the world, including the magazine and attachments.
+void BotRenderer::prize(Renderer& v, const Camera& view, BotGun id, Vec3 point, float angle, float scale) {
+    if (!ok_) return;
+    auto* ctx = v.ctx();
+    const Gun& gun = guns_[size_t(id)];
+    ModelFrame q{};
+    cameraMatrix(view,v.aspect(),q.vp);
+    std::memcpy(q.eye,&view.eye,12);
+    q.sun[1] = -.7f;
+    q.sun[2] = .7f;
+    q.sun[3] = 1;
+    q.light[0] = 1.9f;
+    q.light[1] = 2.4f;
+    q.light[2] = 1;
+    pi_.bind(ctx);
+    pi_.models(ctx);
+    pi_.climb(ctx,pi_.cb.Get(),&q,sizeof q);
+    const float x = scale*std::cos(angle), y = scale*std::sin(angle);
+    const Vec3 mid = (gun.model.largest+gun.model.smallest)*.5f;
+    const Matrix m{x,y,0,0,-y,x,0,0,0,0,scale,0,point.x-x*mid.x+y*mid.y,point.y-y*mid.x-x*mid.y,point.z-scale*mid.z,1};
+    PaintFrame frame;
+    frame.cam = view;
+    frame.aspect = v.aspect();
+    frame.width = v.width();
+    frame.height = v.height();
+    frame.sun = {0,-.7f,.7f};
+    frame.air({1.2f,1.3f,1.6f});
+    pi_.originals.frame(ctx, frame);
+    drawGun(ctx,gun,{},m);
+}
+
 void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam, const Light& light, const World& world,
     const Vec3& sun, bool hasSun, const AirLight& air, ID3D11ShaderResourceView* reflection, float dt) {
     if (!ok_) return;
@@ -196,6 +265,7 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
     };
     std::vector<Flash> flashes;
     // the first one is the body of the player
+    static const std::vector<Paint> infectedShader;
     const size_t all = bots.list.size() + 1;
     if (sun_.size() < all) sun_.resize(all);
     for (size_t which = 0; which < all; which++) {
@@ -211,6 +281,7 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
         if (const Vec3 moved = chest - seen.from; !seen.known || dot(moved, moved) > 25 * 25)
             seen = {chest, hasSun && world.raycast(chest, chest + sun * 30000).found ? 0.f : 1.f, true};
         q.sun[3] = seen.sun;
+        q.light[3] = b.motion.infected ? 1.f + b.motion.lunge : 0.f;
         pi_.climb(x, pi_.cb.Get(), &q, sizeof q);
         PaintFrame qp;
         qp.cam = cam;
@@ -229,17 +300,17 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
         const auto& bodyMaterials = agent ? agent->mat : mat_;
         const auto bodyBones = copyPose(body, agent ? agent->from : from_, g);
         for (bool t : {false, true})
-            pi_.draw(x, body, bodyBones, bodyMaterials, agent ? agent->tex : tex_, agent ? agent->pin : pin_, pe, t);
+            pi_.draw(x, body, bodyBones, bodyMaterials, agent ? agent->tex : tex_, b.motion.infected ? infectedShader : agent ? agent->pin : pin_, pe, t);
         const Gun& gun = guns_[size_t(b.gun)];
         const Matrix hand = gun.model.inverse[size_t(gun.root)] * g[size_t(hand_)];
-        if (b.defuses && defuser.model) {
+        if (const auto& held = b.plants ? planter : defuser; (b.plants || b.defuses) && held.model) {
             // it hangs from the hand by its root too, and never moves
-            const Matrix place = defuser.model->inverse[size_t(std::max(0, defuser.model->bone("Root")))] * g[size_t(hand_)];
+            const Matrix place = held.model->inverse[size_t(std::max(0, held.model->bone("Root")))] * g[size_t(hand_)];
             BoneMatrices os{};
             os.fill(place);
-            for (bool t : {false, true}) pi_.draw(x, *defuser.model, os, *defuser.mat, *defuser.tex, *defuser.pin, place, t);
-        } else drawGun(x, gun, b, hand);
-        if (agent && !agent->fx.places.empty()) {
+            for (bool t : {false, true}) pi_.draw(x, *held.model, os, *held.mat, *held.tex, *held.pin, place, t);
+        } else if (!b.motion.infected) drawGun(x, gun, b, hand);
+        if (!b.motion.infected && agent && !agent->fx.places.empty()) {
             if (worn_.size() < all) worn_.resize(all);
             auto& worn = worn_[which];
             if (!worn || worn->agent.get() != agent) {
@@ -264,7 +335,7 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
         if (b.alive && highlight.on && highlight.strength > 0) {
             // game colors, in linear light and 2.5 times stronger
             static const Vec3 colors[] = {{2.5f, .0631f, 0}, {.9907f, .0053f, 1.9374f}, {2.5f, 2.5f, 0}};
-            const Vec3 color = colors[std::clamp(highlight.color, 0, 2)];
+            const Vec3 color = b.motion.infected ? Vec3{3.f,.012f,.28f} : b.ally ? Vec3{.02f, 2.1f, 1.65f} : colors[std::clamp(highlight.color, 0, 2)];
             const float pes = b.ant.pos.z + (b.j.pos.z - b.ant.pos.z) * k,
                 r[8] = {color.x, color.y, color.z, highlight.strength, highlight.width, highlight.distant ? 1.f : 0.f, pes, 0};
             std::memcpy(q.mark, r, sizeof r);

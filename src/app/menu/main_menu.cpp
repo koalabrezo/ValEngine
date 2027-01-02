@@ -1,6 +1,8 @@
 // The first page of the main menu: a map and what is trained in it, side by side, and the modes that have a place of their own.
 #include "app/app.h"
 #include "game/ui/language.h"
+#include "game/modes/ranks.h"
+#include "game/maps/arenas.h"
 #include <algorithm>
 #include <cctype>
 
@@ -44,6 +46,7 @@ std::string App::levelTitle() const {
 }
 
 std::string mapTitle(const std::wstring& map) {
+    if(int id=Arenas::index(map);id>=0) return Arenas::maps[id].title;
     for (const auto& [file, title] : gameMaps())
         if (map == file) return title;
     return upperCase(textOf(map));
@@ -162,16 +165,34 @@ void App::mapDrills(const std::wstring& map, const std::string& title) {
     const HudColor none = MenuKit::dark(0), full = MenuKit::dark(.9f);
     kit.skewed(at.x, at.x + size.x, at.y + 20, at.y + size.y, 0, {none, none, full, full});
     kit.border(at, size, MenuKit::cream(.3f));
-    art.text(HudArt::Title, 46, {at.x + 26, at.y + size.y - 86}, title, MenuKit::cream());
+    const bool narrow = wide < 900 + art.measure(HudArt::Title, 46, title).x;
+    art.text(HudArt::Title, narrow ? 20.f : 46.f, {at.x + 18, at.y + (narrow ? 3 : size.y - 86)}, title, MenuKit::cream());
     if (std::any_of(mapCards.begin(), mapCards.end(), [&](const MapCard& m) { return m.map == map && !m.isHere; }) || updates(map)) {
         addMap(map, at, size);
         return;
     }
-    constexpr float kButton = 240;
+    // Leave room for the four columns of actions at narrow aspect ratios.
+    const float stride = std::min(188.f, (wide - 40) / 4.3f);
+    const float kButton = std::min(240.f, wide - 40 - 3 * stride);
+    const float cell = stride - 12;
     const ImVec2 button{at.x + size.x - kButton - 20, at.y + size.y - 64};
     if (kit.button(tr("WALK THE MAP"), button, {kButton, 46})) go(map);
-    const std::string why = tr("Alone, to explore it or to make a drill");
-    art.text(HudArt::Regular, 11, {button.x - 20 - art.measure(HudArt::Regular, 11, why).x, button.y + 14}, why, MenuKit::cream(.75f));
+    const float yTeam = button.y - 60;
+    if (kit.button(tr("DUEL 1V1"), {button.x - 3 * stride, yTeam}, {cell, 46}, MenuKit::Look::Green)) go(map, {}, false, DeathMode::Duel);
+    if (kit.button(tr("SPIKE 5V5"), {button.x, yTeam}, {kButton, 46}, MenuKit::Look::Green)) go(map, {}, false, DeathMode::Spike);
+    if (kit.button(tr("FFA 100"), {button.x - 2 * stride, button.y}, {cell, 46})) go(map, {}, false, DeathMode::Solo);
+    if (kit.button(tr("TEAM DM 5V5"), {button.x - stride, button.y}, {cell, 46})) go(map, {}, false, DeathMode::Teams);
+    if (map == L"Ascent" && kit.button(tr("ZOMBIES"), {button.x - 3 * stride, button.y}, {cell, 46}, MenuKit::Look::Main))
+        go(map, {}, false, DeathMode::Nightfall);
+    int rank = int(settings.botsRank);
+    std::vector<std::string> ranks;
+    for (const RankSkill& r : kRanks) ranks.push_back(tr(r.name));
+    if (kit.choice("Bot difficulty", {button.x - stride, yTeam}, {cell, 46}, rank, ranks)) settings.botsRank = float(rank);
+    art.text(HudArt::Medium, 10, {button.x - stride, yTeam - 24}, tr("BOT DIFFICULTY"), MenuKit::cream());
+    int starting = int(program.startDefense);
+    if (kit.choice("Starting side", {button.x - 2 * stride, yTeam}, {cell, 46}, starting, {tr("ATTACK"), tr("DEFENSE")})) program.startDefense = starting == 1;
+    art.text(HudArt::Medium, 10, {button.x - 2 * stride, yTeam - 24}, tr("STARTING SIDE"), MenuKit::cream());
+    art.text(HudArt::Medium, 10, {button.x, yTeam - 24}, tr("FIRST TO 13   /   9 BOTS"), MenuKit::cream());
 
     std::array<std::vector<const SavedDrill*>, 2> sides;
     for (const SavedDrill& d : drillsOf(textOf(map))) sides[d.defense].push_back(&d);
@@ -290,13 +311,72 @@ void App::addMap(const std::wstring& map, ImVec2 at, ImVec2 size) {
 void App::playPage() {
     HudArt& art = kit.art;
     int& sub = subpage[MatchPage];
-    sub = std::clamp(sub, 0, 1);
+    sub = std::clamp(sub, 0, 2);
     if (kit.button(tr("QUIT GAME"), {kSide, 988}, {220, 52})) kit.ask("quit");
     updateButton(false);
     const std::string version = "ValEngine " + options.version;
     art.text(HudArt::Regular, 9, {kit.width() - kSide - art.measure(HudArt::Regular, 9, version).x, 1010}, version, MenuKit::cream(.5f));
-    kit.subtabs({tr("MAPS"), tr("MODES")}, sub);
+    kit.subtabs({tr("MAPS"), tr("MODES"), tr("SKIRMISH 1V1")}, sub);
     if (sub == 0) mapsPage();
+    else if(sub==2) {
+        const float span=kit.width()-2*kSide, left=kSide;
+        int picked=Arenas::index(program.map);
+        if(picked<0) picked=0;
+        const auto plan=[&](const Arenas::Layout& m,float cx,float cy,float dx,float dy,bool detail) {
+            const float scale=std::min(dx/m.half,dy/m.side)*.47f;
+            const auto ink=MenuKit::dark(.86f);
+            const HudColor tint{m.accent.x,m.accent.y,m.accent.z};
+            const ImVec2 origin{cx-m.half*scale,cy-m.side*scale}, area{2*m.half*scale,2*m.side*scale};
+            art.rect(origin,area,ink);
+            kit.border(origin,area,tint.faded(.75f));
+            const float u=art.unit();
+            if(detail) {
+                for(int i=1;i<16;++i) {
+                    art.rect({origin.x+i*area.x/16,origin.y},{1,area.y},tint.faded(.08f));
+                    art.rect({origin.x,origin.y+i*area.y/16},{area.x,1},tint.faded(.08f));
+                }
+                art.list()->AddCircle({cx*u,cy*u},570*scale*u,tint.faded(.5f).packed(),64,u);
+            }
+            Arenas::each(m,[&](Arenas::Cover r) {
+                const ImVec2 p{cx+(r.x-r.w/2)*scale,cy+(r.y-r.d/2)*scale}, d{r.w*scale,r.d*scale};
+                art.rect(p,d,tint.faded(r.h<150?.37f:.83f));
+                if(detail) kit.border(p,d,tint);
+            });
+            for(float s:{-1.f,1.f}) art.diamond({cx+s*(m.half-270)*scale,cy},detail?8.f:4.f,
+                s<0?MenuKit::green():HudColor{1,.32f,.36f},true);
+        };
+        art.text(HudArt::Title,35,{left,179},tr("SKIRMISH 1V1"),MenuKit::cream());
+        art.text(HudArt::Medium,14,{left,243},tr("One bot. First to 10 points wins."),MenuKit::cream(.8f));
+        int rank=int(settings.botsRank);
+        std::vector<std::string> ranks;
+        for(const auto& r:kRanks) ranks.push_back(tr(r.name));
+        art.text(HudArt::Bold,12,{left+span-315,180},tr("BOT DIFFICULTY"),MenuKit::cream(.76f));
+        if(kit.choice("Duel rank",{left+span-315,209},{315,52},rank,ranks)) settings.botsRank=float(rank);
+        const float list=span*.296f, x=left+list+22, width=span-list-22;
+        for(int i=0;i<5;++i) {
+            const auto& m=Arenas::maps[i];
+            const float y=306+i*130.f;
+            const HudColor tint{m.accent.x,m.accent.y,m.accent.z};
+            bool over=false;
+            if(kit.zone(m.title,{left,y},{list,118},&over)) picked=i,program.map=m.file;
+            art.rect({left,y},{list,118},MenuKit::dark(.86f));
+            art.rect({left,y},{list,118},tint.faded(picked==i?.25f:over?.16f:.05f));
+            if(picked==i) kit.border({left,y},{list,118},tint);
+            art.rect({left,y},{5,118},tint);
+            plan(m,left+list*.23f,y+59,list*.37f,91,false);
+            art.text(HudArt::Bold,11,{left+list*.48f,y+24},std::string(tr("ARENA   /   "))+char('A'+i),tint);
+            art.text(HudArt::Title,23,{left+list*.48f,y+51},m.title,MenuKit::cream());
+        }
+        const auto& m=Arenas::maps[picked];
+        const HudColor tint{m.accent.x,m.accent.y,m.accent.z};
+        art.rect({x,306},{width,638},MenuKit::dark(.85f));
+        art.rect({x,306},{width,4},tint);
+        art.text(HudArt::Title,29,{x+34,330},m.title,tint);
+        kit.paragraph(HudArt::Regular,14,{x+34,388},width-68,tr(m.description),MenuKit::cream());
+        plan(m,x+width/2,640,width-65,391,true);
+        art.text(HudArt::Medium,12,{x+31,863},tr("Swap sides each point    /    150 HP    /    No abilities"),MenuKit::cream(.75f));
+        if(kit.button(tr("START DUEL"),{x+width-326,852},{290,62},MenuKit::Look::Green)) go(m.file,{},false,DeathMode::Duel);
+    }
     else {
         const float n = float(modes().size()), wide = (kit.width() - 2 * kSide - kGap * (n - 1)) / n;
         float x = kSide;

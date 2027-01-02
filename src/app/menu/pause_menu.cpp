@@ -100,14 +100,19 @@ void App::drawMenu() {
     kit.end();
 }
 
-void App::go(const std::wstring& map, const std::filesystem::path& toPlay, bool toDeathmatch) {
+void App::go(const std::wstring& map, const std::filesystem::path& toPlay, bool toDeathmatch, DeathMode localMode) {
     if (editor) editor->save();
     if (map != L"Menu") say(HudArt::MapEntered);  // it goes on while the place opens
-    program.next = Program::Next{map, toPlay, toDeathmatch};
+    program.next = Program::Next{map, toPlay, toDeathmatch, localMode};
     ui.quit = true;
 }
 
 void App::restartMatch() {
+    if (multiplayer()) {
+        ui.menuOpen = false;
+        stepTime = 0;
+        return restartDrill();
+    }
     backToStart();
     stepTime = 0;
     ui.menuOpen = false;
@@ -130,8 +135,40 @@ void App::matchSide() {
 }
 
 void App::matchPage() {
+    if (night() && showPass) { nightConsole(kit.art); return; }
     matchSide();
     if (!hasWeapons) return;
+    if (night()) {
+        if (kit.side("OPÉRATIONS",MenuKit::Look::Green)) showPass=true, consoleTab=0;
+        if (kit.side("ATELIER")) showPass=true, consoleTab=1;
+        if (kit.side("MAÎTRISES")) showPass=true, consoleTab=2;
+        if (kit.side("BATTLE PASS")) showPass=true, consoleTab=3;
+        kit.beginList("nightfall", MenuKit::kUnderSubtabs);
+        kit.section("NIGHTFALL    /    ZOMBIES");
+        difficultyRow();
+        kit.endList();
+        kit.sideText("40 missions et 160 médailles. Les achats de l'atelier durent une partie. Tes maîtrises et le pass sont permanents.");
+        return;
+    }
+    if (dm()) {
+        kit.beginList("deathmatch", MenuKit::kUnderSubtabs);
+        kit.section(dm()->duel() ? "ESCARMOUCHE 1V1" : dm()->teams() ? "TEAM DEATHMATCH" : "DEATHMATCH");
+        difficultyRow();
+        if (dm()->teams()) abilityRow();
+        kit.endList();
+        kit.sideText(dm()->duel() ? "Premier à 10 points. Un seul adversaire. Les deux joueurs repartent avec 150 PV à chaque duel." : "First to 100 kills. Walk over a green cross to restore health and armor before it fades. Open the shop to change weapons.");
+        return;
+    }
+    if (team()) {
+        kit.beginList("team", MenuKit::kUnderSubtabs);
+        kit.section("SPIKE 5V5");
+        difficultyRow();
+        abilityRow();
+        kit.onOff("Show Hitboxes", settings.botsHitboxes);
+        kit.endList();
+        kit.sideText("First to 13. Switch sides after 12 rounds. Hold the Spike key to plant or defuse. While spectating, fire for next, aim for previous and use the object key to take control.");
+        return;
+    }
     const char* own = rhythm ? tr("SONGS") : editor ? tr("DRILL") : takesDrills() ? tr("ATTACK") : level.isSkinsRange ? tr("BOTS") : nullptr;
     std::vector<const char*> names;
     if (own) names.push_back(own);

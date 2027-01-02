@@ -318,6 +318,24 @@ void AbilityView::frame(Renderer& v, const Frame& f, const Camera& lens, float f
     pi_.originals.frame(x, p);
 }
 
+// Five real projectiles in a fan. Keep the display independent of live shots and equipped ammunition.
+void AbilityView::showKnives(Renderer& v, const Frame& f, Vec3 point, float t) {
+    if (!data_ || data_->thing.sections.empty()) return;
+    frame(v,f,f.cam,0);
+    pi_.originals.mark = 0;
+    for (int i=-2; i<=2; ++i) {
+        const float a = i*.51f+.10f*std::sin(t*2);
+        const Vec3 axis{std::sin(a),0,std::cos(a)};
+        const Vec3 pos = point+axis*37.f-Vec3{0,0,24};
+        const Vec3 side{0,1,0}, up = cross(axis,side);
+        const float scale = 1.5f;
+        BoneMatrices pose{};
+        pose[0] = {axis.x*scale,0,axis.z*scale,0,0,scale,0,0,up.x*scale,0,up.z*scale,0,pos.x,pos.y,pos.z,1};
+        for (bool trans : {false,true})
+            pi_.draw(v.ctx(), data_->thing, pose, data_->mat, data_->tex, data_->pin, pose[0], trans);
+    }
+}
+
 void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const Vec3& feet) {
     if (!data_) return;
     world_.step(f.dt, 0, [&](const std::string&, Matrix& at) {

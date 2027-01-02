@@ -4,6 +4,7 @@
 #include "app/game_hud/hud_art.h"
 #include "app/map_reads.h"
 #include "app/refresher.h"
+#include "app/options.h"
 #include "engine/audio/sound.h"
 #include "engine/render/renderer.h"
 #include "game/weapons/skins.h"
@@ -31,8 +32,10 @@ struct Program {
         std::wstring map;  // the name of its file, without the extension
         std::filesystem::path drill;  // one made in the editor, to play as soon as the map opens
         bool deathmatch = false;  // or this
+        DeathMode deathMode = DeathMode::Off;
     };
     std::wstring map;  // the one chosen in the main menu
+    bool startDefense = false;
     enum class Side { Attack, Defense, Deathmatch } side = Side::Attack;  // and what is seen of it: the drills of a side, or the deathmatch
     // The sounds of the menus: the click that opens a place is heard to its end while the place opens.
     std::vector<SoundEvent> menuSounds;

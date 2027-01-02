@@ -56,7 +56,13 @@ void App::readKeys() {
     wasValid = valid;
     if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
     if (ui.captureAction >= 0) captureKey();
-    if (!ui.menuOpen && hasWeapons && clicked[ActShop]) ui.shopOpen = !ui.shopOpen && !editor && mayBuy();
+    if(night() && !ui.menuOpen && clicked[ActShop]) {
+        page=MatchPage;
+        consoleTab=night()->finished?0:1;
+        ui.menuOpen=showPass=true;
+        valid=held=clicked={};
+    }
+    if (!night() && !ui.menuOpen && hasWeapons && clicked[ActShop] && (!multiplayer() || (alive && !original && !(dm() && dm()->finished())))) ui.shopOpen = !ui.shopOpen && !editor && mayBuy();
 }
 
 // Choosing a key in the menu: waits for everything to be released and takes the first.
@@ -87,7 +93,7 @@ Command App::handsCommand() {
     if (clicked[ActJump] && alive) jumpRequested = true;
     if (hasWeapons && !request.reading && alive && defuse.since < 0 && !(usesAbilities() && abilities->blocksWeapons())) {
         for (int q = 0; q < 2; q++)
-            if (clicked[size_t(ActPrimary + q)] && hand != q) {
+            if (clicked[size_t(ActPrimary + q)] && hand != q && (!night() || q || nightPrimary)) {
                 use(loadout[size_t(q)], skinInUse[loadout[size_t(q)]]);
                 break;
             }
@@ -139,6 +145,7 @@ void App::simulate() {
     for (; stepTime >= kStep; stepTime -= kStep, steps++) {
         previousPlayer = player;
         c.jump = std::exchange(jumpRequested, false);
+        if (multiplayer() && (drill->holds() || !alive)) c = {};
         const auto others = botsActive() ? bots.bodies() : std::vector<OtherBody>{};
         holdDefuse(c);
         if (portals.holds()) {
@@ -222,7 +229,7 @@ void App::leaveFallZones() {
     }
     if (life <= 0 || (!fell && p.z >= bottom)) return;
     endFall();
-    if (!fell) {
+    if (!fell && !multiplayer()) {
         backToStart();
         return;
     }
@@ -256,7 +263,8 @@ void App::placeCamera() {
     camera.yaw = yaw + recoil.lateral * .0174532925f;
     camera.tilt = std::min(pitch + recoil.vertical * .0174532925f, 1.553f);
     camera.fovH = zoomedFov();
-    if (bots.fallen) leaveBody();
+    if (team() && bots.fallen) spectate();
+    else if (bots.fallen) leaveBody();
 }
 
 float App::zoomedFov() const { return 2 * std::atan(std::tan(103 * .00872664626f) / weapon.zoom()) * 57.2957795f; }
@@ -285,6 +293,7 @@ void App::leaveBody() {
 }
 
 float App::darkness() const {
+    if (multiplayer()) return 0;
     return bots.fallen ? std::clamp((bots.fallen->tDeath - kDarkFrom) / kDarkTime, 0.f, 1.f) : 0;
 }
 
@@ -333,7 +342,7 @@ void App::updateWeapons() {
         knifeDir = {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)};
         knife.update(dt, buttons, state(knife.speed()), camera.eye, yaw, pitch, world, sound);
     }
-    weapon.infiniteReserve = mode->endlessReserve(settings);
+    weapon.infiniteReserve = night() || mode->endlessReserve(settings);
     if (mode->endlessMagazine(settings) && weapon.ready()) weapon.bullets = weapon.num().magazine;
     if (hand != 2 && free)
         weapon.update(dt, buttons, state(weapon.ready() ? weapon.num().speed : settings.mov.weaponFactor), camera.eye, yaw, pitch,

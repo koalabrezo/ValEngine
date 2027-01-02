@@ -18,12 +18,13 @@ namespace {
 }
 
 // Not over the music, which has no ground to move on, nor with the editor or the main menu open.
-bool App::usesAbilities() const { return abilities && !rhythm && !editor && !level.isMenu && !deathmatch(); }
+bool App::usesAbilities() const { return abilities && !original && (!dm() || dm()->teams()) && !rhythm && !editor && !level.isMenu && !deathmatch(); }
 
 bool App::abilityInHand() const { return usesAbilities() && abilities->takesHands(); }
 
 // Read from the game once, in the background.
 void App::pollAbilities() {
+    if (original) return;
     if (abilitiesOf != agentInUse) {
         abilitiesOf = agentInUse;
         abilityView.quiet(hasSound ? &sound : nullptr);
@@ -87,7 +88,15 @@ void App::stepAbilities(const Command& c) {
     in.eye = player.pos + Vec3{0, 0, player.eye};
     in.look = {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)};
     in.moves = c;
-    abilities->endless = settings.endlessAbilities > 0;
+    if (night()) {
+        for (size_t i=0; i<AbilityX; ++i) in.down[i] = in.clicked[i] = false;
+        if (!night()->legendary) in.clicked[AbilityX] = false;
+        if (night()->legendary && !abilities->ultimate.active && abilities->ultimate.now < abilities->ultimate.most) {
+            knifeCharge += kStep;
+            if (knifeCharge >= (night()->career.tier() >= 9 ? 4 : 8)) abilities->ultimate.now = abilities->ultimate.most;
+        } else knifeCharge = 0;
+    }
+    abilities->endless = !night() && settings.endlessAbilities > 0;
     const bool wasQuick = abilities->blocksWeapons();
     abilities->step(in, player, level.world(), kStep);
     for (const SmokeCloud& s : abilities->clouds)
@@ -97,7 +106,7 @@ void App::stepAbilities(const Command& c) {
     if (takes) {
         (hand == 2 ? knife : weapon).store(sound);
         abilityHand = hand;
-        if (settings.autoEquip > 0) pickStrongest();
+        if (!night() && settings.autoEquip > 0) pickStrongest();
         return;
     }
     (hand == 2 ? knife : weapon).unholster(wasQuick ? Weapon::Draw::Quick : Weapon::Draw::Normal);
@@ -118,7 +127,9 @@ void App::playAbilities() {
 }
 
 void App::throwKnives(const AbilityShot& s) {
-    static const Damage damage = daggerDamage();
+    static const Damage regular = daggerDamage();
+    static const Damage legendary{{1,0,240,0,0},{1,3,1}};
+    const Damage& damage = night() ? legendary : regular;
     const Vec3 x = s.dir, y = Vec3{-std::sin(yaw), std::cos(yaw), 0}, z = cross(x, y);
     std::vector<std::pair<Hit, bool>> dead;
     bool head = false, body = false, isNew = true;
@@ -138,6 +149,7 @@ void App::throwKnives(const AbilityShot& s) {
         if (hit.found) {
             hitEffect(hit, b.from + dir * hit.dist, dir, 1);
             (hit.region == Head ? head : body) = true;
+            if (night()) night()->registerShot(hit.region==Head,hit.killed,false);
             if (hit.killed) dead.emplace_back(hit, false);
         } else if (wall.found) {
             if (wall.part >= 0) parts.damage(wall.part, damage.at(b.path.until, 0));

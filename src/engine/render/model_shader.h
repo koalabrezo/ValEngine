@@ -57,6 +57,11 @@ float4 ps(V i) : SV_Target {
     float3 c = color * (1 - m.r) * (sky * light.y * 1.1 * aem.r + solar) + F0 * min(D, 8) * .25 * solar
         + (F0 * .65 + (1 - F0) * fr * .25) * lerp(sky, amb, 1 - m.g) * light.y * aem.r + t.rgb * aem.g * 2
         + (tint.a < 0 ? tint.rgb * 1.5 : 0);
+    if (light.w >= 1) {
+        float rim = pow(1-saturate(dot(n,v)),2);
+        float fissure = smoothstep(.91,1,sin(i.w.z*.69 + 2.5*sin(i.w.x*.25+i.w.y*.19)));
+        c = dot(c,float3(.21,.72,.07))*float3(.36,.53,.64) + float3(1,.012,.08)*(rim*.55+fissure*.16+light.w*.04);
+    }
     return float4(c * 1.1, 1);
 }
 

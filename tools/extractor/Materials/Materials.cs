@@ -246,7 +246,7 @@ sealed class Materials(DefaultFileProvider game) {
     // The numbers of the version the game draws on Low, with the value each one has when the material says nothing.
     static Dictionary<string, float> LowNumbers(UMaterialInterface? m) {
         var r = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-        for (; m != null; m = (m as UMaterialInstance)?.Parent?.Load<UMaterialInterface>())
+        for (; m != null; m = (m as UMaterialInstance).Source()?.Load<UMaterialInterface>())
             if (Paints.ForLow(m) is {} sm) {
                 foreach (var q in ((FMaterialShaderMapContent)sm.Content).MaterialCompilationOutput.UniformExpressionSet
                     .UniformNumericParameters)
@@ -273,19 +273,19 @@ sealed class Materials(DefaultFileProvider game) {
         bool? unlit = null, bothSides = null;
         var u = o;
         for (var n = 0; u is UMaterialInstanceConstant mi && n < 20; n++) {
-            foreach (var t in mi.TextureParameterValues)
+            foreach (var t in mi.TexturesOf())
                 if (!tx.ContainsKey(t.Name)) tx[t.Name] = t.ParameterValue?.Load() as UTexture2D;
-            foreach (var v in mi.VectorParameterValues)
+            foreach (var v in mi.ColorsOf())
                 if (v.ParameterValue is {} c) colors.TryAdd(v.Name, c);
-            foreach (var s in mi.StaticParameters?.StaticSwitchParameters ?? [])
+            foreach (var s in mi.SwitchesOf()?.StaticSwitchParameters ?? [])
                 if (s.bOverride) keys.TryAdd(s.Name, s.Value);
-            foreach (var s in mi.ScalarParameterValues) stats.TryAdd(s.Name, s.ParameterValue);
-            if (blend == null && mi.BasePropertyOverrides is { bOverride_BlendMode: true } b) blend = b.BlendMode;
+            foreach (var s in mi.NumbersOf()) stats.TryAdd(s.Name, s.ParameterValue);
+            if (blend == null && mi.OverridesOf() is { bOverride_BlendMode: true } b) blend = b.BlendMode;
             if (mi.GetOrDefault<FStructFallback?>("BasePropertyOverrides") is {} changed && changed.GetOrDefault("bOverride_ShadingModel", false))
                 unlit ??= changed.GetOrDefault<FName>("ShadingModel").Text.EndsWith("MSM_Unlit");
             if (mi.GetOrDefault<FStructFallback?>("BasePropertyOverrides") is {} sides && sides.GetOrDefault("bOverride_TwoSided", false))
                 bothSides ??= sides.GetOrDefault("TwoSided", false);
-            u = mi.Parent?.Load();
+            u = mi.Source()?.Load();
         }
         if (u is UMaterial m) {
             blend ??= m.BlendMode;
@@ -303,6 +303,12 @@ sealed class Materials(DefaultFileProvider game) {
         int color = Alternative("") || Alternative("A ") ? P("Diffuse Low", "Diffuse A Low") : -1;
         if (color < 0) color = P("Diffuse", "Diffuse A", "Albedo", "Texture", "Texture A");
         if (color < 0 && !OfWeapon) color = P("RGBA", "None");
+        // A decal is a thin overlay. Without its own shader use the decal's alpha
+        // instead of filling the entire section with its emissive tint.
+        if (color < 0 && OfWeapon && P("Decal Texture") is var decal and >= 0) {
+            color = decal;
+            blend = EBlendMode.BLEND_Masked;
+        }
         // The scenery on Low has no relief and no roughness.
         int nor = OfWeapon ? P("Normal", "Texture A Normal") : -1, mra = OfWeapon ? P("MRA", "MRA A", "MRS") : -1;
         if (color < 0 && u is UMaterial root)
@@ -320,7 +326,7 @@ sealed class Materials(DefaultFileProvider game) {
                 if (nor < 0 && OfWeapon) nor = R("_NM");
                 if (mra < 0 && OfWeapon) mra = R("_MRA");
             }
-        if (u?.Name is "WorldGridMaterial" or "Callout_Volume_Material") {
+        if (u?.Name is "WorldGridMaterial" or "Callout_Volume_Material" || (color < 0 && u?.Name is "BombSite_DecalGreen_Mat" or "OmenFunLand")) {
             Notify("invisible test volume");
             return new Material(name, Mode.Hidden, -1, -1, -1, 1, 1, 1);
         }

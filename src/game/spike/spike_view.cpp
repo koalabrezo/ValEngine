@@ -24,6 +24,8 @@ struct SpikeView::Data {
     std::vector<Paint> pin;
     Model planted, mine, theirs, screen, arms;  // arms: only the bones
     BotClip idle, pulse, opens, half, whole, closes, start, loop, stop;
+    BotClip equip, equipBomb, activate, activateBomb;
+    P<ID3D11ShaderResourceView> map;
     Model ring, cracks;  // on the ground
     Bone ringAt, cracksAt;
     std::vector<BombSite> sites;
@@ -86,6 +88,14 @@ bool SpikeView::init(Renderer& v, const std::filesystem::path& file, std::string
         l.copy(&o->arms.base.emplace_back(), sizeof(Bone));
     }
     for (BotClip* c : {&o->start, &o->loop, &o->stop}) *c = readClip(l, bones, 1);
+    for (auto [arms, bomb] : {std::pair{&o->equip, &o->equipBomb}, {&o->activate, &o->activateBomb}}) {
+        *arms = readClip(l, bones, 1);
+        *bomb = readClip(l, o->planted.names.size(), 1);
+    }
+    std::vector<TextureCpu> radar;
+    std::vector<MaterialCpu> empty;
+    readMaterials(l, radar, empty);
+    if (!radar.empty()) o->map = createTextures(d, radar).front();
     o->fx.read(l, d, o->mat.size(), false);
     if (l.one<int>() != kSounds) throw std::runtime_error("missing sounds of the spike");
     for (int k = 0; k < kSounds; k++) {
@@ -105,6 +115,13 @@ bool SpikeView::init(Renderer& v, const std::filesystem::path& file, std::string
     smoothGradients(ts, pt);
     o->tex = createTextures(d, ts);
     o->pin = Paints::create(d, pt, o->tex);
+    // The shell's third-person shader clips the mesh near the camera, including
+    // at planting/defusing distance. Use its textured surface in all views, and
+    // keep the original emissive core, lights, ring and defuser shaders.
+    for (const auto& section : o->planted.sections) {
+        const auto id = size_t(section.material);
+        if (id < o->pin.size() && o->mat[id].color >= 0) o->pin[id].exists = false;
+    }
     pi_.init(d);
     fx_.init(d);
     inHands_.init(d);
@@ -115,6 +132,12 @@ bool SpikeView::init(Renderer& v, const std::filesystem::path& file, std::string
 } catch (const std::exception& e) {
     error = e.what();
     return false;
+}
+
+P<ID3D11ShaderResourceView> SpikeView::mapArt() const { return data_ ? data_->map : nullptr; }
+
+BotRenderer::Held SpikeView::planter() const {
+    return data_ ? BotRenderer::Held{&data_->planted, &data_->mat, &data_->tex, &data_->pin} : BotRenderer::Held{};
 }
 
 BotRenderer::Held SpikeView::defuser() const {
@@ -359,20 +382,32 @@ void SpikeView::draw(Renderer& v, const Frame& f) {
     pi_.originals.scene(nullptr);
 }
 
-void SpikeView::drawHands(Renderer& v, const Frame& f, const Hands& hands, float t, float leaves, float progress) {
+void SpikeView::drawHands(Renderer& v, const Frame& f, const Hands& hands, float t, float leaves, float progress, bool planting) {
     if (!data_) return;
     ID3D11DeviceContext* x = v.ctx();
     v.clearDepth();
     Camera lens = f.cam;
-    lens.fovH = kWeaponFov;
+    lens.fovH = planting ? 76.f : kWeaponFov;
     frame(v, f, lens, lens.fovH);
     std::vector<Bone> pose = data_->arms.base;
-    if (leaves >= 0) play(data_->arms, data_->stop, leaves, false, 1, pose);
+    const Model& m = planting ? data_->planted : data_->mine;
+    auto item = m.base;
+    if (planting) {
+        // Keep both tracks on the four-second plant clock. An interrupted plant lowers
+        // the current pose without ever switching to the defuser.
+        const float equip = std::clamp(data_->equip.dur, .12f, .55f);
+        const bool start = t < equip;
+        const float phase = std::clamp(start ? t / equip : (t - equip) / (4.f - equip), 0.f, 1.f);
+        const auto& handsClip = start ? data_->equip : data_->activate;
+        const auto& bombClip = start ? data_->equipBomb : data_->activateBomb;
+        play(data_->arms, handsClip, phase * handsClip.dur, false, 1, pose);
+        play(m, bombClip, phase * bombClip.dur, false, 1, item);
+    } else if (leaves >= 0) play(data_->arms, data_->stop, leaves, false, 1, pose);
     else if (t < data_->start.dur) play(data_->arms, data_->start, t, false, 1, pose);
     else play(data_->arms, data_->loop, t - data_->start.dur, true, 1, pose);
     const std::vector<Matrix> arms = placed(data_->arms, pose);
     // held as any weapon: see Weapon::draw
-    int hand = data_->arms.bone("R_WeaponMaster");
+    int hand = data_->arms.bone(planting ? "R_WeaponPoint" : "R_WeaponMaster");
     if (hand < 0) hand = data_->arms.bone("R_WeaponPoint");
     if (hand < 0) return;
     Matrix socket = arms[size_t(hand)];
@@ -380,16 +415,15 @@ void SpikeView::drawHands(Renderer& v, const Frame& f, const Hands& hands, float
         const float e = 1 / std::max(1e-3f, std::sqrt(socket[l * 4] * socket[l * 4] + socket[l * 4 + 1] * socket[l * 4 + 1] + socket[l * 4 + 2] * socket[l * 4 + 2]));
         for (size_t k = 0; k < 3; k++) socket[l * 4 + k] *= e;
     }
-    const Matrix body = Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -kArmsEye, 1} * (f.leftHanded ? mirrored(eyeOf(f.cam)) : eyeOf(f.cam)),
+    const Matrix body = Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -kArmsEye - (planting ? 55.f * std::clamp(leaves / kLeaves, 0.f, 1.f) : 0.f), 1} * (f.leftHanded ? mirrored(eyeOf(f.cam)) : eyeOf(f.cam)),
         device = inSocket() * socket * body;
     BoneMatrices ofHands{}, ofDevice{}, ofScreen{};
     const auto& g = handsPose_.of(hands, data_->arms, arms, body, f.dt);
     for (size_t i = 0; i < g.size(); i++) ofHands[i] = hands.model.inverse[i] * g[i] * body;
-    const Model& m = data_->mine;
-    const std::vector<Matrix> own = placed(m, m.base);
+    const std::vector<Matrix> own = placed(m, item);
     for (size_t i = 0; i < own.size(); i++) ofDevice[i] = m.inverse[i] * own[i] * device;
     ofScreen[0] = matrix(data_->screenAt) * device;
-    if (const auto& steps = data_->screenSteps; !steps.empty()) {
+    if (const auto& steps = data_->screenSteps; !planting && !steps.empty()) {
         Paint& p = data_->pin[size_t(data_->screenMat)];
         const auto& now = steps[std::min(steps.size() - 1, size_t(std::max(0.f, progress / Spike::kDefuse) * float(steps.size() - 1)))];
         const UINT size = UINT(now.size() * 4);
@@ -403,7 +437,7 @@ void SpikeView::drawHands(Renderer& v, const Frame& f, const Hands& hands, float
             p.alive = true;
         }
     }
-    if (leaves < 0 && !inHands_.has("defusing")) effect(inHands_, "defusing");
+    if (!planting && leaves < 0 && !inHands_.has("defusing")) effect(inHands_, "defusing");
     if (leaves >= 0) inHands_.turnOff("defusing");
     inHands_.step(f.dt, 0, [&](const std::string&, Matrix& at) {
         at = device;
@@ -419,8 +453,11 @@ void SpikeView::drawHands(Renderer& v, const Frame& f, const Hands& hands, float
         pi_.originals.mark = Paints::kHands;
         pi_.draw(x, hands.model, ofHands, hands.mat, hands.tex, hands.pin, body, translucent);
         pi_.originals.mark = Paints::kWeapon;
-        pi_.draw(x, m, ofDevice, data_->mat, data_->tex, data_->pin, device, translucent);
-        if (!data_->screen.sections.empty()) pi_.draw(x, data_->screen, ofScreen, data_->mat, data_->tex, data_->pin, ofScreen[0], translucent);
+        // The carried lights use their static cyan tint. The animated material
+        // belongs to the fuse and is clipped in front of the camera too.
+        if (planting) pi_.draw(x, m, ofDevice, data_->mat, data_->tex, {}, device, translucent);
+        else pi_.draw(x, m, ofDevice, data_->mat, data_->tex, data_->pin, device, translucent);
+        if (!planting && !data_->screen.sections.empty()) pi_.draw(x, data_->screen, ofScreen, data_->mat, data_->tex, data_->pin, ofScreen[0], translucent);
     }
     inHands_.draw(v, pi_.originals, f.cam);
     pi_.originals.depth(nullptr, nullptr);

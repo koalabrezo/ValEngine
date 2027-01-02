@@ -49,7 +49,12 @@ sealed partial class Map {
 
     // The piece that blocks the way of a door is an actor of its own, hanging from it.
     static UObject? Whole(UObject? actor) {
-        while (actor?.GetOrDefault<FPackageIndex?>("ParentComponent") is { IsNull: false } up) actor = up.Load()?.Outer?.Load();
+        // Only a child volume belongs to its parent. In some builds even a switch
+        // has a ParentComponent, but the switch must stay put when the door opens.
+        for (var depth = 0; depth < 8 && actor != null && actor.ExportType.Contains("BlockingVolume"); depth++) {
+            if (actor.GetOrDefault<FPackageIndex?>("ParentComponent") is not { IsNull: false } up) break;
+            actor = up.Load()?.Outer?.Load();
+        }
         return actor;
     }
 
@@ -73,7 +78,7 @@ sealed partial class Map {
         part.Door = door;
         // the doors and the plates have a component just to say where they burst; the glass does it half its height above its own place
         if ((actor.GetOrDefault<FPackageIndex?>(door ? "DeathFXTransform" : "ExplosionAnchor")
-            ?? actor.GetOrDefault<FPackageIndex?>("RootComponent"))?.Load<USceneComponent>() is {} from) part.At = Upright(InWorld(from));
+            ?? actor.GetOrDefault<FPackageIndex?>("RootComponent") ?? actor.GetOrDefault<FPackageIndex?>("Mesh"))?.Load<USceneComponent>() is {} from) part.At = Upright(InWorld(from));
         parts.Add(part);
         return partIndex[actor.Name] = parts.Count - 1;
     }
@@ -286,9 +291,13 @@ sealed partial class Map {
     void ReadSwitch(UObject actor) {
         if (!IsSwitch(actor) || parts.Any(p => p.Switches.Any(s => s.Name == actor.Name))) return;
         var temple = actor.ExportType == "Switch_HiddenTemple_C";
+        // Older versions expose Mesh / Door directly instead of RootComponent.
+        static USceneComponent? Origin(UObject obj, string fallback) =>
+            obj.GetOrDefault<FPackageIndex?>("RootComponent")?.Load<USceneComponent>()
+            ?? obj.GetOrDefault<FPackageIndex?>(fallback)?.Load<USceneComponent>();
         foreach (var target in actor.GetOrDefault<FPackageIndex[]>("InteractableObjects", []))
-            if (target.Load() is {} door && door.GetOrDefault<FPackageIndex?>("RootComponent")?.Load<USceneComponent>() is {} root && PartOf(root) is var i and >= 0
-                && actor.GetOrDefault<FPackageIndex?>("RootComponent")?.Load<USceneComponent>() is {} place) {
+            if (target.Load() is {} door && Origin(door, "Door") is {} root && PartOf(root) is var i and >= 0
+                && Origin(actor, "Mesh") is {} place) {
                 parts[i].Switches.Add(new() { Name = actor.Name, At = InWorld(place), Reach = temple ? 135 : 200, Counts = !temple, Gem = temple });
                 parts[i].Wait = (float)actor.GetOrDefault("TimeBetweenPresses", temple ? 10.1 : 5.0);
             }
