@@ -68,7 +68,8 @@ These are in shared files but only know one agent. Make each one general when th
 Already general, since Neon: the damage, reach and kill feed name of the shots (`shotDamage`, `shotRange`, `shotCause`); the events bots
 hear (`AbilityEvent::loud`); blasts that daze the bots (`blasts`); walls that only hide (`screens`, checked by `World::sees`); damage per
 second near something (`harm`, bots only); how the weapon comes back (`draw`); a fuel shown on the game's own fuel gauge (`fuel`,
-`fuel_gauge.h`); the pose of the hands (`pose`); the arms, read from the agent's own folder, and a set without anything held besides them.
+`fuel_gauge.h`); where an effect in the world faces (`AbilityEvent::way`) and an effect taken away at once (a `!` before a name in
+`Ends`); the pose of the hands (`pose`); the arms, read from the agent's own folder, and a set without anything held besides them.
 
 Things that are aimed on the map, turrets and traps do not exist yet. They are new pieces, and it is worth choosing the next agent knowing
 that one who smokes or moves costs much less than one who builds.
@@ -77,8 +78,20 @@ that one who smokes or moves costs much less than one who builds.
 
 - The strafe limit of High Gear (`ForceModule_Sprinter_E_StrafeReduction`) is left out.
 - The player's own concussion and the blindness inside Fast Lane (`FXC_Sprinter_4_Tunnel_Blind`) are only events: nothing on screen or aim.
-- Fast Lane hurts only the bots, the wall goes level at the height of the eyes whatever the pitch, and the wall uses the game's
-  `Sprinter_C_Dolorean` particle system at its start: the ground decals along the line and the telegraph are not read yet.
+- Fast Lane hurts only the bots and the wall goes level at the height of the eyes whatever the pitch. What is seen of it: the dart
+  (`Projectile_Neon_C_Tunnel_Cosmetic`, 6000 uu/s, its particle and the two legs), its hit on a wall (`FXC_Sprinter_4_ProjectileImpact`),
+  the floor marks (`Sprinter_C_GroundDecals`, every other point, laid at 15000 uu/s, stopped 0.05 s after the end and taken with the
+  actor 2.5 s after it) and `Sprinter_C_Dolorean` at the start. Still missing:
+  - The walls themselves. `WallMesh` is built by the game's code, not by its files: only its numbers are read (`WallHeight` 675,
+    `WallEndPadding` 125, `ClientNumSubdivisions` 2, `MaskedSideOffset` 75, `MaskedTopOffset` 325, `MaxWallHeightOffset` 5000) and its
+    materials (`Sprinter_4_wallnew_Inst_Ally` and `_Opaque`), which open at `OpenDistancePerSecond` (`WallOpenSpeed` 15000) from
+    `SpawnTime`, show the telegraph by `Opacity Layer 4 UVScale Offset V` (CurveFloat_2, 0.1 to -0.4 in 1 s) and dissolve by
+    `DissolveEnd` (CurveFloat_0, 1 to 0 in `DissolveTime` 2). Drawing them needs a mesh made while playing drawn with a game material
+    and these numbers fed to it, which the engine does not do yet.
+  - `Sprinter_C_Dolorean` draws its beams between `StartPositionL/R` and `EndPositionL/R` of its materials and of
+    `Sprinter_C_WallPositionParameters`; the engine does not pass them, so where its beams go is to be checked by eye.
+  - The floor marks fade by their `Decal_Alpha` (CurveFloat_1) in the game; here they only stop and then go.
+  - The dart's first-person offset comes up at a steady pace: the logic of `Comp_Projectile_CosmeticProjectileOffset` is not read.
 - The first-person casts, the Relay Bolt projectile, windup and blast, the slide and the Overdrive effects come from the game's VFX
   files; where each one sits is still to be checked by eye against the game.
 - The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`); its effects are the tracer and the `Sprinter_X_1P_*`
