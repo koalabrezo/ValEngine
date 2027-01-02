@@ -71,6 +71,7 @@ void App::playPlaylistStep(size_t index) {
     }
 
     playlistStepTold = false;
+    playlistAliveTime = 0;
     const std::string msg = tr("Playlist \"") + program.playlist.playlist.title + "\" ("
         + std::to_string(program.playlist.index + 1) + "/" + std::to_string(program.playlist.playlist.steps.size()) + "): "
         + stepTitle(*st) + tr(" on ") + tr(mapTitle(targetMap))
@@ -88,12 +89,14 @@ void App::playPlaylistStep(size_t index) {
 
 void App::stepPlaylistTimer() {
     const PlaylistStep* st = program.playlist.current();
-    if (!st || st->seconds <= 0 || playlistStepTold || !playing() || (drill && drill->wait() > 0)) return;
-    if (matchTime < double(st->seconds)) return;
+    if (!st || st->seconds <= 0 || playlistStepTold) return;
+    if (!playing() || !alive || (drill && drill->wait() > 0)) return;
+    playlistAliveTime += dt;
+    if (playlistAliveTime < double(st->seconds)) return;
     playlistStepTold = true;
     say(HudArt::ChatTick);
     const std::string nextHint = program.playlist.hasNext()
-        ? tr("Press Esc -> NEXT STEP for the next one.")
+        ? tr("Press F9 (or Esc -> NEXT STEP) for the next one.")
         : tr("Last step of the playlist finished!");
     chat.say(ChatLog::Channel::System,
         tr("Playlist step ") + std::to_string(program.playlist.index + 1) + "/" + std::to_string(program.playlist.playlist.steps.size())

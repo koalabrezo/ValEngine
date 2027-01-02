@@ -501,7 +501,8 @@ private:
     Playlist editingPlaylist;
     std::string playlistNotice;
     int playlistAddMap = 0, playlistAddDrill = 0, playlistAddDur = 2;  // 2 -> 60s default
-    bool playlistStepTold = false;
+    double playlistAliveTime = 0;  // active alive play time on current step (pauses when dead, paused, or in countdown)
+    bool playlistStepTold = false, playlistNextKeyDown = false;
     struct DrillList {
         std::vector<SavedDrill> drills;
         double read = 0;

@@ -32,7 +32,7 @@ void App::lookAtKeys() {
     for (const auto& keys : settings.keys.t)
         for (const int q : keys)
             if (q > 0 && q < 255) look(q);
-    for (const int q : {VK_F6, VK_LBUTTON, VK_RBUTTON}) look(q);  // drillKeys, and the rest after choosing a key
+    for (const int q : {VK_F6, VK_F9, VK_LBUTTON, VK_RBUTTON}) look(q);  // drillKeys, and the rest after choosing a key
 }
 
 void App::readKeys() {
