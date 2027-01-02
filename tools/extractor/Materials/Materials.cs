@@ -20,6 +20,7 @@ sealed record Material(string Name, Mode Mode, int Color, int Normal, int Mra, f
 // Resolves each material climbing the parent chain; the value closest to the instance wins.
 sealed class Materials(DefaultFileProvider game) {
     public int Largest = int.MaxValue;  // side of the largest texture: the bigger mips of the others stay out
+    public bool TargetingView; // original ability navigation meshes are deliberately excluded from normal map scenery
     public bool OfWeapon;  // weapon materials follow their own glow rules
     public readonly List<Texture> Textures = [];
     readonly Dictionary<string, int> index = [];
@@ -263,6 +264,11 @@ sealed class Materials(DefaultFileProvider game) {
         if (u?.Name is "WorldGridMaterial" or "Callout_Volume_Material") {
             Notify("invisible test volume");
             return new Material(name, Mode.Hidden, -1, -1, -1, 1, 1, 1);
+        }
+        if(TargetingView&&name.Contains("OmenFunLand",StringComparison.OrdinalIgnoreCase)) {
+            var c=colors.TryGetValue("Design_color",out var design)?design:new CUE4Parse.UE4.Objects.Core.Math.FLinearColor(.179946f,.272297f,.6f,1);
+            var mask=Tex(tx.GetValueOrDefault("Level_Mask"));
+            return new Material(name,Mode.Opaque,mask,-1,-1,c.R,c.G,c.B);
         }
         // A cutout without any color is an ability area (e.g. Omen's ultimate, Rift), it only appears during use.
         if (blend == EBlendMode.BLEND_Masked && color < 0 && !tx.ContainsKey("Texture RGB")) {

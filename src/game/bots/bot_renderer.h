@@ -10,6 +10,7 @@ struct BotHighlight {
     int color = 0;
     float width = .75f, strength = 1;
     bool distant = true;
+    bool bloodVision=false;
 };
 
 BotClip readClip(FileReader& l, size_t bones, int bodies);  // of a file of the extractor
@@ -71,6 +72,9 @@ private:
         Particles fx;
     };
     std::vector<std::unique_ptr<Worn>> worn_;
+    struct StatusFx { WeaponEffects fx;std::vector<MaterialCpu> mat;std::vector<P<ID3D11ShaderResourceView>> tex;std::vector<Paint> pin; };
+    std::shared_ptr<StatusFx> concussFx_;
+    std::vector<std::unique_ptr<Particles>> concussWorn_;
     int hand_ = -1;
     bool ok_ = false;
     P<ID3D11VertexShader> vsC_;

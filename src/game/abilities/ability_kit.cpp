@@ -3,6 +3,21 @@
 #include "game/abilities/sova.h"
 #include "game/abilities/omen.h"
 #include "game/abilities/raze.h"
+#include "game/abilities/phoenix.h"
+#include "game/abilities/reyna.h"
+#include "game/abilities/sage.h"
+#include "game/abilities/brimstone.h"
+#include "game/abilities/viper.h"
+#include "game/abilities/killjoy.h"
+#include "game/abilities/cypher.h"
+#include "game/abilities/breach.h"
+#include "game/abilities/skye.h"
+#include "game/abilities/kayo.h"
+#include "game/abilities/fade.h"
+#include "game/abilities/chamber.h"
+#include "game/abilities/gekko.h"
+#include "game/abilities/harbor.h"
+#include "game/abilities/astra.h"
 #include <algorithm>
 
 namespace {
@@ -16,7 +31,7 @@ float curvePiece(float t, float t0, float v0, float s0, float t1, float v1, floa
 }
 
 float SmokeCloud::radius() const {
-    if(maxRadius>0)return maxRadius*std::clamp(age/.25f,0.f,1.f)*std::clamp((duration+.3f-age)/.3f,0.f,1.f);
+    if(maxRadius>0)return maxRadius*std::clamp(age/std::max(.001f,rise),0.f,1.f)*std::clamp((duration+fall-age)/std::max(.001f,fall),0.f,1.f);
     if (age >= kLasts) {
         const float t = (age - kLasts) / kCloses;
         return kRadius * (t < .7f ? 1.f : std::clamp((.78f - t) / .08f, 0.f, 1.f));
@@ -29,12 +44,27 @@ float SmokeCloud::radius() const {
 }
 
 float SmokeCloud::left() const { return std::max(0.f, (duration>0?duration:kLasts) - age); }
-bool SmokeCloud::gone() const { return age >= (duration>0?duration+.3f:kLasts+kCloses); }
+bool SmokeCloud::gone() const { return age >= (duration>0?duration+fall:kLasts+kCloses); }
 
 std::unique_ptr<AbilityKit> kitOf(const std::string& agent) {
     if (agent == "Wushu") return std::make_unique<Jett>();
     if (agent == "Hunter") return std::make_unique<Sova>();
     if (agent == "Wraith") return std::make_unique<Omen>();
     if (agent == "Clay") return std::make_unique<Raze>();
+    if(agent=="Phoenix")return std::make_unique<Phoenix>();
+    if(agent=="Vampire")return std::make_unique<Reyna>();
+    if(agent=="Thorne")return std::make_unique<Sage>();
+    if(agent=="Sarge")return std::make_unique<Brimstone>();
+    if(agent=="Pandemic")return std::make_unique<Viper>();
+    if(agent=="Killjoy")return std::make_unique<Killjoy>();
+    if(agent=="Gumshoe")return std::make_unique<Cypher>();
+    if(agent=="Breach")return std::make_unique<Breach>();
+    if(agent=="Guide")return std::make_unique<Skye>();
+    if(agent=="Grenadier")return std::make_unique<Kayo>();
+    if(agent=="BountyHunter")return std::make_unique<Fade>();
+    if(agent=="Deadeye")return std::make_unique<Chamber>();
+    if(agent=="AggroBot")return std::make_unique<Gekko>();
+    if(agent=="Mage")return std::make_unique<Harbor>();
+    if(agent=="Rift")return std::make_unique<Astra>();
     return nullptr;
 }

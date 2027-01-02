@@ -59,6 +59,25 @@ int main() {
         const Vec3 p = b.list[0].j.pos + Vec3{0, 0, z} - eye;
         return p * (1 / std::sqrt(dot(p, p)));
     };
+    {
+        Bots utility;utility.init(e,ps);utility.rules.living=1;utility.rules.shootBack=true;
+        utility.rules.knowsPlayer=true;utility.rules.mode=StandStill;utility.rules.reaction=.08f;utility.rules.error=0;utility.rules.finalError=0;
+        Bot enemy;enemy.alive=enemy.exists=true;enemy.life=150;enemy.j.pos={0,0,0};enemy.j.onGround=true;enemy.mode=StandStill;enemy.yaw=0;
+        utility.list.push_back(enemy);
+        Player behind;behind.pos={0,800,0};behind.eye=175;
+        utility.utilityTarget=Vec3{500,0,120};utility.utilityRadius=35;
+        for(int i=0;i<400;i++)utility.step(m,behind,mov);
+        verifies("visible remote device takes its own simulated shots",std::any_of(utility.shots.begin(),utility.shots.end(),[](const BotShot& s){return s.utility&&s.damage>0;}),1,1);
+        verifies("hidden owner not damaged by shots at device",std::none_of(utility.shots.begin(),utility.shots.end(),[](const BotShot& s){return !s.utility&&s.damage>0;}),1,1);
+    }
+    {
+        auto shotCount=[&](bool stunned){
+            Bots enemy;enemy.init(e,ps);enemy.rules.living=1;enemy.rules.shootBack=true;enemy.rules.knowsPlayer=true;enemy.rules.mode=StandStill;enemy.rules.reaction=.02f;enemy.rules.error=0;enemy.rules.finalError=0;
+            Bot bot;bot.alive=bot.exists=true;bot.life=150;bot.j.pos={-700,0,0};bot.j.onGround=true;bot.mode=StandStill;bot.yaw=0;bot.tSees=1;bot.magazine=25;bot.loaded=bot.gun;bot.tReload=99;enemy.list.push_back(bot);if(stunned)enemy.list[0].applyConcuss(4);
+            for(int i=0;i<128;i++)enemy.step(m,player,mov);return enemy.shots.size();
+        };
+        const auto normal=shotCount(false),stunned=shotCount(true);verifies("concussed bot really shoots less often",normal>0&&stunned<normal,1,1);
+    }
     verifies("spawned", spawns(1), 1, 1);
     Hit a = b.shoot(eye, aim(165), 20000);
     verifies("one headshot kills with armor", a.killed && a.region == Head, 1, 1);

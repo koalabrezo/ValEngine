@@ -39,6 +39,26 @@ float sparks(float2 uv, float high) {
 }
 float4 main(Input i) : SV_Target {
     float2 uv = i.uv;
+    if(kind>10.5){
+        // Sarge_Minimap_Material_SmokeBomb: local UIData texture, authored radial orange gradient/procedural mask,
+        // and the two original tiling scanline/tech-pattern inputs.
+        float d=length(uv-.5)*2; if(d>1)discard;
+        float2 mapuv=a.xy+(uv-.5)*full;
+        float4 base=t0.Sample(s0,saturate(mapuv));float hit=step(0,mapuv.x)*step(mapuv.x,1)*step(0,mapuv.y)*step(mapuv.y,1);
+        float lumi=pow(saturate(dot(base.rgb,float3(.2126,.7152,.0722))*1.2),3.5)*base.a*hit;
+        float pattern=t1.Sample(s1,uv*float2(6,3)+float2(0,time*.02)).r;
+        float tech=t2.Sample(s1,uv*float2(6,3)).r;
+        float3 inner=float3(.455208,.080177,0),outer=float3(.8,.39385,0),scan=float3(2,.3,0);
+        float4 reveal=t3.Sample(s0,saturate(mapuv));float fill=spare>0.5?smoothstep(.04,.22,max(reveal.r,max(reveal.g,reveal.b)))*reveal.a*hit:0;
+        float line=smoothstep(.025,.55,lumi);float a0=lerp(.15,.63,fill);a0=max(a0,line*.93);
+        float3 color=lerp(float3(.025,.012,0),lerp(inner,outer,d)*.62,fill);
+        color=lerp(color,float3(1,.55,.03),line);color+=scan*(pattern*.025+tech*.018)*lerp(.4,1,d);
+        float rim=smoothstep(.972,.978,d)*(1-smoothstep(.990,.994,d));
+        float ang=atan2(uv.y-.5,uv.x-.5);float ticks=step(.94,abs(sin(ang*48)))*smoothstep(.945,.95,d)*(1-smoothstep(.968,.974,d));
+        color=lerp(color,float3(1,.57,.02),max(rim,ticks*.7));a0=max(a0,max(rim,ticks*.78));
+        return float4(shown(color),a0*(1-smoothstep(.995,1,d)));
+    }
+    if(kind > 9.5) {float4 t=t0.Sample(s0,uv);return float4(i.col.rgb,i.col.a*max(t.r,max(t.g,t.b))*t.a);}
     if (kind > 8.5) return float4(shown(pow(t0.Sample(s0, uv).rgb, 2.2) * a.rgb), 0);
     if (kind > 7.5) return float4(i.col.rgb, i.col.a * sparks(uv.yx, full));
     if (kind > 6.5) return float4(i.col.rgb, i.col.a * t0.Sample(s0, uv).a * sparks(uv * a.xy + a.zw, 1));
@@ -248,6 +268,11 @@ void HudArt::bind(const ImDrawList*, const ImDrawCmd* cmd) {
         call.art->copyScreen(x);
         x->PSSetShaderResources(1, 1, call.art->screenView_.GetAddressOf());
     }
+    if(call.m.kind==11){
+        const auto* pattern=call.art->find("brim:pattern");const auto* tech=call.art->find("brim:pattern-b");
+        const auto* fill=call.art->brimFill_;ID3D11ShaderResourceView* views[3]={pattern?pattern->view.Get():nullptr,tech?tech->view.Get():nullptr,fill?fill->view.Get():nullptr};
+        x->PSSetShaderResources(1,3,views);
+    }
     if (call.m.kind == 9) x->OMSetBlendState(call.art->pack_->adds.Get(), nullptr, 0xffffffff);
     if (call.m.kind == 4)
         for (UINT k = 1; k < 4; k++) x->PSSetShaderResources(k, 1, call.art->fire_[k]->view.GetAddressOf());
@@ -280,12 +305,19 @@ void HudArt::image(const char* name, ImVec2 at, ImVec2 size, const HudColor& tin
     image(find(name), at, size, tint, mirrored);
 }
 
+void HudArt::mask(const char* name,ImVec2 at,ImVec2 size,const HudColor& tint,bool mirrored){
+    const Material m{10};box(find(name),at,size,mirrored,false,tint.packed(),&m);
+}
+
 void HudArt::piece(const char* name, ImVec2 at, ImVec2 size, const HudColor& tint, bool mirrored) {
     const auto whole = [&](float v) { return std::round(v * scale_) / scale_; };
     const ImVec2 a{whole(at.x), whole(at.y)}, b{whole(at.x + size.x), whole(at.y + size.y)};
     image(name, a, {b.x - a.x, b.y - a.y}, tint, mirrored);
 }
 
+void HudArt::brimMap(const HudImage* g,const HudImage* fill,ImVec2 at,ImVec2 size,ImVec2 center,float span,float now){
+    brimFill_=fill;Material m{11,span,now};m.spare=fill?1.f:0.f;m.a[0]=center.x;m.a[1]=center.y;box(g,at,size,false,false,IM_COL32_WHITE,&m);
+}
 void HudArt::cover(const HudImage* g, ImVec2 at, ImVec2 size, const HudColor& tint, float zoom) {
     if (!g || g->h <= 0 || size.y <= 0) return;
     const float wide = size.x / size.y, own = g->w / g->h, u = std::min(wide / own, 1.f) / zoom / 2, v = std::min(own / wide, 1.f) / zoom / 2;

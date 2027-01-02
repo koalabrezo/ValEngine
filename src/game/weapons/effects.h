@@ -297,6 +297,7 @@ public:
     // Moves what was released on a body along with it. rider: the number given to release; false: it is gone and the effect stays.
     using Carrier = std::function<bool(int rider, Matrix& m)>;
     void carry(const Carrier& where);
+    void tether(std::shared_ptr<const void> owner,const WeaponEffects& e,const std::vector<Paint>& pin,const FxPlace& place,const Vec3& from,const Vec3& to);
     // What a bullet leaves in the air on its way. shot: how far into the burst.
     void trace(std::shared_ptr<const void> owner, const WeaponEffects& e, const std::vector<Paint>& pin, const FxPlace& place,
         const Vec3& from, const Vec3& to, int shot);
@@ -358,7 +359,7 @@ private:
     struct Alive {
         // tracer: the way of the bullet, the stretch of it that shows now and the shot of the burst
         struct Way {
-            bool on = false;
+            bool on = false, fixed = false;
             Vec3 from, dir;
             float length = 0, tail = 0, head = 0, t = 0;
             int shot = 0;

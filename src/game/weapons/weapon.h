@@ -162,6 +162,7 @@ public:
     void clearKills();
     std::shared_ptr<const Hands> hands;  // the agent's; without it, the arms of the weapon file
     bool leftHanded = false;
+    bool empressHands = false;
     bool infiniteReserve = false;
     bool noEffects = false;  // test: compare with and without
     std::string effectsList() const { return fx_.list() + flying_.list(); }

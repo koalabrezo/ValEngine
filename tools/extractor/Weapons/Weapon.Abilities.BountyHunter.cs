@@ -1,0 +1,35 @@
+sealed partial class Weapon {
+    static AbilitySet BountyHunter(char slot){
+        const string root="/Game/Characters/BountyHunter/S0/";
+        string F(string f)=>root+f+"/1P/";
+        string A(string f,string n)=>F(f)+"Anims/FP_BountyHunter_S0_"+n;
+        string H(string f,string n)=>F(f)+"Anims/AB_BountyHunter_S0_"+n;
+        string W(string f,string n)=>root+f+"/3P/Anims/ABTP_BountyHunter_S0_"+n;
+        string M(string f,string n)=>F(f)+"Models/AB_BountyHunter_S0_"+n+"_Skelmesh";
+        AbilityClip Clip(string n,string f,string a,string? model=null,bool loop=false)=>new(n,A(f,a),model==null?null:H(f,model),Repeats:loop);
+        AbilityClip World(string n,string f,string a,string anim,bool loop=false)=>new(n,A(f,a),W(f,anim),Repeats:loop);
+        AbilityEffect Fx(string e,string path,string point="Camera",bool world=false)=>new(e,root+"VFX/"+path,point,World:world);
+        if(slot=='C'){
+            const string f="Ability_4";string model=M(f,"4_TrailCreature");return new(model,model,-4,
+                [Clip("equip",f,"4_Equip"),Clip("equip.hold",f,"4_Idle_Pose",loop:true),Clip("cast",f,"4_Cast"),Clip("cast.hold",f,"4_Cast_Idle_Pose",loop:true),Clip("outro",f,"4_Cast_Outro"),World("world.run",f,"4_Idle_Pose","4_TrailCreature_Activate_Idle",true),World("world.attack",f,"4_Idle_Pose","4_TrailCreature_Attack_Loop",true)],
+                [new("C.equip","equip",["Play_BountyHunter_Trail_Seeker_Equip","Play_BH_C_Trailseeker_Equipped_Loop"]),new("C.cast","cast",["Play_BountyHunter_C_Cast"],Stops:["Play_BH_C_Trailseeker_Equipped_Loop"],Ends:["C.equip"]),new("C.spawn","",["Play_BountyHunter_C_MoveNormal"],From:From.Thrown),new("C.release","outro"),new("C.detect","",["Play_BountyHunter_C_DetectEnemy","Play_BountyHunter_C_MoveSpotted"],Stops:["Play_BountyHunter_C_MoveNormal"],From:From.Thrown),new("C.bite","",["Play_BountyHunter_C_LeapAttack_Bite","Play_BountyHunter_C_BitConfirm_Caster"],Stops:["Play_BountyHunter_C_MoveNormal","Play_BountyHunter_C_MoveSpotted"],From:From.Place,Ends:["C.spawn"]),new("C.destroy","",["Play_BountyHunter_C_Death"],Stops:["Play_BountyHunter_C_MoveNormal","Play_BountyHunter_C_MoveSpotted"],From:From.Place,Ends:["C.spawn"]),new("C.cancel","",Stops:["Play_BH_C_Trailseeker_Equipped_Loop"],Ends:["C.equip"])],
+                [Fx("C.equip","Ability_C/BH_C_Precast_1P_RHand","Bone:R_WeaponMaster"),Fx("C.equip","Ability_C/BH_C_Precast_Swirl_1P_RHand","Bone:R_WeaponMaster"),Fx("C.cast","Ability_C/BH_C_Cast_1P_R_Middle1","Bone:R_WeaponMaster"),Fx("C.spawn","Ability_C/BH_Cat_TailVFX",world:true),Fx("C.bite","Ability_C/BH_Cat_Bite",world:true),Fx("C.destroy","Ability_C/BH_Cat_Disolve",world:true)],[],"",[]);
+        }
+        if(slot=='Q'){
+            const string f="Ability_Q";string model=M(f,"Q_Grenade");return new(model,model,-3,[Clip("equip",f,"Q_Equip","Q_Grenade_Equip"),Clip("equip.hold",f,"Q_Idle_Pose","Q_Grenade_Idle",true),Clip("cast",f,"Q_Cast")],
+                [new("Q.equip","equip",["Play_BH_Q_TetherGrenade_Equip","Play_BH_Q_Seize_Equipped_Idle_LP"]),new("Q.cast","cast",["Play_BH_Q_Seize_Throw"],Stops:["Play_BH_Q_Seize_Equipped_Idle_LP"],Ends:["Q.equip"]),new("Q.fly","",["Play_BH_Q_Seize_Projectile"],From:From.Thrown),new("Q.drop","",["Play_BH_Q_Seize_Projectile_Drop"],From:From.Thrown),new("Q.land","",["Play_BH_Q_Seize_Explo","Play_BH_Q_Seize_TetherIdleCore_LP"],Stops:["Play_BH_Q_Seize_Projectile"],From:From.Place,Ends:["Q.fly"]),new("Q.close","",["Play_BH_Q_Seize_Expire"],Stops:["Play_BH_Q_Seize_TetherIdleCore_LP"],From:From.Place,Ends:["Q.land"]),new("Q.cancel","",Stops:["Play_BH_Q_Seize_Equipped_Idle_LP"],Ends:["Q.equip"])],
+                [Fx("Q.equip","Ability_Q/Particles/BH_Q_Core_Equip","Held"),Fx("Q.equip","Ability_Q/Particles/BH_Q_Idle_Orb","Held"),Fx("Q.fly","Ability_Q/Particles/VFX_BountyHunter_Q_ProjectileTrail_Ally",world:true),Fx("Q.land","Ability_Q/Particles/BH_Q_Seize_Intro",world:true),Fx("Q.land","Ability_Q/Particles/BH_Q_Seize_Idle",world:true),Fx("Q.land","Ability_Q/Particles/BH_Q_Seize_Idle_Core_Ally",world:true),Fx("Q.seize","Ability_Q/Particles/Temp_BountyHunter_Tethers",world:true),Fx("Q.close","Ability_Q/Particles/BH_Q_Seize_Outro",world:true)],[],"",[],"R_WeaponPointSocket");
+        }
+        if(slot=='E'){
+            const string f="Ability_E";string model=M(f,"E_Orb");return new(model,model,-3,[Clip("equip",f,"E_Equip"),Clip("equip.hold",f,"E_Idle_Pose",loop:true),Clip("cast",f,"E_Cast")],
+                [new("E.equip","equip",["Play_BH_E_Haunt_Equip","Play_BH_E_Haunt_Equipped_Idle_1P"]),new("E.cast","cast",["Play_BH_E_Haunt_Cast"],Stops:["Play_BH_E_Haunt_Equipped_Idle_1P"],Ends:["E.equip"]),new("E.fly","",["Play_BH_E_Haunt_Projectile"],From:From.Thrown),new("E.drop","",["Play_BH_E_Haunt_Projectile_Dive"],From:From.Thrown),new("E.land","",["Play_BH_E_Haunt_Deploy_Hit_Ground","Play_BH_E_Haunt_Deploy_Formation"],Stops:["Play_BH_E_Haunt_Projectile"],From:From.Place,Ends:["E.fly"]),new("E.open","",["Play_BH_E_Haunt_Loop"],From:From.Place),new("E.trail","",From:From.Place),new("E.close","",["Play_BH_E_Haunt_Time_Out"],Stops:["Play_BH_E_Haunt_Loop"],From:From.Place,Ends:["E.land","E.open"]),new("E.destroy","",["Play_BH_E_Haunt_Killed"],Stops:["Play_BH_E_Haunt_Loop"],From:From.Place,Ends:["E.land","E.open"]),new("E.cancel","",Stops:["Play_BH_E_Haunt_Equipped_Idle_1P"],Ends:["E.equip"])],
+                [Fx("E.equip","Ability_E/Fade_E_1P_Ball_RHand_Loop01","Held"),Fx("E.cast","Ability_E/Fade_E_1P_Cast_Arm_Form01","Bone:R_WeaponMaster"),Fx("E.fly","Ability_E/Fade_E_Projectile_Ally01",world:true),Fx("E.land","Ability_E/Fade_E_Head_Telegraph_Ally01",world:true),Fx("E.open","Ability_E/Fade_E_Head_Ally02",world:true),Fx("E.trail","BH_MeshTrail_Ally",world:true),Fx("E.close","Ability_E/Fade_E_3P_Head_TimeOut_Ally01",world:true),Fx("E.destroy","Ability_E/Fade_E_3P_Head_Explode_Ally01",world:true)],[],"",[],"R_WeaponPointSocket");
+        }
+        if(slot=='X'){
+            const string f="Ability_X";return new("","",0,[Clip("equip",f,"X_Equip"),Clip("equip.hold",f,"X_Idle_Pose",loop:true),Clip("cast",f,"X_Cast")],
+                [new("X.equip","equip",["Play_BH_X_Nightfall_Equip","Play_BH_X_Nightfall_Equipped_Loop"]),new("X.cast","cast",["Play_BH_X_Nightfall_Cast"],Stops:["Play_BH_X_Nightfall_Equipped_Loop"],Ends:["X.equip"]),new("X.warn","",["Play_BH_X_Nightfall_ZoneCharge"],From:From.Place),new("X.wave","",["Play_BH_X_Nightfall_Impact","Play_BH_X_RollingFog"],From:From.Thrown,Ends:["X.warn"]),new("X.cancel","",Stops:["Play_BH_X_Nightfall_Equipped_Loop"],Ends:["X.equip"])],
+                [Fx("X.equip","Ability_X/BH_X_ReadyCast_1P_Arm","Bone:R_WeaponMaster"),Fx("X.cast","Ability_X/BH_X_Cast_1P_LHand","Bone:L_WeaponMaster"),Fx("X.warn","Ability_X/BH_Ult_InWorldTelegraph",world:true),Fx("X.wave","Ability_X/BH_Wave_TriPlanar_Decals",world:true),Fx("X.wave","Ability_X/BH_Ult_Jet_B",world:true)],[],"",[]);
+        }
+        throw new InvalidDataException("Unknown BountyHunter slot");
+    }
+}

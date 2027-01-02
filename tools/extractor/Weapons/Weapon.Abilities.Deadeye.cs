@@ -1,0 +1,34 @@
+sealed partial class Weapon {
+    static AbilitySet Deadeye(char slot){
+        const string root="/Game/Characters/Deadeye/S0/";
+        string F(string f)=>root+f+"/1P/";
+        string A(string f,string n)=>F(f)+"Anims/FP_Deadeye_S0_"+n;
+        string H(string f,string n)=>F(f)+"Anims/AB_Deadeye_S0_"+n;
+        string M(string f,string n)=>F(f)+"Models/AB_Deadeye_S0_"+n+"_Skelmesh";
+        AbilityClip Clip(string n,string f,string a,string? held=null,bool loop=false)=>new(n,A(f,a),held==null?null:H(f,held),Repeats:loop);
+        AbilityEffect Fx(string e,string path,string point="Camera",bool world=false)=>new(e,root+"VFX/"+path,point,World:world);
+        if(slot=='C'){
+            const string f="Ability_4";return new(M(f,"4_DefaultCard"),M(f,"4_Trap"),-5,[Clip("equip",f,"4_WallTrap_Equip","4_WallTrap_Equip"),Clip("equip.hold",f,"4_WallTrap_Idle_Base",loop:true),Clip("cast",f,"4_WallTrap_Place","4_WallTrap_Place")],
+                [new("C.equip","equip",["Play_Deadeye_Trap_Equip"]),new("C.cast","cast",["Play_Deadeye_Trap_Cast"],Ends:["C.equip"]),new("C.land","",["Play_Deadeye_Trap_Formation"],From:From.Place),new("C.arm","",["Play_Deadeye_Trap_Enabled","Play_Deadeye_Trap_Idle_LP"],From:From.Place),new("C.detect","",["Play_Deadeye_Trap_EnemyDetected","Play_Deadeye_Trap_Charging"],From:From.Place),new("C.fire","",["Play_Deadeye_Trap_Fire","Play_Deadeye_Trap_Hit"],Stops:["Play_Deadeye_Trap_Charging","Play_Deadeye_Trap_Idle_LP"],From:From.Place,Ends:["C.detect","C.arm"]),new("C.slow","",["Play_Deadeye_Trap_Slowed_Start","Play_Deadeye_DebuffZone_LP"],From:From.Place),new("C.close","",Stops:["Play_Deadeye_DebuffZone_LP"],From:From.Place,Ends:["C.slow"]),new("C.destroy","",["Play_Deadeye_Trap_Destroyed"],Stops:["Play_Deadeye_Trap_Charging","Play_Deadeye_Trap_Idle_LP"],From:From.Place,Ends:["C.arm","C.detect"]),new("C.recall","",["Play_Deadeye_Trap_Recall"],Stops:["Play_Deadeye_Trap_Idle_LP"],From:From.Place,Ends:["C.arm"]),new("C.cancel","",Ends:["C.equip"])],
+                [Fx("C.land","Ability_4/DE_Trap_Form_VFX",world:true),Fx("C.detect","Ability_4/Chamber_Trap_DirectionIndicator",world:true),Fx("C.fire","Ability_4/Deadeye_TrapNova_Less",world:true),Fx("C.slow","Ability_4/Deadeye_SlowPerimiterRing_Particle",world:true),Fx("C.slow","Ability_4/Deadeye_Trap_Patch_Friend",world:true),Fx("C.destroy","Ability_4/Chamber_TrapDestroy",world:true)],[],"",[],"R_WeaponPointSocket");
+        }
+        if(slot=='Q'){
+            const string f="Ability_Q",pre="Q_DestabilizePistol_";string model=M(f,"Q");AbilityClip Gun(string n,string a,string? h=null,bool loop=false)=>Clip(n,f,pre+a,h==null?null:pre+h,loop);
+            return new(model,"",-2,[Gun("equip","Equip","Equip"),Gun("equip.hold","Idle_Base","Idle_Base",true),Gun("held","Idle_Base","Idle_Base",true),Gun("fire","Fire","Fire"),Gun("fire.hold","Idle_Base","Idle_Base",true),Gun("ads","ADS_In","ADS_In"),Gun("ads.hold","ADS_Idle","ADS_Idle",true),Gun("adsfire","ADS_Fire","ADS_Fire"),Gun("adsfire.hold","ADS_Idle","ADS_Idle",true),Gun("unads","ADS_Out","ADS_Out"),Gun("unads.hold","Idle_Base","Idle_Base",true)],
+                [new("Q.equip","equip",["Play_Wp_HeadHunter_Equip_Draw_FP","Play_Wp_HeadHunter_Equip_Powerup_FP"]),new("Q.fire","fire",["Play_Wp_HeadHunter_Fire"],Ends:["Q.equip"]),new("Q.ads","ads",["Play_Wp_HeadHunter_Equip_Slide_Sight_FP"],Ends:["Q.equip"]),new("Q.adsfire","adsfire",["Play_Wp_HeadHunter_Fire"]),new("Q.unads","unads",Ends:["Q.ads"]),new("Q.cancel","",Ends:["Q.equip","Q.ads"])],
+                [Fx("Q.fire","Ablility_Q/MFlash_Chamber_Pistol_1P_FXCamera"),Fx("Q.ads","Ability_E/Deadeye_Pistol_ADS","Held"),Fx("Q.adsfire","Ablility_Q/MFlash_Chamber_Pistol_1P_Zoom")],[],"",[],"R_WeaponPointSocket");
+        }
+        if(slot=='E'){
+            const string f="Ability_E";return new(M("Ability_4","E_Card"),F(f)+"Models/AB_Deadeye_S0_E_Teleport_Staticmesh",-3,[Clip("equip",f,"E_TetherTP_Equip","E_TetherTP_Equip"),Clip("equip.hold",f,"E_TetherTP_Idle_Base",loop:true),Clip("cast",f,"E_TetherTP_Second_Place","E_TetherTP_Second_Place"),Clip("depart",f,"E_TetherTP_Depart"),Clip("arrive",f,"E_TetherTP_Arrive"),Clip("recall",f,"E_Teleport_Recall")],
+                [new("E.equip","equip",["Play_Deadeye_Teleport_Equip"]),new("E.cast","cast",["Play_Deadeye_Teleport_Cast"],Ends:["E.equip"]),new("E.land","",["Play_DeadEye_TeleportZone_Create","Play_Deadeye_Teleport_Ready"],From:From.Place),new("E.depart","depart",["Play_Deadeye_Teleport_1P","Play_Deadeye_Teleport_Depart_ModEnv"]),new("E.arrive","arrive",["Play_Deadeye_Teleport_Arrive"]),new("E.recall","recall",["Play_Deadeye_Teleport_Recalled"],From:From.Place,Ends:["E.land"]),new("E.destroy","",["Play_Deadeye_Teleport_Destroyed"],From:From.Place,Ends:["E.land"]),new("E.cancel","",Ends:["E.equip"])],
+                [Fx("E.equip","Ability_E/DE_1p_TapCardEquip_VFX","Held"),Fx("E.land","Ability_E/DE_Teleport_RangeZone_VFX",world:true),Fx("E.land","Ability_E/DE_Teleport_PointA_VFX",world:true),Fx("E.depart","Ability_E/DE_1P_TeleportSnap_VFX"),Fx("E.arrive","Ability_E/DE_TP_1P_InOut_VFX"),Fx("E.destroy","Ability_E/DE_Teleport_Destroy_VFX",world:true)],[],"",[],"R_WeaponPointSocket");
+        }
+        if(slot=='X'){
+            const string f="Ability_X",pre="X_Ultimate_";string model=M(f,"X_Sniper");AbilityClip Gun(string n,string a,string? h=null,bool loop=false)=>Clip(n,f,pre+a,h==null?null:pre+h,loop);
+            return new(model,"",-2,[Gun("equip","Equip","Equip"),Gun("equip.hold","Idle_Base","Idle",true),Gun("held","Idle_Base","Idle",true),Gun("fire","Fire","Fire"),Gun("fire.hold","Idle_Base","Idle",true),Gun("ads","ADS_in"),Gun("adsfire","Fire","Fire"),Gun("adsfire.hold","ADS_in"),Gun("unads","ADS_Out"),Gun("unads.hold","Idle_Base","Idle",true)],
+                [new("X.equip","equip",["Play_Wp_TourDeForce_Equip_Form_FP","Play_Wp_TourDeForce_Equip_Grab_FP","Play_Wp_TourDeForce_Equip_Catch_FP"]),new("X.fire","fire",["Play_Wp_TourDeForce_Fire"],Ends:["X.equip"]),new("X.ads","ads",["Play_Wp_TourDeForce_Scope_Pop_Up_FP","Play_Wp_TourDeForce_Scope_Holo_Pop_Up_FP"],Ends:["X.equip"]),new("X.adsfire","adsfire",["Play_Wp_TourDeForce_Fire"]),new("X.unads","unads",["Play_Wp_TourDeForce_Scope_Holo_Retract_FP"],Ends:["X.ads"]),new("X.cancel","",Ends:["X.equip","X.ads"])],
+                [Fx("X.equip","Ability_X/Deadeye_XWeapon_Spawn","Held"),Fx("X.fire","Ability_X/MFlash_Chamber_Rifle_1P_VFXCamera"),Fx("X.ads","Ability_X/Deadeye_Rifle_ADS","Held"),Fx("X.adsfire","Ability_X/MFlash_Chamber_Rifle_Zoom")],[],"",[],"R_WeaponPointSocket");
+        }
+        throw new InvalidDataException("Unknown Deadeye slot");
+    }
+}

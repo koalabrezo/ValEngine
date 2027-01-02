@@ -136,7 +136,7 @@ void App::captureKey() {
 
 Command App::handsCommand() {
     Command c;
-    const float g = ui.shopOpen ? 0.f : degreesPerCount(settings.sens, 1 + ((weapon.hasScope() ? settings.scopeSens : settings.adsSens) - 1)
+    const float g = ui.shopOpen || (usesAbilities()&&abilities->mapTargeting()) ? 0.f : degreesPerCount(settings.sens, 1 + ((weapon.hasScope() ? settings.scopeSens : settings.adsSens) - 1)
         * weapon.aiming(), weapon.zoom()) * .0174532925f;
     yaw = std::remainder(yaw + mouseX * g, 6.28318531f);
     pitch = std::clamp(pitch - mouseY * g, -1.553f, 1.553f);
@@ -217,13 +217,18 @@ void App::simulate() {
         Command pushed = c;
         pushAbilities(pushed, kStep);
         stepMovement(player, pushed, mov, world, kStep, &others);
-        if (abilities && abilities->remote()) {
+        if (abilities && (abilities->remote()||(agentInUse=="Rift"&&abilities->shadowTargeting()))) {
             Command requested = c; requested.jumpHeld = held[ActJump] && alive;
             stepAbilities(requested);
         } else stepAbilities(pushed);
         if (drill) drill->confine(player);
         playSteps(mov);
-        if (botsActive()) bots.step(world, player, settings.mov);
+        if (botsActive()) {
+            bots.utilityTarget=usesAbilities()?abilities->utilityTarget():std::nullopt;
+    bots.utilityTargets=usesAbilities()?abilities->utilityTargets():std::vector<UtilityTargetInfo>{};
+            bots.utilityRadius=usesAbilities()?abilities->utilityRadius():0.f;bots.utilityId=usesAbilities()?abilities->utilityId():-1;
+            bots.step(world, player, settings.mov);
+        }
     }
     feelExplosion();
     leaveFallZones();
@@ -299,10 +304,12 @@ void App::placeCamera() {
     camera.yaw = yaw + recoil.lateral * .0174532925f;
     camera.tilt = std::min(pitch + recoil.vertical * .0174532925f, 1.553f);
     camera.fovH = zoomedFov();
+    if(shadowView()){if(const auto eye=abilities->shadowPosition()){shadowCamera=camera;shadowCamera.eye=*eye;shadowCamera.fovH=103;
+        if(const auto aim=abilities->shadowAim()){const auto d=*aim-*eye;shadowCamera.yaw=std::atan2(d.y,d.x);shadowCamera.tilt=std::atan2(d.z,std::hypot(d.x,d.y));}}}
     if (bots.fallen) leaveBody();
 }
 
-float App::zoomedFov() const { return 2 * std::atan(std::tan(103 * .00872664626f) / weapon.zoom()) * 57.2957795f; }
+float App::zoomedFov() const { const float zoom=usesAbilities()&&abilities->takesHands()?abilities->abilityZoom():weapon.zoom();return 2 * std::atan(std::tan(103 * .00872664626f) / std::max(1.f,zoom)) * 57.2957795f; }
 
 namespace {
     // The path of the camera is the one of the game (DeathCameraSettings), in less time than the 1 s it takes and the 2.5 s until black. How far it goes comes from the only death of the game that
@@ -378,7 +385,7 @@ void App::updateWeapons() {
     weapon.infiniteReserve = mode->endlessReserve(settings);
     if (mode->endlessMagazine(settings) && weapon.ready()) weapon.bullets = weapon.num().magazine;
     if (hand != 2 && free)
-        weapon.update(dt, buttons, state(weapon.ready() ? weapon.num().speed : settings.mov.weaponFactor), camera.eye, yaw, pitch,
+        weapon.update(dt*(usesAbilities()?abilities->weaponTimeFactor(weapon.reloading(),!weapon.ready()):1.f), buttons, state(weapon.ready() ? weapon.num().speed : settings.mov.weaponFactor), camera.eye, yaw, pitch,
             world, sound);
     else
         weapon.rest(dt);

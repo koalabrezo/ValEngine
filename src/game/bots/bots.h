@@ -1,5 +1,6 @@
 // Bots: where they spawn, how they move, where each bullet hits and how much life it takes. Independent of window and video.
 #pragma once
+#include "game/abilities/utility_target.h"
 #include "game/bots/bot_pose.h"
 #include "game/player/footsteps.h"
 #include "game/weapons/penetration.h"
@@ -43,9 +44,11 @@ std::vector<Vec3> walkablePoints(const World& m, Vec3 start, size_t maximum = 12
 struct Bot {
     Player j, ant;
     float yaw = 0, life = 0, side = 0, tSwap = 0, tDeath = 0, tFirst = -1;
-    float nearsight = 0;
+    Vec3 astraPullCenter{};float astraPull=0;float nearsight = 0, harborSlow=0, blinded=0, decay=0, decayDelay=0, fragile=0, detained=0, trapped=0, concussed=0, suppressed=0, suppressionNotice=0, cameraDart=0, cameraPing=0;
+    float fadeMark=0, deafened=0, seized=0, seizeRadius=0;Vec3 seizeCenter{};
+    float concussTotal=0; void applyConcuss(float duration); float concussMove()const; float concussFireRate()const; float concussRecovery()const;
     float revealed = 0; // temporary ability mark, reset on spawn
-    bool alive = false, exists = false;
+    bool alive = false, exists = false, practiceFriendly = false;
     BotMotion motion, before;  // of this step and of the previous one
     Footsteps feet;
     int agent = -1, body = 0;  // place in Bots::agents, or -1 without any; which body it moves
@@ -99,6 +102,8 @@ struct BotShot {
     BotGun gun = BotGun::Vandal;
     Vec3 dir;
     bool wall = false, blind = false;  // hit through a wall; shot at who it does not see
+    bool utility=false; // damage applies to a remote device, not the player
+    int utilityId=-1;
 };
 
 struct BotStep {
@@ -129,6 +134,7 @@ public:
     void reset(unsigned seed) {
         rng_.seed(seed);
         list.clear();
+        practiceAlly.reset();
         shots.clear();
         steps.clear();
         time_ = 0;
@@ -136,6 +142,11 @@ public:
 
     std::vector<OtherBody> bodies(const Bot* less = nullptr) const;  // living bots, minus one: who blocks the way
     void step(const World& m, const Player& player, const MovementSettings& mov, float dt = kStep);
+    std::optional<Vec3> utilityTarget;
+    std::vector<UtilityTargetInfo> utilityTargets;
+    float utilityRadius=0;
+    int utilityId=-1;
+    bool shootingUtility=false;
     // k same as in drawing: hits what is on screen.
     // the bot in front of the ray: body part and distance, without firing
     Hit aimAt(const Vec3& from, const Vec3& dir, float until, float k = 1, size_t* which = nullptr) const;
@@ -158,6 +169,9 @@ public:
     void fall(const Player& player, float yaw, float pitch, BotGun gun, int region, const Vec3& dir, int agent, int body);
     void rise() { fallen.reset(); }
     std::optional<Bot> fallen;
+    std::optional<Bot> practiceAlly;
+    void setPracticeAlly(Vec3 feet,float yaw,bool downed,const World& world);
+    void healPracticeAlly(float amount,bool resurrect);
     Vec3 waist(const Bot& b, float k = 1) const;
     std::vector<int> agents;  // body of each agent ready to appear, -1 for an empty place
     BotRules rules;

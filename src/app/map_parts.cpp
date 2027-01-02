@@ -73,8 +73,10 @@ void App::hitParts(const std::vector<Bullet>& bullets, const Damage& damage) {
     for (const Bullet& b : bullets) {
         int last = -1;
         for (const Touch& t : b.path.touches)
-            if (t.part >= 0 && t.part != last && t.dist <= (b.didHit ? b.hitAt : b.path.until) + 1)
-                parts.damage(last = t.part, damage.at(t.dist, 0) * b.path.left(t.dist - 1));
+            if (t.part != -1 && t.part != last && t.dist <= (b.didHit ? b.hitAt : b.path.until) + 1){
+                last=t.part;float points=damage.at(t.dist,0)*b.path.left(t.dist-1);
+                if(t.part>=0)parts.damage(t.part,points);else if(abilities)abilities->hurtUtility(-2-t.part,points);
+            }
     }
 }
 

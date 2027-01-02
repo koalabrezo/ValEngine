@@ -4,6 +4,7 @@
 #include "app/game_hud/hud_art.h"
 #include "engine/physics/collision.h"
 #include "game/ui/chat_log.h"
+#include "game/abilities/map_target.h"
 #include <array>
 #include <string>
 #include <vector>
@@ -92,9 +93,20 @@ public:
         std::array<int, 2> uses{};  // the keys of what is in the hands
         int points = 0, pointsMost = 0;
         int kills = -1, killsNeeded = 0;  // of the third one; below 0: it does not need any now
+        float fuel = -1; // dedicated Guide fuel display
         float left = -1;  // of the bar over them, from 0 to 1; below 0: none
     };
     void drawAbilities(const Abilities& a);
+    void drawSovaDrone(float remaining,float dart,float health);
+    void drawCypherCamera();
+    void drawChamberScope(float);
+    void drawKayoSuppression(const std::vector<std::string>&);
+    void drawKayoDowned(float,float);
+    void drawSovaBow(float charge,int bounces,int bounceKey);
+    void drawPhoenixFlash(float remaining);
+    void drawShadowToggle(int key);
+    void drawAbilityMap(const MapProjection&,MapPoint cursor,Vec3 player,std::string_view agent,bool valid);
+    void drawBrimMap(const MapProjection&,MapPoint cursor,Vec3 player,float range,float radius,float scale,const std::vector<Vec3>& marks,bool valid);
     void drawKills();
     // Of what is at hand. place: where a point of the panel, in units from its center, is on the screen
     void drawDefuse(int key, float progress);  // progress: from 0 to 1, or below 0 while it can be done and is not

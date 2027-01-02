@@ -68,6 +68,7 @@ namespace {
         for (FakeClick c; clicks >> c.button >> c.from >> c.until >> c.x0 >> c.y0 >> c.x1 >> c.y1;)
             if (c.button >= 0 && c.button <= 2) t.clicks.push_back(c);
         sscanf_s(env("VAL_MOUSE").c_str(), "%ld %ld", &t.mouse, &t.mouseDown);
+        sscanf_s(env("VAL_MAP_CURSOR").c_str(), "%f %f", &t.mapCursor[0], &t.mapCursor[1]);
         sscanf_s(env("VAL_MOVE").c_str(), "%f %f %f %f %f", &t.move[0], &t.move[1], &t.move[2], &t.move[3], &t.move[4]);
         t.crosshairCode = env("VAL_CROSSHAIR");
         t.tab = int(number("VAL_TAB", -1));

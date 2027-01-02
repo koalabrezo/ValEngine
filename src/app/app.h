@@ -1,3 +1,4 @@
+#include "game/abilities/map_target.h"
 // The running application: owns every system and calls them in order, once per frame. Each group of methods lives in its own
 // file (loadout.cpp, combat.cpp, simulation.cpp, drawing.cpp, hud.cpp, the ones in menu/ and test_run.cpp).
 #pragma once
@@ -76,7 +77,8 @@ private:
     void close();
     void message(const std::string& text, const char* title, UINT icon) const;
     bool playing() const { return !ui.menuOpen && (ui.focused || test.on); }
-    const Camera& viewCamera() const { return test.hasCamera ? test.camera : camera; }
+    const Camera& viewCamera() const { return test.hasCamera ? test.camera : shadowView()?shadowCamera:camera; }
+    bool shadowView() const {return usesAbilities()&&alive&&abilities->shadowTargeting()&&targetingView.isReady();}
     double elapsed() const { return time - startTime; }  // seconds since the match opened
 
     // loadout.cpp: weapons, skins and everything read from the game in the background
@@ -184,6 +186,7 @@ private:
     void playAbilities();
     void throwKnives(const AbilityShot& shot);
     void practicePulse(const PracticePulse& pulse);
+    bool makePracticeAlly(bool downed);
     void hudPracticeEffects();
     void hudAbilities();
 
@@ -456,7 +459,19 @@ private:
     // The abilities of the agent in use; null: it has none yet.
     std::unique_ptr<AbilityKit> abilities;
     AbilityView abilityView;
+    AbilityView targetingView;
+    GameReader targetingReader;
+    bool targetingReading=false,targetingFailed=false;
+    void pollTargetingView();
+    std::array<AbilityView,kAbilities> abilitySlotViews;
+    std::array<bool,kAbilities> abilitySlotFailed{};
+    int readingSlot=-1;
+    AbilityView* activeAbilityView();
     AbilityInput abilityClicks;  // since the last step
+    MapPoint abilityMapCursor;
+    bool abilityMapOpen=false;
+    const MapProjection* abilityMap() const;
+    void hudAbilityMap();
     std::string abilitiesOf, abilitiesError;
     GameReader abilitiesReader;
     bool readingAbilities = false, abilityTook = false, abilityKill = false;  // took: the hands; kill: the one being celebrated
@@ -536,8 +551,8 @@ private:
     Player player, previousPlayer;
     Player shown;  // the player now, between two steps: what the camera follows
     float yaw = 0, pitch = 0;
-    Camera camera;
-    float life = kFullLife;
+    Camera camera,shadowCamera;
+    float life = kFullLife,abilityHealed=0;
     bool alive = true;  // decided once per frame, before the bots shoot
     int deaths = 0;
     double diedAt = 0;

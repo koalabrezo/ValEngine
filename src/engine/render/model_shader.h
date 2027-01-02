@@ -36,6 +36,91 @@ V vs(float3 p : P, float3 n : N, float2 uv : T, uint4 o : O, float4 k : K) {
 
 float4 ps(V i) : SV_Target {
     float4 t = uses.x > 0 ? tColor.Sample(s0, i.uv) : 1;
+    if(light.w==14){float pattern=tAem.Sample(s0,i.uv).r;float threshold=lerp(-.05f,1.05f,eye.w);clip(threshold-pattern);float edge=1-smoothstep(.005,.055,threshold-pattern);if(edge>.005)return float4(lerp(t.rgb,float3(40,11.157317,0),edge),1);}
+    if(light.w==8){
+        // PP_Vampire_BloodVision_onEnemy: authored red enemy and dark indigo colors, applied only to visible body surfaces.
+        float facing=saturate(abs(dot(normalize(i.n),normalize(eye.xyz-i.w))));
+        float f=pow(facing,2);float3 dark=float3(.005625,0,.088542),bright=float3(10,.081616,0);
+        return float4(lerp(dark,bright,.16+.66*f)*(.55+.45*dot(t.rgb,float3(.2126,.7152,.0722))),1);
+    }
+    if(light.w==6||light.w==7){
+        // The local Vampire hand materials supply the real skin UV, finger/phase mask, tattoo and vein/flow maps.
+        // Evaluate the authored Fresnel/finger/tattoo colors on the native renderer, rather than applying a flat color to anatomy.
+        float fres=pow(saturate(1-abs(dot(normalize(i.n),normalize(eye.xyz-i.w)))),2);
+        float4 m=tNor.Sample(s0,i.uv),tat=tMra.Sample(s0,i.uv);
+        float vein=tAem.Sample(s0,i.uv*2+float2(0,eye.w*.2)).r;
+        float tattoo=max(tat.r,max(tat.g,tat.b));
+        float fingers=max(m.r,max(m.g,m.b));
+        if(light.w==6){
+            float3 base=t.rgb*.025+float3(.012,.001,.028);
+            float mask=smoothstep(.2,.7,1-fingers),ink=tattoo;
+            return float4(base+float3(1,.098039,.3)*fres*.36+float3(2,.1,.5)*mask*.035+float3(10,.5,5)*ink*.014+float3(4,.794,2)*vein*.01,1);
+        }
+        float3 base=t.rgb*.08+float3(.025,.002,.052);
+        return float4(base+float3(1,.1,2)*tattoo*1.4+float3(5,.25,1.25)*fingers*.22+float3(.31,.01,.8)*fres*(.65+.25*vein),1);
+    }
+    if(light.w==12){
+        // Harbor wall: original moving water, gold threads, sand and authored water color LUT.
+        float time=eye.w;float2 uv=float2((i.w.x+i.w.y)/950,i.uv.y);
+        float4 water=tColor.Sample(s0,uv*float2(1.15,1.8)+float2(-.04,.4)*time);
+        float4 thread=tNor.Sample(s0,uv*float2(.7,1.1)+float2(.1,-.12)*time);
+        float4 sand=tMra.Sample(s0,uv*float2(1.1,1.2)+float2(.025,.17)*time);
+        float flow=saturate((water.r+water.g+water.b)/3);float gold=pow(saturate(max(thread.r,thread.g)),5);
+        float top=.05+.08*(water.g-.5);clip(i.uv.y-top);
+        float3 lut=tAem.Sample(s0,float2(saturate(flow),.5)).rgb;
+        float3 base=lerp(float3(.015,.16,.20),float3(.045,.44,.47),flow*.8+.2);
+        base=lerp(base,lut,.35)+float3(.918849,1.452879,1.5)*pow(flow,4)*.16;
+        base+=float3(50,20.708334,2.5)*gold*.018;
+        float foam=(1-smoothstep(top,top+.10,i.uv.y))*water.r;
+        base+=float3(.75,.75,.75)*foam*.55+float3(.734,.435262,.19084)*sand.r*pow(saturate(i.uv.y),4)*.18;
+        return float4(base,1);
+    }
+    if(light.w==13){
+        float shade=.55+.45*abs(normalize(i.n).z);float mask=uses.x>0?max(t.r,max(t.g,t.b)):1;
+        float3 color=lerp(float3(.015,.06,.08),float3(.035,.32,.34),shade)*(.65+.35*mask);
+        color+=float3(.026,.15,.16)*pow(saturate(1-abs(dot(normalize(i.n),normalize(eye.xyz-i.w)))),2);
+        return float4(color,1);
+    }
+    if(light.w==11){float rim=pow(1-saturate(abs(dot(normalize(i.n),normalize(eye.xyz-i.w)))),2);float pattern=.3+.7*step(.45,frac(i.w.z*.08));return float4(float3(.025,.48,.39)*pattern+float3(.15,1.25,.65)*rim,1);}
+    if(light.w==9||light.w==10){
+        // The Viper WallMesh uses authored smoke pan, mask, dissolve and top gradient. Pit uses its original belt textures.
+        float time=eye.w;float2 uv=float2((i.w.x+i.w.y)/650,i.uv.y);
+        float flow=tColor.Sample(s0,uv*float2(1.7,1.35)+float2(.035,.38)*time).r;
+        float eddy=tNor.Sample(s0,uv*float2(.85,2)+float2(-.06,.18)*time).g;
+        float noise=tMra.Sample(s0,uv*float2(.95,1.7)+float2(.04,.28)*time).r;
+        float mask=tAem.Sample(s0,uv*float2(1.3,1.5)+float2(.01,.2)*time).r;
+        float boundary=.27+.14*(noise-.5)+.12*(mask-.5);
+        clip(i.uv.y-boundary);
+        float top=1-smoothstep(boundary,boundary+.13,i.uv.y);
+        float swirl=saturate(.6*flow+.4*eddy),depth=saturate(.75*swirl+.25*noise);
+        if(light.w==10){float3 dark=float3(.006899,.07,.046425),leaf=float3(.112675,.65,.101521);return float4(lerp(dark,leaf,depth*.75)+float3(.044463,.4,.340005)*top*.3,1);}
+        float3 low=float3(.002388,.06,.045509),green=float3(.02625,.35,.10459),bright=float3(.15594,1.25,.306078);
+        return float4(lerp(low,green,depth*.85)+bright*(top*.55+pow(saturate(flow),4)*.16),1);
+    }
+    if(light.w==5){
+        // Phoenix_Q_wallNew: actual wall smoke/dissolve/light/flame texture inputs and authored warm values.
+        const float time=eye.w;
+        float2 uv=float2(i.w.x+i.w.y,0)/1000 + float2(0,i.uv.y);
+        float n=tColor.Sample(s0,uv*float2(1.2,1.35)+float2(-.1,.7)*time).r;
+        float mask=tMra.Sample(s0,uv*float2(.4,2.5)+float2(-.4,.6)*time).r;
+        float flames=tAem.Sample(s0,uv*float2(1.5,.5)+float2(.02,-.45)*time).r;
+        float lit=tNor.Sample(s0,uv*float2(1.2,1.2)+float2(.02,-.7)*time).r;
+        float body=smoothstep(.38,.63,i.uv.y+(.15*(mask-.5)));
+        clip(body-.28);
+        float3 dark=float3(.375,.064483,.061875),warm=float3(.75,.17096,.15);
+        float3 base=lerp(dark*.5,warm*.85,n);
+        base+=lerp(float3(.5,.05,.1),float3(1.5,.267666,.1125),lit)*n*.65;
+        base+=float3(5,1.185625,.5)*pow(saturate(flames),2)*pow(saturate(i.uv.y),6)*.75;
+        return float4(base,1);
+    }
+    if(light.w==4){
+        // Original TargetView "OmenFunLand" mesh and its Level_Mask, using the authored Design_color and smoke tones.
+        // The cooked graph is not native D3D bytecode in this engine; this branch evaluates the mask and tone locally.
+        float3 design=tint.rgb;float3 smokeA=float3(.132401,.131258,.4),smokeB=float3(.0525,.04,.2);
+        float3 n=normalize(i.n);float mask=uses.x>0?max(t.r,max(t.g,t.b)):1;
+        float shade=.6+.4*abs(n.z);float3 col=lerp(smokeB,smokeA,shade)*(.5+.5*mask);
+        col=lerp(col,design,max(t.r,0)*.65);return float4(col,1);
+    }
     if (uses.w == 1) clip(t.a - .33);
     float3 n = normalize(i.n), v = normalize(eye.xyz - i.w);
     if (uses.y > 0) {

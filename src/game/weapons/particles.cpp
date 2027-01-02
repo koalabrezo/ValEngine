@@ -198,12 +198,24 @@ void Particles::trace(std::shared_ptr<const void> owner, const WeaponEffects& e,
 // Bullets hit at once, so the line covers the whole way (up to its length) from the first frame, and what flies is its back end:
 // it shrinks from the muzzle towards the hit and is gone in a few frames, as in recordings of the game. The sniper ones stay
 // whole (our choice where the game does not store the speed) and the effect itself fades.
+void Particles::tether(std::shared_ptr<const void> owner,const WeaponEffects& e,const std::vector<Paint>& pin,const FxPlace& place,const Vec3& from,const Vec3& to) {
+    const float distance=size(to-from);
+    if(distance<1.f)return;
+    auto it=std::find_if(living_.begin(),living_.end(),[&](const Alive& v){return v.place==&place&&v.way.fixed;});
+    if(it==living_.end()){
+        trace(std::move(owner),e,pin,place,from,to,0);
+        if(living_.empty()||living_.back().place!=&place)return;
+        it=std::prev(living_.end());it->way.fixed=true;it->justOnce=false;it->kept=true;
+    }
+    it->way.from=from;it->way.dir=(to-from)*(1.f/distance);it->way.length=distance;it->way.tail=0;it->way.head=distance;
+    fly(*it,0);
+}
 bool Particles::fly(Alive& i, float dt) {
     Alive::Way& w = i.way;
     const Vec3& numbers = i.place->local.s;
     const float speed = numbers.x, length = numbers.y, stays = numbers.z;
     w.t += dt;
-    const bool flies = speed > 0 && length > 0;
+    const bool flies = !w.fixed && speed > 0 && length > 0;
     w.tail = flies ? std::min(w.length, speed * w.t) : 0;
     w.head = flies ? std::min(w.length, w.tail + length) : w.length;
     const float end = stays > 0 ? stays : flies ? .1f : 2;
@@ -211,7 +223,7 @@ bool Particles::fly(Alive& i, float dt) {
     const Vec3 x = w.dir, y = unit(cross(std::fabs(x.z) < .99f ? Vec3{0, 0, 1} : Vec3{0, 1, 0}, x)), z = cross(x, y),
         o = w.from + x * (flies ? w.tail : w.head);
     i.m = {x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, o.x, o.y, o.z, 1};
-    return w.t < end && w.tail < w.length;
+    return w.fixed || (w.t < end && w.tail < w.length);
 }
 
 void Particles::keep(const std::string& a) {

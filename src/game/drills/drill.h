@@ -46,6 +46,7 @@ public:
     virtual News news() const = 0;  // how the round ended
     float wait() const { return wait_; }  // seconds until it starts
     Spike* spike() { return spike_ ? &*spike_ : nullptr; }  // null in those without one
+    bool plantPracticeSpike(Vec3 pos,float yaw){if(!attacks()||spike_||holds()||over())return false;spike_.emplace(SpikeSpot{pos,yaw,45},true);return true;}
     void setUnlimitedTime(bool on) { unlimitedTime_ = on; }
 protected:
     void rememberRoundSeed() { roundRng_ = rng_; }

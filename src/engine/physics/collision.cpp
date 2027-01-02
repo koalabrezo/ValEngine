@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <future>
 #include <numeric>
+#include <optional>
 #include <utility>
 
 void World::add(const Vec3& a, const Vec3& b, const Vec3& c, int who, int surface, int part) {
@@ -125,9 +126,48 @@ static void nearSegTri(Vec3 pe, float z0, float z1, Vec3 a, Vec3 b, Vec3 c, Vec3
     }
 }
 
+namespace{
+Vec3 wallSide(const World::SolidWall& b){return {-b.along.y,b.along.x,0};}
+Vec3 wallLocal(const World::SolidWall& b,Vec3 p){const auto d=p-b.center;return {dot(d,b.along),dot(d,wallSide(b)),d.z};}
+Vec3 wallVector(const World::SolidWall& b,Vec3 p){return b.along*p.x+wallSide(b)*p.y+Vec3{0,0,p.z};}
+std::optional<Stretch> wallStretch(const World::SolidWall& b,Vec3 from,Vec3 until){
+    const auto p=wallLocal(b,from),d=wallLocal(b,until)-p;
+    float near=0,far=1;Vec3 nNear{},nFar{};
+    const float start[3]={p.x,p.y,p.z},dir[3]={d.x,d.y,d.z},lo[3]={-b.halfLength,-b.halfWidth,0},hi[3]={b.halfLength,b.halfWidth,b.height};
+    const Vec3 axes[3]={{1,0,0},{0,1,0},{0,0,1}};
+    for(int i=0;i<3;i++){
+        if(std::fabs(dir[i])<1e-6f){if(start[i]<lo[i]||start[i]>hi[i])return {};continue;}
+        float a=(lo[i]-start[i])/dir[i],z=(hi[i]-start[i])/dir[i];Vec3 na=axes[i]*-1,nz=axes[i];
+        if(a>z){std::swap(a,z);std::swap(na,nz);}
+        if(a>near){near=a;nNear=na;}if(z<far){far=z;nFar=nz;}if(near>far)return {};
+    }
+    if(far<0||near>1||far-near<1e-6f)return {};
+    return Stretch{near,far,wallVector(b,nNear),wallVector(b,nFar),0,false,-2-b.id};
+}
+GroundContact wallContact(const World::SolidWall& b,Vec3 feet,float radius,float height){
+    const Vec3 p=wallLocal(b,feet);const float low=p.z+radius,high=std::max(low,p.z+height-radius);
+    Vec3 q{std::clamp(p.x,-b.halfLength,b.halfLength),std::clamp(p.y,-b.halfWidth,b.halfWidth),std::clamp(low,0.f,b.height)};
+    float cz=std::clamp(q.z,low,high);
+    if(high<0){q.z=0;cz=high;}else if(low>b.height){q.z=b.height;cz=low;}
+    Vec3 d{p.x-q.x,p.y-q.y,cz-q.z};
+    const float distance=std::sqrt(dot(d,d));if(distance>=radius)return {};
+    Vec3 n;float depth=radius-distance;
+    if(distance>.0001f)n=d*(1.f/distance);
+    else{
+        const float exits[6]={p.x+b.halfLength,b.halfLength-p.x,p.y+b.halfWidth,b.halfWidth-p.y,high,b.height-low};
+        int k=int(std::min_element(exits,exits+6)-exits);
+        const Vec3 normals[6]={{-1,0,0},{1,0,0},{0,-1,0},{0,1,0},{0,0,-1},{0,0,1}};
+        n=normals[k];depth=radius+std::max(0.f,exits[k]);q=q+n*std::max(0.f,exits[k]);
+    }
+    return {depth,wallVector(b,n),b.center+wallVector(b,q),std::fabs(n.z),true};
+}
+}
+float World::slowAt(Vec3 p)const{float factor=1;for(const auto& s:slowFields)if(std::abs(p.z-s.center.z)<s.height&&std::hypot(p.x-s.center.x,p.y-s.center.y)<s.radius)factor=std::min(factor,s.factor);return factor;}
+
 GroundContact World::deeper(Vec3 pes, float radius, float height) const {
     GroundContact r;
     constexpr float kTie = .01f;
+    for(const auto& box:solidWalls){auto hit=wallContact(box,pes,radius,height);if(hit.found&&hit.background>r.background)r=hit;}
     if (start_.empty()) return r;
     const int ax = cell(pes.x - radius, x0_, nx_), bx = cell(pes.x + radius, x0_, nx_), ay = cell(pes.y - radius, y0_, ny_),
         by = cell(pes.y + radius, y0_, ny_);
@@ -226,9 +266,22 @@ RayHit World::raycast(Vec3 from, Vec3 until, bool withInvisible) const {
         nearest = h;
         r = {h, dot(n, d) > 0 ? n * -1 : n, true, t.surface, int(t.part) - 1};
     });
+    for(const auto& box:solidWalls)if(auto hit=wallStretch(box,from,until)){
+        float t=hit->in;Vec3 n=hit->nIn;if(t<=0){t=hit->out;n=hit->nOut;}
+        if(t<nearest){nearest=t;r={t,n,true,hit->surface,hit->part};}
+    }
     return r;
 }
 
+RayHit World::shieldHit(Vec3 from,Vec3 until)const{
+    RayHit out;const Vec3 d=until-from;const float a=dot(d,d);if(a<.0001f)return out;
+    for(const auto& q:bulletShields){const Vec3 o=from-q.center;const float b=dot(o,d),c=dot(o,o)-q.radius*q.radius;const float disc=b*b-a*c;if(disc<0)continue;
+        float t=(-b-std::sqrt(disc))/a;if(t<.00001f)t=(-b+std::sqrt(disc))/a;if(t<=.00001f||t>=out.t)continue;
+        const Vec3 n=(from+d*t-q.center)*(1.f/std::max(1.f,q.radius));out={t,n,true,0,-2-q.id};}
+    for(const auto& wall:bulletBarriers){Vec3 e=wall.b-wall.a,o=wall.a-from;float det=d.x*e.y-d.y*e.x;if(std::fabs(det)<.0001f)continue;float t=(o.x*e.y-o.y*e.x)/det,u=(o.x*d.y-o.y*d.x)/det;if(t<=.00001f||t>=out.t||u<0||u>1)continue;float z=from.z+d.z*t,base=wall.a.z+e.z*u;if(z<base||z>base+wall.height)continue;Vec3 n{e.y,-e.x,0};n=n*(1.f/std::max(1.f,std::hypot(n.x,n.y)));if(dot(n,d)>0)n=n*-1;out={t,n,true,0,-1};}
+    return out;
+}
+bool World::soundBlocked(Vec3 from,Vec3 until)const{Vec3 d=until-from;for(const auto& wall:bulletBarriers){Vec3 e=wall.b-wall.a,o=wall.a-from;float det=d.x*e.y-d.y*e.x;if(std::fabs(det)<.0001f)continue;float t=(o.x*e.y-o.y*e.x)/det,u=(o.x*d.y-o.y*d.x)/det;if(t<0||t>1||u<0||u>1)continue;float z=from.z+d.z*t,base=wall.a.z+e.z*u;if(z>=base&&z<=base+wall.height)return true;}return false;}
 std::vector<Stretch> World::through(Vec3 from, Vec3 until) const {
     struct Side {
         const Tri* tri;
@@ -288,6 +341,8 @@ std::vector<Stretch> World::through(Vec3 from, Vec3 until) const {
     for (size_t i = 0; i < r.size(); i++)
         if (!used[i]) r[kept++] = r[i];
     r.resize(kept);
+    for(const auto& box:solidWalls)if(auto hit=wallStretch(box,from,until))r.push_back(*hit);
+    std::sort(r.begin(),r.end(),byStart);
     return r;
 }
 
@@ -306,5 +361,8 @@ bool World::sees(Vec3 from, Vec3 until) const {
         const float b = dot(o, d) / away, h = b * b - c;
         if (h > 0 && b < 0 && -b - std::sqrt(h) < away) return false;
     }
+    for(const auto& wall:veilWalls){const Vec3 e=wall.b-wall.a,o=wall.a-from;const float det=d.x*e.y-d.y*e.x;if(std::fabs(det)<.0001f)continue;
+        const float t=(o.x*e.y-o.y*e.x)/det,u=(o.x*d.y-o.y*d.x)/det;
+        if(t>=0&&t<=1&&u>=0&&u<=1){const float z=from.z+d.z*t,base=wall.a.z+e.z*u;if(z>=base-10&&z<=base+wall.height)return false;}}
     return !raycast(from, until).found;
 }

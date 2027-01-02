@@ -249,6 +249,13 @@ void App::cheatsPage() {
     kit.onOff("Infinite Abilities", settings.endlessAbilities,
         "Off, abilities are spent and recharge as they do in a match. On, they never run out.");
     kit.section("BOTS");
+    if(!level.isMenu&&botsActive()&&alive){
+        int allyMode=bots.practiceAlly?(bots.practiceAlly->alive?1:2):0;
+        if(kit.dropdown("Practice Ally",allyMode,{"Off","Injured teammate","Downed teammate"})){
+            if(!allyMode)bots.practiceAlly.reset();
+            else makePracticeAlly(allyMode==2);
+        }
+    }
     bool noFire = settings.botsShoot <= 0;
     if (kit.onOff("Disable Bot Fire", noFire)) settings.botsShoot = noFire ? 0.f : 1.f;
     kit.onOff("Show Hitboxes", settings.botsHitboxes);

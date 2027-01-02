@@ -19,6 +19,7 @@ if (args.Length < 1) {
           bot <output.bot>                               the bot
           spike <output.spike>                           the spike and its defuser
           abilities <agent> <output.abilities>           what is seen and heard of the abilities of an agent
+          targeting <map> <output.targeting>             original target-view geometry for powers
           map <map code> <output.map>                    a map
           sky <output.map>                               the sky of Ascent and what is seen far away
           air <map code> <output.map>                    only the light in the air of a map
@@ -43,6 +44,7 @@ if (args[0] == "setup") {
     new Map(p, "Ascent").ConvertAsset(Path.Combine(folder, "Ascent.map"));
     new Map(p, "Ascent").ConvertSky(Path.Combine(folder, "Sky.map"));
     new Weapon(p).Bot(Path.Combine(folder, "Bot.bot"));
+    new Weapon(p).WriteConcussionStatus(Path.Combine(folder,"Concuss.fx"));Versions.Done(Path.Combine(folder,"Concuss.fx"));
     foreach (var f in new[] { "Ascent.map", "Sky.map", "Bot.bot" }) Versions.Done(Path.Combine(folder, f));
     ReadWeapons(folder, Weapon.All.Select(a => a.Name).Append("Knife"));
     return 0;
@@ -74,6 +76,7 @@ if (args[0] == "skull")
     return KillBanners.Skull(p, args[1]);  // only the uncensored drawings of the kill banner: skull <data folder>
 if (args[0] == "weapon") new Weapon(p, args.ElementAtOrDefault(2) ?? "Vandal").ConvertAsset(args[1]);
 if (args[0] == "weapons") ReadWeapons(args[1], args.Skip(2));
+if(args[0]=="concussion-status"){new Weapon(p).WriteConcussionStatus(args[1]);return Keep(args[1]);}
 if (args[0] == "bot") {
     new Weapon(p).Bot(args[1]);
     return Keep(args[1]);
@@ -84,6 +87,9 @@ if (args[0] == "icons") return Icons.Everything(p, args[1], args.ElementAtOrDefa
 if (args[0] == "spike") {
     new Weapon(p).Spike(args[1]);
     return Keep(args[1]);
+}
+if (args[0] == "targeting") {
+    new Weapon(p).Targeting(args[1],args[2]);return Keep(args[2]);
 }
 if (args[0] == "abilities") {
     new Weapon(p).Abilities(args[1], args[2]);

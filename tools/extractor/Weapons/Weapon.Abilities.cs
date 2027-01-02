@@ -1,4 +1,9 @@
 // What is seen and heard of the abilities of an agent. Goes only to the local data folder.
+using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Assets.Exports.Animation;
+using CUE4Parse.UE4.Objects.UObject;
+using CUE4Parse.UE4.Objects.Core.Math;
+using System.Numerics;
 sealed partial class Weapon {
     // "TRJ4"; textures; materials; paints; bones of the arms and of what the ability holds in front of them (names,
     // parents and pose); how many things it holds, each one on the bone "Knife" and its number, and their model; for the hands while they hold something (the first word
@@ -17,11 +22,11 @@ sealed partial class Weapon {
     sealed record AbilityEvent(string Name, string Clip = "", string[]? Starts = null, string[]? Stops = null, From From = From.Self,
         string[]? Ends = null);
     // Point: "Camera", "Ground" (the feet), "Held" (where it leaves the hands); World: where the event says, and Ends turns it off
-    sealed record AbilityEffect(string Action, string File, string Point = "Camera", float Ahead = 0, float Scale = 1, bool World = false);
+    sealed record AbilityEffect(string Action, string File, string Point = "Camera", float Ahead = 0, float Scale = 1, bool World = false,double[]? Offset=null,double[]? Rotation=null);
     // from the EffectAbilityVOComponent of the ability, or from the voice component of the character
     sealed record AbilityLine(string Sound, string[] Events, int Priority, float Delay = 0, float Patience = 0);
     sealed record AbilitySet(string Held, string Alone, int Many, AbilityClip[] Clips, AbilityEvent[] Events, AbilityEffect[] Effects, (string Name, string Equippable)[] Sways, string Tracer,
-        AbilityLine[] Lines);
+        AbilityLine[] Lines, string PropSocket = "", float[]? PropRotation = null);
 
     static AbilitySet Jett() {
         const string root = "/Game/Characters/Wushu/S0/", vfx = root + "VFX/", x = root + "Ability_X/1P/";
@@ -98,13 +103,16 @@ sealed partial class Weapon {
     // written by its name alone: looked for in the effects of the agent
     static string ParticleNamed(string name) => "?" + name;
 
+    string ClipPath(string path) { if(!path.StartsWith("?"))return path; var found=game.Files.Keys.First(f=>f.Contains("/Characters/_Core/",StringComparison.OrdinalIgnoreCase)&&Path.GetFileNameWithoutExtension(f).Equals(path[1..],StringComparison.OrdinalIgnoreCase)&&f.EndsWith(".uasset")); return "/Game/"+found[(found.IndexOf("Content/")+8)..^7]; }
     public void Abilities(string agent, string output) {
         mats.Largest = 1024;
-        var set = agent == "Wushu" ? Jett() : throw new InvalidDataException("no abilities known for " + agent);
+        var agentParts = agent.Split(':');
+        var set = agent == "Wushu" ? Jett() : agentParts.Length == 2 && agentParts[1].Length == 1 ? agentParts[0] switch { "Hunter" => Hunter(agentParts[1][0]), "Clay" => Clay(agentParts[1][0]), "Wraith" => Wraith(agentParts[1][0]), "Phoenix" => Phoenix(agentParts[1][0]), "Vampire" => Vampire(agentParts[1][0]), "Thorne" => Thorne(agentParts[1][0]), "Sarge" => Sarge(agentParts[1][0]), "Pandemic" => Pandemic(agentParts[1][0]), "Killjoy" => Killjoy(agentParts[1][0]), "Gumshoe" => Gumshoe(agentParts[1][0]), "Breach" => Breach(agentParts[1][0]), "Guide" => Guide(agentParts[1][0]), "Grenadier" => Grenadier(agentParts[1][0]), "BountyHunter" => BountyHunter(agentParts[1][0]), "Deadeye" => Deadeye(agentParts[1][0]), "AggroBot" => AggroBot(agentParts[1][0]), "Mage" => Mage(agentParts[1][0]), "Rift" => Rift(agentParts[1][0]), _ => throw new InvalidDataException("no abilities known for " + agent) } : throw new InvalidDataException("no abilities known for " + agent);
+        agent = agentParts[0];
         using var body = new MemoryStream();
         using var w = new BinaryWriter(body);
-        var arms = Open("/Game/Characters/Wushu/S0/1P/Models/FP_Wushu_S0_Skelmesh");
-        var held = Open(set.Held);  // only bones: each thing in the hands is the same model, on its own one
+        var arms = Open(agent=="Breach" ? "/Game/Characters/Breach/S0/1P/Models/FP_Breach_New_S0_Skelmesh" : $"/Game/Characters/{agent}/S0/1P/Models/FP_{agent}_S0_Skelmesh");
+        var held = set.Held.Length==0?arms:Open(set.Held);  // only bones: each thing in the hands is the same model, on its own one
         foreach (var m in new[] { arms, held }) {
             w.Write(m.Bones.Length);
             for (var i = 0; i < m.Bones.Length; i++) {
@@ -114,7 +122,23 @@ sealed partial class Weapon {
             }
         }
         w.Write(set.Many);
-        WriteMagazine(w, set.Alone, [], 10);
+        if(set.Many==-6){w.Write(0);} else if(set.Many==-7){w.Write(0);w.Write("CQEX".IndexOf(agentParts[1][0]));var spec=set.Alone.Split('|');int old=allReady.Count;WriteMagazine(w,spec[0],spec.Length>1?[spec[1]]:[],30);if(agent=="Mage"&&agentParts[1]=="Q"){const string v="/Game/Characters/Mage/S0/VFX/_Textures/";int T(string n)=>mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>(n));for(int i=old;i<allReady.Count;i++){allReady[i]=new Material("Mage.HighTide",Mode.Opaque,T(v+"Mage_Water_TFX"),T(v+"Mage_Thread_Wall_TFX"),T(v+"Mage_Sand_Comp_TFX"),.03f,.25f,.28f){Color2=T("/Game/VFX/Textures/ColorGradient/LUT_Mage_Wall_TEX"),Options=32};paints[i]=null;}}} else if(set.Many==-4){w.Write(0);w.Write("CQEX".IndexOf(agentParts[1][0]));w.Write(1);Write(w,Open(set.Alone),null);} else if (set.Many < 0) {
+            w.Write(1); Write(w, held, null);
+            if (set.Many <= -2) {
+                var socket = new[]{arms.Mesh, (UObject?)arms.Mesh.Skeleton?.Load(), game.LoadPackage("/Game/Characters/_Core/1P/Models/FP_Core_Skeleton").GetExports().OfType<USkeleton>().FirstOrDefault()}
+                  .Where(x=>x!=null).SelectMany(o=>o!.GetOrDefault<FPackageIndex[]>("Sockets",[]).Select(x=>x?.Load()).OfType<UObject>())
+                  .FirstOrDefault(x=>x.GetOrDefault<FName>("SocketName").Text.Equals(set.PropSocket,StringComparison.OrdinalIgnoreCase));
+                if(socket==null&&arms.Bones.Contains(set.PropSocket)){Text(w,set.PropSocket);Write(w,new Pose(Quaternion.Identity,Vector3.Zero,Vector3.One));var rr=set.PropRotation??[0,0,0];var qlocal=new FRotator(rr[0],rr[1],rr[2]).Quaternion();Write(w,new Pose(new((float)qlocal.X,(float)qlocal.Y,(float)qlocal.Z,(float)qlocal.W),Vector3.Zero,Vector3.One));}else{if(socket==null) throw new InvalidDataException("Missing original attachment socket "+set.PropSocket+" on "+agent);
+                var bone=socket.GetOrDefault<FName>("BoneName").Text; if(!arms.Bones.Contains(bone))throw new InvalidDataException("Missing attachment bone "+bone);
+                var q=socket.GetOrDefault<FRotator>("RelativeRotation").Quaternion();
+                var t=socket.GetOrDefault<FVector>("RelativeLocation");var sc=socket.GetOrDefault("RelativeScale",FVector.OneVector);
+                Text(w,bone); Write(w,new Pose(new((float)q.X,(float)q.Y,(float)q.Z,(float)q.W),new((float)t.X,(float)t.Y,(float)t.Z),new((float)sc.X,(float)sc.Y,(float)sc.Z)));
+                var r=set.PropRotation??[0,0,0];var local=new FRotator(r[0],r[1],r[2]).Quaternion();
+                Write(w,new Pose(new((float)local.X,(float)local.Y,(float)local.Z,(float)local.W),Vector3.Zero,Vector3.One));
+                Log.Step("Original socket",set.PropSocket+" -> "+bone);}
+                if(set.Many==-3||set.Many==-5){w.Write("CQEX".IndexOf(agentParts[1][0])); if(set.Alone.Length==0) w.Write(0); else {var spec=set.Alone.Split('|');if(game.LoadPackage(spec[0]).GetExports().OfType<CUE4Parse.UE4.Assets.Exports.SkeletalMesh.USkeletalMesh>().Any()) {w.Write(1);Write(w,Open(spec[0]),null);} else WriteMagazine(w,spec[0],spec.Length>1?[spec[1]]:[],30);}}
+            }
+        } else if(set.Alone.StartsWith("gaswall:"))WriteFlameWall(w,set.Alone[8..],true); else if(set.Alone.StartsWith("wall:"))WriteFlameWall(w,set.Alone[5..]); else if(set.Alone.StartsWith("barrier:"))WriteMagazine(w,set.Alone[8..],["/Game/Characters/Thorne/S0/Ability_E/3P/Materials/AB_Thorne_E_Wall_Styled_Inst"],10); else WriteMagazine(w, set.Alone.Length==0?null:set.Alone, [], 10);
         w.Write(set.Sways.Length);
         foreach (var (name, equippable) in set.Sways) {
             Text(w, name);
@@ -132,9 +156,10 @@ sealed partial class Weapon {
             w.Write(c.Leaves);
             w.Write(c.Rate);
             w.Write(c.Repeats ? 1 : 0);
-            WriteClip(w, SequenceAt(c.Arms), [arms]);
+            Log.Step("Ability clip",c.Name+": "+c.Arms+(c.Held==null?"":" + "+c.Held));
+            WriteClip(w, SequenceAt(ClipPath(c.Arms)), [arms]);
             w.Write(c.Held == null ? 0 : 1);
-            if (c.Held != null) WriteClip(w, SequenceAt(c.Held), [held]);
+            if (c.Held != null) WriteClip(w, SequenceAt(c.Held), [set.Many==-5&&c.Name.StartsWith("world.")?Open(set.Alone):held]);
         }
         var sounds = set.Events.SelectMany(e => (e.Starts ?? []).Concat(e.Stops ?? [])).Distinct().ToArray();
         w.Write(set.Events.Length);
@@ -162,10 +187,24 @@ sealed partial class Weapon {
                 }
                 file = "/Game/" + found[(found.IndexOf("Content/") + 8)..^7];
             }
-            foreach (var k in Enumerable.Range(0, e.World ? InWorld : 1))
-                part.Newer(e.World ? $"{e.Action}@{k}" : e.Action, file, e.Point, [e.Ahead, 0, 0], [0, 0, 0, 1], [e.Scale, e.Scale, e.Scale], 0, 0);
+            string point=e.Point;
+            double[] offset=e.Offset??[e.Ahead,0,0], rotation=e.Rotation??[0,0,0,1], scale=[e.Scale,e.Scale,e.Scale];
+            if(point.StartsWith("Socket:")){
+                string want=point[7..];
+                var socket=new[]{arms.Mesh,(UObject?)arms.Mesh.Skeleton?.Load(),game.LoadPackage("/Game/Characters/_Core/1P/Models/FP_Core_Skeleton").GetExports().OfType<USkeleton>().FirstOrDefault()}
+                    .Where(x=>x!=null).SelectMany(o=>o!.GetOrDefault<FPackageIndex[]>("Sockets",[]).Select(x=>x?.Load()).OfType<UObject>())
+                    .FirstOrDefault(x=>x.GetOrDefault<FName>("SocketName").Text.Equals(want,StringComparison.OrdinalIgnoreCase));
+                if(socket==null)throw new InvalidDataException("Missing original VFX socket "+want);
+                var bone=socket.GetOrDefault<FName>("BoneName").Text;if(!arms.Bones.Contains(bone))throw new InvalidDataException("Missing VFX attachment bone "+bone);
+                var q=socket.GetOrDefault<FRotator>("RelativeRotation").Quaternion();var t=socket.GetOrDefault<FVector>("RelativeLocation");var sc=socket.GetOrDefault("RelativeScale",FVector.OneVector);
+                var local=Vector3.Transform(new((float)(offset[0]*sc.X),(float)(offset[1]*sc.Y),(float)(offset[2]*sc.Z)),new Quaternion((float)q.X,(float)q.Y,(float)q.Z,(float)q.W));
+                offset=[t.X+local.X,t.Y+local.Y,t.Z+local.Z];rotation=[q.X,q.Y,q.Z,q.W];scale=[sc.X*e.Scale,sc.Y*e.Scale,sc.Z*e.Scale];point="Bone:"+bone;
+                Log.Step("Original VFX socket",want+" -> "+bone);
+            }
+            foreach (var k in Enumerable.Range(0, e.World ? (agent=="Rift"?8:InWorld) : 1))
+                part.Newer(e.World ? $"{e.Action}@{k}" : e.Action, file, point, offset, rotation, scale, 0, 0);
         }
-        if (Tracers.Read(Stats.Inheritance(Stats.Standard(game, set.Tracer))) is {} tracer) {
+        if (set.Tracer.Length > 0 && Tracers.Read(Stats.Inheritance(Stats.Standard(game, set.Tracer))) is {} tracer) {
             Log.Step("Tracer", tracer.ToString() + " " + string.Join(" ", tracer.Effects));
             part.Trace(Names.Tracer, tracer);
         } else Log.Step("Notice", "tracer without a beam: " + set.Tracer);
@@ -217,6 +256,10 @@ sealed partial class Weapon {
             }
             Log.Step("Line", $"{l.Sound}: {string.Join(", ", voices.Select(v => $"{v.Variants.Count} ways at {v.Db:0.0} dB"))}");
         }
+        if(agent=="Sarge"&&agentParts[1][0]=='Q')WritePatchSurface("Sarge");
+        if(agent=="Thorne"&&agentParts[1][0]=='Q')WritePatchSurface("Thorne");
+        if(agent=="Pandemic"&&agentParts[1][0]=='C')WritePandemicPatch();
+        if(agent=="Deadeye"&&agentParts[1][0]=='X'){int mask=mats.Tex(game.LoadPackageObject<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>("/Game/Characters/Deadeye/S0/VFX/Texture/Chamber_RiflePattern_Dissolve"));allReady.Add(new Material("Deadeye.XDissolve",Mode.Opaque,mask,-1,-1,1,1,1));paints.Add(null);}
         var tmp = output + ".partial";
         using (var o = new BinaryWriter(File.Create(tmp))) {
             o.Write("TRJ4"u8);

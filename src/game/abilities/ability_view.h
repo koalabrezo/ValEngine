@@ -16,10 +16,16 @@ public:
     using Frame = SpikeView::Frame;
     bool init(Renderer& v, const std::filesystem::path& file, std::string& error);
     bool isReady() const { return data_ != nullptr; }
+    std::string diagnostic() const;
+    static constexpr const char* kTargetVersion="TRT2";
+    bool initTargetMap(Renderer&,const std::filesystem::path&,std::string&);
+    void drawTargetMap(Renderer&,const Frame&,int mode=0);
+    std::optional<Vec3> targetMapFloor(Vec3 xy,float preferredZ,const World& collision) const;
     void forget();  // another agent
 
     // Once per frame. sound: null without any. alpha: between the last two steps
     void update(AbilityKit& kit, Sound* sound, const Ear& ear, float alpha);
+    void update(const AbilityKit& kit, const std::vector<AbilityEvent>& events, Sound* sound, const Ear& ear, float alpha);
     void quiet(Sound* sound);  // stops what goes on, and forgets what was happening
     void play(const std::string& event, Sound* sound, const Ear& ear, int id = 0, const Vec3& at = {}, float strength = 1);
     void flies(int which, const Vec3& to, bool sticks);  // what was held goes there, and stays when it hits a wall
@@ -42,7 +48,7 @@ private:
     struct Data;
     const Clip* clip(const std::string& name) const;
     void start(const Clip* c);
-    void effect(const std::string& name, int id, const Vec3& at);
+    int worldSlots(const std::string& name)const; void effect(const std::string& name, int id, const Vec3& at);
     void shape(const AbilityKit& kit, Sound& sound);
     void turnOff(const std::string& name, int id);
     void frame(Renderer& v, const Frame& f, const Camera& lens, float fov);
@@ -53,7 +59,7 @@ private:
     HandsPose handsPose_;
     std::unique_ptr<BallPaint> fog_;
     const Clip *now_ = nullptr, *next_ = nullptr;
-    float t_ = 0;
+    float t_ = 0,wallClock_=0;
     // What the hands do besides: how the player moves and how the camera turns.
     enum Going { Still, Jumping, Landing, Walking, Running, Ways };
     struct Sway {
@@ -67,6 +73,7 @@ private:
     } sway_;
     bool drawn_ = false, newSway_ = true;
     float pace_ = 0;
+    float projectileAlpha_=1.f;
     const char* holding(const AbilityKit& kit) const;  // the first word of the clips of what is in the hands
     void moves(const Frame& f, const AbilityKit& kit, float pace, bool walks, bool onGround);
     void besides(const AbilityKit& kit, std::vector<Bone>& arms, std::vector<Bone>& things) const;

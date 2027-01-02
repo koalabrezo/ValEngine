@@ -88,6 +88,8 @@ static BulletPath cross(const World& world, const Vec3& from, const Vec3& dir, f
 }
 
 BulletPath crossWalls(const World& world, const Vec3& from, const Vec3& dir, float range, const WallRules& rules, const BulletForce& force) {
+    const auto shield=world.shieldHit(from,from+dir*range);
+    if(shield.found){float at=shield.t*range;auto path=crossWalls(world,from,dir,std::max(.001f,at-.01f),rules,force);if(path.until>=at-.02f){path.until=at;path.touches.push_back({path.touches.empty()?Touch::FirstStops:Touch::NextStops,at,shield.n,shield.surface,shield.part});}return path;}
     const RayHit first = world.raycast(from, from + dir * range);
     BulletPath r;
     r.until = range;

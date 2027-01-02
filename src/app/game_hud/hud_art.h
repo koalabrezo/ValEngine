@@ -48,8 +48,10 @@ public:
     int drawn() const;
     void take(int since, const std::function<ImVec2(ImVec2)>& where) const;
     void image(const char* name, ImVec2 at, ImVec2 size, const HudColor& tint = {}, bool mirrored = false);
+    void mask(const char* name,ImVec2 at,ImVec2 size,const HudColor& tint={},bool mirrored=false);
     void image(const HudImage* image, ImVec2 at, ImVec2 size, const HudColor& tint = {}, bool mirrored = false, bool flipped = false);
     void piece(const char* name, ImVec2 at, ImVec2 size, const HudColor& tint, bool mirrored);  // in whole pixels, to touch a rect
+    void brimMap(const HudImage* image,const HudImage* fill,ImVec2 at,ImVec2 size,ImVec2 center,float span,float now);
     void cover(const HudImage* image, ImVec2 at, ImVec2 size, const HudColor& tint = {}, float zoom = 1);  // fills it all, cutting what is left over
     void tilted(const HudImage* image, ImVec2 middle, ImVec2 size, float angle, const HudColor& tint = {});  // turned clockwise
     void part(const char* name, ImVec2 at, ImVec2 size, float full, const HudColor& tint);  // from the left until full, from 0 to 1
@@ -103,7 +105,7 @@ private:
     std::shared_ptr<const HudPack> pack_;
     std::array<ImFont*, kFaces> fonts_{};
     std::array<float, kFaces> heights_{1.2f, 1.2f, 1.2f, 1.2f, 1.2f};  // of a line, for each unit of the size of the letters
-    std::array<const HudImage*, 4> fire_{};
+    std::array<const HudImage*, 4> fire_{};const HudImage* brimFill_=nullptr;
     mutable P<ID3D11Texture2D> screen_;  // what was drawn so far, for the blur
     mutable P<ID3D11ShaderResourceView> screenView_;
     ImDrawList* list_ = nullptr;

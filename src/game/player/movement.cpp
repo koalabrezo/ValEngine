@@ -232,7 +232,7 @@ void stepMovement(Player& j, const Command& c, const MovementSettings& a, const 
     for (size_t k = 0; k < j.tTagged.size(); k++) tagged = std::min(tagged, tagSlowdown(Tag(k), j.tTagged[k] += dt));
     const float fell = 1 + (landingSlowdown(j.tLanded) - 1) * j.landingForce * a.slowOnLanding,
         shot = 1 + (tagged - 1) * a.slowWhenHit;
-    const float maxV = a.maxSpeed * a.weaponFactor * c.top * e.vel * shot * (j.onGround ? fell : 1.0f);
+    const float maxV = a.maxSpeed * a.weaponFactor * c.top * world.slowAt(j.pos) * e.vel * shot * (j.onGround ? fell : 1.0f);
 
     const float v0 = horizontalSpeed(j);
     // As the game's own code does it (ShooterCharacterMovement): friction and braking add up and take speed, whatever the requested

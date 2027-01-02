@@ -35,19 +35,32 @@ std::string Sova::hint() const {
 void Sova::refill() {
     selected_ = -1;
     bounces_ = 0; droneCharges_ = 1; shockCharges_ = 2; reconCharges_ = 1; furyAmmo_ = 0;
-    equip_ = charge_ = reconWait_ = droneLeft_ = droneDart_ = furyLeft_ = furyWind_ = furyCooldown_ = 0;
+    equip_ = charge_ = reconWait_ = droneDeploy_ = droneLeft_ = droneDart_ = furyLeft_ = furyWind_ = furyCooldown_ = 0;
     charging_ = previousFire_ = previousAlt_ = suppressFire_ = droneActive_ = false;
+    droneHealth_=100;
     ultimate = {8,8,false}; recharge = {};
-    arrows_.clear(); beacons_.clear(); fleeting_.clear(); pulses.clear(); markers.clear(); events.clear(); shots.clear();
+    arrows_.clear();impacts_.clear();beacons_.clear();waves_.clear();fleeting_.clear();beams_.clear();furyVisualId_=0; pulses.clear(); markers.clear(); events.clear(); shots.clear();
     show();
 }
-void Sova::cancel() {
+void Sova::cancel(bool emit) {
+    if(furyWind_>0&&furyVisualId_)events.push_back({"X.stopwarn",furyVisualId_});
+    furyVisualId_=0;
+    if(droneActive_)events.push_back({"C.exit"});
+    else if(emit&&(selected_==AbilityQ||selected_==AbilityE))events.push_back({selected_==AbilityQ?"Q.cancel":"E.cancel"});
     selected_ = -1; charging_ = false; charge_ = 0; equip_ = 0;
-    droneActive_ = false; droneLeft_ = 0;
+    droneActive_ = false; droneDeploy_=0; droneLeft_ = 0;
     furyLeft_ = furyWind_ = furyCooldown_ = 0; furyAmmo_ = 0; ultimate.active = false;
 }
 void Sova::drop() { cancel(); show(); }
 void Sova::hurtPlayer() { if (droneActive_) { cancel(); show(); } }
+void Sova::hurtUtility(int id,float damage){
+    if(damage<=0)return;
+    if(id==0&&droneActive_){droneHealth_=std::max(0.f,droneHealth_-damage);
+        if(droneHealth_<=0){events.push_back({"C.destroy",0,drone_});cancel();show();}return;}
+    if(id<=0)return;
+    for(auto& b:beacons_)if(b.id==id){b.health-=damage;if(b.health<=0)events.push_back({"E.destroy",b.id,b.pos});}
+    std::erase_if(beacons_,[](const Beacon& b){return b.health<=0;});show();
+}
 
 void Sova::choose(AbilityKey key) {
     if (droneActive_) {
@@ -61,13 +74,15 @@ void Sova::choose(AbilityKey key) {
         || (key == AbilityE && reconCharges_ <= 0) || (key == AbilityX && ultimate.now < ultimate.most)) return;
     if (selected_ == AbilityX && furyWind_ > 0) return;
     cancel(); selected_ = key; equip_ = key == AbilityC ? .9f : kEquip; bounces_ = 0;
+    static constexpr const char* names[]={"C.equip","Q.equip","E.equip","X.equip"};
+    events.push_back({names[key]});
     if (key == AbilityX) {
         ultimate.now = endless ? ultimate.most : 0; ultimate.active = true;
         furyAmmo_ = 3; furyLeft_ = kFuryLife + equip_;
     }
 }
 void Sova::push(Command& c, const Player&, const World&, float) const {
-    if (droneActive_ || furyWind_ > 0) {
+    if (droneActive_ || droneDeploy_>0 || furyWind_ > 0) {
         c.forward = c.side = 0; c.jump = false;
     }
 }
@@ -78,29 +93,41 @@ void Sova::launch(const AbilityInput& in) {
         else --shockCharges_;
     }
     const float power = std::clamp(charge_,0.f,1.f);
-    Arrow a; a.pos = in.eye + unit(in.look)*25.f;
-    a.vel = unit(in.look) * (1450.f + 2450.f * power);
+    Arrow a; a.id=nextVisualId_++;a.before=a.pos=in.eye+unit(in.look)*25.f;
+    // Game assets: Projectile_BaseLineMissile and the five CurveFloat_Hunter_*ByCharge curves.
+    const auto aim=unit(in.look);const float pitch=std::asin(std::clamp(aim.z,-1.f,1.f))*57.2957795f;
+    const float pitchScale=pitch<=0?1.f:pitch<=89.5f?1.f-.5f*pitch/89.5f:.5f+.25f*(pitch-89.5f)/.5f;
+    const float arc=(3.f-2.5f*power)*.01745329252f;
+    const Vec3 horizontal=unit({aim.x,aim.y,0});
+    const float angle=std::asin(std::clamp(aim.z,-1.f,1.f))+arc;
+    const Vec3 direction=horizontal*std::cos(angle)+Vec3{0,0,std::sin(angle)};
+    a.pos.z+=8.f-4.f*power;a.before=a.pos;
+    a.vel=direction*(4125.f*(.66f+.34f*power)*pitchScale);
+    a.gravity=980.f*.15f*(3.f-2.f*power);a.bounciness=.45f+.20f*power;a.friction=.55f-.20f*power;
     a.bounces = bounces_; a.recon = recon;
     arrows_.push_back(a);
-    cancel();
+    events.push_back({recon?"E.fire":"Q.fire"});
+    events.push_back({recon?"E.fly":"Q.fly",a.id,a.pos});
+    cancel(false);
 }
 void Sova::moveArrow(Arrow& a, const World& world, float dt) {
-    a.age += dt;
-    if (a.age > 6) return;
-    a.vel.z -= 900.f * dt;
+    a.age += dt;a.before=a.pos;
+    if (a.age > 6) {events.push_back({a.recon?"E.expire":"Q.expire",a.id,a.pos});return;}
+    a.vel.z -= a.gravity * dt;
     const Vec3 next = a.pos + a.vel * dt;
     const RayHit hit = world.raycast(a.pos, next, true);
     if (!hit.found) { a.pos = next; return; }
     const Vec3 at = a.pos + (next-a.pos)*hit.t + hit.n*8.f;
     a.pos = at;
     if (a.bounces > 0) {
-        --a.bounces; a.vel = (a.vel - hit.n*(2*dot(a.vel,hit.n)))*.87f;
+        --a.bounces;const Vec3 normal=hit.n*dot(a.vel,hit.n);a.vel=(a.vel-normal)*(1-a.friction)-normal*a.bounciness;
         return;
     }
-    if (a.recon) beacons_.push_back({at});
+    events.push_back({a.recon?"E.impact":"Q.impact",a.id,at});
+    if (a.recon) beacons_.push_back({at,0,.7f,0,a.id,unit(a.vel)});
     else {
-        pulses.push_back({PracticePulse::Shock,at,{},kShockRadius,75,0});
-        fleeting_.push_back({PracticeMarker::Shock,at,{},kShockRadius,.28f});
+        // Original explosion actor has InitialDelay .4 and AdditionalAudioDelay .2.
+        impacts_.push_back({at,a.id});
     }
     a.age = 99;
 }
@@ -120,21 +147,27 @@ void Sova::stepDrone(const AbilityInput& in, const World& world, float dt) {
     else drone_ = drone_+(target-drone_)*std::max(0.f,wall.t-.10f);
     if (in.fire && !previousFire_ && droneDart_ <= 0) {
         pulses.push_back({PracticePulse::Dart,drone_,unit(in.look),4500,0,3.2f});
+        events.push_back({"C.dart",0,drone_});
         droneDart_ = kDroneCooldown;
     }
 }
 void Sova::stepFury(const AbilityInput& in, float dt, bool edge) {
     furyLeft_ -= dt; furyCooldown_ = nonnegative(furyCooldown_-dt);
     if (furyWind_ > 0) {
+        for(auto& b:beams_)if(b.id==furyVisualId_){b.at=in.eye;b.dir=unit(in.look);b.left=furyWind_+.1f;}
         furyWind_ -= dt;
         if (furyWind_ <= 0) {
             furyWind_ = 0;
+            events.push_back({"X.fire",0,in.eye});
+            events.push_back({"X.stopwarn",furyVisualId_,in.eye});
+            const int beam=nextVisualId_++;beams_.push_back({beam,in.eye,unit(in.look),.55f});events.push_back({"X.beam",beam,in.eye});
+            furyVisualId_=0;
             pulses.push_back({PracticePulse::Fury,in.eye,unit(in.look),kFuryRange,80,1.f});
             fleeting_.push_back({PracticeMarker::Beam,in.eye,in.eye+unit(in.look)*kFuryRange,175,.36f});
-            --furyAmmo_; furyCooldown_ = 1.125f;
+            --furyAmmo_; furyCooldown_ = .75f;
             if (furyAmmo_ <= 0) { cancel(); return; }
         }
-    } else if (equip_<=0 && furyCooldown_<=0 && edge && furyAmmo_>0) furyWind_=1.f;
+    } else if (equip_<=0 && furyCooldown_<=0 && edge && furyAmmo_>0) {furyWind_=1.f;furyVisualId_=nextVisualId_++;beams_.push_back({furyVisualId_,in.eye,unit(in.look),1.1f});events.push_back({"X.charge",0,in.eye});events.push_back({"X.warn",furyVisualId_,in.eye});}
     if (furyLeft_<=0 && furyWind_<=0) cancel();
 }
 void Sova::step(const AbilityInput& in, const Player&, const World& world, float dt) {
@@ -143,19 +176,38 @@ void Sova::step(const AbilityInput& in, const Player&, const World& world, float
     if (endless) { droneCharges_=1; shockCharges_=2; reconCharges_=1; reconWait_=0; if(selected_!=AbilityX)ultimate.now=ultimate.most; }
     for (auto& a : arrows_) moveArrow(a,world,dt);
     std::erase_if(arrows_,[](const Arrow& a){return a.age>6;});
+    for(auto& impact:impacts_){
+        impact.delay-=dt;
+        if(impact.delay<=0&&!impact.hit){impact.hit=true;impact.delay+=.2f;
+            pulses.push_back({PracticePulse::Shock,impact.pos,{},kShockRadius,75,0});events.push_back({"Q.blast",impact.id,impact.pos});}
+        if(impact.hit&&impact.delay<=0)events.push_back({"Q.blastAudio",impact.id,impact.pos});
+    }
+    std::erase_if(impacts_,[](const ShockImpact& a){return a.hit&&a.delay<=0;});
     for (auto& b : beacons_) {
         b.age += dt;
         if (b.age >= b.next && b.pings < 2) {
-            ++b.pings; b.next += 1.6f;
-            pulses.push_back({PracticePulse::Recon,b.pos,{},kReconRadius,0,.75f});
+            ++b.pings; b.next += 1.6f;events.push_back({"E.pulse",b.id,b.pos});
+            waves_.push_back({b.pos});
             fleeting_.push_back({PracticeMarker::Recon,b.pos,{},kReconRadius,.7f});
         }
     }
-    std::erase_if(beacons_,[](const Beacon& b){return b.pings>=2 && b.age>b.next;});
+    std::erase_if(beacons_,[](const Beacon& b){return b.pings>=2 && b.age>b.next+.275f;});
+    // GameObject_Hunter_Q_SonarPing: MaxSonarRadius 3000, SonarSpreadTime 1.875, VerticalScaler .4.
+    for(auto& wave:waves_){
+        const float inner=kReconRadius*std::clamp(wave.age/1.875f,0.f,1.f);wave.age+=dt;
+        const float outer=kReconRadius*std::clamp(wave.age/1.875f,0.f,1.f);
+        if(outer>inner)pulses.push_back({PracticePulse::Recon,wave.pos,{},outer,0,.75f,nullptr,inner,.4f});
+    }
+    std::erase_if(waves_,[](const SonarWave& w){return w.age>=1.875f;});
+    for(auto& b:beams_)b.left-=dt;
+    std::erase_if(beams_,[](const BeamVisual& b){return b.left<=0;});
     for (auto& m : fleeting_) m.left-=dt;
     std::erase_if(fleeting_,[](const PracticeMarker& m){return m.left<=0;});
 
-    if (droneActive_) stepDrone(in,world,dt);
+    if(droneDeploy_>0){
+        droneDeploy_=nonnegative(droneDeploy_-dt);
+        if(droneDeploy_<=0){events.push_back({"C.possess",0,drone_});droneActive_=true;droneLeft_=kDroneLife;droneDart_=0;droneHealth_=100;}
+    } else if (droneActive_) stepDrone(in,world,dt);
     else {
         if(in.leaves && furyWind_<=0)cancel();
         for(size_t k=0;k<kAbilities;k++)if(in.clicked[k])choose(AbilityKey(k));
@@ -166,11 +218,12 @@ void Sova::step(const AbilityInput& in, const Player&, const World& world, float
             const auto wall=world.raycast(in.eye,in.eye+d*85.f,true);
             drone_=in.eye+d*(wall.found?std::max(10.f,wall.t*70.f):85.f);
             if(!endless)--droneCharges_;
-            droneActive_=true; droneLeft_=kDroneLife; droneDart_=0;
+            // Original DeployDelay_GEN_VARIABLE.TimerLength is 0.18 seconds.
+            events.push_back({"C.deploy",0,drone_});droneDeploy_=.18f;
         } else if (selected_==AbilityE || selected_==AbilityQ) {
             if (in.burst&&!previousAlt_) bounces_=(bounces_+1)%3;
             if (!in.fire) suppressFire_=false;
-            if(equip_<=0 && in.fire&&!suppressFire_) { charging_=true; charge_=std::min(1.f,charge_+dt); }
+            if(equip_<=0 && in.fire&&!suppressFire_) { if(!charging_)events.push_back({selected_==AbilityE?"E.charge":"Q.charge"});charging_=true; charge_=std::min(1.f,charge_+dt); }
             if(charging_&&!in.fire&&previousFire_&&!suppressFire_)launch(in);
         }
     }
@@ -187,6 +240,9 @@ void Sova::show() {
     ammo=selected_==AbilityX?furyAmmo_:-1;magazine=3;
     timer=droneActive_?Timer{droneLeft_,kDroneLife}:selected_==AbilityX?Timer{furyLeft_,kFuryLife+kEquip}:Timer{};
     markers=fleeting_;
+    thrown.clear();for(const auto& a:arrows_)if(a.age<=6)thrown.push_back({a.id,a.pos,a.before,a.vel,a.age,0,0,a.recon?AbilityE:AbilityQ});
+    for(const auto& b:beacons_)thrown.push_back({b.id,b.pos,b.pos,b.direction,b.age,0,0,AbilityE});
+    for(const auto& b:beams_)thrown.push_back({b.id,b.at,b.at,b.dir,0});
     for(const auto& a:arrows_)markers.push_back({a.recon?PracticeMarker::ArrowRecon:PracticeMarker::ArrowShock,a.pos,a.pos-a.vel*.045f,0,1});
     for(const auto& b:beacons_)markers.push_back({PracticeMarker::Beacon,b.pos,{},0,1});
 }

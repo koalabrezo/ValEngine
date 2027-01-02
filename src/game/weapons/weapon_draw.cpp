@@ -672,11 +672,19 @@ void Weapon::draw(Renderer& v, const Camera& cam, const Light& light, const Vec3
             parts.push_back({m, os, unseen_ < 3 ? &p.mat : &owner->mat, unseen_ < 3 ? &p : owner, worldA});
         unseen_++;
     }
-    const auto swapOf = [](const Part& p) { return p.agent || p.owner->fx.wears.empty() ? nullptr : &p.owner->fx.wears; };
+    std::vector<int> empressSwap;
+    if(empressHands&&hands){
+        const auto i=std::find_if(hands->mat.begin(),hands->mat.end(),[](const MaterialCpu& m){return m.name=="Vampire.EmpressHands";});
+        if(i!=hands->mat.end())empressSwap.assign(hands->mat.size(),int(i-hands->mat.begin()));
+    }
+    const auto swapOf = [&](const Part& p)->const std::vector<int>* { if(p.agent)return empressSwap.empty()?nullptr:&empressSwap;return p.owner->fx.wears.empty()?nullptr:&p.owner->fx.wears; };
     const auto drawPart = [&](const Part& p, const int* priority) {
         pi_.originals.mark = p.agent || p.m == &model(0) ? Paints::kHands : Paints::kWeapon;
+        const bool empowered=p.agent&&!empressSwap.empty();
+        if(empowered){q.light[3]=7;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);}
         pi_.draw(x, *p.m, p.os, *p.mat, p.agent ? p.agent->tex : p.owner->tex, p.agent ? p.agent->pin : p.owner->pin, p.root,
             priority != nullptr, swapOf(p), priority);
+        if(empowered){q.light[3]=0;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);}
     };
     for (const Part& p : parts) drawPart(p, nullptr);
     // Effects of the skin or of the weapon. Each one is attached to a named bone or socket.

@@ -1,0 +1,35 @@
+sealed partial class Weapon {
+    static AbilitySet Mage(char slot){
+        const string root="/Game/Characters/Mage/S0/";
+        string F(string f,string a)=>root+f+"/1P/Anims/FP_Mage_S0_"+a;
+        AbilityClip Clip(string n,string f,string a,bool loop=false,string? cosmetic=null)=>new(n,F(f,a),cosmetic==null?null:F(f,cosmetic),Repeats:loop);
+        AbilityEffect Fx(string n,string particle,string point="Camera",bool world=false)=>new(n,"?"+particle,point,World:world);
+        const string hand="Bone:R_WeaponPoint",bracelet="Bone:L_Hand";
+        if(slot=='C'){
+            const string f="Ability_4";
+            return new("","",-6,[Clip("equip",f,"4_SplashGrenade_Equip"),Clip("equip.hold",f,"4_SplashGrenade_Idle",true),Clip("cast",f,"4_SplashGrenade_OverHand_Throw")],
+                [new("C.equip","equip",["Play_Mage_Abil_SplashGrenade_Equip","Play_Mage_Abil_SplashGrenade_Equipped_Idle"]),new("C.cast","cast",["Play_Mage_Abil_SplashGrenade_Cast"],Stops:["Play_Mage_Abil_SplashGrenade_Equipped_Idle"],Ends:["C.equip"]),new("C.fly","",["Play_Mage_Abil_SplashGrenade_Travel_Loop"],From:From.Thrown),new("C.bounce","",From:From.Place),new("C.burst","",["Play_Mage_Abil_SplashGrenade_Explo"],Stops:["Play_Mage_Abil_SplashGrenade_Travel_Loop"],From:From.Place,Ends:["C.fly"]),new("C.self"),new("C.cancel","",Stops:["Play_Mage_Abil_SplashGrenade_Equipped_Idle"],Ends:["C.equip"])],
+                [Fx("C.equip","Mage_Q_EquipWForm_VFX",hand),Fx("C.equip","Mage_Q_BraceletOrb_VFX",bracelet),Fx("C.cast","Mage_NadeCast_PS",hand),Fx("C.fly","Mage_Nade_Projectile_PS",world:true),Fx("C.burst","Mage_BubbleAOE_PS",world:true)],[],"",[]);
+        }
+        if(slot=='Q'){
+            const string f="Ability_Q";
+            return new("",root+"VFX/_Meshes/Mage_C_Wall_02|"+root+"VFX/_Materials/MI_E/Mage_Wall_Wall_MI_Ability",-7,
+                [Clip("equip",f,"Q_Wall_Equip"),Clip("equip.hold",f,"Q_Wall_Idle",true),Clip("cast",f,"Q_Wall_Cast"),Clip("bend",f,"Q_Wall_CastLoop",true),Clip("release",f,"Q_Wall_End")],
+                [new("Q.equip","equip",["Play_Mage_Abil_WaterWall_Equip","Play_Mage_Abil_WaterWall_Equipped_Idle"]),new("Q.cast","cast",["Play_Mage_Abil_WaterWall_Cast"],Stops:["Play_Mage_Abil_WaterWall_Equipped_Idle"],Ends:["Q.equip"]),new("Q.bend","bend"),new("Q.release","release"),new("Q.travel","",["Play_Mage_Abil_WaterWall_Projectile_Flight"],From:From.Thrown),new("Q.segment","",From:From.Place),new("Q.segmentEnd","",From:From.Place,Ends:["Q.segment"]),new("Q.stop","",["Play_Mage_Abil_WaterWall_Form"],Stops:["Play_Mage_Abil_WaterWall_Projectile_Flight"],From:From.Place,Ends:["Q.travel"]),new("Q.close","",From:From.Place,Ends:["Q.travel"]),new("Q.cancel","",Stops:["Play_Mage_Abil_WaterWall_Equipped_Idle"],Ends:["Q.equip"])],
+                [Fx("Q.equip","Mage_E_Equip_1P1",bracelet),Fx("Q.equip","Mage_E_Equipe_OrbeWater",hand),Fx("Q.equip","Mage_E_Idle_OrbeWater",hand),Fx("Q.cast","Mage_E_Cast_1P"),Fx("Q.travel","Mage_E_Projectile_3P",world:true)],[],"",[]);
+        }
+        if(slot=='E'){
+            const string f="Ability_E";
+            return new("","",-6,[Clip("equip",f,"E_WorldSmoke_Equip"),Clip("equip.hold",f,"E_WorldSmoke_Idle",true),Clip("cast",f,"E_WorldSmoke_Cast"),Clip("shield",f,"E_WorldSmoke_ReActivate")],
+                [new("E.equip","equip"),new("E.viewEnter","",["Play_Mage_Abil_CoveSmoke_WaterWorld_Loop","Play_Mage_Abil_CoveSmoke_Transition_In"]),new("E.viewExit","",["Play_Mage_Abil_CoveSmoke_Transition_Out"],Stops:["Play_Mage_Abil_CoveSmoke_WaterWorld_Loop"],Ends:["E.viewEnter"]),new("E.target","",From:From.Thrown),new("E.untarget","",From:From.Place,Ends:["E.target"]),new("E.cast","cast",["Play_Mage_Abil_CoveSmoke_Cast"],Ends:["E.equip"]),new("E.travel","",From:From.Thrown),new("E.open","",["Play_Mage_Abil_CoveSmoke_Persistent_Loop"],From:From.Place,Ends:["E.travel"]),new("E.shieldCast","shield",["Play_Mage_Abil_CoveSmoke_Shield_Cast"]),new("E.shieldWarm","",["Play_Mage_Abil_CoveSmoke_ShieldSpawn"],From:From.Place),new("E.shield","",["Play_Mage_Abil_CoveSmoke_ShieldActive_Loop"],From:From.Place,Ends:["E.shieldWarm"]),new("E.shieldDestroy","",["Play_Mage_Abil_CoveSmoke_ShieldDestroyed"],Stops:["Play_Mage_Abil_CoveSmoke_ShieldActive_Loop"],From:From.Place,Ends:["E.shield"]),new("E.shieldExpire","",Stops:["Play_Mage_Abil_CoveSmoke_ShieldActive_Loop"],From:From.Place,Ends:["E.shield"]),new("E.close","",["Play_Mage_Abil_CoveSmoke_DeActivate"],Stops:["Play_Mage_Abil_CoveSmoke_Persistent_Loop"],From:From.Place,Ends:["E.open"]),new("E.cancel","",Ends:["E.equip","E.viewEnter"])],
+                [Fx("E.equip","Mage_Smoke_BraceletEquip_1P_PS",bracelet),Fx("E.equip","Mage_Smoke_BraceletIdle_1P_PS",bracelet),Fx("E.viewEnter","Mage_ScreenTransition_Intro_PS"),Fx("E.target","Mage_1P_GroundIndicator_PS",world:true),Fx("E.target","Mage_Waterworld_Targeter_PS",world:true),Fx("E.cast","Mage_Smoke_Cast_1P_PS",hand),Fx("E.cast","Mage_Smoke_OrbDisintegrate_1P_PS",bracelet),Fx("E.travel","Mage_E_SmokeProjectile_3P",world:true),Fx("E.open","Mage_Q_Water_Shield_WaterOnly",world:true),Fx("E.shieldCast","Mage_Smoke_BraceletReactivate_1P_PS",bracelet),Fx("E.shieldWarm","Mage_Q_FloorImpact_3P",world:true),Fx("E.shield","Mage_Q_WaterShield_3P_ShieldOnly",world:true),Fx("E.shieldDestroy","Mage_Q_WaterShield_Destroy_ShieldOnly",world:true),Fx("E.close","Mage_Q_WaterShield_Deactivate_3P",world:true)],[],"",[]);
+        }
+        if(slot=='X'){
+            const string f="Ability_X";const string model=root+"Ability_X/1P/Models/AB_Mage_S0_4_BraceletOrb_Skelmesh";
+            return new(model,root+"VFX/_Meshes/Mage_X_WallChunkCurve_SM|"+root+"VFX/PS_X_Rework/Mage_Wave_Basic_Active_MI",-3,[Clip("equip",f,"X_Wave_Equip",cosmetic:"X_Wave_Equip_Cosmetic"),Clip("equip.hold",f,"X_Wave_Idle",true,"X_Wave_Idle_Cosmetic"),Clip("cast",f,"X_TidalWave_Cast",cosmetic:"X_TidalWave_Cast_Cosmetic")],
+                [new("X.equip","equip",["Play_Mage_AbilX_TidalWave_Equip","Play_Mage_AbilX_TidalWave_Equipped_Idle"]),new("X.cast","cast",["Play_Mage_AbilX_TidalWave_Cast"],Stops:["Play_Mage_AbilX_TidalWave_Equipped_Idle"],Ends:["X.equip"]),new("X.travel","",From:From.Thrown),new("X.stop","",["Play_Mage_AbilX_TidalWave_Stop_1P"],From:From.Place,Ends:["X.travel"]),new("X.autoStop","",From:From.Place,Ends:["X.travel"]),new("X.close","",From:From.Place,Ends:["X.travel","X.stop"]),new("X.cancel","",Stops:["Play_Mage_AbilX_TidalWave_Equipped_Idle"],Ends:["X.equip"])],
+                [Fx("X.equip","Mage_C_Equip_BraceletHolder_1P_NewMat",bracelet),Fx("X.equip","Mage_Bracelet_Idle_C",bracelet),Fx("X.cast","Mage_X_Cast_1P"),Fx("X.cast","Mage_Wave_Cast_1P"),Fx("X.stop","Mage_Wave_Linger_PS",world:true),Fx("X.close","Mage_Wave_Deactivation_PS",world:true)],[],"",[],"R_WeaponMaster");
+        }
+        throw new InvalidDataException("Unknown Mage slot");
+    }
+}

@@ -49,6 +49,7 @@ struct TestOptions {
     std::string bots, botsMode, blood, tracers, voices, left;
     std::vector<FakeKey> keys;
     std::vector<FakeClick> clicks;
+    std::array<float,2> mapCursor{-1.f,-1.f}; // fixed authored-map cursor for deterministic visual tests
     long mouse = 0, mouseDown = 0;  // counts, at 2 s
     std::array<float, 5> move{};  // degrees per second (side, height), step (forward, side) and how long it lasts, in seconds
     std::string crosshairCode;

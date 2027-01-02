@@ -28,7 +28,7 @@ add_library(val_rules STATIC
   src/game/abilities/ability_kit.cpp
   src/game/abilities/jett.cpp
   src/game/abilities/omen.cpp
-  src/game/abilities/raze.cpp
+  src/game/abilities/raze.cpp src/game/abilities/phoenix.cpp src/game/abilities/reyna.cpp src/game/abilities/sage.cpp src/game/abilities/brimstone.cpp src/game/abilities/viper.cpp src/game/abilities/killjoy.cpp src/game/abilities/cypher.cpp src/game/abilities/breach.cpp src/game/abilities/skye.cpp src/game/abilities/kayo.cpp src/game/abilities/fade.cpp src/game/abilities/chamber.cpp src/game/abilities/gekko.cpp src/game/abilities/harbor.cpp src/game/abilities/astra.cpp
     src/game/abilities/sova.cpp
     src/game/abilities/practice_effects.cpp
   src/game/bots/bot_pose.cpp

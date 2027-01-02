@@ -27,7 +27,7 @@ class Spike {
 public:
     static constexpr float kFuse = 45, kDefuse = 7, kHalf = kDefuse / 2, kReach = 172.5f;
     static constexpr float kLongBeep = 1;  // in the last second one long beep takes the place of the others
-    static constexpr int kPlayer = -1, kNobody = -2;  // the others are places in Bots::list
+    static constexpr int kPlayer = -1, kNobody = -2, kWingman = -3;  // the others are places in Bots::list
     static constexpr int kPaces = 4;
     enum State { Planted, Defused, Exploded };
 

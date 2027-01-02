@@ -55,6 +55,19 @@ public:
     // What hides without stopping anything: smoke. Whoever is inside one, or looks into it, sees only a little way.
     struct Veil { Vec3 center; float radius = 0; };
     std::vector<Veil> veils;
+    struct VeilWall{Vec3 a,b;float height=350;};
+    struct SolidWall{int id=0;Vec3 center,along{1,0,0};float halfLength=130,halfWidth=100,height=400;};
+    std::vector<SolidWall> solidWalls;
+    struct BulletShield{int id;Vec3 center;float radius;};
+    std::vector<BulletShield> bulletShields;
+    std::vector<VeilWall> bulletBarriers;
+    bool soundBlocked(Vec3 from,Vec3 until)const;
+    RayHit shieldHit(Vec3 from,Vec3 until)const;
+    struct SlowField{Vec3 center;float radius=0,height=100,factor=.5f;};
+    std::vector<SlowField> slowFields;
+    float slowAt(Vec3 p)const;
+
+    std::vector<VeilWall> veilWalls;
     bool sees(Vec3 from, Vec3 until) const;
     size_t triangles() const { return tri_.size(); }
 private:

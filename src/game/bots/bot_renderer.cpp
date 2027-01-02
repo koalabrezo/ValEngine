@@ -120,6 +120,16 @@ bool BotRenderer::init(Renderer& v, const std::wstring& file, BotSkeleton& skele
     zd.DepthFunc = D3D11_COMPARISON_GREATER_EQUAL;
     zd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
     c(v.dev()->CreateDepthStencilState(&zd, &ds_));
+    // Optional separate archive, never repack every agent for one global status.
+    try {
+        auto status=std::make_shared<StatusFx>();auto path=std::filesystem::path(file).parent_path()/L"Concuss.fx";
+        if(std::filesystem::exists(path)){
+            FileReader fx=openLook(path.wstring(),"TRC1");std::vector<TextureCpu> tex;std::vector<PaintCpu> paint;
+            readMaterials(fx,tex,status->mat);readPaints(fx,paint,status->mat.size(),tex.size());
+            status->tex=createTextures(v.dev(),tex);status->pin=Paints::create(v.dev(),paint,status->tex);
+            status->fx.read(fx,v.dev(),status->mat.size(),false);concussFx_=std::move(status);
+        }
+    }catch(const std::exception&){concussFx_.reset();}
     bones_ = skeleton.names;
     ok_ = true;
     return true;
@@ -196,11 +206,11 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
     };
     std::vector<Flash> flashes;
     // the first one is the body of the player
-    const size_t all = bots.list.size() + 1;
+    const size_t all = bots.list.size() + 1 + (bots.practiceAlly?1:0);
     if (sun_.size() < all) sun_.resize(all);
     for (size_t which = 0; which < all; which++) {
         if (!which && !bots.fallen) continue;
-        const Bot& b = which ? bots.list[which - 1] : *bots.fallen;
+        const Bot& b = which ? (which<=bots.list.size()?bots.list[which-1]:*bots.practiceAlly) : *bots.fallen;
         if (!b.exists) continue;
         const Vec3 d = b.j.pos - cam.eye;
         if (d.x * cg + d.y * sg < -250)
@@ -228,7 +238,12 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
         const Model& body = agent ? agent->model : body_;
         const auto& bodyMaterials = agent ? agent->mat : mat_;
         const auto bodyBones = copyPose(body, agent ? agent->from : from_, g);
-        for (bool t : {false, true})
+        if(b.alive&&!b.practiceFriendly&&highlight.bloodVision){
+            q.light[3]=8;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);
+            auto reveal=bodyMaterials;for(auto& m:reveal)if(m.mode)m.mode=1;
+            const std::vector<Paint> noOriginal;pi_.draw(x,body,bodyBones,reveal,agent?agent->tex:tex_,noOriginal,pe,false);
+            q.light[3]=0;pi_.climb(x,pi_.cb.Get(),&q,sizeof q);
+        }else for (bool t : {false, true})
             pi_.draw(x, body, bodyBones, bodyMaterials, agent ? agent->tex : tex_, agent ? agent->pin : pin_, pe, t);
         const Gun& gun = guns_[size_t(b.gun)];
         const Matrix hand = gun.model.inverse[size_t(gun.root)] * g[size_t(hand_)];
@@ -261,10 +276,20 @@ void BotRenderer::draw(Renderer& v, const Bots& bots, float k, const Camera& cam
             pi_.bind(x);
             pi_.models(x);
         }
-        if (b.alive && highlight.on && highlight.strength > 0) {
+        if(concussFx_){
+            if(concussWorn_.size()<all)concussWorn_.resize(all);
+            auto& status=concussWorn_[which];
+            if(!status){status=std::make_unique<Particles>();status->init(v.dev());}
+            if(b.alive&&b.concussed>0){
+                if(!status->has("concuss"))status->bind(concussFx_,concussFx_->fx,concussFx_->pin,"concuss",false,{});
+                status->step(dt,0,[&](const std::string& point,Matrix& m){const auto i=std::find(bones_.begin(),bones_.end(),point);if(i==bones_.end())return false;m=g[size_t(i-bones_.begin())];return true;},eye);
+                status->draw(v,pi_.originals,cam);pi_.bind(x);pi_.models(x);
+            }else status->clear();
+        }
+        if (b.alive && (highlight.on||b.practiceFriendly) && highlight.strength > 0) {
             // game colors, in linear light and 2.5 times stronger
             static const Vec3 colors[] = {{2.5f, .0631f, 0}, {.9907f, .0053f, 1.9374f}, {2.5f, 2.5f, 0}};
-            const Vec3 color = colors[std::clamp(highlight.color, 0, 2)];
+            const Vec3 color = b.practiceFriendly?Vec3{.07f,1.5f,1.1f}:colors[std::clamp(highlight.color, 0, 2)];
             const float pes = b.ant.pos.z + (b.j.pos.z - b.ant.pos.z) * k,
                 r[8] = {color.x, color.y, color.z, highlight.strength, highlight.width, highlight.distant ? 1.f : 0.f, pes, 0};
             std::memcpy(q.mark, r, sizeof r);

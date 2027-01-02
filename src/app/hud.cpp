@@ -1,3 +1,4 @@
+#include "game/abilities/kayo.h"
 // What is drawn over the image while playing: crosshair, HUD of the game, bots' hitboxes and scoreboard. The look is in hud_style.h.
 #include "app/app.h"
 #include "app/crosshair_view.h"
@@ -24,7 +25,7 @@ void App::drawHud() {
         }
         return;
     }
-    if (settings.showCrosshair > 0 && !bots.fallen) hudCrosshair();
+    if (settings.showCrosshair > 0 && !bots.fallen && !(usesAbilities()&&abilities->slotAssets()&&(abilities->remote()||abilities->mapTargeting()||abilities->shadowTargeting()||(agentInUse=="Deadeye"&&abilities->visualSlot()==AbilityX&&abilities->abilityZoom()>1)))) hudCrosshair();
     if (!ui.menuOpen && !ui.shopOpen && !rhythm && alive && botsActive()) hudBotReveal();
     if (settings.showHud <= 0) {
         if (gameHud.art.ready()) {
@@ -37,11 +38,30 @@ void App::drawHud() {
     if (gameHud.art.ready()) {
         gameHud.begin(screenSize(), time);
         if (const float dark = darkness(); dark > 0) gameHud.art.rect({0, 0}, {gameHud.art.width(), 1080}, {0, 0, 0, dark});
+        if(alive&&usesAbilities()&&agentInUse=="Deadeye"&&abilities->visualSlot()==AbilityX&&abilities->abilityZoom()>1)gameHud.drawChamberScope(abilities->abilityZoom());
         if (!rhythm) hudGame();
         hudTop();
         gameHud.drawVersion(options.version);
         hudChat();
         if (valid[ActScoreboard]) hudBoard();
+        if(!ui.menuOpen&&!ui.shopOpen&&alive&&usesAbilities()&&abilities->mapTargeting())hudAbilityMap();
+        if(alive&&usesAbilities()&&(agentInUse=="Wraith"||agentInUse=="Mage")&&abilities->slots[AbilityE].held)gameHud.drawShadowToggle(settings.keys.first(ActReload));
+        if(alive&&usesAbilities()&&abilities->flashRemaining()>0)gameHud.drawPhoenixFlash(abilities->flashRemaining());
+        if(alive&&usesAbilities()&&agentInUse=="Vampire"){
+            // Widget_Vampire_OrbTimer: 100 x 15 black backdrop, pink actual remaining fraction.
+            float matrix[16];cameraMatrix(viewCamera(),renderer.aspect(),matrix);
+            for(const auto& orb:abilities->markers){
+                if(orb.kind!=PracticeMarker::Orb||!level.world().sees(camera.eye,orb.pos))continue;
+                const Vec3 p=orb.pos+Vec3{0,0,70};const float depth=matrix[12]*p.x+matrix[13]*p.y+matrix[14]*p.z+matrix[15];
+                if(depth<=10)continue;
+                const float x=(matrix[0]*p.x+matrix[1]*p.y+matrix[2]*p.z+matrix[3])/depth,y=-(matrix[4]*p.x+matrix[5]*p.y+matrix[6]*p.z+matrix[7])/depth;
+                if(std::abs(x)>1||std::abs(y)>1)continue;
+                const float width=100*std::clamp(550.f/depth,.35f,1.f),height=width*.15f;
+                const ImVec2 at{(1+x)*gameHud.art.width()*.5f-width*.5f,(1+y)*540-height*.5f};
+                gameHud.art.rect(at,{width,height},{0,0,0,1});
+                gameHud.art.rect(at,{width*std::clamp(orb.left/3.f,0.f,1.f),height},{1,.071f,.9953f,1});
+            }
+        }
     }
     if (botsActive() && settings.botsHitboxes > 0) hudHitboxes();
     if (settings.showHud > 0 && settings.showInfo > 0) hudInfo();
@@ -93,8 +113,8 @@ GameHud::Fighter App::fighter(int agent) const {
 
 std::pair<float, float> App::lifeAndArmor() const {
     // armor absorbs 66% of the damage until its 50 points run out
-    const float suffered = kFullLife - std::max(life, 0.f), absorbed = std::min(50.f, suffered * .66f);
-    return {100 - (suffered - absorbed), 50 - absorbed};
+    const float suffered = kFullLife - std::max(life,0.f)+abilityHealed, absorbed=std::clamp(suffered*.66f,0.f,50.f);
+    const float armor=50-absorbed;return {std::clamp(life-armor,0.f,100.f),armor};
 }
 
 // Where nobody is hurt, the life stays full.
@@ -108,8 +128,15 @@ void App::hudGame() {
     if (weaponInHand() && alive && !mode->endlessMagazine(settings))
         gameHud.drawAmmo(weapon.name(), weapon.bullets, weapon.num().magazine, weapon.reserve, weapon.reloading(), mode->endlessReserve(settings));
     if (alive) hudAbilities();
-    if (alive && usesAbilities() && abilities->practiceKit()) hudPracticeEffects();
-    if (alive && abilityInHand() && !abilities->practiceKit() && abilities->ammo >= 0) gameHud.drawAmmo("Jett:X", abilities->ammo, abilities->magazine, -1, false);
+    if(alive&&usesAbilities()&&agentInUse=="Grenadier"){
+        std::vector<std::string> suppressed;for(const auto& b:bots.list)if(b.alive&&b.suppressionNotice>0)if(const auto* a=botRenderer.agents.at(b.agent))suppressed.push_back(a->file);
+        gameHud.drawKayoSuppression(suppressed);if(const auto* k=dynamic_cast<const Kayo*>(abilities.get());k&&k->downed())gameHud.drawKayoDowned(k->downSeconds(),k->rebootProgress());
+    }
+    if(alive&&usesAbilities()&&abilities->slotAssets()&&abilities->remote()){
+        if(agentInUse=="Gumshoe")gameHud.drawCypherCamera();else if(agentInUse!="Guide"&&agentInUse!="AggroBot"){const auto t=abilities->timer;gameHud.drawSovaDrone(t.whole>0?t.left/t.whole:0,abilities->remoteDart(),abilities->remoteHealth());}
+    }else if(alive&&usesAbilities()&&abilities->bowCharge()>=0)gameHud.drawSovaBow(abilities->bowCharge(),abilities->bowBounces(),settings.keys.first(ActAim));
+    else if (alive && usesAbilities() && abilities->practiceKit()&&!abilities->slotAssets()) hudPracticeEffects();
+    if (alive && abilityInHand() && (!abilities->practiceKit()||agentInUse=="Deadeye") && abilities->ammo >= 0) gameHud.drawAmmo(agentInUse=="Deadeye"?(abilities->visualSlot()==AbilityQ?"Chamber:Q":"Chamber:X"):"Jett:X", abilities->ammo, abilities->magazine, -1, false);
     std::array<GameHud::Item, 3> items;
     const auto capitals = [](std::string t) {
         for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
@@ -330,3 +357,8 @@ void App::hudInfo() {
     if (updateReady()) stats.push_back({"New version", "Esc"});
     gameHud.drawStats(stats);
 }
+
+void App::hudAbilityMap(){if(const auto* map=abilityMap()){
+    if(abilities->mapRange()>0)gameHud.drawBrimMap(*map,abilityMapCursor,player.pos,abilities->mapRange(),abilities->mapCursorRadius(),abilities->mapWidgetScale(),abilities->mapMarks(),abilities->mapTargetValid());
+    else gameHud.drawAbilityMap(*map,abilityMapCursor,player.pos,agentInUse,abilities->mapTargetValid());
+}}

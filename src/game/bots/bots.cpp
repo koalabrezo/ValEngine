@@ -8,6 +8,16 @@
 #include <utility>
 
 static constexpr float kDegrees = .0174532925f;
+// Authored normalized curves from the local Global/Concuss buff. Cubic Hermite with the original key tangents.
+static float concussionCurve(float t,float a,float b,float tangent,bool linearEnd=false){
+    if(t<=.1f)return a;if(t>=1.f)return 1.f;
+    if(t>.9f){const float u=(t-.9f)/.1f;return b+(1.f-b)*(linearEnd?u:u*u*(3.f-2.f*u));}
+    const float u=(t-.1f)/.8f;return (2*u*u*u-3*u*u+1)*a+(u*u*u-2*u*u+u)*.8f*tangent+(-2*u*u*u+3*u*u)*b;
+}
+void Bot::applyConcuss(float duration){if(duration>concussed){concussTotal=duration;concussed=duration;}zoomed=false;}
+float Bot::concussMove()const{return concussed>0?concussionCurve(1-concussed/std::max(concussTotal,concussed),.15f,.75f,1.4451169f):1.f;}
+float Bot::concussFireRate()const{return concussed>0?concussionCurve(1-concussed/std::max(concussTotal,concussed),.3f,.7f,.6340665f):1.f;}
+float Bot::concussRecovery()const{return concussed>0?concussionCurve(1-concussed/std::max(concussTotal,concussed),.3f,.65f,.7038169f,true):1.f;}
 // Killed by the spike (FXC_RadianiteBombKill): the body falls slower, by a rate it draws from .55 to .75, and is gone while it does.
 static constexpr float kBlastDeath = .65f, kDissolved = .7f;
 
@@ -243,6 +253,7 @@ void Bots::fire(Bot& b, const World& m, const Player& player, const Vec3& from, 
     t.dist = away;
     t.dir = dir;
     t.blind = !b.seesPlayer;
+    t.utility=shootingUtility;t.utilityId=shootingUtility?utilityId:-1;
     const struct {
         Vec3 a, b;
         float r;
@@ -251,7 +262,7 @@ void Bots::fire(Bot& b, const World& m, const Player& player, const Vec3& from, 
         {player.pos + Vec3{0, 0, 14}, player.pos + Vec3{0, 0, player.height * .42f}, 14, Leg}};
     const float spread = w.shot.pellets > 1 ? curveValue(w.released.error, 0, 3) * kDegrees : 0;
     std::uniform_real_distribution<float> u(0, 1);
-    float most = 0;
+    float most = 0;std::optional<BotShot> shieldShot;
     for (int k = 0; k < w.shot.pellets; k++) {
         Vec3 way = dir;
         if (spread > 0) {
@@ -262,11 +273,27 @@ void Bots::fire(Bot& b, const World& m, const Player& player, const Vec3& from, 
         }
         float nearby = 1e9f;
         int region = Body;
-        for (const auto& q : c)
+        if(shootingUtility&&utilityTarget){
+            const float d=capsuleRadius(from,way,*utilityTarget,*utilityTarget,utilityRadius);
+            if(d>=0)nearby=d;
+        }else for (const auto& q : c)
             if (const float d = capsuleRadius(from, way, q.a, q.b, q.r); d >= 0 && d < nearby) {
                 nearby = d;
                 region = q.reg;
             }
+        const float reach=nearby>1e8f?std::max(1.f,away+500.f):nearby+1.f;
+        const auto shield=m.shieldHit(from,from+way*reach);
+        if(shield.found){
+            if(shield.part==-1)continue;
+            const float distance=shield.t*reach;float transmission=1;
+            if(m.raycast(from,from+way*std::max(0.f,distance-.01f)).found){
+                if(!crosses)transmission=0;else{const auto path=crosses(m,from,way,distance+1,b.gun);transmission=path.until+1<distance?0:path.left(distance-.01f);}
+            }
+            if(transmission>0){const int id=-2-shield.part;const float damage=w.shot.damage.at(distance,Body)*transmission;
+                if(!shieldShot||shieldShot->utilityId!=id){if(shieldShot)shots.push_back(*shieldShot);shieldShot=t;shieldShot->damage=0;shieldShot->utility=true;shieldShot->utilityId=id;shieldShot->region=Body;shieldShot->dist=distance;}
+                shieldShot->damage+=damage;}
+            continue;
+        }
         if (nearby > 1e8f) continue;
         float left = 1;
         if (m.raycast(from, from + way * nearby).found) {
@@ -283,7 +310,8 @@ void Bots::fire(Bot& b, const World& m, const Player& player, const Vec3& from, 
             t.region = region;
         }
     }
-    shots.push_back(t);
+    if(shieldShot)shots.push_back(*shieldShot);
+    if(t.damage>0||!shieldShot)shots.push_back(t);
     b.tFlash = 0;
     b.nShot++;
 }
@@ -354,11 +382,11 @@ Vec3 Bots::exposed(const World& m, const Vec3& from, const Player& player, BotGu
 // hit.
 void Bots::snipe(Bot& b, const World& m, const Player& player, float dt) {
     constexpr float kMoving = .8f, kAimsAgain = .5f;  // share of the accuracy against who runs; seconds, when the rifle is faster than that
-    b.wait = std::max(0.f, b.wait - dt);
+    b.wait = std::max(0.f, b.wait - dt*(b.tReload<reloadTime(b.gun)?1.f:b.concussFireRate()));
     if (b.tSees < b.reaction * rules.slower * b.ready || b.wait > 0 || b.holdsFire) return;
     std::uniform_real_distribution<float> u(0, 1);
     const Vec3 from = b.j.pos + Vec3{0, 0, head(b)}, v = exposed(m, from, player, b.gun) - from;
-    const bool hits = u(rng_) < (1 - (1 - b.accuracy) * rules.misses) * (horizontalSpeed(player) > 200 ? kMoving : 1);
+    const bool hits = u(rng_) < (1 - (1 - b.accuracy) * rules.misses) * (horizontalSpeed(player) > 200 ? kMoving : 1) * b.concussRecovery();
     const float away = norm(v), off = hits ? 0 : (45 + 50 * u(rng_)) * (rng_() & 1 ? 1.f : -1.f) / away,
         g = std::atan2(v.y, v.x) + off, h = std::atan2(v.z, std::hypot(v.x, v.y));
     fire(b, m, player, from, {std::cos(g) * std::cos(h), std::sin(g) * std::cos(h), std::sin(h)}, away);
@@ -371,7 +399,7 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
     const Vec3 eye = player.pos + Vec3{0, 0, player.eye}, from = b.j.pos + Vec3{0, 0, head(b)};
     std::uniform_real_distribution<float> u(0, 1);
     b.tFlash += dt;
-    if (b.nearsight>0 && !b.seesPlayer) { b.tSees=0; b.shooting=false; b.guesses=0; return; }
+    if ((b.blinded>0)||(b.nearsight>0 && !b.seesPlayer)) { b.tSees=0; b.shooting=false; b.guesses=0; return; }
     const bool blind = !b.seesPlayer && b.guesses > 0;
     if ((!b.seesPlayer && !blind) || !b.aware || !rules.shootBack || (b.holdsFire && (!rules.lifelike || isSniper(b.gun)))) {
         b.tSees = 0;
@@ -392,10 +420,10 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
         b.error = rules.error * (.6f + .4f * off);
     }
     b.tSees += dt;
-    if (isSniper(b.gun) && !blind) return snipe(b, m, player, dt);
+    if (isSniper(b.gun) && !blind && b.concussed<=0) return snipe(b, m, player, dt);
     if (!blind && b.tSees < rules.reaction * b.ready) return;
-    b.error = rules.finalError + (std::max(b.error, rules.finalError) - rules.finalError) * std::exp(-dt / rules.settle);
-    b.wait = std::max(b.wait - dt, -dt);
+    b.error = rules.finalError + (std::max(b.error, rules.finalError) - rules.finalError) * std::exp(-dt*b.concussRecovery() / rules.settle);
+    b.wait = std::max(b.wait - dt*(b.tReload<reloadTime(b.gun)?1.f:b.concussFireRate()), -dt);
     if (b.holdsFire) {
         b.shooting = false;
         return;
@@ -564,10 +592,22 @@ void Bots::walk(Bot& b, const World& m, const Vec3& eye, bool looks, float dt, C
     c.forward = forward;
 }
 
+void Bots::setPracticeAlly(Vec3 feet,float yaw,bool downed,const World& world){
+    Bot b{};b.practiceFriendly=true;b.exists=true;b.alive=!downed;b.life=downed?0.f:30.f;b.j.pos=feet;b.j.onGround=true;b.j.groundZ=feet.z;b.ant=b.j;b.yaw=yaw;b.gun=BotGun::Vandal;dress(b);
+    b.motion.look=b.motion.feet=yaw;b.motion.gun=gunName(b.gun);b.before=b.motion;
+    if(downed){b.motion.deathClip=sideClip("Death",Body,Vec3{-std::cos(yaw),-std::sin(yaw),0},yaw,"");b.tDeath=3;b.motion.death=3;lie(b,world);b.before=b.motion;}
+    practiceAlly=b;
+}
+void Bots::healPracticeAlly(float amount,bool resurrect){
+    if(!practiceAlly)return;auto& b=*practiceAlly;
+    if(resurrect&&!b.alive){b.alive=true;b.exists=true;b.life=100;b.tDeath=0;b.motion.death=0;b.motion.deathClip="";b.lean.reset();b.before=b.motion;}
+    else if(!resurrect&&b.alive)b.life=std::clamp(b.life+amount,0.f,100.f);
+}
 std::vector<OtherBody> Bots::bodies(const Bot* less) const {
     std::vector<OtherBody> r;
     for (const Bot& b : list)
         if (b.alive && &b != less) r.push_back({b.j.pos, b.j.height});
+    if(practiceAlly&&practiceAlly->alive&&&*practiceAlly!=less)r.push_back({practiceAlly->j.pos,practiceAlly->j.height});
     return r;
 }
 
@@ -589,6 +629,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         fallen->j.pos = player.pos;
         if (!fallen->lean && player.onGround) lie(*fallen, m);
     }
+    if(practiceAlly&&practiceAlly->alive){auto& b=*practiceAlly;b.before=b.motion;b.ant=b.j;animate(b,dt);}
     if (pilot) pilot->tick(dt);
     for (Bot& b : list) {
         const size_t which = size_t(&b - list.data());
@@ -604,23 +645,38 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
                 continue;
             }
         }
-        b.revealed = std::max(0.f, b.revealed - dt);
-        b.nearsight = std::max(0.f, b.nearsight - dt);
+        b.revealed = std::max(0.f, b.revealed - dt);b.fadeMark=std::max(0.f,b.fadeMark-dt);b.deafened=std::max(0.f,b.deafened-dt);b.seized=std::max(0.f,b.seized-dt);
+        b.detained=std::max(0.f,b.detained-dt);b.trapped=std::max(0.f,b.trapped-dt);b.concussed=std::max(0.f,b.concussed-dt);b.suppressed=std::max(0.f,b.suppressed-dt);b.suppressionNotice=std::max(0.f,b.suppressionNotice-dt);if(b.cameraDart>0){b.cameraDart-=dt;b.cameraPing-=dt;if(b.cameraPing<=0){b.revealed=std::max(b.revealed,.85f);b.cameraPing=1.f;}} b.fragile=std::max(0.f,b.fragile-dt); b.decayDelay=std::max(0.f,b.decayDelay-dt); if(b.decayDelay<=0)b.decay=std::max(0.f,b.decay-25*dt);
+        b.nearsight = std::max(0.f, b.nearsight - dt);b.harborSlow=std::max(0.f,b.harborSlow-dt);b.astraPull=std::max(0.f,b.astraPull-dt); b.blinded=std::max(0.f,b.blinded-dt);
         const bool looks = (step_ + n++) % 8 == 0;
         if (looks || b.nearsight>0) b.seesPlayer = m.sees(b.j.pos + Vec3{0, 0, head(b)}, eye);
-        if (b.nearsight>0 && dot(eye-b.j.pos,eye-b.j.pos)>700.f*700.f) b.seesPlayer=false;
+        if (b.blinded>0||(b.nearsight>0 && dot(eye-b.j.pos,eye-b.j.pos)>700.f*700.f)) b.seesPlayer=false;
         b.ant = b.j;
         b.before = b.motion;
         suspect(b, m, player, dt);
         if (pilot) pilot->prepare(which, b, dt);
         else b.zoomed = isSniper(b.gun) && b.seesPlayer && b.aware;
+        if(b.concussed>0)b.zoomed=false;
         const WeaponStats& w = guns_[size_t(b.gun)];
         if (b.loaded != b.gun) {
             b.loaded = b.gun;
             b.magazine = w.magazine;
         }
-        watch(b, eye, dt);
-        aim(b, m, player, dt);
+        const Vec3 botEye=b.j.pos+Vec3{0,0,head(b)};
+        const auto oldTarget=utilityTarget;const float oldRadius=utilityRadius;const int oldId=utilityId;
+        const auto utilityVisible=[&](Vec3 pos,int id){if(m.sees(botEye,pos))return true;const auto shield=m.shieldHit(botEye,pos);return shield.found&&shield.part==-2-id&&!m.raycast(botEye,botEye+(pos-botEye)*std::max(0.f,shield.t-.0001f)).found;};
+        if(!utilityTargets.empty()){
+            utilityTarget.reset();float nearest=1e9f;
+            for(const auto& d:utilityTargets){const float range=norm(d.pos-botEye);if(d.radius>0&&range<=d.revealRange&&range<nearest&&utilityVisible(d.pos,d.id)){utilityTarget=d.pos;utilityRadius=d.radius;utilityId=d.id;nearest=range;}}
+        }
+        const bool deviceVisible=utilityTarget&&utilityRadius>0&&!b.seesPlayer&&b.guesses<=0&&!b.dozes&&rules.shootBack&&utilityVisible(*utilityTarget,utilityId);
+        if(b.detained>0){watch(b,eye,dt);b.shooting=false;}
+        else if(deviceVisible){
+            Player device;device.pos=*utilityTarget-Vec3{0,0,utilityRadius};device.height=2*utilityRadius;device.eye=utilityRadius;
+            const bool old=b.seesPlayer;b.seesPlayer=true;b.aware=true;shootingUtility=true;
+            watch(b,*utilityTarget,dt);aim(b,m,device,dt);shootingUtility=false;b.seesPlayer=old;
+        }else{watch(b, eye, dt);aim(b, m, player, dt);}
+        utilityTarget=oldTarget;utilityRadius=oldRadius;utilityId=oldId;
         Command c;
         c.yaw = b.yaw;
         if (pilot) c = pilot->drive(which, b, dt);
@@ -628,8 +684,10 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         auto others = bodies(&b);
         others.push_back({player.pos, player.height});
         MovementSettings own = mov;
-        own.weaponFactor = w.speed;
-        stepMovement(b.j, c, own, m, dt, &others);
+        if(b.astraPull>0){Vec3 dir=b.astraPullCenter-b.j.pos;dir.z=0;float n=std::hypot(dir.x,dir.y);if(n>20)c.force=c.force+dir*(685.f/n);}
+        own.weaponFactor = w.speed*(b.harborSlow>0?.7f:1.f)*(b.detained>0?.167f:b.trapped>0?.25f:b.concussMove());if(b.detained>0||b.trapped>0||b.concussed>0)c.jump=false;
+        const Vec3 beforeSeize=b.j.pos;stepMovement(b.j, c, own, m, dt, &others);
+        if(b.seized>0){const Vec3 d=b.j.pos-b.seizeCenter;const float dist=std::hypot(d.x,d.y);if(dist>b.seizeRadius){const Vec3 clamped=b.seizeCenter+Vec3{d.x*b.seizeRadius/dist,d.y*b.seizeRadius/dist,d.z};if(!m.raycast(beforeSeize+Vec3{0,0,45},clamped+Vec3{0,0,45},true).found)b.j.pos=clamped;else b.j.pos=beforeSeize;const float outward=(b.j.vel.x*d.x+b.j.vel.y*d.y)/dist;if(outward>0){b.j.vel.x-=d.x/dist*outward;b.j.vel.y-=d.y/dist*outward;}}}
         b.feet.pace = pace;
         b.feet.landing = landing;
         if (const Foot foot = b.feet.step(b.ant, b.j, mov, dt); foot != Foot::None) steps.push_back({b.j.pos, foot, b.agent});
@@ -717,8 +775,8 @@ void Bots::hurt(Bot& target, Hit& a, const Vec3& dir) {
     a.agent = target.agent;
     a.who = int(&target - list.data());
     if (target.tFirst < 0) target.tFirst = time_;
-    target.life -= a.damage;
-    if (target.life > 0) {
+    if(target.fragile>0)a.damage*=2; target.life -= a.damage;
+    if (target.life > target.decay) {
         target.motion.hit = 0;
         target.motion.hitClip = sideClip("HitReact", a.region, dir, target.motion.feet);
         target.tCalled = 1;
@@ -827,7 +885,7 @@ Hit Bots::shoot(const Vec3& from, const Vec3& dir, float until, const Damage& da
     if (pilot) pilot->heard(from);
     if (rules.shootBack && rules.hears)
         for (Bot& b : list)
-            if (b.alive && norm(b.j.pos - from) < kHeard) b.tCalled = 1;
+            if (b.alive && b.deafened<=0 && norm(b.j.pos - from) < kHeard) b.tCalled = 1;
     size_t which = 0;
     Hit a = aimAt(from, dir, until, k, &which);
     if (!a.found) return a;

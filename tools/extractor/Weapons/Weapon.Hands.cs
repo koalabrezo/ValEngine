@@ -110,6 +110,7 @@ sealed partial class Weapon {
         using var w = new BinaryWriter(body);
         Write(w, m, a.Materials, Used(m));
         WriteOwnMoves(w, a, m);
+        if(a.File=="Vampire")WriteVampireHandMaterials();
         var tmp = output + ".parcial";
         using (var f = new BinaryWriter(File.Create(tmp))) {
             f.Write("TRH4"u8);

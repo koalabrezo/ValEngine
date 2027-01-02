@@ -41,7 +41,7 @@ bool App::botsActive() const {
 
 void App::restartBots() {
     chatMatch();
-    life = kFullLife;
+    life = kFullLife;abilityHealed=0;
     deaths = 0;
     matchTime = 0;
     scoreboard = {};
@@ -126,7 +126,7 @@ void App::afterRound() {
 
 void App::respawn(RetrySeed seed) {
     backToStart();
-    life = kFullLife;
+    life = kFullLife;abilityHealed=0;
     resetParts();
     bots.list.clear();
     bots.shots.clear();
@@ -217,9 +217,9 @@ void App::playerShot(std::vector<Bullet>& bullets, const Damage& damage, bool is
     if (head || body) sound.play(botRenderer.sounds[head ? 1 : 0]);
     if (dead) {
         celebrateKill(weapon, head);
-        for (const auto& [hit, wall] : kills) feedKill(hit, weapon.name(), wall);
+        for (const auto& [hit, wall] : kills) {feedKill(hit, weapon.name(), wall);if(abilities&&hit.who>=0&&size_t(hit.who)<bots.list.size())abilities->observeKill(bots.list[hit.who].j.pos);}
         for (size_t i = 0; i < kills.size(); i++) narrateKill(kills[i].first, false, int(kills.size() - 1 - i));
-        life = mode->lifeAfterKill(life);
+        life = mode->lifeAfterKill(life);if(life>=kFullLife)abilityHealed=0;
     }
 }
 
@@ -230,7 +230,7 @@ void App::knifeSwing(const KnifeSwing& g, int which) {
         const RayHit i = level.world().raycast(knifeEye, knifeEye + knifeDir * g.range);
         if (i.found) {
             knife.struck();
-            if (i.part >= 0) parts.damage(i.part, g.damage);
+            if (i.part >= 0) parts.damage(i.part, g.damage);else if(i.part<-1&&abilities)abilities->hurtUtility(-2-i.part,g.damage);
             impacts.swing(knifeEye + knifeDir * (g.range * i.t), dot(i.n, knifeDir) > 0 ? i.n * -1 : i.n, knifeDir, which,
                 knife.skinColor());
             if (hasSound) surfaceSounds.knife(sound, knife.hitSound(), i.surface, g.range * i.t);
@@ -243,10 +243,10 @@ void App::knifeSwing(const KnifeSwing& g, int which) {
     sound.play(botRenderer.sounds[0]);
     if (c.killed) {
         Weapon::match.victim = botRenderer.agents.portrait(c.agent);
-        celebrateKill(knife);
+        celebrateKill(knife);if(abilities&&c.who>=0&&size_t(c.who)<bots.list.size())abilities->observeKill(bots.list[c.who].j.pos);
         feedKill(c, kKnife, false);
         narrateKill(c, true);
-        life = mode->lifeAfterKill(life);
+        life = mode->lifeAfterKill(life);if(life>=kFullLife)abilityHealed=0;
     }
 }
 
@@ -264,7 +264,7 @@ float App::detourTo(const Vec3& at, const Vec3& ear) const {
 void App::hearSteps(const Vec3& ear) {
     if (hasSound)
         for (const BotStep& s : bots.steps)
-            if (const AgentBody* a = botRenderer.agents.at(s.agent)) {
+            if (const AgentBody* a = botRenderer.agents.at(s.agent);a&&!level.world().soundBlocked(s.at+Vec3{0,0,60},ear)) {
                 const Vec3 d = s.at - ear;
                 surfaceSounds.stepOf(sound, a->file, s.foot, surfaceUnder(s.at, groundSurface), std::sqrt(dot(d, d)), sideOf(s.at, ear), detourTo(s.at + Vec3{0, 0, 60}, ear));
             }
@@ -290,12 +290,13 @@ void App::die(int region, const Vec3& dir) {
 }
 
 void App::suffer(const Vec3& eye) {
-    for (const BotShot& b : bots.shots) {
+    for (BotShot b : bots.shots) {
         const Vec3 d = b.from - eye;
         const float n = std::max(1.f, std::sqrt(dot(d, d)));
         if (hasSound)
             sound.playDistant(botRenderer.shot[size_t(b.gun)], botRenderer.curves[int(b.gun)], n, sideOf(b.from, eye),
                 surfaceSounds.shotMuffle(detourTo(b.from, eye)));
+        if(b.utility){if(abilities)abilities->hurtUtility(b.utilityId,b.damage);continue;}
         measures.shotsAgainst++;
         if (!botRenderer.isSilenced(b.gun)) gameHud.danger(b.who, b.from, time);
         // who shoots without seeing leaves its marks on the wall: they say where the shots come through
@@ -305,7 +306,10 @@ void App::suffer(const Vec3& eye) {
                 const Vec3 at = b.from + b.dir * touch.dist, off = at - eye;
                 if (hasSound) surfaceSounds.impact(sound, touch.kind, touch.surface, std::sqrt(dot(off, off)), sideOf(at, eye));
             }
-        if (b.damage <= 0 || life <= 0 || settings.invulnerable > 0) continue;
+        if (b.damage <= 0 || life <= 0 || settings.invulnerable > 0 || (usesAbilities()&&abilities->returnImmune())) continue;
+        if(usesAbilities())b.damage=abilities->absorbTemporary(b.damage);
+        if(b.damage<=0)continue;
+        if(b.damage>=life&&usesAbilities()&&abilities->preventLethal()){life=1;continue;}
         life -= b.damage;
         if (abilities) abilities->hurtPlayer();
         player.tag(b.wall ? Tag::ThroughWall : Tag::Bullet);

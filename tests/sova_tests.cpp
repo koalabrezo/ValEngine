@@ -16,8 +16,15 @@ struct Session {
 int main(){
     check("Hunter resolves to a functional Sova kit",kitOf("Hunter")!=nullptr);
     {
+        Session m;m.select(AbilityE);m.in.fire=true;m.run(.8f);m.in.fire=false;m.run(.4f);
+        check("Recon bolt becomes an independently damageable object",m.s.utilityTarget().has_value());
+        const int id=m.s.utilityId();m.s.hurtUtility(id,20);m.run(3);
+        check("Destroying reconnaissance before its first ping prevents the scan",!m.s.utilityTarget()&&m.pulses(PracticePulse::Recon)==0);
+    }
+    {
         Session m;m.select(AbilityE);m.in.fire=true;m.run(.8f);m.in.fire=false;m.run(3.8f);
-        check("Recon bolt sticks and emits exactly two sonar pulses",m.pulses(PracticePulse::Recon)==2);
+        check("Recon bolt sticks and emits exactly two sonar waves",std::count_if(m.s.events.begin(),m.s.events.end(),[](const AbilityEvent& e){return e.name=="E.pulse";})==2);
+        check("Sonar wave expands using original spread duration",m.pulses(PracticePulse::Recon)>100);
         check("Recon charge spent and starts cooldown",m.s.slots[AbilityE].charges==0);
         m.run(50);check("Recon recharges",m.s.slots[AbilityE].charges==1);
     }
@@ -29,11 +36,13 @@ int main(){
         check("Shock bounced before detonating",q!=m.s.pulses.end()&&q->at.x<900);
     }
     {
-        Session m;m.select(AbilityC);m.tap();check("Drone enters remote camera",m.s.remote()&&m.s.remoteEye().has_value());
+        Session m;m.select(AbilityC);m.tap();check("Drone plays original deployment before possession",!m.s.remote()&&m.s.blocksWeapons());m.run(.20f);check("Drone enters remote camera",m.s.remote()&&m.s.remoteEye().has_value());
         const auto before=m.s.remoteEye();m.in.moves.forward=1;m.run(.5f);const auto after=m.s.remoteEye();
         check("Drone responds to movement",before&&after&&after->x>before->x+50);
         m.tap();check("Drone dart emits a tag event",m.pulses(PracticePulse::Dart)==1);
-        m.s.hurtPlayer();check("Taking damage exits drone",!m.s.remote());
+        m.s.hurtUtility(60);check("Drone health is independent of owner",m.s.remote()&&std::abs(m.s.remoteHealth()-.40f)<.01f);
+        m.s.hurtUtility(40);check("Destroyed drone ends possession",!m.s.remote());
+        Session owner;owner.select(AbilityC);owner.tap();owner.run(.20f);owner.s.hurtPlayer();check("Taking damage exits drone",!owner.s.remote());
     }
     {
         Session m;m.select(AbilityX);

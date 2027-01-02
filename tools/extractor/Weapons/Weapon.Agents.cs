@@ -36,6 +36,16 @@ sealed partial class Weapon {
         return failed > 0 ? 1 : 0;
     }
 
+    // One shared global status archive, independent of which agent/ability caused the effect.
+    public void WriteConcussionStatus(string output) {
+        using var body = new MemoryStream();using var w = new BinaryWriter(body);
+        var fx = new Effects(game);
+        fx.Newer("concuss", "/Game/VFX/BuffsDebuffs/3P_Concuss", "Head", [0,0,0], [0,0,0,1], [1,1,1], 0, 0);
+        w.Write(0);fx.Write(w, Text, OfParticle, WriteMesh);w.Write(0);w.Write(0);
+        var tmp = output + ".partial";
+        using (var f = new BinaryWriter(File.Create(tmp))) {f.Write("TRC1"u8);Map.WriteMaterials(f,mats.Textures,allReady);Paints.Write(f,paints);f.Write(body.ToArray());}
+        File.Move(tmp,output,true);Log.Step("Concussion status ready",output);
+    }
     static bool Ready(string file) {
         if (!File.Exists(file)) return false;
         using var f = File.OpenRead(file);

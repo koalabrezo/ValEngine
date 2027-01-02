@@ -81,6 +81,7 @@ void App::testSettings() {
 
 // "g" in VAL_BOTS_MODE: crouched bots. Action "hunt": aims at the head of the nearest living bot.
 void App::testHunt() {
+    if(test.action=="kayo-down"&&elapsed()>=5.3&&abilities&&abilities->ultimate.active){test.action="kayo-down-applied";settings.invulnerable=0;BotShot shot;shot.from=player.pos+Vec3{200,0,165};shot.dist=200;shot.damage=180;shot.dir={-1,0,0};bots.shots.push_back(shot);suffer(camera.eye);}
     const bool retry = test.action == "retry-menu" && elapsed() >= 3.4;
     if (retry || (test.action == "invulnerability" && elapsed() >= .4)) {
         test.action = retry ? "retry-menu-applied" : "invulnerability-applied";
@@ -107,7 +108,10 @@ void App::testHunt() {
         test.camera.tilt = 0;
         test.hasCamera = true;
     }
-    if (test.action != "hunt" || !botsActive()) return;
+    if(elapsed()>3.6&&(agentInUse=="Thorne"||agentInUse=="Guide"||agentInUse=="Grenadier")&&!bots.practiceAlly){
+        char ally[8]{};size_t actual=0;getenv_s(&actual,ally,"VAL_PRACTICE_ALLY");if(actual>1)makePracticeAlly(ally[0]=='2');
+    }
+    if ((test.action != "hunt" && test.action != "ability-hunt") || !botsActive()) return;
     const Vec3 eye = player.pos + Vec3{0, 0, player.eye};
     float best = 1e9f;
     const int headBone = int(std::find(bots.skeleton.names.begin(), bots.skeleton.names.end(), "Head")
@@ -329,5 +333,6 @@ void App::testFinish() {
         << " opening_ms " << measures.openingMs << " points_ms " << measures.pointsMs << " kills " << scoreboard.kills << " hits " << scoreboard.hits << " head "
         << scoreboard.head << " bot_shots " << scoreboard.shots << " against " << measures.shotsAgainst << " damage "
         << measures.damageTaken << " deaths " << deaths << '\n';
+    if(abilities){std::ofstream d(test.folder/L"ability-diagnostic.txt");d<<"agent "<<agentInUse<<" slot "<<abilities->visualSlot()<<" remote "<<abilities->remote()<<" error "<<abilitiesError<<"\n";for(size_t k=0;k<abilitySlotViews.size();k++)d<<k<<" "<<abilitySlotViews[k].diagnostic()<<"\n";for(const auto& wire:abilities->wires)d<<"wire "<<wire.id<<" from "<<wire.from.x<<" "<<wire.from.y<<" "<<wire.from.z<<" to "<<wire.to.x<<" "<<wire.to.y<<" "<<wire.to.z<<"\n";if(bots.practiceAlly)d<<"ally life "<<bots.practiceAlly->life<<" pos "<<bots.practiceAlly->j.pos.x<<" "<<bots.practiceAlly->j.pos.y<<" "<<bots.practiceAlly->j.pos.z<<"\n";for(const auto& bot:bots.list)d<<"bot suppressed "<<bot.suppressed<<" life "<<bot.life<<"\n";for(const auto& t:abilities->thrown)d<<"device "<<t.id<<" "<<t.slot<<" "<<t.pos.x<<" "<<t.pos.y<<" "<<t.pos.z<<" "<<t.worldAnim<<"\n";}
     ui.quit = true;
 }
