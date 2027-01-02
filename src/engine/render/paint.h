@@ -129,7 +129,6 @@ private:
     P<ID3D11Buffer> cb_[kBlocks], openSun_, bones_, zero_, blank_, search_;
     P<ID3D11ShaderResourceView> srvBones_;
     ID3D11ShaderResourceView *reflection_ = nullptr, *background_ = nullptr, *z_ = nullptr, *mask_ = nullptr;
-    P<ID3D11SamplerState> sa_[32];
     P<ID3D11BlendState> bl_[6];
     P<ID3D11DepthStencilState> writes_, reads_, object_;
     P<ID3D11RasterizerState> rs_[3];

@@ -16,6 +16,7 @@
 
 struct Program {
     HWND window = nullptr;
+    int monitor = 0;  // the one asked for when the window was last placed; see Settings::monitor
     Renderer renderer;
     std::shared_ptr<const HudPack> hud;  // the drawings of the interface
     std::unique_ptr<GameReader> extractor;

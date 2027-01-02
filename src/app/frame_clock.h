@@ -1,4 +1,4 @@
-// Time in seconds and the frame rate limiter.
+// Time in seconds, the frame rate limiter and where the power comes from.
 #pragma once
 #include <windows.h>
 
@@ -41,5 +41,26 @@ public:
 
 private:
     HANDLE t_;
+    double next_ = 0;
+};
+
+// Whether the computer runs on its battery. Windows is only asked once a second.
+class PowerSource {
+public:
+    void update() {
+        const double n = now();
+        if (pretends_ || n < next_) return;
+        next_ = n + 1;
+        SYSTEM_POWER_STATUS s;
+        if (!GetSystemPowerStatus(&s)) return;
+        hasBattery_ = s.BatteryFlag != 255 && !(s.BatteryFlag & 128);  // 255: not known, 128: none
+        onBattery_ = hasBattery_ && !s.ACLineStatus;
+    }
+    void pretend() { pretends_ = hasBattery_ = onBattery_ = true; }  // for the tests
+    bool hasBattery() const { return hasBattery_; }
+    bool onBattery() const { return onBattery_; }
+
+private:
+    bool pretends_ = false, hasBattery_ = false, onBattery_ = false;
     double next_ = 0;
 };

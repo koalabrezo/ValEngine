@@ -34,7 +34,7 @@ void readLook(FileReader& l, ID3D11Device* d, Hands& r) {
     for (size_t i = 0; i < r.mat.size() && i < pt.size(); i++)
         if (!r.mat[i].mode && pt[i].exists) r.mat[i].mode = 3;  // drawn only by the game's program, as in the weapons
     smoothGradients(ts, pt);
-    r.tex = createTextures(d, ts);
+    r.tex = createTextures(d, ts, true);
     r.pin = Paints::create(d, pt, r.tex);
 }
 

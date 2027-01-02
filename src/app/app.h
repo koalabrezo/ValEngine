@@ -286,7 +286,10 @@ private:
     void importValorantSettings();
     void controlsPage();
     void videoPage();
+    void qualityRows();
     void resolutionRow();
+    void monitorRow();
+    void antialiasingRow();
     void audioPage();
     void keyRow(Action action);
     void crosshairPage();
@@ -620,6 +623,7 @@ private:
 
     // Clock
     Limiter limiter;
+    PowerSource power;
     double time = 0, startTime = 0, previousTime = 0, stepTime = 0;  // stepTime: time still to simulate
     float dt = 0;
     std::vector<float> durations;

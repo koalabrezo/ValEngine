@@ -91,16 +91,15 @@ private:
         int program = -1;
         P<ID3D11Buffer> numbers;
         std::vector<ID3D11ShaderResourceView*> textures;
-        std::vector<ID3D11SamplerState*> samplers;
+        std::vector<int> samplers;  // as PaintCpu says, for GameSamplers
         std::vector<std::vector<float>> lives;  // as in PaintedCpu
         int since = -1, step = -1;
     };
     std::vector<Painted> painted_;
     std::map<int, std::vector<int>> living_;  // the materials of each piece that shows a life
     P<ID3D11Buffer> view_;
-    P<ID3D11SamplerState> repeats_[32];  // as PaintCpu says
     std::vector<char> visible_;
-    P<ID3D11SamplerState> sa_, sc_, sl_;
+    P<ID3D11SamplerState> sc_, sl_;
     P<ID3D11BlendState> blend_, added_;
     P<ID3D11DepthStencilState> writes_, reads_, shadowDs_;
     P<ID3D11RasterizerState> rs_, rsS_, front_, mirrored_;

@@ -332,6 +332,8 @@ void App::testFinish() {
     std::ofstream(test.folder / L"menu.txt") << "sounds " << cuesSaid << "peak " << menuPeak << "\n";
     const bool didSave = renderer.saveBmp((test.folder / L"capture.bmp").wstring());
     std::ofstream(test.folder / L"effects.txt") << (hand == 2 ? knife : weapon).effectsList() << "--- impacts\n" << impacts.list();
+    RECT place{};
+    GetWindowRect(window, &place);
     std::ofstream(test.folder / L"measurement.txt") << "limit " << test.fps << " measured " << measures.frames / (elapsed()) << " worst1% "
         << worstFps << " speed " << measures.peakSpeed << " bot_head " << (bots.list.empty() ? 0.f : bots.head(bots.list[0]))
         << " swap_ms " << weapon.readMs() << " impacts " << impacts.isReady() << " \"" << impactsError << "\" marks "
@@ -349,7 +351,8 @@ void App::testFinish() {
         : skinInUse[wantedWeapon]) << " notice " << weaponNotice << " sound " << (hasSound ? "ok" : soundError)
         << " final_voices " << sound.sounding() << " voices " << measures.maxVoices << " peak " << measures.soundPeak << " collision "
         << level.world().triangles() << " bots " << (botRenderer.isReady() ? "ok" : botsError) << " points " << bots.points()
-        << " opening_ms " << measures.openingMs << " points_ms " << measures.pointsMs << " kills " << scoreboard.kills << " hits " << scoreboard.hits << " head "
+        << " samples " << renderer.samples() << " window " << renderer.windowWidth() << 'x' << renderer.windowHeight() << " at " << place.left
+        << ' ' << place.top << " video_mb " << renderer.videoMemoryMb() << " gpu_ms " << gpuTimer.ms() << " opening_ms " << measures.openingMs << " points_ms " << measures.pointsMs << " kills " << scoreboard.kills << " hits " << scoreboard.hits << " head "
         << scoreboard.head << " bot_shots " << scoreboard.shots << " against " << measures.shotsAgainst << " damage "
         << measures.damageTaken << " deaths " << deaths << '\n';
     ui.quit = true;

@@ -230,15 +230,6 @@ void Paints::init(ID3D11Device* d) {
     c(d->CreateBuffer(&o, nullptr, &bones_));
     const CD3D11_SHADER_RESOURCE_VIEW_DESC v(bones_.Get(), DXGI_FORMAT_R32G32B32A32_FLOAT, 0, kMaxBones * 3);
     c(d->CreateShaderResourceView(bones_.Get(), &v, &srvBones_));
-    for (int k = 0; k < 32; k++) {
-        CD3D11_SAMPLER_DESC a(D3D11_DEFAULT);
-        if (k & 4) a.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
-        else filterAsGame(a);
-        a.AddressU = k & 1 ? D3D11_TEXTURE_ADDRESS_CLAMP : k & 8 ? D3D11_TEXTURE_ADDRESS_MIRROR : D3D11_TEXTURE_ADDRESS_WRAP;
-        a.AddressV = k & 2 ? D3D11_TEXTURE_ADDRESS_CLAMP : k & 16 ? D3D11_TEXTURE_ADDRESS_MIRROR : D3D11_TEXTURE_ADDRESS_WRAP;
-        a.AddressW = a.AddressU;
-        c(d->CreateSamplerState(&a, &sa_[k]));
-    }
     // Opaque, masked, translucent, additive, modulated and alpha composite: Unreal's blend modes.
     const D3D11_BLEND from[] = {D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_ONE, D3D11_BLEND_DEST_COLOR,
         D3D11_BLEND_ONE}, to[] = {D3D11_BLEND_ZERO, D3D11_BLEND_ZERO, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_ONE,
@@ -473,7 +464,7 @@ void Paints::bind(ID3D11DeviceContext* x, const Paint& p, bool twoSided) const {
         if (a.prof >= 0) t[a.prof] = z_;
         if (a.mark >= 0) t[a.mark] = mask_;
         ID3D11SamplerState* s[16];
-        for (int i = 0; i < a.nSample; i++) s[i] = sa_[a.sample[i]].Get();
+        for (int i = 0; i < a.nSample; i++) s[i] = GameSamplers::of(a.sample[i]);
         if (k) {
             x->PSSetConstantBuffers(0, 14, b);
             if (a.nTex) x->PSSetShaderResources(0, UINT(a.nTex), t);

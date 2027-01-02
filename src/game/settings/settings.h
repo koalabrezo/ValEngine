@@ -19,10 +19,28 @@ struct Settings {
     float currentCrosshair = 0, showCrosshair = 1;
     const Crosshair& crosshair() const { return crosshairs[size_t(currentCrosshair)]; }
     float gameFps = 240, menuFps = 60;  // 0 = unlimited
+    float limitBackground = 0, backgroundFps = 30;  // while another window is being used
+    float limitBattery = 0, batteryFps = 60;  // while the computer is not plugged in
+    float frameLimit(bool inMenu, bool inBackground, bool onBattery = false) const;  // the one that counts now; 0 = unlimited
+    float windowed = 0;  // 1: a window with a title, instead of one that covers the monitor
+    float monitor = 0;  // its number in Windows; 0: the main one, or the one where the window is
     float resolutionWidth = 0, resolutionHeight = 0;  // stretched to the window; 0: the one of the monitor
+    float letterbox = 0;  // the image keeps its shape, between black bars, instead of being stretched
     float trueStretch = 0;  // the world is stretched too, and not only the interface
     float renderScale = 100;  // of the world, in %
+    float antialiasing = 1;  // see samples
+    int samples() const;  // in each pixel of the world: 1, 2 or 4
     float vsync = 0;  // 1: lock presentation to monitor refresh rate (eliminates tearing)
+    // What the Low of VALORANT has off stays off: with these numbers the image is the one that was checked against the game.
+    float bloom = 0;  // in every map; the space of the rhythm mode always has it
+    float vignette = 0, sharpening = 0;
+    float clarity = 0;  // more contrast in the middle tones
+    float gamma = 2.2f;  // higher: brighter
+    float distortion = 1;  // the effects that bend what is behind them
+    float textureQuality = 2;  // 0 low, 1 medium, 2 high: whole, as in the files of the game
+    int smallerTextures() const;  // how many of the largest sizes of each texture stay out
+    float anisotropy = 16;  // see textureFilter
+    int textureFilter() const;  // 1, 2, 4, 8 or 16
     float showHud = 1;  // off: only the crosshair and the kill banner stay
     float showChat = 1;  // off: no message comes up; its key still opens the chat, also without the HUD
     float showInfo = 1, volume = 0.5f;

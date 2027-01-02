@@ -30,7 +30,11 @@ struct TestOptions {
     std::string language;  // VAL_LANGUAGE, English when unset
     bool fullscreen = false;
     std::array<float, 2> resolution{};  // 0 x 0: the one of the window
-    float renderScale = 100, trueStretch = 0;
+    float renderScale = 100, trueStretch = 0, letterbox = 0;
+    float vignette = 0, sharpening = 0, anisotropy = 16;
+    float antialiasing = 1, clarity = 0, gamma = 2.2f, distortion = 1, textureQuality = 2;
+    float monitor = 0;
+    float batteryFps = 0;  // above 0: as if the computer were on its battery, with this limit
     bool hasPosition = false;
     Vec3 position;
     float yaw = 0;  // radians

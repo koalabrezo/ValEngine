@@ -159,7 +159,8 @@ Bots wear the agents of `agents/`, one file for each. The movements are in `Bot.
 bodies, bone by bone, so the clips are shared. Next to each `.map` there is an `.air` file, with the light the game stored in the air of
 the map: it lights weapons and agents. The light is the game's and has no settings.
 
-Everything looks like the low graphics of the game, with no setting for it. The extractor takes the Low version of each material
+Everything looks like the low graphics of the game: the options of the Video page start with that image, and there is none for the
+materials, which are only extracted for Low. The extractor takes the Low version of each material
 (`Paints.ForLow`), leaves out of the map what the game hides on low detail (`DetailMode`: grass, papers, flowers, smoke) and keeps the
 particles of that level. The scenery is colored by the game's own programs: `Materials/SceneryPrograms.cs` rewrites the pixel program that each
 material has on Low as HLSL, with its numbers and textures, and `scene_program.h` gives it what Unreal would (place of the piece, baked
@@ -167,8 +168,14 @@ light, air). A material whose program asks for something we do not have (coordin
 the formula below, and the extraction says why. Some numbers change while the game runs: the life of a switch of Summit paints it and its
 wires, so the map brings them for 41 steps of life (`OwnPrograms`) and `Scene::paintLife` picks the step. `scene_shader.h` has the formula of the scenery on Low: color, baked light and contact shadow, without relief or
 reflection. Textures are read with anisotropy, which the game sets apart from the Low graphics (`texture_filter.h`), and keep
-their full size: on Low the game only shrinks them when they do not fit in its memory limit. There is no bloom outside the rhythm mode. On the screen the light comes in a straight line and is cut at white (`tone` in
-`renderer_shader.h`), except in the rhythm mode.
+their full size: on Low the game only shrinks them when they do not fit in its memory limit. Texture Quality leaves the largest sizes out
+when they are read (`texture_detail.h`), but never of the baked light. Outside the rhythm mode there is no bloom, unless it is asked for.
+On the screen the light comes in a straight line and is cut at white (`tone` in `renderer_shader.h`), except in the rhythm mode.
+
+With anti-aliasing, the image of the world and its depth have several points in each pixel. What draws does not notice: `copyScene`,
+`copyDepth` and `readDepth` give images with one, as the programs of the game expect, and `Renderer::close` puts each point through the
+tone curve before it makes the average. A new pass with a target of its own beside the depth of the world needs as many points as it has.
+
 Weapons, hands and agents use the game's own Low programs; `PaintFrame::air` gives them the stored light of the place.
 
 The key and the type mappings of the game come from `.env` (see `.env.example`), which stays out of the repository like everything

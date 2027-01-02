@@ -1,5 +1,6 @@
 #include "engine/render/model.h"
 #include "engine/render/model_shader.h"
+#include "engine/render/texture_detail.h"
 #include "engine/render/texture_filter.h"
 #include "engine/render/shader.h"
 #include <tuple>
@@ -142,7 +143,8 @@ std::vector<SoundEvent> readEvents(FileReader& l) {
     return r;
 }
 
-std::vector<P<ID3D11ShaderResourceView>> createTextures(ID3D11Device* d, const std::vector<TextureCpu>& ts) {
+std::vector<P<ID3D11ShaderResourceView>> createTextures(ID3D11Device* d, const std::vector<TextureCpu>& ts, bool inWorld) {
+    const int skips = inWorld ? TextureDetail::skips.load() : 0;
     std::vector<P<ID3D11ShaderResourceView>> tex;
     for (const auto& t : ts) {
         const int f = t.format;
@@ -154,14 +156,15 @@ std::vector<P<ID3D11ShaderResourceView>> createTextures(ID3D11Device* d, const s
             DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) : f == 4 ? DXGI_FORMAT_BC4_UNORM : f == 6 ? DXGI_FORMAT_BC6H_UF16 : f == 61
             ? DXGI_FORMAT_R8_UNORM : f == 56 ? DXGI_FORMAT_R16_UNORM : f == 10 || cube ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_BC5_UNORM;
         const UINT point = f == 61 ? 1 : f == 56 ? 2 : f == 87 ? 4 : f == 10 || cube ? 8 : 0;
+        const size_t from = TextureDetail::skipped(f, t.w, t.h, t.mips.size(), skips);
         std::vector<D3D11_SUBRESOURCE_DATA> s;
         for (size_t c6 = 0; c6 < (cube ? 6u : 1u); c6++)
-            for (size_t k = 0; k < t.mips.size(); k++) {
+            for (size_t k = from; k < t.mips.size(); k++) {
                 const UINT l = UINT(std::max(1, t.w >> k));
                 s.push_back({t.mips[k].data() + c6 * l * l * 8, point ? l * point : (l + 3) / 4 * (f == 1 || f == 4 ? 8 : 16),
                     0});
             }
-        const CD3D11_TEXTURE2D_DESC q(fo, UINT(t.w), UINT(t.h), cube ? 6 : 1, UINT(t.mips.size()), D3D11_BIND_SHADER_RESOURCE,
+        const CD3D11_TEXTURE2D_DESC q(fo, UINT(t.w >> from), UINT(t.h >> from), cube ? 6 : 1, UINT(t.mips.size() - from), D3D11_BIND_SHADER_RESOURCE,
             D3D11_USAGE_IMMUTABLE, 0, 1, 0, cube ? D3D11_RESOURCE_MISC_TEXTURECUBE : 0);
         P<ID3D11Texture2D> x;
         P<ID3D11ShaderResourceView> r;
@@ -196,10 +199,6 @@ void Painter::init(ID3D11Device* d) {
     dyn(sizeof(ModelFrame), cb);
     dyn(kMaxBones * 64, co);
     dyn(32, cm);
-    CD3D11_SAMPLER_DESC sd(D3D11_DEFAULT);
-    filterAsGame(sd);
-    sd.AddressU = sd.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
-    c(d->CreateSamplerState(&sd, &sa));
     CD3D11_DEPTH_STENCIL_DESC zd(D3D11_DEFAULT);
     zd.DepthFunc = D3D11_COMPARISON_GREATER_EQUAL;
     Paints::addMark(zd);
@@ -235,7 +234,8 @@ void Painter::bind(ID3D11DeviceContext* x) const {
     x->PSSetConstantBuffers(0, 3, cbs);
     x->RSSetState(rs.Get());
     x->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    x->PSSetSamplers(0, 1, sa.GetAddressOf());
+    ID3D11SamplerState* const sampler = GameSamplers::of(0);
+    x->PSSetSamplers(0, 1, &sampler);
 }
 
 void Painter::models(ID3D11DeviceContext* x) const {

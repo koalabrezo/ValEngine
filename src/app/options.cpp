@@ -28,6 +28,17 @@ namespace {
         sscanf_s(env("VAL_RESOLUTION").c_str(), "%f %f", &t.resolution[0], &t.resolution[1]);
         t.renderScale = float(number("VAL_RENDER_SCALE", 100));
         t.trueStretch = isOn("VAL_TRUE_STRETCH") ? 1.f : 0.f;
+        t.letterbox = isOn("VAL_LETTERBOX") ? 1.f : 0.f;
+        t.vignette = isOn("VAL_VIGNETTE") ? 1.f : 0.f;
+        t.sharpening = isOn("VAL_SHARPEN") ? 1.f : 0.f;
+        t.anisotropy = float(number("VAL_ANISOTROPY", 16));
+        t.antialiasing = float(number("VAL_MSAA", 1));
+        t.clarity = isOn("VAL_CLARITY") ? 1.f : 0.f;
+        t.gamma = float(number("VAL_GAMMA", 2.2));
+        t.distortion = float(number("VAL_DISTORTION", 1));
+        t.textureQuality = float(number("VAL_TEXTURES", 2));
+        t.monitor = float(number("VAL_MONITOR"));
+        t.batteryFps = float(number("VAL_BATTERY"));
         t.shop = isOn("VAL_SHOP");
         t.time = number("VAL_TIME", 3);
         t.limit = 180 + 2 * t.time;

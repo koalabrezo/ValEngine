@@ -2,6 +2,7 @@
 #include "engine/render/paint.h"
 #include "engine/render/scene_program.h"
 #include "engine/render/scene_shader.h"
+#include "engine/render/texture_detail.h"
 #include "engine/render/texture_filter.h"
 #include "engine/render/shader.h"
 #include <algorithm>
@@ -20,6 +21,7 @@ static constexpr UINT kShadow = 8192;
 struct Frame { float vp[16], vpS[16], eye[4], sun[4], sunColor[4], light[4], indirect[4], fog[12], bend[4], bendUp[4]; };
 
 constexpr int kOneSide = 1 << 22;  // of the options of a material: only drawn from its front
+constexpr size_t kProgramSamplers = 8;  // the ones scene_program.h declares
 
 struct Mat {
     float tint[4], tint2[4], ao[4], uses[4], uses2[4];
@@ -62,21 +64,7 @@ bool Scene::makePrograms(ID3D11Device* d, const MapCpu& m, std::string& error) {
         to.lives = a.lives;
         to.since = a.since;
         for (int t : a.textures) to.textures.push_back(tex_[size_t(t)].Get());
-        for (int r : a.samplers) {
-            auto& o = repeats_[r & 31];
-            if (!o) {
-                CD3D11_SAMPLER_DESC w(D3D11_DEFAULT);
-                filterAsGame(w);
-                const auto way = [&](int clamp, int mirror) {
-                    return r & clamp ? D3D11_TEXTURE_ADDRESS_CLAMP : r & mirror ? D3D11_TEXTURE_ADDRESS_MIRROR : D3D11_TEXTURE_ADDRESS_WRAP;
-                };
-                w.AddressU = w.AddressW = way(1, 8);
-                w.AddressV = way(2, 16);
-                if (r & 4) w.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
-                d->CreateSamplerState(&w, &o);
-            }
-            to.samplers.push_back(o.Get());
-        }
+        to.samplers = a.samplers;
     }
     return all;
 }
@@ -123,10 +111,6 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
     };
     dyn(sizeof(Frame), D3D11_BIND_CONSTANT_BUFFER, cb_);
     dyn(4096, D3D11_BIND_CONSTANT_BUFFER, view_);
-    CD3D11_SAMPLER_DESC sd(D3D11_DEFAULT);
-    filterAsGame(sd);
-    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-    c(d->CreateSamplerState(&sd, &sa_), "amostrador");
     CD3D11_SAMPLER_DESC sl(D3D11_DEFAULT);
     c(d->CreateSamplerState(&sl, &sl_), "amostrador");
     CD3D11_SAMPLER_DESC sq(D3D11_DEFAULT);
@@ -169,7 +153,17 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
     c(d->CreateShaderResourceView(ts.Get(), &sv, &srvS_), "shadow");
     // the video card takes them from several threads at once
     tex_.resize(m.textures.size());
-    const auto create = [&](const TextureCpu& t) -> P<ID3D11ShaderResourceView> {
+    // the baked light and shadow, and the sky, are not a matter of the quality of the textures
+    std::vector<char> whole(tex_.size());
+    const auto keep = [&](int k) { if (k >= 0 && size_t(k) < whole.size()) whole[size_t(k)] = 1; };
+    for (const PieceCpu& p : m.pieces) {
+        keep(p.light);
+        keep(p.shadow);
+    }
+    for (const MaterialCpu& a : m.materials)
+        if (a.mode == 4) keep(a.color);
+    const int skips = TextureDetail::skips;
+    const auto create = [&](const TextureCpu& t, bool isWhole) -> P<ID3D11ShaderResourceView> {
         if (t.format == 106 || t.format == 110) {  // cubes
             std::vector<D3D11_SUBRESOURCE_DATA> s;
             for (size_t f = 0; f < 6; f++)
@@ -184,17 +178,18 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
             if (FAILED(d->CreateTexture2D(&q, s.data(), &x)) || FAILED(d->CreateShaderResourceView(x.Get(), nullptr, &r))) return nullptr;
             return r;
         }
+        const size_t from = isWhole ? 0 : TextureDetail::skipped(t.format, t.w, t.h, t.mips.size(), skips);
         const DXGI_FORMAT f = t.format == 1 ? (t.srgb ? DXGI_FORMAT_BC1_UNORM_SRGB : DXGI_FORMAT_BC1_UNORM) : t.format == 3
             ? (t.srgb ? DXGI_FORMAT_BC3_UNORM_SRGB : DXGI_FORMAT_BC3_UNORM) : t.format == 4 ? DXGI_FORMAT_BC4_UNORM
             : t.format == 61 ? DXGI_FORMAT_R8_UNORM : t.format == 87
             ? (t.srgb ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : DXGI_FORMAT_B8G8R8A8_UNORM) : t.format == 7
             ? (t.srgb ? DXGI_FORMAT_BC7_UNORM_SRGB : DXGI_FORMAT_BC7_UNORM) : DXGI_FORMAT_BC5_UNORM;
         std::vector<D3D11_SUBRESOURCE_DATA> s;
-        for (size_t k = 0; k < t.mips.size(); k++)
+        for (size_t k = from; k < t.mips.size(); k++)
             s.push_back({t.mips[k].data(), t.format == 61 ? UINT(std::max(1, t.w >> k)) : t.format == 87
                 ? UINT(std::max(1, t.w >> k) * 4) : UINT((std::max(1, t.w >> k) + 3) / 4 * (t.format == 1
                 || t.format == 4 ? 8 : 16)), 0});
-        const CD3D11_TEXTURE2D_DESC q(f, t.w, t.h, 1, UINT(s.size()), D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_IMMUTABLE);
+        const CD3D11_TEXTURE2D_DESC q(f, UINT(t.w >> from), UINT(t.h >> from), 1, UINT(s.size()), D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_IMMUTABLE);
         P<ID3D11Texture2D> x;
         P<ID3D11ShaderResourceView> r;
         if (FAILED(d->CreateTexture2D(&q, s.data(), &x)) || FAILED(d->CreateShaderResourceView(x.Get(), nullptr, &r))) return nullptr;
@@ -204,7 +199,7 @@ bool Scene::init(Renderer& v, const MapCpu& m, std::string& error, const AirLigh
     std::atomic<bool> all = true;
     const auto work = [&] {
         for (size_t k; all && (k = next++) < m.textures.size();)
-            if (tex_[k] = create(m.textures[k]); !tex_[k]) all = false;
+            if (tex_[k] = create(m.textures[k], whole[k] != 0); !tex_[k]) all = false;
     };
     {
         std::vector<std::jthread> others;
@@ -548,7 +543,10 @@ void Scene::drawGroups(Renderer& v, const std::vector<Group>& gs, Pass pass) {
                 if (program >= 0) {
                     x->PSSetConstantBuffers(3, 1, p.numbers.GetAddressOf());
                     if (!p.textures.empty()) x->PSSetShaderResources(16, UINT(p.textures.size()), p.textures.data());
-                    if (!p.samplers.empty()) x->PSSetSamplers(3, UINT(p.samplers.size()), p.samplers.data());
+                    ID3D11SamplerState* repeats[kProgramSamplers];
+                    const size_t count = std::min(p.samplers.size(), kProgramSamplers);
+                    for (size_t k = 0; k < count; k++) repeats[k] = GameSamplers::of(p.samplers[k] & 31);
+                    if (count) x->PSSetSamplers(3, UINT(count), repeats);
                 }
             }
         }
@@ -629,7 +627,8 @@ void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
     visiblePieces = calls = 0;
     x->IASetInputLayout(il_.Get());
     x->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    x->PSSetSamplers(0, 1, sa_.GetAddressOf());
+    ID3D11SamplerState* const sampler = GameSamplers::of(0);
+    x->PSSetSamplers(0, 1, &sampler);
     x->PSSetSamplers(1, 1, sc_.GetAddressOf());
     x->PSSetSamplers(2, 1, sl_.GetAddressOf());
     ID3D11ShaderResourceView* dataP[] = {srvP_.Get(), srvC_.Get()};
@@ -667,7 +666,7 @@ void Scene::draw(Renderer& v, const Camera& cam, const Light& light) {
         now.cam = cam;
         now.aspect = v.aspect();
         now.width = v.width();
-        now.height = v.width() / v.aspect();
+        now.height = v.height();
         paintCamera(now, lines);
         std::memcpy(lines[174], &indirect_, 12);  // what this map multiplies the light it stored by
         D3D11_MAPPED_SUBRESOURCE to;

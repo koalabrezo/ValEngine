@@ -103,7 +103,7 @@ bool SpikeView::init(Renderer& v, const std::filesystem::path& file, std::string
         o->looks[k][size_t(o->core)] = k == 0 ? o->core : k == 1 ? o->defusing : o->defused;
     }
     smoothGradients(ts, pt);
-    o->tex = createTextures(d, ts);
+    o->tex = createTextures(d, ts, true);
     o->pin = Paints::create(d, pt, o->tex);
     pi_.init(d);
     fx_.init(d);
