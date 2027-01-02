@@ -277,7 +277,8 @@ void Weapon::applySway(float dt, float yaw, float tilt, bool onGround) {
         lower = std::max(0.f, t * t * (3 - 2 * t) + t * t * (t - 1) * kArrives * (1 - kFrom) - turnsOff(12)) * (n.zoom.empty() ? .8f : 1.f),
         now[4] = {vx * strength, vy * strength, vy * (vy >= 0 ? 1.6f : 2.f) * strength, lower};
     // straight from the velocity, with no smoothing: what makes the weapon swing when changing sides
-    std::copy(std::begin(now), std::end(now), incl_);
+    // Only guns have it (GetProceduralMovementValues asks for Gun_C): with a knife, the hand left its effects behind.
+    for (size_t i = 0; i < std::size(now); i++) incl_[i] = n.knife.exists ? 0 : now[i];
     if (inAir_ != !onGround) {
         inAir_ = !onGround;
         if (inAir_) tAir_ = 0;

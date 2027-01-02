@@ -15,7 +15,7 @@ void App::playDeathmatch() {
     }
     auto starts = deathmatchView.starts(textOf(level.name));
     if (starts.empty()) {
-        if (deathmatchError.empty()) deathmatchError = "this map has none";
+        if (deathmatchError.empty()) deathmatchError = trLater("this map has none");
         return tellOfDrills(tr("The deathmatch of this map could not be read from your VALORANT."));
     }
     drillFile.clear();
@@ -72,7 +72,7 @@ void App::stepDeathmatch() {
         gameHud.killed({fighterOf(k.by + 1), fighterOf(k.who + 1), gunName(k.gun), k.head, k.wall}, time);
         const Vec3 at = bots.list[size_t(k.who)].j.pos, away = at - ear;
         if (const AgentBody* a = narrates() ? botRenderer.agents.at(bots.list[size_t(k.who)].agent) : nullptr)
-            narrator.deathOf(sound, a->file, std::sqrt(dot(away, away)), sideOf(at, ear));
+            narrator.deathOf(sound, a->file, std::sqrt(dot(away, away)), directionOf(at, ear));
     }
     const bool took = d->tookPack() && life > 0;
     if (took) {
@@ -105,7 +105,7 @@ void App::stepDeathmatch() {
             narrator.say(sound, {VoiceLine{true, {kSaid[c.kind]}, 3}});
         }
     d->calls.clear();
-    deathmatchView.update(*d, took, hasSound ? &sound : nullptr, spikeEar());
+    deathmatchView.update(*d, bots.list, took, hasSound ? &sound : nullptr, spikeEar());
 }
 
 void App::narrateDeathmatch() {

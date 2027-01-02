@@ -36,7 +36,7 @@ void App::pollAbilities() {
         checked = time;
         const int r = abilitiesReader.check();
         if (r) readingAbilities = false;
-        if (r == 2) abilitiesError = "could not be read from the game";
+        if (r == 2) abilitiesError = trLater("could not be read from the game");
     }
     if (!usesAbilities() || abilityView.isReady() || readingAbilities || !abilitiesError.empty() || !hasWeapons) return;
     const auto file = dataFolder / abilities->file();
@@ -57,7 +57,8 @@ void App::abilityKeys() {
         abilityClicks.down[k] = held[ActAbilityC + k];
         abilityClicks.clicked[k] |= clicked[ActAbilityC + k];
     }
-    abilityClicks.leaves |= clicked[ActPrimary] || clicked[ActSecondary] || clicked[ActMelee] || clicked[ActLastWeapon];
+    abilityClicks.leaves |= clicked[ActPrimary] || clicked[ActSecondary] || clicked[ActMelee] || clicked[ActLastWeapon]
+        || clicked[ActNextWeapon] || clicked[ActPreviousWeapon];
     // the click that chose something in a menu does not throw a knife
     const bool shoots = triggerReleased && !ui.shopOpen && !(drill && drill->holds());
     abilityClicks.fire = shoots && valid[ActFire];
@@ -112,7 +113,7 @@ void App::playAbilities() {
         if ((e.name == "updraft" || e.name.starts_with("dash.f") || e.name.starts_with("dash.l") || e.name == "dash.right" || e.name == "dash.reverse")
             && bots.pilot && botsActive())
             bots.pilot->heard(player.pos);
-    abilityView.update(*abilities, hasSound ? &sound : nullptr, {camera.eye, [this](const Vec3& from) { return sideOf(from, camera.eye); }, dt},
+    abilityView.update(*abilities, hasSound ? &sound : nullptr, {camera.eye, [this](const Vec3& from) { return directionOf(from, camera.eye); }, dt},
         drawAlpha);
     for (AbilityView::Line& l : std::exchange(abilityView.said, {}))
         if (narrates()) narrator.speak(sound, std::move(l.sound), l.priority, false, l.delay, l.patience);
@@ -140,7 +141,7 @@ void App::throwKnives(const AbilityShot& s) {
         abilityView.flies(s.first + k + 1, b.from + dir * reach, !hit.found && wall.found);
         if (hit.found) {
             hitEffect(hit, b.from + dir * hit.dist, dir, 1);
-            (hit.region == Head ? head : body) = true;
+            if (hit.damage > 0) (hit.region == Head ? head : body) = true;
             if (hit.killed) dead.emplace_back(hit, false);
         } else if (wall.found) {
             if (wall.part >= 0) parts.damage(wall.part, damage.at(b.path.until, 0));
@@ -160,7 +161,7 @@ void App::throwKnives(const AbilityShot& s) {
         narrateKill(hit, false, int(dead.size() - 1 - i));
         abilities->killed(true);
     }
-    life = mode->lifeAfterKill(life);
+    life = mode->lifeAfterKill(life, settings);
 }
 
 void App::hudAbilities() {

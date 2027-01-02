@@ -29,8 +29,6 @@ void App::renderWorld(bool advance) {
     if (level.hasMap) {
         points.beforeMap();
         scene.draw(renderer, view, light);
-        if (!level.glass.empty()) glass.draw(renderer, view, level.map.sun);
-        if (level.sign) sign.draw(renderer, view, light.exposure, float(time));
     }
     else if (rhythm) rhythm->draw(renderer, view, light.exposure);
     else {
@@ -48,8 +46,9 @@ void App::renderWorld(bool advance) {
     bots.unseen = !outside() || mods.rules[RuleNoBody] > 0;
     if (outside() || points.spread) standBody(advance ? dt : 0.f);
     else bots.standing.reset();
+    botRenderer.shield = deathmatch() ? deathmatchView.shield() : nullptr;
     if (botsActive() || ((bots.fallen || bots.standing) && botRenderer.isReady()))
-        botRenderer.draw(renderer, bots, drawAlpha, view, light, level.world(), sun, level.hasSun(), level.air, reflection, advance ? dt : 0.f, botsActive());
+        botRenderer.draw(renderer, level.hasMap ? &scene : nullptr, bots, drawAlpha, view, light, level.world(), sun, level.hasSun(), level.air, reflection, advance ? dt : 0.f, botsActive());
     const Vec3 air = level.air.at(view.eye - Vec3{0, 0, AirLight::kBelowEyes});
     std::vector<MeshView::Item> onWeapon;  // drawn over it
     if (auto& meshes = mods.bridge.meshes; !meshes.empty()) {
@@ -64,8 +63,16 @@ void App::renderWorld(bool advance) {
         meshes.clear();
     }
     points.draw(view, light, reflection, advance ? dt : 0.f);
-    impacts.draw(renderer, view, light, air, sunVisible, sun, reflection, advance ? dt : 0.f);
     const SpikeView::Frame spikeFrame{view, light, air, sunVisible, sun, reflection, advance ? dt : 0.f};
+    spikeView.drawSolid(renderer, spikeFrame);
+    if (usesAbilities()) abilityView.drawSolid(renderer, spikeFrame);
+    // what one sees through goes over the solid things behind it
+    if (level.hasMap) {
+        scene.drawTranslucent(renderer);
+        if (!level.glass.empty()) glass.draw(renderer, view, level.map.sun);
+        if (level.sign) sign.draw(renderer, view, light.exposure, float(time));
+    }
+    impacts.draw(renderer, view, light, air, sunVisible, sun, reflection, advance ? dt : 0.f);
     const SpikeView::Frame inHands{camera, light, air, sunVisible, sun, reflection, advance ? dt : 0.f, settings.leftHanded > 0};
     spikeView.draw(renderer, spikeFrame);
     if (deathmatch()) deathmatchView.draw(renderer, spikeFrame);

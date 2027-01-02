@@ -81,5 +81,10 @@ Write only the English, and put every text the player sees inside `tr()`. Do not
 | `trPlural(" path", n)` | a word that changes with the number. Write the singular; English adds the “s” |
 | `trLater("1ST PLACE")` | a text kept in a table or a variable, which goes through `tr()` only when it is drawn |
 
-`tr(text)` with a variable works, but the list does not see what is in the variable. Mark the text with `trLater` where it is written.
+`tr(text)` with a variable works, but the list does not see what is in the variable. Mark the text with `trLater` where it is written: the
+names of the keys, the pages of the menu and the errors kept in a variable are like that.
+
+Before sending the change, run `tools/translations.ps1`: every text you wrote has to be in the list. One that is not there has no `tr()`, and nobody can
+translate it. What does not go through it: the identifiers of the interface (`kit.ask("delete mod")`), file names, what a mod prints, the errors in the
+code of a mod, and its documentation.
 To put a text in capitals, use `upperCase`, which knows the accents.

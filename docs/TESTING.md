@@ -51,7 +51,8 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_THEN` | actions in sequence: `inspect 1.5 reload 6` |
 | `VAL_STRIP` | frames of an action at exact instants: `equip 0.1 0.3 0.5`. With `time` in the place of the action, seconds since the start, to use with `VAL_KEYS` |
 | `VAL_SHOT` | instant of the shot of `cutshot` |
-| `VAL_KEYS`, `VAL_MOUSE`, `VAL_MOVE` | fake keys (`code from until ...`; 256 and 257, the wheel up and down, jump); mouse counts at 2 s (`across down`); turn and walk |
+| `VAL_DIE` | the player falls dead at this second, from a shot in front, and stays on the ground without the image going black or the player coming back (in a drill, its rounds still bring the player back). `body_gun` in `measurement.txt` says whether the weapon of the body has its skin. With `VAL_STRIP="time ..."`, frames of the fall |
+| `VAL_KEYS`, `VAL_MOUSE`, `VAL_MOVE` | fake keys (`code from until ...`; 256 and 257, the wheel up and down, jump, or change the weapon with `VAL_WHEEL=1`); mouse counts at 2 s (`across down`); turn and walk |
 | `VAL_SETUP` | `1`: reads what is missing before opening the map, as outside the tests; an image every 5 s (`setup0`...). With a `--map` in an empty folder it is the first installation |
 | `VAL_BOTS`, `VAL_BOTS_MODE` | how many (on Ascent without a drill they appear around the player, only in tests); letters: `0`-`4` mode, `a` they shoot, `b` kill banner off, `c` hitboxes, `g` crouched, `h` HUD off, `m` chat off, `p` near, `s` no outline, `x` mode 1 |
 | `VAL_BOTS_GUN` | weapons of the bots, in order: `Ghost Odin` |
@@ -65,6 +66,7 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_LOW_LATENCY` | NVIDIA Reflex: `0` off, `1` on, `2` on with boost. `video.txt` says if the driver accepted it (`working`) and if it keeps the FPS limit (`limits`) |
 | `VAL_WAITABLE`, `VAL_NVAPI` | also outside the tests, to compare: `0` presents without the waitable window image, as before it; `0` never touches the NVIDIA driver library, as in a PC without it |
 | `VAL_SHOP`, `VAL_FULLSCREEN`, `VAL_CROSSHAIR`, `VAL_TOGGLE`, `VAL_VOLUME`, `VAL_BLOOD`, `VAL_VOICES`, `VAL_TRACERS`, `VAL_BLOOM`, `VAL_NOFX` | interface, sound and image |
+| `VAL_SHOOTING_ERROR` | Shooting Error of Video > Stats: `1` text, in the line of the stats, `2` graph, `3` both |
 | `VAL_SONG`, `VAL_SONG_FROM`, `VAL_EDITOR`, `VAL_NEW_SONG` | rhythm mode: beatmap to open, with its full path; second where it starts; `1` with the menu open shows the editor, and `VAL_NEW_SONG=1` makes it place the first orbs, which are saved in the file. `VAL_ACTION=hunt` plays the song |
 | `VAL_DEATHMATCH` | plays the deathmatch of the map, with this number of kills as the goal and, after it, the rank of the bots (`40 8`, from 0 to 8) |
 | `VAL_DRILL` | name of a file of `build/drills`, without extension: plays it on the map; with `VAL_EDITOR=1`, opens it in the editor, from `VAL_EYE`. Needs `VAL_BOTS` to show anybody |
@@ -73,8 +75,11 @@ folder. It is `ValEngine.exe --test <folder> <fps> <menu> [map]` underneath. The
 | `VAL_UPDATE` | `1` with the menu open presses the update button at 2 s. Only in a separate copy of the project |
 | `VAL_UPDATE_FROM` | `http://127.0.0.1:<port>` in the place of the releases of GitHub, with `/latest/download/update.txt` and `/download/v<version>/`. Only when the game is in a folder called `play` |
 | `VAL_REFRESH` | `1` reads again the old files of `build/data`, which the tests leave alone |
-| `VAL_CLICKS` | mouse over the menus: `button from until x0 y0 x1 y1 ...`. Button `2` is the wheel: `2 from until x y notches alt`. `menu.txt` has the sounds asked for, by their number in `HudArt::Sounds`, and how loud they got |
+| `VAL_CLICKS` | mouse over the menus: `button from until x0 y0 x1 y1 ...`. Button `2` is the wheel: `2 from until x y notches alt`. `menu.txt` has the sounds asked for, by their number in `HudArt::Sounds`, and how loud they got. What is chosen is kept in `settings.ini`, in the folder of the results |
 | `VAL_MATCH`, `VAL_KILLS` | match state (`m` MVP, `u` last kill, `l` kills loop from 1 to 5, other: started) and kills, for skins that react |
+| `VAL_HEAR` | `ahead right behind left above below turn`: the step of a bot five meters away, from each side in turn, always the same one; in `turn` the head goes around once while it sounds. `hear.wav` has the left and right output, at full volume and without letting it out, and `hear.txt` the second of each step and whether HRTF worked. Without `VAL_DT` |
+| `VAL_VOLUMES` | `<sound effects> <voice-over>`, from 0 to 1, on top of `VAL_VOLUME` |
+| `VAL_HRTF`, `VAL_SPEAKERS` | `1` turns the HRTF on; `1` is mono |
 | `VAL_BULLETS` | bullets in the magazine when `VAL_STRIP` starts |
 | `VAL_LIFE` | life of the player, kept the whole time: of 150, with the armor |
 | `VAL_VARIANT` | variant the player starts with, for skins that swap it (ORA) |
@@ -103,7 +108,7 @@ what they print easier to read ([how to use them](NEW_AGENT.md)).
 ## Interface languages
 
 The game starts in English regardless of the Windows display language. Players choose another one
-in **General → Language**. Normal exit saves its code, such as `pt-BR`, in `settings.ini`. A missing or
+in **General → Language**. Its code, such as `pt-BR`, is saved in `settings.ini` as soon as it is chosen. A missing or
 unsupported value selects English. The earlier preview's explicit `language=2` selection still opens in Chinese.
 
 Use `build\Release\ValEngine.exe --preview` for an interactive, windowed preview. It opens General and saves settings

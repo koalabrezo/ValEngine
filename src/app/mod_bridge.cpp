@@ -222,7 +222,7 @@ bool ModBridge::onScreen(const Vec3& p, float& x, float& y) {
 namespace {
     const std::map<std::string, Action> kNames{{"forward", ActForward}, {"back", ActBack}, {"left", ActLeft}, {"right", ActRight}, {"jump", ActJump}, {"crouch", ActCrouch},
         {"walk", ActWalk}, {"fire", ActFire}, {"aim", ActAim}, {"reload", ActReload}, {"use", ActUse}, {"inspect", ActInspect}, {"primary", ActPrimary},
-        {"secondary", ActSecondary}, {"melee", ActMelee}, {"last_weapon", ActLastWeapon}, {"ability1", ActAbilityC}, {"ability2", ActAbilityQ},
+        {"secondary", ActSecondary}, {"melee", ActMelee}, {"last_weapon", ActLastWeapon}, {"next_weapon", ActNextWeapon}, {"previous_weapon", ActPreviousWeapon}, {"ability1", ActAbilityC}, {"ability2", ActAbilityQ},
         {"signature", ActAbilityE}, {"ultimate", ActUltimate}};
 }
 
@@ -276,7 +276,7 @@ bool ModBridge::soundAt(const ModFile& who, const std::filesystem::path& file, c
     if (!e || !app.hasSound) return e != nullptr;
     const Vec3 d = at - app.camera.eye;
     const float away = std::sqrt(dot(d, d)), heard = volume * std::max(0.f, 1 - away / 6000);
-    if (heard > .01f) app.sound.playDistant(*e, {{heard}}, away, app.sideOf(at, app.camera.eye));
+    if (heard > .01f) app.sound.playDistant(*e, {{heard}}, away, app.directionOf(at, app.camera.eye));
     return true;
 }
 

@@ -1,6 +1,7 @@
 #include "game/mods/mod_file.h"
 #include "engine/core/safe_file.h"
 #include "game/settings/keys.h"
+#include "game/ui/language.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -100,7 +101,7 @@ ModFile readMod(const fs::path& folder) {
     m.id = m.name = utf8(folder.filename());
     std::ifstream f(folder / "mod.txt");
     if (!f) {
-        m.error = "mod.txt is missing";
+        m.error = trLater("mod.txt is missing");
         return m;
     }
     std::error_code e;
@@ -139,7 +140,7 @@ ModFile readMod(const fs::path& folder) {
             else m.options.push_back(std::move(o));
         } else fails("nobody knows what \"" + what + "\" is");
     }
-    if (m.error.empty() && !fs::is_regular_file(folder / "main.lua", e)) m.error = "main.lua is missing";
+    if (m.error.empty() && !fs::is_regular_file(folder / "main.lua", e)) m.error = trLater("main.lua is missing");
     return m;
 }
 

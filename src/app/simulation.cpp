@@ -56,6 +56,8 @@ void App::readKeys() {
     wasValid = valid;
     if (clicked[ActChat] && chatShows()) chatOpen = !chatOpen;
     modKeys();
+    if (pressed[VK_LBUTTON] || pressed[VK_RBUTTON]) ui.captureRest = ui.captureRest ? 3 : 0;
+    else if (ui.captureRest) ui.captureRest--;
     if (ui.captureAction >= 0) captureKey();
     if (!ui.menuOpen && hasWeapons && clicked[ActShop]) ui.shopOpen = !ui.shopOpen && !editor && mayBuy();
 }
@@ -73,6 +75,7 @@ void App::captureKey() {
         else if (const ModFile* f = modFile(mods.open))  // of a mod
             if (const ModOption* o = f->option(mods.keyOf)) setMod(*f, *o, float(which));
         ui.captureAction = -1;
+        ui.captureRest = 3;
     }
 }
 
@@ -89,12 +92,14 @@ Command App::handsCommand() {
     c.crouch = crouches.step(valid[ActCrouch], settings.toggleCrouch > 0);
     if (clicked[ActJump] && alive) jumpRequested = true;
     if (hasWeapons && !request.reading && alive && defuse.since < 0 && !(usesAbilities() && abilities->blocksWeapons())) {
+        const int turn = int(clicked[ActNextWeapon]) - int(clicked[ActPreviousWeapon]), wanted = turn
+            ? slotAfter(hand, turn, settings.cycleWraps > 0, {!loadout[0].empty(), !loadout[1].empty(), true}) : -1;
         for (int q = 0; q < 2; q++)
-            if (clicked[size_t(ActPrimary + q)] && hand != q) {
+            if ((clicked[size_t(ActPrimary + q)] || wanted == q) && hand != q) {
                 use(loadout[size_t(q)], skinInUse[loadout[size_t(q)]]);
                 break;
             }
-        if (clicked[ActMelee]) hand = 2;
+        if (clicked[ActMelee] || wanted == 2) hand = 2;
         else if (clicked[ActLastWeapon]) {
             // with an ability in the hands, the last weapon is the one that was there before it
             const int last = usesAbilities() && abilityTook ? abilityHand : lastHand;
@@ -176,7 +181,7 @@ void App::simulate() {
         stepMovement(player, pushed, mov, world, kStep, &others);
         stepAbilities(pushed);
         if (drill) drill->confine(player);
-        playSteps(mov);
+        playSteps(c, mov);
         stepPortals();
         if (botsActive()) bots.step(world, player, settings.mov);
         else bots.stepFallen(world, player, kStep);
@@ -233,8 +238,8 @@ int App::surfaceUnder(const Vec3& feet, int otherwise) const {
     return ground.found ? ground.surface : otherwise;
 }
 
-void App::playSteps(const MovementSettings& mov) {
-    const Foot foot = footsteps.step(previousPlayer, player, mov, kStep);
+void App::playSteps(const Command& c, const MovementSettings& mov) {
+    const Foot foot = footsteps.step(previousPlayer, player, c, mov, kStep);
     if (foot == Foot::None || !alive) return;
     groundSurface = surfaceUnder(player.pos, groundSurface);
     if (hasSound) surfaceSounds.step(sound, foot, groundSurface, hand == 2 ? kKnife : weapon.name());
@@ -316,6 +321,7 @@ void App::leaveBody() {
 }
 
 float App::darkness() const {
+    if (test.dieAt > 0) return 0;  // to see the body
     return bots.fallen ? std::clamp((bots.fallen->tDeath - kDarkFrom) / kDarkTime, 0.f, 1.f) : 0;
 }
 
@@ -332,6 +338,7 @@ WeaponButtons App::handsButtons(bool fire) const {
 }
 
 void App::updateWeapons() {
+    shotErrors.advance(dt);
     changeHand();
     const World& world = level.world();
     const bool fire = !(drill && drill->holds()) && (test.on ? testFires() : !ui.shopOpen && valid[ActFire]);

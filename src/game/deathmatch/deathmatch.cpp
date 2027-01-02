@@ -292,6 +292,7 @@ std::optional<Vec3> Deathmatch::appear(size_t which, const std::vector<Bot>&, co
     a.hasFallen = true;
     a.yaw = s.yaw;
     a.alive = true;
+    a.prepares = between(kPrepares, kPrepares + .7f);
     a.instincts.begin(rng_);
     a.senses.begin(rng_);
     actors_[which] = a;
@@ -330,7 +331,9 @@ bool Deathmatch::plan(Actor& a, const Bot& b) {
         found++;
         if (!best || away(to, noiseAt_) < away(*best, noiseAt_)) best = &to;
     }
-    return best && goes(*best, kFar);
+    if (best && goes(*best, kFar)) return true;
+    a.rests = .1f;  // looking for a way costs a lot: it tries again a little later
+    return false;
 }
 
 // What it does about who it hears: goes after them, waits for them, or just goes on with its eyes on where they would come out.
@@ -374,7 +377,8 @@ void Deathmatch::prepare(size_t which, Bot& b, float dt) {
         b.yaw = b.gaze = b.motion.look = b.motion.feet = a.looks = a.yaw;
         b.before = b.motion;
     }
-    if (horizontalSpeed(b.j) > 10 || b.tFlash < .1f) b.safe = 0;
+    a.prepares = std::max(0.f, a.prepares - dt);
+    if (a.prepares <= 0 && (horizontalSpeed(b.j) > 10 || b.tFlash < .1f)) b.safe = 0;
     if (b.tFlash < dt * 1.5f) makeNoise(int(which) + 1, a.feet, Noise::kShot);
     else if (b.j.onGround && horizontalSpeed(b.j) > Noise::kRuns) makeNoise(int(which) + 1, a.feet, Noise::kSteps);
     if (!ended_ && take(a.feet)) {
@@ -404,14 +408,14 @@ void Deathmatch::prepare(size_t which, Bot& b, float dt) {
     b.nods = a.pitch;
     if (!sees && !holds()) sense(which, b, dt);
     b.zoomed = isSniper(b.gun) && sees && horizontalSpeed(b.j) < 60;
-    b.dozes = holds();
-    b.holdsFire = holds() || horizontalSpeed(b.j) > 60 || !b.j.onGround;
+    b.dozes = holds() || a.prepares > 0;
+    b.holdsFire = b.dozes || horizontalSpeed(b.j) > 60 || !b.j.onGround;
 }
 
 Command Deathmatch::drive(size_t which, const Bot& b, float dt) {
     Command still;
     still.yaw = b.yaw;
-    if (which >= actors_.size() || !actors_[which].alive || holds()) return still;
+    if (which >= actors_.size() || !actors_[which].alive || holds() || actors_[which].prepares > 0) return still;
     Actor& a = actors_[which];
     constexpr float kStays = .6f;  // seconds after losing sight of someone
     if (b.fights() && b.j.onGround && a.swings > 0) {
