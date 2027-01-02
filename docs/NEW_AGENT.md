@@ -77,11 +77,12 @@ that one who smokes or moves costs much less than one who builds.
 
 - The strafe limit of High Gear (`ForceModule_Sprinter_E_StrafeReduction`) and the player's own push during the slide (x0.1) are left out.
 - The player's own concussion and the blindness inside Fast Lane (`FXC_Sprinter_4_Tunnel_Blind`) are only events: nothing on screen or aim.
-- Fast Lane hurts only the bots, goes level at the height of the eyes, and its effects in the world are not drawn yet.
+- Fast Lane hurts only the bots, the wall goes level at the height of the eyes whatever the pitch, and its effects in the world are
+  not drawn yet.
 - The beam has no error while moving (`JumpMovementErrorCurve_SprinterGun`) and no effects of its own besides the tracer.
 - The fuel uses the bar over the abilities: the game's fuel widget (`Widget_Sprinter_E_Energy_AbilityHUD_Fuel`) is not read yet.
-- Her voice lines (`Play_VO_Sprinter_E04_*`) are found but the reader gets no audio from them.
-- The arms of High Gear and of the slide (`E_IdlePose`, `E_CrouchIn`) do not show in a run: the clips load, but the hands stay out of view.
+- Her voice lines (`Play_VO_Sprinter_E04_*`): the events are found, but the audio files they name are not in the installed game's
+  `WwiseAudio/Media` folders nor in its banks (the same happens to Jett's lines), so the reader gets no audio from them.
 - High Gear speeds up the acceleration with the run (x1.35): without it the friction of this movement stops the run at 774 uu/s.
 
 ## What went wrong with Jett
