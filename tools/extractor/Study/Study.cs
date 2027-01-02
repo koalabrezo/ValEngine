@@ -61,7 +61,7 @@ static class Study {
 
     public static void Skins(DefaultFileProvider game, string folder, string only) {
         foreach (var skin in Directory.GetFiles(folder, "*.skins").SelectMany(File.ReadAllLines).Select(l => l.Split('\t'))
-            .Where(l => l.Length == 3).Select(l => l[2]).Distinct()
+            .Where(l => l.Length >= 3).Select(l => l[2]).Distinct()
             .Where(s => s.Contains(only, StringComparison.OrdinalIgnoreCase)))
             try {
                 var skinPack = Stats.Inheritance(Stats.Standard(game, skin));

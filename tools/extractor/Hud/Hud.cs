@@ -63,7 +63,13 @@ static class Hud {
         ("loading:Menu", "/Game/UI/OutOfGame/MainMenu/Backgrounds/UI_HomepageFallback"),
         ("loading:Skins", "/Game/UI/OutOfGame/Transitions/Assets/Loading_Range"),
         ("mode:Rhythm", Modes + "AROS"),
-        ("mode:Skins", Modes + "Range")];
+        ("mode:Skins", Modes + "Range"),
+        // edition tier icons for the Collection filter and skin tiles
+        ("tier:Select", "/Game/UI/Shared/Icons/Content_Tier/Select_Edition"),
+        ("tier:Deluxe", "/Game/UI/Shared/Icons/Content_Tier/Deluxe_Edition"),
+        ("tier:Premium", "/Game/UI/Shared/Icons/Content_Tier/Premium_Edition"),
+        ("tier:Exclusive", "/Game/UI/Shared/Icons/Content_Tier/Exclusive_Edition"),
+        ("tier:Ultra", "/Game/UI/Shared/Icons/Content_Tier/Ultra_Edition")];
     // every map of the game: how its files call it, its name and the picture seen while it opens
     static readonly (string File, string Name, string? Loading)[] Maps = [("Ascent", "Ascent", "Loading_Ascent"), ("Bonsai", "Split", "Loading_Split"),
         ("Triad", "Haven", "Loading_Haven"), ("Duality", "Bind", "Loading_Bind"), ("Port", "Icebox", "Loading_Icebox"), ("Foxtrot", "Breeze", "Valorant_Loading_Breeze"),

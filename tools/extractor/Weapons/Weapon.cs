@@ -213,9 +213,9 @@ sealed partial class Weapon {
     static UObject? Montage(IPackage p) => p.GetExports().Where(e => e.ExportType == "AnimMontage")
         .OrderBy(e => e.Name.Equals(Brief(p.Name), StringComparison.OrdinalIgnoreCase) ? 0 : 1).FirstOrDefault();
 
-    // List of skins with names, for the app's menu: name, color (chroma) and highest level.
+    // List of skins with names, for the app's menu: name, color (chroma), highest level and edition tier.
     public void Catalog(string output) {
-        var lines = Skins().Select(s => $"{s.Name}\t{s.Color}\t{s.Level}").ToList();
+        var lines = Skins().Select(s => s.Tier.Length > 0 ? $"{s.Name}\t{s.Color}\t{s.Level}\t{s.Tier}" : $"{s.Name}\t{s.Color}\t{s.Level}").ToList();
         lines.Sort(StringComparer.OrdinalIgnoreCase);
         File.WriteAllLines(output + ".parcial", lines, new UTF8Encoding(false));
         File.Move(output + ".parcial", output, true);
@@ -231,8 +231,16 @@ sealed partial class Weapon {
         return (standard == null ? null : "/Game" + standard["ShooterGame/Content".Length..^".uasset".Length], [.. Skins().Select(s => (s.Color, s.Level))]);
     }
 
-    // Every skin and alternate color of the weapon, with its highest level.
-    List<(string Name, string Color, string Level)> Skins() {
+    // Edition tier name from the skin's PrimaryAsset (Select, Deluxe, Premium, Exclusive, Ultra), or empty for Other.
+    static string TierFromPath(string? assetPath) {
+        if (string.IsNullOrEmpty(assetPath)) return "";
+        foreach (var tier in new[] { "Select", "Deluxe", "Premium", "Exclusive", "Ultra" })
+            if (assetPath.Contains("/" + tier + "_PrimaryAsset", StringComparison.OrdinalIgnoreCase)) return tier;
+        return "";
+    }
+
+    // Every skin and alternate color of the weapon, with its highest level and edition tier.
+    List<(string Name, string Color, string Level, string Tier)> Skins() {
         string Game(string k) => "/Game" + k["ShooterGame/Content".Length..^".uasset".Length];
         var place = primary == Knife ? "/Equippables/Melee/" : "/Guns/" + folder;
         string Folder(string k) => k[(k.IndexOf(place, StringComparison.OrdinalIgnoreCase) + place.Length)..].Split('/')[0];
@@ -242,7 +250,27 @@ sealed partial class Weapon {
             @"Lv(\d+)_Skin") is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0).ToArray();
         var largest = levels.GroupBy(Folder, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
-        var lines = new List<(string, string, string)>();
+        var primaryAssets = files.Where(k => k.EndsWith("_PrimaryAsset.uasset")
+            && !k.Contains("/Chromas/", StringComparison.OrdinalIgnoreCase)
+            && !k.Contains("/Levels/", StringComparison.OrdinalIgnoreCase)
+            && !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(k), @"_Lv\d+_PrimaryAsset\.uasset$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToArray();
+        var tierCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string TierOf(string prefix) {
+            if (tierCache.TryGetValue(prefix, out var cached)) return cached;
+            var tier = "";
+            foreach (var pa in primaryAssets.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) {
+                try {
+                    foreach (var e in game.LoadPackage(Game(pa)).GetExports()) {
+                        var ct = e.GetOrDefault<CUE4Parse.UE4.Objects.UObject.FSoftObjectPath>("ContentTier");
+                        tier = TierFromPath(ct.AssetPathName.Text);
+                        if (tier.Length > 0) break;
+                    }
+                } catch {}
+                if (tier.Length > 0) break;
+            }
+            return tierCache[prefix] = tier;
+        }
+        var lines = new List<(string, string, string, string)>();
         foreach (var c in files.Where(k => k.EndsWith("_Chroma.uasset") && !Path.GetFileName(k).StartsWith("FXC")
             && !k.Contains("/VFX/") && Folder(k) != "Random" && !(primary == Knife && Folder(k) == "Standard")))
             // Random is the draw among favorites, not a skin; the knife's Standard is the common knife
@@ -252,6 +280,12 @@ sealed partial class Weapon {
                 // ones of the folder are only the base they inherit from.
                 var its = c.IndexOf("/Chromas/", StringComparison.OrdinalIgnoreCase);
                 if (its > 0) skin = levels.LastOrDefault(k => k.StartsWith(c[..(its + 1)], StringComparison.OrdinalIgnoreCase)) ?? skin;
+                var tierPrefix = its > 0 ? c[..(its + 1)] : c[..(c.IndexOf(place, StringComparison.OrdinalIgnoreCase) + place.Length + Folder(c).Length + 1)];
+                var tier = TierOf(tierPrefix);
+                if (tier.Length == 0 && its > 0) {
+                    var rootPrefix = c[..(c.IndexOf(place, StringComparison.OrdinalIgnoreCase) + place.Length + Folder(c).Length + 1)];
+                    if (!rootPrefix.Equals(tierPrefix, StringComparison.OrdinalIgnoreCase)) tier = TierOf(rootPrefix);
+                }
                 string? name = null;
                 var ui = c.Replace("_Chroma.uasset", "_UIData.uasset");
                 if (game.Files.ContainsKey(ui))
@@ -261,7 +295,7 @@ sealed partial class Weapon {
                 name = System.Text.RegularExpressions.Regex.Replace(name ?? Brief(Game(c)).Replace("_Chroma", ""),
                     @"\s*Level \d+|\s+", m => m.Value.Contains("Level") ? "" : " ").Trim();
                 if (name == "Standard") name = Folder(c) + " (no name in the game)";
-                lines.Add((name, Game(c), Game(skin)));
+                lines.Add((name, Game(c), Game(skin), tier));
             }
         return lines;
     }

@@ -47,6 +47,21 @@ const Skin* App::findSkin(const std::string& n, const std::string& color) {
     return nullptr;
 }
 
+bool App::isFavoriteSkin(const std::string& weaponName, std::string_view family) const {
+    if (family.empty() || family == "##standard") return false;
+    const auto it = favoriteSkins.find(weaponName);
+    return it != favoriteSkins.end() && it->second.contains(std::string(family));
+}
+
+void App::toggleFavoriteSkin(const std::string& weaponName, std::string_view family) {
+    if (family.empty() || family == "##standard") return;
+    auto& set = favoriteSkins[weaponName];
+    const std::string key(family);
+    if (!set.erase(key)) set.insert(key);
+    if (set.empty()) favoriteSkins.erase(weaponName);
+    saveLoadout();
+}
+
 void App::saveLoadout() {
     if (test.on) return;
     const std::filesystem::path fresh = dataFolder / L"loadout.txt.tmp";
@@ -55,6 +70,9 @@ void App::saveLoadout() {
     f << "hands\t" << agentInUse << '\n';
     for (const auto& [n, c] : skinInUse)
         if (!c.empty()) f << n << '\t' << c << '\n';
+    for (const auto& [n, fam] : favoriteSkins)
+        for (const std::string& s : fam)
+            if (!s.empty()) f << "favorite\t" << n << '\t' << s << '\n';
     f.close();
     if (f) settleFile(fresh, dataFolder / L"loadout.txt");
 }
@@ -73,7 +91,13 @@ void App::readSavedLoadout() {
                 if (n == "weapon") wantedWeapon = c;
             }
         } else if (n == "hands") agentInUse = c;
-        else if (findWeapon(n) || n == kKnife)
+        else if (n == "favorite") {
+            const size_t t2 = c.find('\t');
+            if (t2 != c.npos) {
+                const std::string w = c.substr(0, t2), fam = c.substr(t2 + 1);
+                if ((findWeapon(w) || w == kKnife) && !fam.empty()) favoriteSkins[w].insert(fam);
+            }
+        } else if (findWeapon(n) || n == kKnife)
             if (const Skin* k = findSkin(n, c); k && isCurrent(skinFile(dataFolder, *k), "TRAt")) skinInUse[n] = c;
     }
 }
@@ -474,6 +498,10 @@ void App::pollRefresher() {
         const Skin* k = worn == skinInUse.end() || worn->second.empty() ? nullptr : findSkin(n, worn->second);
         const std::string skin = k ? skinName(*k) : "";
         if (refresher.waitsFor(fileOf(n)) || refresher.waitsFor(skin)) return;
+        if (refresher.fresh.erase(n + ".skins")) {
+            skins.erase(n);
+            triedSkinText = false;
+        }
         if (!(refresher.fresh.erase(fileOf(n)) + refresher.fresh.erase(skin))) return;
         skins.erase(n);
         triedSkinText = false;

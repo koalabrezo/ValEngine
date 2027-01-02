@@ -50,10 +50,14 @@ static class Refresh {
             case "icons": return Icons.Everything(p, data, stem);
             case "skins":
                 var l = Directory.GetFiles(data, "*.skins").SelectMany(File.ReadAllLines).Select(x => x.Split('\t'))
-                    .FirstOrDefault(x => x.Length == 3 && x[1].EndsWith("/" + stem)) ?? throw new InvalidDataException("this skin is in no list");
+                    .FirstOrDefault(x => x.Length >= 3 && x[1].EndsWith("/" + stem)) ?? throw new InvalidDataException("this skin is in no list");
                 var wasSplit = Chunks.IsSplit(file);
                 foreach (var q in Weapon.ConvertSkin(p, file, l[1], l[2])) if (wasSplit) Chunks.Split(q, data);
                 return 0;
+        }
+        if (name.EndsWith(".skins")) {
+            new Weapon(p, stem).Catalog(file);
+            return 0;
         }
         if (name.EndsWith(".weapon")) {
             new Weapon(p, stem).ConvertAsset(file);

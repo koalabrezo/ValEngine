@@ -187,16 +187,39 @@ bool needsSkinText(const fs::path& file) {
     return e || labels != source;
 }
 
+SkinTier parseSkinTier(std::string_view text) {
+    while (!text.empty() && (text.back() == '\r' || text.back() == ' ')) text.remove_suffix(1);
+    if (text == "Select") return SkinTier::Select;
+    if (text == "Deluxe") return SkinTier::Deluxe;
+    if (text == "Premium") return SkinTier::Premium;
+    if (text == "Exclusive") return SkinTier::Exclusive;
+    if (text == "Ultra") return SkinTier::Ultra;
+    return SkinTier::None;
+}
+
+const char* skinTierName(SkinTier tier) {
+    switch (tier) {
+        case SkinTier::Select: return "Select";
+        case SkinTier::Deluxe: return "Deluxe";
+        case SkinTier::Premium: return "Premium";
+        case SkinTier::Exclusive: return "Exclusive";
+        case SkinTier::Ultra: return "Ultra";
+        default: return "";
+    }
+}
+
 std::vector<Skin> loadSkins(const fs::path& file) {
     std::vector<Skin> skins;
     std::ifstream f(file);
     for (std::string line; std::getline(f, line);) {
         const size_t a = line.find('\t'), b = a == line.npos ? a : line.find('\t', a + 1);
         if (b == line.npos) continue;
+        const size_t c = line.find('\t', b + 1);
         auto& skin = skins.emplace_back();
         skin.name = line.substr(0, a);
         skin.color = line.substr(a + 1, b - a - 1);
-        skin.level = line.substr(b + 1);
+        skin.level = c == line.npos ? line.substr(b + 1) : line.substr(b + 1, c - b - 1);
+        if (c != line.npos) skin.tier = parseSkinTier(std::string_view(line).substr(c + 1));
         skin.terms = compact(skin.name);
     }
     if (skins.empty() || needsSkinText(file)) return skins;

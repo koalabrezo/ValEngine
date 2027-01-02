@@ -658,7 +658,7 @@ static class StudyCommands {
         // interpret. check <data> <part> <of how many> [filter]
         if (args[0] == "check")
             foreach (var l in Directory.GetFiles(args[1], "*.skins").Order().SelectMany(File.ReadAllLines).Select(x => x.Split((char)9))
-                .Where(x => x.Length == 3 && System.Text.RegularExpressions.Regex.IsMatch(x[1], args.Length > 4 ? args[4]
+                .Where(x => x.Length >= 3 && System.Text.RegularExpressions.Regex.IsMatch(x[1], args.Length > 4 ? args[4]
                 : "_Standard_Chroma$")).DistinctBy(x => x[2]).Where((_, i) => i % int.Parse(args[3]) == int.Parse(args[2]))) {
                 Console.WriteLine($"SKIN\t{l[0]}\t{l[1]}");
                 try { new Weapon(p, Weapon.Holder(l[2])) { Check = true }.ConvertAsset("", l[1], l[2]); } catch (Exception e) {
@@ -669,7 +669,7 @@ static class StudyCommands {
         if (args[0] == "misfits")
             // study: animations of each skin, with the ones left out for belonging to another skeleton. misfits <folder> <expression>
             foreach (var l in Directory.GetFiles(args[1], "*.skins").SelectMany(File.ReadAllLines).Select(x => x.Split('\t'))
-                .Where(x => x.Length == 3 && System.Text.RegularExpressions.Regex.IsMatch(x[1], args[2])).DistinctBy(x => x[2])) {
+                .Where(x => x.Length >= 3 && System.Text.RegularExpressions.Regex.IsMatch(x[1], args[2])).DistinctBy(x => x[2])) {
                 Console.WriteLine($"SKIN\t{l[1]}");
                 try { new Weapon(p, Weapon.Holder(l[2])) { AnimationsOnly = true }.ConvertAsset("", l[1], l[2]); }
                 catch (Exception e) { Console.WriteLine($"FAILED\t{l[0]}\t{e.Message}"); }
@@ -677,7 +677,7 @@ static class StudyCommands {
         if (args[0] == "dress")
             // study: which materials each skin ends up wearing, by the game's rule
             Parallel.ForEach(Directory.GetFiles(args[1], "*.skins").SelectMany(File.ReadAllLines).Select(x => x.Split((char)9))
-                .Where(x => x.Length == 3 && (args.Length < 3 || System.Text.RegularExpressions.Regex.IsMatch(x[1], args[2]))).ToArray(),
+                .Where(x => x.Length >= 3 && (args.Length < 3 || System.Text.RegularExpressions.Regex.IsMatch(x[1], args[2]))).ToArray(),
                 new ParallelOptions { MaxDegreeOfParallelism = 4 }, l => {
                 try { new Weapon(p, Weapon.Holder(l[2])) { Dress = true }.ConvertAsset("", l[1], l[2]); } catch (Exception e) {
                     Console.WriteLine($"FAILED\t{l[0]}\t{e.Message}");
@@ -685,7 +685,7 @@ static class StudyCommands {
             });
         if (args[0] == "scan")
             foreach (var l in Directory.GetFiles(args[1], "*.skins").SelectMany(File.ReadAllLines).Select(x => x.Split('\t'))
-                .Where(x => x.Length == 3))
+                .Where(x => x.Length >= 3))
                 try { new Weapon(p, Weapon.Holder(l[2])) { Survey = true }.ConvertAsset("", l[1], l[2]); } catch (Exception e) {
                     Console.WriteLine($"FAILED\t{l[0]}\t{e.Message}");
                 }
@@ -738,7 +738,7 @@ static class StudyCommands {
             });
         if (args[0] == "animations")
             foreach (var g in Directory.GetFiles(args[1], "*.skins").SelectMany(File.ReadAllLines).Select(x => x.Split('\t'))
-                .Where(x => x.Length == 3).GroupBy(x => x[2]).Where(g => !g.Key.EndsWith("Lv1_Skin")))
+                .Where(x => x.Length >= 3).GroupBy(x => x[2]).Where(g => !g.Key.EndsWith("Lv1_Skin")))
                 try {
                     new Weapon(p, Weapon.Holder(g.Key)) { AnimationsOnly = true }.ConvertAsset("", g.First()[1], g.Key);
                 } catch (Exception e) { Console.WriteLine($"FAILED\t{g.Key}\t{e.Message}"); }

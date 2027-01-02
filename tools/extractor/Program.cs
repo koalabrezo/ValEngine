@@ -100,7 +100,10 @@ if (args[0] == "impacts") {
     return Keep(args[1]);
 }
 if (args[0] == "skin-text") return Weapon.SkinText(p, args[1], args[2]);
-if (args[0] == "skins") new Weapon(p, args.ElementAtOrDefault(2) ?? "Vandal").Catalog(args[1]);
+if (args[0] == "skins") {
+    new Weapon(p, args.ElementAtOrDefault(2) ?? "Vandal").Catalog(args[1]);
+    return Keep(args[1]);
+}
 if (args[0] == "skin") {
     Weapon.ConvertSkin(p, args[1], args[2], args[3]);
     return Keep(args[1]);
@@ -112,6 +115,7 @@ void ReadWeapons(string folder, IEnumerable<string> names) {
         new Weapon(p, a).ConvertAsset(Path.Combine(folder, a + ".weapon"));
         new Weapon(p, a).Catalog(Path.Combine(folder, a + ".skins"));
         Versions.Done(Path.Combine(folder, a + ".weapon"));
+        Versions.Done(Path.Combine(folder, a + ".skins"));
     }
 }
 

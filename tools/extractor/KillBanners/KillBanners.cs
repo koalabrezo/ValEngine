@@ -115,7 +115,7 @@ static partial class KillBanners {
     public static void List(DefaultFileProvider game, string cache) {
         var output = Path.Combine(cache, "banners", "list.txt");
         var lines = Directory.GetFiles(cache, "*.skins").SelectMany(File.ReadAllLines).Select(l => l.Split('\t'))
-            .Where(l => l.Length == 3).AsParallel().AsOrdered().Select(l => {
+            .Where(l => l.Length >= 3).AsParallel().AsOrdered().Select(l => {
             try {
                 var skinPack = Stats.Inheritance(Stats.Standard(game, l[2]));
                 var color = Stats.Inheritance(Stats.Standard(game, l[1]));

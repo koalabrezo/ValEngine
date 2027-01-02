@@ -13,22 +13,82 @@ namespace {
         std::string_view key;
         std::vector<const Skin*> looks;  // null: the common look of the weapon
         const Skin* match = nullptr;
+        SkinTier tier = SkinTier::None;
+        bool favorite = false;
     };
 
-    std::vector<Family> familiesOf(const std::vector<Skin>& skins, const SkinQuery& query, const std::string& equipped) {
+    bool matchesSkinFilter(int skinFilter, SkinTier tier, bool favorite) {
+        if (skinFilter == 0) return true;
+        if (skinFilter == 1) return favorite;
+        if (skinFilter == 2) return tier == SkinTier::Select;
+        if (skinFilter == 3) return tier == SkinTier::Deluxe;
+        if (skinFilter == 4) return tier == SkinTier::Premium;
+        if (skinFilter == 5) return tier == SkinTier::Exclusive;
+        if (skinFilter == 6) return tier == SkinTier::Ultra;
+        return true;
+    }
+
+    const char* tierIconName(SkinTier tier) {
+        switch (tier) {
+            case SkinTier::Select: return "tier:Select";
+            case SkinTier::Deluxe: return "tier:Deluxe";
+            case SkinTier::Premium: return "tier:Premium";
+            case SkinTier::Exclusive: return "tier:Exclusive";
+            case SkinTier::Ultra: return "tier:Ultra";
+            default: return nullptr;
+        }
+    }
+
+    HudColor tierColor(SkinTier tier, float alpha = 1.f) {
+        switch (tier) {
+            case SkinTier::Select: return {90 / 255.f, 159 / 255.f, 226 / 255.f, alpha};
+            case SkinTier::Deluxe: return {0 / 255.f, 149 / 255.f, 135 / 255.f, alpha};
+            case SkinTier::Premium: return {209 / 255.f, 84 / 255.f, 141 / 255.f, alpha};
+            case SkinTier::Exclusive: return {245 / 255.f, 149 / 255.f, 91 / 255.f, alpha};
+            case SkinTier::Ultra: return {250 / 255.f, 214 / 255.f, 99 / 255.f, alpha};
+            default: return {139 / 255.f, 148 / 255.f, 158 / 255.f, alpha};
+        }
+    }
+
+    void drawStar(ImDrawList* list, ImVec2 center, float radius, ImU32 color) {
+        constexpr float kPi = 3.14159265f;
+        const float inner = radius * .42f;
+        ImVec2 pts[10];
+        for (int i = 0; i < 10; i++) {
+            const float a = -kPi / 2 + float(i) * (kPi / 5), r = (i & 1) ? inner : radius;
+            pts[i] = {center.x + std::cos(a) * r, center.y + std::sin(a) * r};
+        }
+        for (int i = 0; i < 10; i++) list->AddTriangleFilled(center, pts[i], pts[(i + 1) % 10], color);
+    }
+
+    std::vector<Family> familiesOf(const std::vector<Skin>& skins, const SkinQuery& query, const std::string& equipped,
+        int skinFilter, const std::set<std::string>* favorites) {
         std::vector<Family> result;
-        if (query.matches(nullptr)) result.push_back({"##standard", {nullptr}});
+        if (query.matches(nullptr) && matchesSkinFilter(skinFilter, SkinTier::None, false))
+            result.push_back({"##standard", {nullptr}});
         std::map<std::string_view, size_t> indices;
         for (const Skin& skin : skins) {
             const auto key = skin.family();
             const auto [it, added] = indices.emplace(key, result.size());
-            if (added) result.push_back({key, {}});
+            if (added) {
+                const bool fav = favorites && favorites->contains(std::string(key));
+                result.push_back({key, {}, nullptr, skin.tier, fav});
+            }
             Family& family = result[it->second];
             family.looks.push_back(&skin);
+            if (family.tier == SkinTier::None && skin.tier != SkinTier::None) family.tier = skin.tier;
             // A colour search previews the matching variant. Keep the others selectable.
             if ((!family.match || skin.color == equipped) && query.matches(&skin)) family.match = &skin;
         }
-        std::erase_if(result, [](const Family& f) { return f.looks.front() && !f.match; });
+        std::erase_if(result, [&](const Family& f) {
+            if (!f.looks.front()) return false;
+            return !f.match || !matchesSkinFilter(skinFilter, f.tier, f.favorite);
+        });
+        std::stable_sort(result.begin(), result.end(), [](const Family& a, const Family& b) {
+            const int ra = !a.looks.front() ? 0 : a.favorite ? 1 : 2;
+            const int rb = !b.looks.front() ? 0 : b.favorite ? 1 : 2;
+            return ra < rb;
+        });
         return result;
     }
 
@@ -41,7 +101,7 @@ namespace {
     }
 
     // The list of skins on the left, and the room the one being looked at has.
-    constexpr float kListX = 44, kListWide = 388, kListY = 249, kListEnd = 953, kSide = 124, kPitch = 132;
+    constexpr float kListX = 44, kListWide = 388, kListY = 297, kListEnd = 953, kSide = 124, kPitch = 132;
     constexpr float kStageX = 476, kStageEnd = 76;  // from the left and from the right of the screen
     constexpr float kTurned = .392f;                // of the weapons in the squares, in radians
 
@@ -80,6 +140,7 @@ void App::collectionSlot(const std::string& name, ImVec2 at, ImVec2 size) {
     if (kit.zone(name.c_str(), at, size, nullptr, HudArt::GunHover, HudArt::GunSelect)) {
         shelf = {name, skinInUse[name], false, ""};
         filter[0] = 0;
+        skinFilter = previousSkinFilter = 0;
     }
     collectionCard(at, size, name == kKnife ? tr("MELEE") : upperCase(tr(name)));
     const float grown = kit.warm(1, 1.06f) - .04f * kit.held(), w = (size.x - 64) * grown, h = (size.y - 58) * grown;
@@ -163,7 +224,7 @@ void App::collectionReading(ImVec2 at, float wide) {
 }
 
 // A square of the list of skins: the weapon close by, tilted, with its grip in the middle.
-void App::collectionSquare(ImVec2 at, const std::string& weaponName, const Skin* look, bool isOpen, bool isWorn) {
+void App::collectionSquare(ImVec2 at, const std::string& weaponName, const Skin* look, bool isOpen, bool isWorn, bool isFavorite) {
     HudArt& art = kit.art;
     const float w = kit.warm(), line = isOpen ? 3.f : 2.f;
     const HudColor edge = MenuKit::cream(isOpen ? 1.f : .17f + .45f * w);
@@ -186,16 +247,27 @@ void App::collectionSquare(ImVec2 at, const std::string& weaponName, const Skin*
         const float wide = kRoom * std::min(isKnife ? 1.25f : 3.6f, (isKnife ? 1.1f : .85f) * own) * closer, off = isKnife ? 0 : gripOf(weaponName) * wide;
         art.tilted(picture, {in.x + kRoom / 2 - off * std::cos(kTurned), in.y + kRoom / 2 - off * std::sin(kTurned)}, {wide, wide / own}, kTurned);
     }
+    const ImU32 dark = IM_COL32(0, 0, 0, 190), clear = IM_COL32(0, 0, 0, 0);
     if (isWorn) {
         // the corner gets dark, for the mark to be seen over any skin
-        const ImU32 dark = IM_COL32(0, 0, 0, 190), clear = IM_COL32(0, 0, 0, 0);
         list->AddRectFilledMultiColor({in.x * u, in.y * u}, {(in.x + 62) * u, (in.y + 40) * u}, dark, clear, clear, clear);
     }
+    if (isFavorite) {
+        list->AddRectFilledMultiColor({(in.x + kRoom - 46) * u, in.y * u}, {(in.x + kRoom) * u, (in.y + 40) * u}, clear, dark, clear, clear);
+    }
+    const HudImage* badge = (look && look->tier != SkinTier::None) ? art.find(tierIconName(look->tier)) : nullptr;
+    if (badge) {
+        list->AddRectFilledMultiColor({(in.x + kRoom - 44) * u, (in.y + kRoom - 40) * u}, {(in.x + kRoom) * u, (in.y + kRoom) * u}, clear, clear, dark, clear);
+    }
+    if (look && look->tier != SkinTier::None)
+        art.rect({in.x, in.y + kRoom - 3}, {kRoom, 3}, tierColor(look->tier, .9f));
     list->PopClipRect();
     if (isWorn) {
         const ImVec2 mark[3]{{(at.x + 11) * u, (at.y + 22) * u}, {(at.x + 18) * u, (at.y + 29) * u}, {(at.x + 34) * u, (at.y + 13) * u}};
         list->AddPolyline(mark, 3, MenuKit::cream().packed(), 0, 4 * u);
     }
+    if (isFavorite) drawStar(list, {(at.x + kSide - 19) * u, (at.y + 19) * u}, 9 * u, IM_COL32(245, 210, 91, 255));
+    if (badge) art.image(badge, {at.x + kSide - 30, at.y + kSide - 32}, {21, 21});
 }
 
 void App::deleteAllSkins() {
@@ -226,16 +298,64 @@ void App::collectionSkins() {
     HudArt& art = kit.art;
     const std::string weaponName = shelf.weapon;
     const std::string inUse = skinInUse[weaponName];
-    const bool filtering = filter[0] != 0;
+    const bool filtering = filter[0] != 0 || skinFilter != 0;
     kit.typing(filter, sizeof filter, tr("Search"), {kListX, 191}, {kListWide - (filtering ? 104 : 0), 50}, 12, true);
-    if (filtering && kit.button("×##clear-filter", {kListX + kListWide - 46, 191}, {46, 50})) filter[0] = 0;
-    const bool changed = previousFilter != filter;
+    if (filtering && kit.button("×##clear-filter", {kListX + kListWide - 46, 191}, {46, 50})) {
+        filter[0] = 0;
+        skinFilter = 0;
+    }
+    struct FilterButton { int id; const char* tip; SkinTier tier; };
+    static constexpr FilterButton kFilters[] = {
+        {0, "All Editions", SkinTier::None},
+        {1, "Favorites", SkinTier::None},
+        {2, "Select", SkinTier::Select},
+        {3, "Deluxe", SkinTier::Deluxe},
+        {4, "Premium", SkinTier::Premium},
+        {5, "Exclusive", SkinTier::Exclusive},
+        {6, "Ultra", SkinTier::Ultra},
+    };
+    float fx = kListX;
+    for (const auto& fb : kFilters) {
+        const float fw = fb.id == 0 ? 58.f : 50.f, fh = 40.f;
+        const ImVec2 pos{fx, 249};
+        ImGui::PushID(fb.id);
+        if (kit.zone("tier-filter", pos, {fw, fh}, nullptr, HudArt::MenuHover, HudArt::MenuClick))
+            skinFilter = (fb.id > 0 && skinFilter == fb.id) ? 0 : fb.id;
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+            ImGui::SetTooltip("%s", tr(fb.tip));
+        ImGui::PopID();
+        const bool active = skinFilter == fb.id;
+        const float warm = kit.warm();
+        const HudColor accent = fb.id == 0 ? MenuKit::cream(.9f)
+            : fb.id == 1 ? HudColor{245 / 255.f, 210 / 255.f, 91 / 255.f, .95f}
+            : tierColor(fb.tier, .95f);
+        art.rect(pos, {fw, fh}, MenuKit::cream(active ? .18f : .05f + .07f * warm + .06f * kit.held()));
+        kit.border(pos, {fw, fh}, active ? accent : MenuKit::cream(kit.warm(.16f, .55f)));
+        if (active) art.rect({pos.x, pos.y + fh - 3}, {fw, 3}, accent);
+        if (fb.id == 0) {
+            kit.middle(HudArt::Medium, 11, {pos.x + fw / 2, pos.y + fh / 2}, tr("ALL"), MenuKit::cream(active ? 1.f : .72f + .2f * warm));
+        } else if (fb.id == 1) {
+            const float u = art.unit();
+            const float alpha = active ? 1.f : .55f + .35f * warm;
+            drawStar(ImGui::GetWindowDrawList(), {(pos.x + fw / 2) * u, (pos.y + fh / 2) * u}, 10.5f * u,
+                IM_COL32(245, 210, 91, int(alpha * 255)));
+        } else if (const HudImage* icon = art.find(tierIconName(fb.tier))) {
+            const float side = 25.f, alpha = active ? 1.f : .6f + .35f * warm;
+            art.image(icon, {pos.x + (fw - side) / 2, pos.y + (fh - side) / 2}, {side, side}, {1, 1, 1, alpha});
+        } else {
+            art.rect({pos.x + fw / 2 - 6, pos.y + fh / 2 - 6}, {12, 12}, tierColor(fb.tier, active ? 1.f : .65f + .3f * warm));
+        }
+        fx += fw + 5.f;
+    }
+    const bool changed = previousFilter != filter || previousSkinFilter != skinFilter;
     if (changed) {
         previousFilter = filter;
+        previousSkinFilter = skinFilter;
         ImGui::SetNextWindowScroll({0, 0});
     }
     const SkinQuery query(filter);
-    const auto families = familiesOf(skinsOf(weaponName), query, inUse);
+    const auto favIt = favoriteSkins.find(weaponName);
+    const auto families = familiesOf(skinsOf(weaponName), query, inUse, skinFilter, favIt == favoriteSkins.end() ? nullptr : &favIt->second);
     if (filtering) kit.middle(HudArt::Medium, 12, {kListX + kListWide - 75, 216}, std::to_string(families.size()), MenuKit::cream(.8f));
     kit.beginArea("skins", {kListX, kListY}, {kListWide, kListEnd - kListY});
     int n = 0;
@@ -265,13 +385,14 @@ void App::collectionSkins() {
             use(weaponName, std::string(colorOf(look)), false);
         }
         ImGui::PopID();
-        collectionSquare(at, weaponName, look, isOpen, worn);
+        collectionSquare(at, weaponName, look, isOpen, worn, f.favorite);
     }
     kit.endArea(std::max(1.f, float((n + 2) / 3) * kPitch - (kPitch - kSide)));
     if (!n) {
         showcase.behindWanted.clear();
         const bool loading = skinTextReader.running() && needsSkinText(dataFolder / (weaponName + ".skins"));
-        art.text(HudArt::Regular, 10.5f, {kListX, kListY + 10}, loading ? tr("READING...") : tr("No skin with this name."), MenuKit::cream(.6f));
+        const char* empty = loading ? tr("READING...") : skinFilter == 1 ? tr("No favorite skins yet.") : tr("No skin matches this filter.");
+        art.text(HudArt::Regular, 10.5f, {kListX, kListY + 10}, empty, MenuKit::cream(.6f));
         return;
     }
     if (!open) {
@@ -289,8 +410,18 @@ void App::collectionSkins() {
     const float width = art.measure(HudArt::Title, 33, title).x;
     const float points = width > stage ? 33 * stage / width : 33;
     art.text(HudArt::Title, points, {kStageX, 176}, title, MenuKit::cream());
+    float metaX = kStageX + 2;
+    if (skin && open->tier != SkinTier::None) {
+        if (const HudImage* icon = art.find(tierIconName(open->tier))) {
+            art.image(icon, {metaX, 227}, {22, 22});
+            metaX += 28;
+        }
+        const std::string tierLabel = upperCase(tr(skinTierName(open->tier)));
+        art.text(HudArt::Medium, 12, {metaX, 232}, tierLabel, tierColor(open->tier, .95f));
+        metaX += art.measure(HudArt::Medium, 12, tierLabel).x + 14;
+    }
     if (skin && !skin->variantName().empty())
-        art.text(HudArt::Medium, 12, {kStageX + 2, 232}, upperCase(std::string(skin->variantName())), MenuKit::cream(.6f));
+        art.text(HudArt::Medium, 12, {metaX, 232}, upperCase(std::string(skin->variantName())), MenuKit::cream(.6f));
 
     if (open->looks.size() > 1) {
         constexpr float kSquare = 60, kApart = 10, kTop = 893;
@@ -311,6 +442,12 @@ void App::collectionSkins() {
     }
 
     const ImVec2 size{220, 52}, at{kit.width() - 126 - size.x, kListEnd - size.y};
+    if (skin) {
+        const bool fav = isFavoriteSkin(weaponName, open->key);
+        const ImVec2 favSize{180, 52}, favAt{at.x - favSize.x - 14, at.y};
+        if (kit.button(fav ? tr("FAVORITED") : tr("FAVORITE"), favAt, favSize, fav ? MenuKit::Look::Green : MenuKit::Look::Plain))
+            toggleFavoriteSkin(weaponName, open->key);
+    }
     const bool isWorn = color == inUse;
     if (request.reading) {
         kit.button(tr("READING..."), at, size, MenuKit::Look::Plain, false);

@@ -78,7 +78,7 @@ sealed partial class Weapon {
         var surfaces = game.MappingsForGame!.Enums["EAresSurfaceType"].ToDictionary(k => k.Value, k => (int)k.Key);
         var actions = new HashSet<string>();
         foreach (var a in All)
-            foreach (var (name, color, level) in new Weapon(game, a.Name).Skins()) {
+            foreach (var (name, color, level, _) in new Weapon(game, a.Name).Skins()) {
                 var swaps = new Dictionary<string, string>(Swapped(level));
                 foreach (var (k, v) in Swapped(color)) swaps[k] = v;
                 foreach (var (from, to) in swaps) {
@@ -180,7 +180,7 @@ sealed partial class Weapon {
         var ofKnives = new List<(string Skin, int Start)>();
         var sets = new Dictionary<string, int>();
         var known = new Dictionary<string, Dictionary<string, string>>();
-        foreach (var (name, color, level) in new Weapon(game, "Knife").Skins()) {
+        foreach (var (name, color, level, _) in new Weapon(game, "Knife").Skins()) {
             var swaps = new Dictionary<string, string>(SwappedImpacts(level, "FXC_Impact_Melee", known));
             foreach (var (k, v) in SwappedImpacts(color, "FXC_Impact_Melee", known)) swaps[k] = v;
             var files = ofSwing.Select(q => swaps.GetValueOrDefault("FXC_Impact_Melee" + q.Item2)
