@@ -818,6 +818,8 @@ static void overdrive() {
     s.step();
     s.in.burst = false;
     verifies("and it slides with the gun", float(s.kit.sliding()), 1, 1);
+    verifies("with the slide of the gun", float(s.heard("slide.held")), 1, 1);
+    verifies("over the pose of the gun", float(std::string(s.kit.pose()) == "held"), 1, 1);
     s.run(.85f);
     verifies("back to the gun after the slide", float(s.kit.slots[AbilityX].held), 1, 1);
 }

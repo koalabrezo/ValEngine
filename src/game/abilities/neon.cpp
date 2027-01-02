@@ -257,7 +257,7 @@ void Neon::beginSlide(const AbilityInput& in) {
     slideWay_ = wanted(in.moves);  // DashInMoveDirection: the keys, or else ahead
     if (const float n = std::hypot(slideWay_.x, slideWay_.y); n > .01f) slideWay_ = slideWay_ * (1 / n);
     else slideWay_ = {std::cos(in.moves.yaw), std::sin(in.moves.yaw), 0};
-    say("slide", 0, {}, true);
+    say(back_ == Beam ? "slide.held" : "slide", 0, {}, true);  // FP_Sprinter_S0_X_SlideIn with the gun, E_CrouchIn without it
 }
 
 // Two walls, one on each side of the line where one looks, dropped on the floor below it.

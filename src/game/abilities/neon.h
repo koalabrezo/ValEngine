@@ -21,7 +21,10 @@ public:
     float shotRange() const override;
     const char* shotCause() const override { return "Neon:X"; }
     float harm(const Vec3& feet) const override;
-    const char* pose() const override { return hands_ == Beam ? "held" : hands_ == Sprint ? "sprint" : ""; }
+    // during the slide, the pose it came from: its clip is added over it
+    const char* pose() const override {
+        return hands_ == Beam || (hands_ == Slide && back_ == Beam) ? "held" : hands_ == Sprint || hands_ == Slide ? "sprint" : "";
+    }
     bool sprinting() const { return sprint_; }
     bool sliding() const { return slide_ < kSlideLasts; }
     float concussed() const { return dazed_; }  // seconds the player's own bolt still holds
