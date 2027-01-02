@@ -30,7 +30,7 @@ void App::drawMenu() {
     };
     static constexpr Entry kEntries[]{{trLater("MATCH"), MatchPage, &App::matchPage}, {trLater("COLLECTION"), CollectionPage, &App::collectionPage},
         {trLater("GENERAL"), GeneralPage, &App::generalPage}, {trLater("CONTROLS"), ControlsPage, &App::controlsPage}, {trLater("CROSSHAIR"), CrosshairPage, &App::crosshairPage},
-        {trLater("VIDEO"), VideoPage, &App::videoPage}, {trLater("AUDIO"), AudioPage, &App::audioPage}, {trLater("MODS"), ModsPage, &App::modsPage}};
+        {trLater("VIDEO"), VideoPage, &App::videoPage}, {trLater("AUDIO"), AudioPage, &App::audioPage}, {trLater("MODS"), ModsPage, &App::modsPage}, {trLater("WORKSHOP"), WorkshopTab, &App::workshopPage}};
     const bool playing = level.isMenu && page == MatchPage;
     kit.begin("menu", 0);  // the room is behind it; over a match, some of the match is still seen
     showcase.coverWanted = kMenuCover;
@@ -51,10 +51,13 @@ void App::drawMenu() {
     }
     std::string where = tr("BACK");  // in the Collection, it says what is open
     if (page == CollectionPage) where = shelf.agents ? tr("AGENT") : shelf.weapon.empty() ? tr("COLLECTION") : shelf.weapon == kKnife ? tr("MELEE") : tr(shelf.weapon);
+    if (page == WorkshopTab) where = tr("WORKSHOP");
     where = upperCase(where);
     const bool inside = page == CollectionPage && (!shelf.weapon.empty() || shelf.agents);
+    const bool reads = page == WorkshopTab && program.workshop && program.workshop->isInside();
     if (!playing && kit.back(where.c_str())) {
-        if (inside) {
+        if (reads) program.workshop->back();
+        else if (inside) {
             shelf.weapon.clear();
             shelf.agents = false;
         } else if (level.isMenu) page = MatchPage;
@@ -66,7 +69,7 @@ void App::drawMenu() {
     };
     // apart from the page: it stays where it is when the page changes
     if (!playing && !inside
-        && kit.bottom(level.isMenu ? tr("BACK TO PLAY") : page == MatchPage ? tr("RESUME") : page == CollectionPage ? tr("CLOSE COLLECTION") : tr("CLOSE SETTINGS"), 0, MenuKit::Look::Main)) closes();
+        && kit.bottom(level.isMenu ? tr("BACK TO PLAY") : page == MatchPage ? tr("RESUME") : page == CollectionPage ? tr("CLOSE COLLECTION") : page == WorkshopTab ? tr("CLOSE WORKSHOP") : tr("CLOSE SETTINGS"), 0, MenuKit::Look::Main)) closes();
 
     // what was seen goes away before what was chosen comes
     constexpr double kLeaves = .07;

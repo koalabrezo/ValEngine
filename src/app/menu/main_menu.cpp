@@ -49,6 +49,13 @@ std::string mapTitle(const std::wstring& map) {
     return upperCase(textOf(map));
 }
 
+std::vector<std::pair<std::string, std::string>> mapTitles() {
+    std::vector<std::pair<std::string, std::string>> all;
+    for (const auto& [file, title] : gameMaps()) all.emplace_back(textOf(file), title);
+    std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    return all;
+}
+
 std::string mapName(const std::wstring& map) {
     std::string s = mapTitle(map);
     for (size_t i = 1; i < s.size(); i++) s[i] = char(std::tolower(static_cast<unsigned char>(s[i])));

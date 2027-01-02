@@ -24,6 +24,12 @@ struct HudImage {
     float w = 0, h = 0;
 };
 
+// Where a place of a map is in the image "minimap:" and its name: from 0 to 1, from the top left corner.
+struct Minimap {
+    float x = 0, addX = 0, y = 0, addY = 0;
+    ImVec2 at(const Vec3& place) const { return {place.y * x + addX, place.x * y + addY}; }
+};
+
 struct HudPack;  // all that is in the file
 
 class HudArt {
@@ -35,6 +41,7 @@ public:
     void loadFonts();  // after changing the interface language between frames
     bool ready() const { return pack_ != nullptr; }
     const HudImage* find(const std::string& name) const;
+    const Minimap* minimap(const std::string& map) const;  // null: the file does not have the one of this map
     // A drawing that is not in the file, or none. Only between two images: what is being drawn may use the one it replaces.
     void own(const std::string& name, HudImage image) { own_[name] = std::move(image); }
     void disown(const std::string& name) { own_.erase(name); }
@@ -122,6 +129,7 @@ struct HudPack {
     std::array<std::vector<char>, HudArt::kFaces> fonts;
     std::array<float, HudArt::kFaces> heights{};
     std::vector<SoundEvent> sounds;
+    std::map<std::string, Minimap> minimaps;
     P<ID3D11PixelShader> shader;
     P<ID3D11Buffer> constants;
     P<ID3D11SamplerState> repeats;
