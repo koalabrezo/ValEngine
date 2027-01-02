@@ -3,7 +3,9 @@ using CUE4Parse.UE4.Assets.Exports.BuildData;
 using CUE4Parse.UE4.Assets.Exports.Component.SplineMesh;
 using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse.UE4.Objects.Core.Misc;
+using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Assets.Exports;
@@ -19,6 +21,10 @@ using CUE4Parse.UE4.Objects.PhysicsEngine;
 // Converts a map to the engine's .map format (see Save). The game's units and axes are kept.
 sealed partial class Map(DefaultFileProvider game, string code) {
     sealed record Section(int Material, int Start, int Total);
+    // The map file interleaves these ten floats. Write batches of vertices
+    // instead of issuing ten stream writes per vertex.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    readonly record struct Vertex(Vector3 Position, Vector3 Normal, Vector2 Uv, Vector2 LightUv);
     sealed class Mesh {
         public required string Name;
         public required Vector3[] Pos, Nor;
@@ -296,7 +302,9 @@ sealed partial class Map(DefaultFileProvider game, string code) {
                     Vector3 p = Vector3.Transform(corners[i], place), q = Vector3.Transform(corners[i + 1], place), r = Vector3.Transform(corners[i + 2], place);
                     var n = Vector3.Cross(q - p, r - p);
                     if (MathF.Abs(n.Z) <= .02f * n.Length()) continue;  // a wall: the line goes straight down
-                    stepped.AddRange([p, q, r]);
+                    stepped.Add(p);
+                    stepped.Add(q);
+                    stepped.Add(r);
                     steppedSurface.Add(surface);
                 }
     }
@@ -390,6 +398,8 @@ sealed partial class Map(DefaultFileProvider game, string code) {
         }
     }
 
+    static bool SkyMesh(string name) => name.StartsWith("Vista_") || name.Contains("SkyDome");
+
     void ReadLevel(string path, bool startsOnly = false) {
         var name = path[(path.LastIndexOf('/') + 1)..].Split('.')[0];
         var before = pieces.Count;
@@ -439,6 +449,7 @@ sealed partial class Map(DefaultFileProvider game, string code) {
                     ?? Reflection.Filter(cube, o.GetOrDefault("SourceCubemapAngle", 0f));
                 Log.Step("Reading the reflections", $"{cube.Name}: {(reflection == null ? "format not read" : "is ready")}");
             }
+            if (skyOnly && o is not UStaticMeshComponent) continue;
             if (o.Outer?.Load()?.ExportType is {} type && (type.Contains("SpawnBarrier") || type.Contains("SoundBarrier"))) {
                 Ignore("buy phase barrier");
                 continue;
@@ -479,12 +490,16 @@ sealed partial class Map(DefaultFileProvider game, string code) {
                 Ignore("SplineMeshComponent");
                 continue;
             }
-            var sm = c.GetOrDefault<FPackageIndex?>("StaticMesh")?.Load<UStaticMesh>();
+            // The sky uses the same lights and reflection, but only distant
+            // meshes. Check the export name before loading vertex buffers.
+            var meshRef = c.GetOrDefault<FPackageIndex?>("StaticMesh");
+            if (skyOnly && meshRef?.ResolvedObject?.Name.Text is { Length: > 0 } hint && !SkyMesh(hint)) continue;
+            var sm = meshRef?.Load<UStaticMesh>();
             if (sm == null) {
                 Ignore("component without mesh");
                 continue;
             }
-            if (skyOnly && !sm.Name.StartsWith("Vista_") && !sm.Name.Contains("SkyDome")) continue;
+            if (skyOnly && !SkyMesh(sm.Name)) continue;
             var mi = LoadMesh(sm);
             if (mi < 0) continue;
             var swap = c.GetOrDefault<FPackageIndex[]>("OverrideMaterials", []);
@@ -568,6 +583,7 @@ sealed partial class Map(DefaultFileProvider game, string code) {
 
     public void ConvertAsset(string output) {
         var levels = Levels();
+        var ambience = skyOnly ? null : PrepareAmbience();
         if (!skyOnly)
             foreach (var n in new[] { $"{code}_TeamSpawnPoints", $"{code}_Mode_TeamSpawnPoints" })
                 if (game.Files.ContainsKey($"ShooterGame/Content/Maps/{code}/{n}.umap")) ReadLevel($"/Game/Maps/{code}/{n}", true);
@@ -577,14 +593,22 @@ sealed partial class Map(DefaultFileProvider game, string code) {
                 ReadAir(r);
             }
         Log.Step("Reading the map lighting", $"{lights.Count} registros");
-        foreach (var n in levels)
+        // Resolve textures as soon as the first level using them is known.
+        // A single consumer preserves material IDs, texture order and notices.
+        var reader = new Materials(game);
+        using var queue = new BlockingCollection<string>();
+        var loading = Task.Run(() => queue.GetConsumingEnumerable().Select(reader.Read).ToList());
+        int queued = 0;
+        foreach (var n in levels) {
             try { ReadLevel(n); } catch (Exception e) {
                 Log.Step("FAILED to read the sublevel", $"{n}: {e.GetType().Name} {e.Message}");
                 Ignore("failed sublevel");
             }
+            while (queued < materials.Count) queue.Add(materials[queued++]);
+        }
+        queue.CompleteAdding();
         Log.Step("Reading materials and textures", $"{materials.Count} materials");
-        var reader = new Materials(game);
-        var allReady = materials.ConvertAll(reader.Read);
+        var allReady = loading.GetAwaiter().GetResult();
         foreach (var p in pieces)  // the picture of this water covers the whole model
             foreach (var q in p.Materials.Select(i => allReady[i]).Where(m => m.Mode == Mode.Effect && (m.Options & 15) == 9)) {
                 var (lo, hi) = (meshes[p.Mesh].Pos.Aggregate(Vector3.Min), meshes[p.Mesh].Pos.Aggregate(Vector3.Max));
@@ -611,7 +635,7 @@ sealed partial class Map(DefaultFileProvider game, string code) {
         Save(output, reader.Textures, allReady, pieceLight, pieceShadow);
         if (!skyOnly) {
             SaveAir(output);
-            SaveAmbience(output);
+            SaveAmbience(output, ambience!.GetAwaiter().GetResult());
         }
         Log.Step("Steps", $"{steppedSurface.Count} triangles");
         Log.Step("Surfaces", string.Join(", ", collisionSurface.GroupBy(q => q).OrderByDescending(q => q.Count())
@@ -738,20 +762,21 @@ sealed partial class Map(DefaultFileProvider game, string code) {
             }
             var wanted = pieces.Where(p => p.Materials.Any(m => programs[m]?.More == true)).Select(p => p.Mesh).ToHashSet();
             w.Write(meshes.Count);
+            var batch = new Vertex[2048];
             foreach (var m in meshes) {
                 Text(m.Name);
                 w.Write(m.Pos.Length);
                 w.Write(m.Idx.Length);
                 w.Write(m.Sections.Length);
-                for (var i = 0; i < m.Pos.Length; i++) {
-                    V3(m.Pos[i]);
-                    V3(m.Nor[i]);
-                    w.Write(m.Uv[i].X);
-                    w.Write(m.Uv[i].Y);
-                    w.Write(m.LightUv[i].X);
-                    w.Write(m.LightUv[i].Y);
+                for (var at = 0; at < m.Pos.Length; at += batch.Length) {
+                    var count = Math.Min(batch.Length, m.Pos.Length - at);
+                    for (var k = 0; k < count; k++) {
+                        var i = at + k;
+                        batch[k] = new(m.Pos[i], m.Nor[i], m.Uv[i], m.LightUv[i]);
+                    }
+                    w.Write(MemoryMarshal.AsBytes(batch.AsSpan(0, count)));
                 }
-                foreach (var i in m.Idx) w.Write(i);
+                w.Write(MemoryMarshal.AsBytes(m.Idx.AsSpan()));
                 foreach (var s in m.Sections) {
                     w.Write(s.Material);
                     w.Write(s.Start);
@@ -760,12 +785,11 @@ sealed partial class Map(DefaultFileProvider game, string code) {
             }
             foreach (var i in wanted.Where(i => meshes[i].More.Length > 0).Order()) {
                 w.Write(i);
-                foreach (var q in meshes[i].More)
-                    foreach (var z in (float[])[q.X, q.Y, q.Z, q.W]) w.Write(z);
+                w.Write(MemoryMarshal.AsBytes(meshes[i].More.AsSpan()));
             }
             w.Write(-1);
             w.Write(colors.Count);
-            foreach (var q in colors) w.Write(q);
+            w.Write(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(colors)));
             w.Write(pieces.Count);
             var np = 0;
             foreach (var p in pieces) {
@@ -789,8 +813,8 @@ sealed partial class Map(DefaultFileProvider game, string code) {
                 (bulletOnly, bulletSurface), (stepped, steppedSurface) }) {
                 if (p.Count != l.Count / 3) throw new InvalidDataException("surfaces and triangles do not match");
                 w.Write(l.Count / 3);
-                foreach (var v in l) V3(v);
-                w.Write(p.ToArray());
+                w.Write(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(l)));
+                w.Write(CollectionsMarshal.AsSpan(p));
             }
             w.Write(fallZones.Count);
             foreach (var (a0, a1, a2, off, minZ) in fallZones) {

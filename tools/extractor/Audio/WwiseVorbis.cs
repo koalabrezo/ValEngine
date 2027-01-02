@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using NVorbis;
 using NVorbis.Contracts;
 
@@ -7,12 +9,13 @@ static class WwiseVorbis {
     sealed class Bits(byte[] b, int ini, int end) {
         int p = ini * 8;
         public uint Read(int n) {
-            uint v = 0;
-            for (var i = 0; i < n; i++, p++) {
-                if (p >= end * 8) throw new InvalidDataException("truncated audio packet");
-                v |= (uint)(b[p >> 3] >> (p & 7) & 1) << i;
-            }
-            return v;
+            if ((uint)n > 32 || !Remaining(n)) throw new InvalidDataException("truncated audio packet");
+            int at = p >> 3, shift = p & 7;
+            p += n;
+            ulong v = 0;
+            if (end - at >= 8) v = BinaryPrimitives.ReadUInt64LittleEndian(b.AsSpan(at));
+            else for (int k = 0; k < (shift + n + 7) / 8; k++) v |= (ulong)b[at + k] << (8 * k);
+            return (uint)((v >> shift) & ((1UL << n) - 1));
         }
         public bool Remaining(int n) => p + n <= end * 8;
     }
@@ -20,11 +23,15 @@ static class WwiseVorbis {
     sealed class Output {
         readonly List<byte> b = [];
         int n;
+        ulong pending;
 
         public void Per(uint v, int bits) {
-            for (var i = 0; i < bits; i++, n++) {
-                if ((n & 7) == 0) b.Add(0);
-                b[^1] |= (byte)((v >> i & 1) << (n & 7));
+            pending |= (v & ((1UL << bits) - 1)) << n;
+            n += bits;
+            while (n >= 8) {
+                b.Add((byte)pending);
+                pending >>= 8;
+                n -= 8;
             }
         }
 
@@ -39,7 +46,7 @@ static class WwiseVorbis {
             foreach (var c in "vorbis"u8) Per(c, 8);
         }
 
-        public byte[] End => [.. b];
+        public byte[] End => n == 0 ? [.. b] : [.. b, (byte)pending];
     }
 
     static int ILog(uint v) {
@@ -224,28 +231,47 @@ static class WwiseVorbis {
             p += 2 + n;
         }
         // Wwise removes from each packet the type bit and the sizes of the neighboring windows; here they return.
-        bool Lengthy(int i) => i >= 0 && i < pos.Count && lengthy[new Bits(w, pos[i].I, pos[i].F).Read(bm)];
+        int Mode(int i) => (int)new Bits(w, pos[i].I, pos[i].F).Read(bm);
+        bool Lengthy(int i) => i >= 0 && i < pos.Count && lengthy[Mode(i)];
         for (var i = 0; i < pos.Count; i++) {
-            var e = new Bits(w, pos[i].I, pos[i].F);
-            var o = new Output();
-            o.Per(0, 1);
-            var mode = o.Copy(e, bm);
-            if (lengthy[mode]) {
-                o.Per(Lengthy(i - 1) ? 1u : 0, 1);
-                o.Per(Lengthy(i + 1) ? 1u : 0, 1);
+            var (first, endOfPacket) = pos[i];
+            var mode = Mode(i);
+            var extra = lengthy[mode] ? 3 : 1;
+            var dataOut = new byte[endOfPacket - first + 1];
+            // The original mode is followed by zero or two window flags. Shift the
+            // unchanged payload in whole bytes, then put the short header in place.
+            var carry = 0;
+            for (int src = first, dst = 0; src < endOfPacket; src++, dst++) {
+                var shifted = w[src] << extra;
+                dataOut[dst] = (byte)(shifted | carry);
+                carry = shifted >> 8;
             }
-            while (e.Remaining(8)) o.Copy(e, 8);
-            while (e.Remaining(1)) o.Copy(e, 1);
-            list.Add(o.End);
+            dataOut[^1] = (byte)carry;
+            var header = mode << 1;
+            if (extra == 3) {
+                if (Lengthy(i - 1)) header |= 1 << (bm + 1);
+                if (Lengthy(i + 1)) header |= 1 << (bm + 2);
+            }
+            var prefix = BinaryPrimitives.ReadUInt16LittleEndian(dataOut);
+            BinaryPrimitives.WriteUInt16LittleEndian(dataOut, (ushort)((prefix & (-1 << (bm + extra))) | header));
+            list.Add(dataOut);
         }
         using var d = new StreamDecoder(new Queue(list)) { ClipSamples = true };
-        var f = new float[samples * channels];
+        // Convert in blocks to avoid keeping a full extra float copy of long
+        // clips (several map ambiences can be decoding at the same time).
+        var pcm = new short[checked(samples * channels)];
+        var block = Math.Min(pcm.Length, channels * 4096);
+        var f = ArrayPool<float>.Shared.Rent(block);
         var loaded = 0;
-        while (loaded < f.Length) {
-            var n = d.Read(f, loaded, f.Length - loaded);
-            if (n <= 0) break;
-            loaded += n;
-        }
-        return ([.. f.Take(loaded).Select(x => (short)Math.Clamp(x * 32767, -32768, 32767))], channels, rate);
+        try {
+            while (loaded < pcm.Length) {
+                var n = d.Read(f, 0, Math.Min(block, pcm.Length - loaded));
+                if (n <= 0) break;
+                for (var i = 0; i < n; i++) pcm[loaded + i] = (short)Math.Clamp(f[i] * 32767, -32768, 32767);
+                loaded += n;
+            }
+        } finally { ArrayPool<float>.Shared.Return(f); }
+        if (loaded != pcm.Length) Array.Resize(ref pcm, loaded);
+        return (pcm, channels, rate);
     }
 }

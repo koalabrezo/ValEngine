@@ -111,11 +111,11 @@ sealed partial class Weapon {
         Write(w, m, a.Materials, Used(m));
         WriteOwnMoves(w, a, m);
         var tmp = output + ".parcial";
-        using (var f = new BinaryWriter(File.Create(tmp))) {
+        using (var f = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             f.Write("TRH4"u8);
             Map.WriteMaterials(f, mats.Textures, allReady);
             Paints.Write(f, paints);
-            f.Write(body.ToArray());
+            body.WriteTo(f.BaseStream);
         }
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{a.Name}: {k}: {n}");

@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using System.Globalization;
 using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Assets.Exports.Texture;
@@ -8,10 +9,11 @@ using Newtonsoft.Json.Linq;
 // Conversion of a collection to the .banner file.
 static partial class KillBanners {
     // ---- a collection
-    sealed class Reader(DefaultFileProvider game, string texFolder) {
-        readonly Packages pk = new(game);
+    sealed class Reader(DefaultFileProvider game, string texFolder, SharedArt? shared = null) {
+        readonly Packages pk = new(game, shared);
         readonly Dictionary<string, Roll> rolls = [];
         readonly Dictionary<string, (int L, int A)> measures = [];
+        string banner = "";
         public readonly Dictionary<string, (List<(string, double, bool, double)> E,
             List<(string, double, bool, double)> S)> Wings = [];
         const int Fps = 240;
@@ -23,19 +25,39 @@ static partial class KillBanners {
         public (int L, int A) Texture(string t, string end = "") {
             if (measures.TryGetValue(t, out var m)) return m;
             var file = Path.Combine(texFolder, Brief(t) + end + ".tex");
-            var u = game.LoadPackageObject<UTexture2D>(t);
-            m = (u.PlatformData.SizeX, u.PlatformData.SizeY);
-            var mats = new Materials(game) { OfWeapon = true };
-            if (mats.Tex(u) < 0) {
-                Notice($"texture not read: {t} {u.Format}");
+            var slot = shared?.Textures.GetOrAdd(file, static _ => new()) ?? new TextureFile();
+            lock (slot) {
+                // Different packages can use the same filename. The first
+                // banner in catalog order wins even if another finished first.
+                var first = slot.Banner == null || string.CompareOrdinal(banner, slot.Banner) < 0;
+                if (slot.Asset == t) {
+                    if (first) slot.Banner = banner;
+                    return measures[t] = slot.Size;
+                }
+                var u = game.LoadPackageObject<UTexture2D>(t);
+                m = (u.PlatformData.SizeX, u.PlatformData.SizeY);
+                if (first) {
+                    if (slot.Written || Again || !File.Exists(file))
+                        slot.Written = WriteTexture(file, u, slot.Written || Again);
+                    slot.Banner = banner;
+                    slot.Asset = t;
+                    slot.Size = m;
+                }
                 return measures[t] = m;
             }
-            var x = mats.Textures[0];
-            Save(file, x.Format, x.Srgb, x.W, x.H, x.Mips);
-            return measures[t] = m;
         }
-        static void Save(string file, int f, bool srgb, int l, int a, byte[][] mips) {
-            if (File.Exists(file) && !Again) return;
+
+        bool WriteTexture(string file, UTexture2D u, bool replace) {
+            var mats = new Materials(game) { OfWeapon = true };
+            if (mats.Tex(u) < 0) {
+                Notice($"texture not read: {u.GetPathName()} {u.Format}");
+                return false;
+            }
+            var x = mats.Textures[0];
+            return Save(file, x.Format, x.Srgb, x.W, x.H, x.Mips, replace);
+        }
+        static bool Save(string file, int f, bool srgb, int l, int a, byte[][] mips, bool replace = false) {
+            if (File.Exists(file) && !Again && !replace) return false;
             var tmp = $"{file}.{Environment.CurrentManagedThreadId}.tmp";
             using (var w = new BinaryWriter(File.Create(tmp))) {
                 w.Write("TRT1"u8);
@@ -49,7 +71,9 @@ static partial class KillBanners {
                     w.Write(b);
                 }
             }
-            try { File.Move(tmp, file, Again); } catch (IOException) when (!Again && File.Exists(file)) { File.Delete(tmp); }
+            try { File.Move(tmp, file, Again || replace); }
+            catch (IOException) when (!Again && !replace && File.Exists(file)) { File.Delete(tmp); return false; }
+            return true;
         }
         readonly HashSet<string> soundsDone = [];
         void Sound1(string n) {
@@ -166,6 +190,7 @@ static partial class KillBanners {
         }
 
         public void ConvertAsset(string dice, string output) {
+            banner = dice;
             pk.Relieve();
             var c = new List<JObject>();
             for (var o = pk.Read(dice).OfType<JObject>().First(x => ((string)x["Name"]!).StartsWith("Default__")); o != null
@@ -183,7 +208,15 @@ static partial class KillBanners {
             var fxs = (V("FlipBookFX") ?? new JArray()).Select(Packages.File).ToList();
             var views = new List<(float Lasts, List<Sheet> F)>();
             for (var hs = 0; hs < 2; hs++)
-                for (var ab = 1; ab <= 6; ab++) views.Add(Play(ab, hs == 1));
+                for (var ab = 1; ab <= 6; ab++) {
+                    var (duration, frames) = Play(ab, hs == 1);
+                    // Retain only the exact same keyframes between plays.
+                    foreach (var sheet in frames) {
+                        sheet.Keys = Compact(sheet);
+                        sheet.V = [];
+                    }
+                    views.Add((duration, frames));
+                }
             // Sounds: on appearing, the headshot extra and, when the collection has them, the six headshot kill ones. The six
             // common ones are already in the skin's file.
             var whichOnes = new[] { "Kill", "DoubleKill", "TripleKill", "QuadraKill", "PentaKill", "OverKill" };
@@ -224,7 +257,7 @@ static partial class KillBanners {
                                 b.Write(T(t));
                                 foreach (var x in uv) b.Write(x);
                             }
-                        var ks = Compact(f);
+                        var ks = f.Keys;
                         b.Write(ks.Count);
                         foreach (var (t, v) in ks) {
                             b.Write(t);
@@ -235,7 +268,7 @@ static partial class KillBanners {
                 w.Write(texs.Count);
                 foreach (var t in texs) Weapon.Text(w, t);
                 b.Flush();
-                w.Write(ms.ToArray());
+                ms.WriteTo(w.BaseStream);
                 foreach (var i in ids) w.Write(i);
                 w.Write(sounds.Count);
                 foreach (var n in sounds) {
@@ -390,6 +423,11 @@ static partial class KillBanners {
                 var ofPart = new Dictionary<Part, Sheet>();
                 var n0 = (int)(end * Fps);
                 TMonta += System.Diagnostics.Stopwatch.GetElapsedTime(r0).TotalSeconds;
+                var animated = new[] { matE.Fx!, matF.Fx!, wheel["AnimatedMaterialWidget"].Fx! };
+                var (rl, ra) = Wanted(root);
+                var rootMatrix = new M(.85f, 0, 0, .85f, -.85f * rl / 2, -.85f * ra / 2);
+                var image = 0;
+                Action<Part, M, float, float, float, Context?> drawImage = DrawImage;
                 for (var i = 0; i <= n0; i++) {
                     now = i / (double)Fps;
                     while (ev.Count > 0 && ev[0].T <= now) {
@@ -399,6 +437,7 @@ static partial class KillBanners {
                             case "SequenceEvent__ENTRYPOINTKillBanner_Base":
                                 Material(wheel["AnimatedMaterialWidget"], false);
                                 rotates.Spin = 0;
+                                rotates.Moved = true;
                                 foreach (var p in pins) Pin(p, 1);
                                 break;  // PlayAnimationForKill
                             case "SequenceEvent__ENTRYPOINTKillBanner_Base_0":
@@ -431,47 +470,24 @@ static partial class KillBanners {
                                 break;
                         }
                     }
-                    foreach (var t in sounding.ToArray())
-                        if (Advance(t, now)) sounding.Remove(t);
+                    for (var j = 0; j < sounding.Count;)
+                        if (Advance(sounding[j], now)) sounding.RemoveAt(j);
+                        else j++;
                     if (target != 0) {
+                        rotates.Moved = true;
                         var d = target - rotates.Spin;
                         rotates.Spin = Math.Abs(d) < .1f ? target : rotates.Spin + d * Math.Min(1, (ab < 5 ? 8 : 5) / (float)Fps);
                     }
-                    foreach (var f in new[] { matE.Fx, matF.Fx, wheel["AnimatedMaterialWidget"].Fx! })
+                    foreach (var f in animated)
                         if (f!.Ini < 1e8f) {
                             // LinearFloatCurve is a straight line from 0 to 1
                             var dur = f.Forward ? f.Exits : f.Enters;
                             var k = Math.Clamp(((float)now - f.Ini + .01f) / (dur != 0 ? dur : 1e-4f), 0, 1);
                             f.Amount = f.Forward ? k : 1 - k;
                         }
-                    step++;
-                    var (rl, ra) = Wanted(root);
+                    image = i;
                     foreach (var f in sheets) f.V.Add([]);
-                    Draw(root, new M(.85f, 0, 0, .85f, -.85f * rl / 2, -.85f * ra / 2), rl, ra, 1, null, (p, m, l, a, op, cx) => {
-                        var roll = default(Roll);
-                        var rini = 0f;
-                        if (p.Name == "FrameImage") {
-                            var owner = Owner(p);
-                            if (owner.Roll!.Plays == null) return;
-                            roll = ReadRoll(owner.Roll.Plays);
-                            rini = owner.Roll.Ini;
-                        } else if (p.Tex == null) return;
-                        else Texture(p.Tex);
-                        if (!ofPart.TryGetValue(p, out var f)) {
-                            ofPart[p] = f = new() { Tex = roll == null ? p.Tex! : "", Dissolve = cx?.Fx.Dissolve ?? "",
-                                Cover = cx?.Fx.Cover ?? "", Roll = roll, RollStart = rini, Since = i };
-                            f.V.Add([]);
-                            sheets.Add(f);
-                            if (cx != null) {
-                                Texture(cx.Fx.Dissolve);
-                                Texture(cx.Fx.Cover);
-                            }
-                        }
-                        var q = cx == null ? M.I : cx.Inv.Times(m);
-                        f.V[^1] = [m.a * l, m.b * l, m.c * a, m.d * a, m.e, m.f, Math.Clamp(p.Color[0], 0, 1),
-                            Math.Clamp(p.Color[1], 0, 1), Math.Clamp(p.Color[2], 0, 1), Math.Clamp(p.Color[3] * op, 0, 1),
-                            cx?.Fx.Amount ?? 0, q.a * l, q.d * a, q.e, q.f, cx?.Op ?? 1];
-                    });
+                    Draw(root, rootMatrix, rl, ra, 1, null, drawImage);
                 }
                 TWalks += System.Diagnostics.Stopwatch.GetElapsedTime(r0).TotalSeconds;
                 // The drawing order is the panel's, not that of when each one appeared.
@@ -484,11 +500,31 @@ static partial class KillBanners {
                 return ((float)end, [.. ofPart.OrderBy(x => order.IndexOf(x.Key)).Select(x => x.Value)
                     .Where(f => f.V.Any(v => v.Length > 0 && v[9] * v[15] > .002f
                     && Math.Abs(v[0] * v[3] - v[1] * v[2]) > .5f))]);
-                Part Owner(Part im) {
-                    foreach (var d in new[] { root["Tier1FireEffect"], root["Tier2Sparks"], fx["Left"],
-                        fx["Right"] }.Concat(part["Overlay_41"].Children.Select(s => s.F)))
-                        if (d["FrameImage"] == im) return d;
-                    throw new InvalidDataException("frame without owner");
+
+                void DrawImage(Part p, M m, float l, float a, float op, Context? cx) {
+                    var roll = default(Roll);
+                    var rini = 0f;
+                    if (p.Name == "FrameImage") {
+                        var owner = p.Sprite ?? throw new InvalidDataException("frame without owner");
+                        if (owner.Roll!.Plays == null) return;
+                        roll = ReadRoll(owner.Roll.Plays);
+                        rini = owner.Roll.Ini;
+                    } else if (p.Tex == null) return;
+                    if (!ofPart.TryGetValue(p, out var f)) {
+                        if (roll == null) Texture(p.Tex!);
+                        ofPart[p] = f = new() { V = new(n0 - image + 1), Tex = roll == null ? p.Tex! : "", Dissolve = cx?.Fx.Dissolve ?? "",
+                            Cover = cx?.Fx.Cover ?? "", Roll = roll, RollStart = rini, Since = image };
+                        f.V.Add([]);
+                        sheets.Add(f);
+                        if (cx != null) {
+                            Texture(cx.Fx.Dissolve);
+                            Texture(cx.Fx.Cover);
+                        }
+                    }
+                    var q = cx == null ? M.I : cx.Inv.Times(m);
+                    f.V[^1] = [m.a * l, m.b * l, m.c * a, m.d * a, m.e, m.f, Math.Clamp(p.Color[0], 0, 1),
+                        Math.Clamp(p.Color[1], 0, 1), Math.Clamp(p.Color[2], 0, 1), Math.Clamp(p.Color[3] * op, 0, 1),
+                        cx?.Fx.Amount ?? 0, q.a * l, q.d * a, q.e, q.f, cx?.Op ?? 1];
                 }
             }
         }
@@ -514,28 +550,28 @@ static partial class KillBanners {
             float Ts(int i) => (f.Since + i) / (float)Fps;
             var r = new List<(float, float[])> { (Ts(0), v[0]) };
             var a = 0;
-            var lo = new float[16];
-            var hi = new float[16];
-            void Opens() {
-                Array.Fill(lo, float.MinValue);
-                Array.Fill(hi, float.MaxValue);
-            }
-            Opens();
+            // Sixteen independent slope intervals. Keep the original arithmetic
+            // order and tolerances while checking all columns at once.
+            var limit = Vector512.Create(tol);
+            var lo = Vector512.Create(float.MinValue);
+            var hi = Vector512.Create(float.MaxValue);
+            var anchor = Vector512.Create(v[0]);
             for (var i = 1; i < v.Count; i++) {
-                var fits = true;
-                for (var k = 0; k < 16 && fits; k++) {
-                    var s = (v[i][k] - v[a][k]) / (i - a);
-                    fits = s >= lo[k] && s <= hi[k];
-                }
-                if (!fits) {
+                var point = Vector512.Create(v[i]);
+                var span = Vector512.Create((float)(i - a));
+                var delta = point - anchor;
+                var slope = delta / span;
+                if (!Vector512.GreaterThanOrEqualAll(slope, lo) || !Vector512.LessThanOrEqualAll(slope, hi)) {
                     a = i - 1;
                     r.Add((Ts(a), v[a]));
-                    Opens();
+                    anchor = Vector512.Create(v[a]);
+                    delta = point - anchor;
+                    span = Vector512.Create(1f);
+                    lo = Vector512.Create(float.MinValue);
+                    hi = Vector512.Create(float.MaxValue);
                 }
-                for (var k = 0; k < 16; k++) {
-                    lo[k] = Math.Max(lo[k], (v[i][k] - v[a][k] - tol[k]) / (i - a));
-                    hi[k] = Math.Min(hi[k], (v[i][k] - v[a][k] + tol[k]) / (i - a));
-                }
+                lo = Vector512.Max(lo, (delta - limit) / span);
+                hi = Vector512.Min(hi, (delta + limit) / span);
             }
             if (v.Count > 1) r.Add((Ts(v.Count - 1), v[^1]));
             return r;

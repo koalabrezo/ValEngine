@@ -28,17 +28,20 @@ function Find-Tool([string]$name) {
     "$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\$name.exe"
 }
 
-# CUE4Parse at the commit of the repository, with the few changes of third_party\cue4parse.patch
+# Apply the patches separately so a checkout with the original patch can be upgraded in place.
 function Initialize-Parser {
-    $parser = "$root\third_party\CUE4Parse"; $patch = "$root\third_party\cue4parse.patch"
+    $parser = "$root\third_party\CUE4Parse"
     if (!(Test-Path "$parser\CUE4Parse")) { git -C $root submodule update --init third_party/CUE4Parse }
     if (!(Test-Path "$parser\CUE4Parse-Natives\ACL\external\acl\external\rtm\includes")) {
         git -C $parser submodule update --init --recursive CUE4Parse-Natives/ACL/external/acl
     }
     $ErrorActionPreference = 'Continue'
-    git -C $parser apply --check --reverse --ignore-whitespace $patch 2>$null
-    if ($LASTEXITCODE) { git -C $parser apply --ignore-whitespace $patch }
-    if ($LASTEXITCODE) { throw 'CUE4Parse could not be changed: third_party\cue4parse.patch does not fit it' }
+    foreach ($name in 'cue4parse.patch', 'cue4parse-imports.patch') {
+        $patch = "$root\third_party\$name"
+        git -C $parser apply --check --reverse --ignore-whitespace $patch 2>$null
+        if ($LASTEXITCODE) { git -C $parser apply --ignore-whitespace $patch }
+        if ($LASTEXITCODE) { throw "The patch $name does not fit the checked out CUE4Parse version" }
+    }
     # its examples and tests are not needed here
     git -C $parser sparse-checkout set --no-cone '/*' '!/CUE4Parse.Example/' '!/CUE4Parse.Tests/'
     # nothing leaves this computer without tools\check_clean.ps1
@@ -60,7 +63,7 @@ function New-Package {
     if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
     & $cmake -S $root -B "$out\cmake" -A x64 '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' | Out-Host; Assert-Done 'cmake'
     & $cmake --build "$out\cmake" --config Release --target ValEngine launcher --parallel -- /v:m /nologo /nr:false $several | Out-Host; Assert-Done 'The build'
-    dotnet publish "$root\tools\extractor" -c Release -r win-x64 --self-contained -o "$folder\play\extractor" `
+    dotnet publish "$root\tools\extractor" -c Release -r win-x64 --self-contained -p:PublishReadyToRun=true -o "$folder\play\extractor" `
         -p:DebugType=none -p:DebugSymbols=false "-p:PathMap=$root=/ValEngine" --artifacts-path "$out\dotnet" -v:m -nologo | Out-Host
     Assert-Done 'The extractor'
     if (!(Test-Path "$folder\play\extractor\CUE4Parse-Natives.dll")) { throw 'CUE4Parse-Natives.dll was not built' }

@@ -38,7 +38,7 @@ sealed partial class Weapon {
         var failed = 0;
         void Try(string who, Action a) {
             try { a(); } catch (Exception x) {
-                failed++;
+                Interlocked.Increment(ref failed);
                 Log.Step("Notice", $"voice of {who} not read: {x.Message}");
             }
         }

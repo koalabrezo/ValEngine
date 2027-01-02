@@ -60,9 +60,8 @@ sealed partial class Weapon {
     static object? Mark1(List<UObject>? mark, string field) => mark == null ? null : Stats.Value(mark, "BulletDecalData." + field);
 
     // Which impact effects of the game a color or a level of a skin replaces with its own.
-    Dictionary<string, string> SwappedImpacts(string package, string prefix, Dictionary<string, Dictionary<string, string>> known) {
-        if (known.TryGetValue(package, out var r)) return r;
-        known[package] = r = [];
+    Dictionary<string, string> SwappedImpacts(string package, string prefix) {
+        var r = new Dictionary<string, string>();
         var chain = Stats.Inheritance(Stats.Standard(game, package));
         chain.Reverse();
         foreach (var o in chain)
@@ -71,55 +70,63 @@ sealed partial class Weapon {
         return r;
     }
 
+    // Resolve each distinct skin or level once on its own reader thread. Merge
+    // the small override tables in catalog order to keep indices reproducible.
+    Dictionary<string, Dictionary<string, string>> ImpactTables(
+        List<(string Name, string Color, string Level)> skins, string prefix) {
+        var packages = skins.SelectMany(s => new[] { s.Level, s.Color }).Distinct().ToArray();
+        return packages.AsParallel().WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount / 3, 1, 4))
+            .ToDictionary(p => p, p => SwappedImpacts(p, prefix));
+    }
+
     List<SkinImpact> SkinImpacts(Effects part) {
         var all = new List<SkinImpact>();
-        var known = new Dictionary<string, Dictionary<string, string>>();
-        Dictionary<string, string> Swapped(string package) => SwappedImpacts(package, "FXC_Impact_Gun", known);
+        var skins = All.SelectMany(a => new Weapon(game, a.Name).Skins(labels: false)).ToList();
+        var known = ImpactTables(skins, "FXC_Impact_Gun");
         var surfaces = game.MappingsForGame!.Enums["EAresSurfaceType"].ToDictionary(k => k.Value, k => (int)k.Key);
         var actions = new HashSet<string>();
-        foreach (var a in All)
-            foreach (var (name, color, level) in new Weapon(game, a.Name).Skins()) {
-                var swaps = new Dictionary<string, string>(Swapped(level));
-                foreach (var (k, v) in Swapped(color)) swaps[k] = v;
-                foreach (var (from, to) in swaps) {
-                    var category = Array.IndexOf(BulletClasses, from);
-                    if (category < 0) continue;
-                    var fxc = Stats.Inheritance(Stats.Standard(game, to));
-                    var chroma = Stats.Inheritance(Stats.Standard(game, color));
-                    var skin = Brief(color);
-                    if (fxc.SelectMany(o => o.Owner!.GetExports()).FirstOrDefault(e => e.Name.EndsWith("ImpactEffect_Component_GEN_VARIABLE"))
-                        is not {} component) continue;
-                    if (component.Name.Contains("URF")) {
-                        // BlastX: the foam dart stays stuck in the wall (the model and the 5 s are written in the logic)
-                        var paint = game.LoadPackageObject<UMaterialInstanceConstant>((Stats.Value(chroma, "Bullet Material") as FPackageIndex)
-                            ?.ResolvedObject?.GetPathName() ?? Darts + "Materials/Bullets_URF_MI.Bullets_URF_MI");
-                        all.Add(new(skin, category, "dart", -1, null, paint.TextureParameterValues.First(t => t.Name == "Albedo")
-                            .ParameterValue?.Load() as UTexture2D, []));
-                        continue;
-                    }
-                    var mark = Stats.Inheritance(component);
-                    if ((Mark1(mark, "DecalMaterial") as FPackageIndex)?.Load() is UMaterialInterface material) {
-                        // RGX: a hole that glows with the color of the lights. Commando: tendrils of energy, whose material is
-                        // distortion and color table; here its shape is painted with the color of the hit's own particles.
-                        var glows = material is UMaterial;
-                        var texture = glows ? Referenced(material).FirstOrDefault() : Referenced(material)
-                            .FirstOrDefault(t => t.Name.Contains("Dissolve"));
-                        FLinearColor[] colors = glows ? [.. chroma.SelectMany(o => o.Properties).Where(p => p.Name.Text.Contains("LEDColors"))
-                            .Select(p => p.Tag?.GenericValue as UScriptArray).FirstOrDefault(q => q != null)?.Properties
-                            .Select(q => (q.GenericValue as FScriptStruct)?.StructType).OfType<FColor>()
-                            .Select(q => new FLinearColor(Effects.Straight(q.R) * 10, Effects.Straight(q.G) * 10, Effects.Straight(q.B) * 10, 1)) ?? []]
-                            : [new(Effects.Straight(0x55) * 2, Effects.Straight(0xE5) * 2, Effects.Straight(0xE8) * 2, 1)];
-                        if (texture == null || colors.Length == 0) Log.Step("Notice", $"{skin}: mark without texture or color");
-                        else all.Add(new(skin, category, "", -1, mark, texture, colors));
-                    }
-                    foreach (var (s, v) in Effects.Map(Stats.Value([fxc[0]], "ImpactParticleMap")))
-                        if (Stats.Package(Effects.Field(Effects.Inside(v) as FStructFallback ?? new(), "ParticleSystem")) is {} file) {
-                            var action = "hit." + Brief(file);
-                            if (actions.Add(action)) part.Newer(action, file, "", [0, 0, 0], [0, 0, 0, 1], [1, 1, 1], 0, 0);
-                            all.Add(new(skin, category, action, surfaces[s.Split(':')[^1]], null, null, []));
-                        }
+        foreach (var (_, color, level) in skins) {
+            var swaps = new Dictionary<string, string>(known[level]);
+            foreach (var (k, v) in known[color]) swaps[k] = v;
+            foreach (var (from, to) in swaps) {
+                var category = Array.IndexOf(BulletClasses, from);
+                if (category < 0) continue;
+                var fxc = Stats.Inheritance(Stats.Standard(game, to));
+                var chroma = Stats.Inheritance(Stats.Standard(game, color));
+                var skin = Brief(color);
+                if (fxc.SelectMany(o => o.Owner!.GetExports()).FirstOrDefault(e => e.Name.EndsWith("ImpactEffect_Component_GEN_VARIABLE"))
+                    is not {} component) continue;
+                if (component.Name.Contains("URF")) {
+                    // BlastX: the foam dart stays stuck in the wall (the model and the 5 s are written in the logic)
+                    var paint = game.LoadPackageObject<UMaterialInstanceConstant>((Stats.Value(chroma, "Bullet Material") as FPackageIndex)
+                        ?.ResolvedObject?.GetPathName() ?? Darts + "Materials/Bullets_URF_MI.Bullets_URF_MI");
+                    all.Add(new(skin, category, "dart", -1, null, paint.TextureParameterValues.First(t => t.Name == "Albedo")
+                        .ParameterValue?.Load() as UTexture2D, []));
+                    continue;
                 }
+                var mark = Stats.Inheritance(component);
+                if ((Mark1(mark, "DecalMaterial") as FPackageIndex)?.Load() is UMaterialInterface material) {
+                    // RGX: a hole that glows with the color of the lights. Commando: tendrils of energy, whose material is
+                    // distortion and color table; here its shape is painted with the color of the hit's own particles.
+                    var glows = material is UMaterial;
+                    var texture = glows ? Referenced(material).FirstOrDefault() : Referenced(material)
+                        .FirstOrDefault(t => t.Name.Contains("Dissolve"));
+                    FLinearColor[] colors = glows ? [.. chroma.SelectMany(o => o.Properties).Where(p => p.Name.Text.Contains("LEDColors"))
+                        .Select(p => p.Tag?.GenericValue as UScriptArray).FirstOrDefault(q => q != null)?.Properties
+                        .Select(q => (q.GenericValue as FScriptStruct)?.StructType).OfType<FColor>()
+                        .Select(q => new FLinearColor(Effects.Straight(q.R) * 10, Effects.Straight(q.G) * 10, Effects.Straight(q.B) * 10, 1)) ?? []]
+                        : [new(Effects.Straight(0x55) * 2, Effects.Straight(0xE5) * 2, Effects.Straight(0xE8) * 2, 1)];
+                    if (texture == null || colors.Length == 0) Log.Step("Notice", $"{skin}: mark without texture or color");
+                    else all.Add(new(skin, category, "", -1, mark, texture, colors));
+                }
+                foreach (var (s, v) in Effects.Map(Stats.Value([fxc[0]], "ImpactParticleMap")))
+                    if (Stats.Package(Effects.Field(Effects.Inside(v) as FStructFallback ?? new(), "ParticleSystem")) is {} file) {
+                        var action = "hit." + Brief(file);
+                        if (actions.Add(action)) part.Newer(action, file, "", [0, 0, 0], [0, 0, 0, 1], [1, 1, 1], 0, 0);
+                        all.Add(new(skin, category, action, surfaces[s.Split(':')[^1]], null, null, []));
+                    }
             }
+        }
         foreach (var g in all.GroupBy(x => x.Skin))
             Console.WriteLine($"   {g.Key}: {string.Join(", ", g.Select(x => $"{x.Category} {(x.Mark != null ? "mark " + x.Colors.Length : x.Action)}"))}");
         return all;
@@ -179,10 +186,11 @@ sealed partial class Weapon {
         // Skins with their own hits (the Cryostasis hammer dent): the same four, from "category" 100 on, ten for each set of effects.
         var ofKnives = new List<(string Skin, int Start)>();
         var sets = new Dictionary<string, int>();
-        var known = new Dictionary<string, Dictionary<string, string>>();
-        foreach (var (name, color, level) in new Weapon(game, "Knife").Skins()) {
-            var swaps = new Dictionary<string, string>(SwappedImpacts(level, "FXC_Impact_Melee", known));
-            foreach (var (k, v) in SwappedImpacts(color, "FXC_Impact_Melee", known)) swaps[k] = v;
+        var options = new Weapon(game, "Knife").Skins();
+        var known = ImpactTables(options, "FXC_Impact_Melee");
+        foreach (var (name, color, level) in options) {
+            var swaps = new Dictionary<string, string>(known[level]);
+            foreach (var (k, v) in known[color]) swaps[k] = v;
             var files = ofSwing.Select(q => swaps.GetValueOrDefault("FXC_Impact_Melee" + q.Item2)
                 ?? "/Game/Blueprints/Weapons/FXC_Impact_Melee" + q.Item2).ToArray();
             if (files.All(x => x.StartsWith("/Game/Blueprints/Weapons/"))) continue;
@@ -353,11 +361,11 @@ sealed partial class Weapon {
             foreach (var f in c) w.Write(f);
         }
         var tmp = output + ".parcial";
-        using (var f = new BinaryWriter(File.Create(tmp))) {
+        using (var f = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             f.Write("TRIA"u8);
             Map.WriteMaterials(f, mats.Textures, allReady);
             Paints.Write(f, paints);
-            f.Write(body.ToArray());
+            body.WriteTo(f.BaseStream);
         }
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{k}: {n}");

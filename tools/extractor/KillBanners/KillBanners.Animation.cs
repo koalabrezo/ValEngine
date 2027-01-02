@@ -106,6 +106,7 @@ static partial class KillBanners {
                     q.Color = [c[0].At(k, q.Color[0]), c[1].At(k, q.Color[1]), c[2].At(k, q.Color[2]), c[3].At(k, q.Color[3])];
                     break;
                 case "RenderTransform":
+                    q.Moved = true;
                     q.Tx = c[0].At(k, q.Tx);
                     q.Ty = c[1].At(k, q.Ty);
                     q.Spin = c[2].At(k, q.Spin);

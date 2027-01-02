@@ -57,11 +57,11 @@ sealed partial class Weapon {
             Log.Step("Sound of the deathmatch", $"{name}: {string.Join(", ", voices.Select(v => $"{v.Variants.Max(x => x.Pcm.Length / (float)(x.Channels * x.Rate)):0.0} s at {v.Db:0.0} dB"))}");
         }
         var tmp = output + ".partial";
-        using (var o = new BinaryWriter(File.Create(tmp))) {
+        using (var o = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             o.Write("TRD2"u8);
             Map.WriteMaterials(o, mats.Textures, allReady);
             Paints.Write(o, paints);
-            o.Write(body.ToArray());
+            body.WriteTo(o.BaseStream);
         }
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{k}: {n}");

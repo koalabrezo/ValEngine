@@ -7,20 +7,30 @@ using CUE4Parse.UE4.Objects.UObject;
 
 // Numbers of a material at an instant: what the game's logic asked to change.
 sealed class State {
-    public readonly Dictionary<string, float> E = new(StringComparer.OrdinalIgnoreCase);
-    public readonly Dictionary<string, FLinearColor> C = new(StringComparer.OrdinalIgnoreCase);
+    public readonly Dictionary<string, float> E;
+    public readonly Dictionary<string, FLinearColor> C;
 
-    public State Copy() {
-        var r = new State();
-        foreach (var (k, v) in E) r.E[k] = v;
-        foreach (var (k, v) in C) r.C[k] = v;
-        return r;
+    public State() {
+        E = new(StringComparer.OrdinalIgnoreCase);
+        C = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    public bool Equal(State o) => E.Count == o.E.Count && C.Count == o.C.Count
-        && E.All(p => o.E.TryGetValue(p.Key, out var v) && MathF.Abs(v - p.Value) < 1e-3f)
-        && C.All(p => o.C.TryGetValue(p.Key, out var v) && MathF.Abs(v.R - p.Value.R) + MathF.Abs(v.G - p.Value.G)
-        + MathF.Abs(v.B - p.Value.B) < 1e-3f);
+    State(State source) {
+        E = new(source.E, source.E.Comparer);
+        C = new(source.C, source.C.Comparer);
+    }
+
+    public State Copy() => new(this);
+
+    public bool Equal(State o) {
+        if (E.Count != o.E.Count || C.Count != o.C.Count) return false;
+        foreach (var (name, x) in E)
+            if (!o.E.TryGetValue(name, out var v) || !(MathF.Abs(v - x) < 1e-3f)) return false;
+        foreach (var (name, x) in C)
+            if (!o.C.TryGetValue(name, out var v) || !(MathF.Abs(v.R - x.R) + MathF.Abs(v.G - x.G)
+                + MathF.Abs(v.B - x.B) < 1e-3f)) return false;
+        return true;
+    }
 }
 
 // One lap of the action on a material. Who: 1 weapon, 2 magazine, 3 sight, 4 silencer, 10 onwards extra skin pieces. Cut: frame
@@ -72,6 +82,7 @@ sealed partial class Script {
         public required UStruct S;
         public required Dictionary<int, int> Where;
         public required string Package;
+        public (FProperty[] Inputs, FProperty? Result)? Signature;
     }
 
     // Game class with its inheritance: from newest to oldest.
@@ -85,6 +96,7 @@ sealed partial class Script {
     sealed class Category {
         public List<(string Package, UObject[] Ex)> Levels = [];
         public Dictionary<(string, string), Function> F = new(NoBox);
+        public Dictionary<string, Function> ByName = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> Names = new(StringComparer.OrdinalIgnoreCase);
         public List<UObject> Defaults = [];
     }
@@ -221,7 +233,9 @@ sealed partial class Script {
                 if (s.ScriptBytecode is { Length: > 0 } b) {
                     var o = new Dictionary<int, int>();
                     for (var i = 0; i < b.Length; i++) o.TryAdd(b[i].StatementIndex, i);
-                    c.F.TryAdd((p, s.Name), new() { S = s, Where = o, Package = p });
+                    var function = new Function { S = s, Where = o, Package = p };
+                    c.F.TryAdd((p, s.Name), function);
+                    c.ByName.TryAdd(s.Name, function);  // most derived class first
                 }
             p = ex.OfType<CUE4Parse.UE4.Objects.Engine.UBlueprintGeneratedClass>()
                 .FirstOrDefault()?.SuperStruct?.ResolvedObject?.Package?.Name is {} parent && parent.StartsWith("/Game") ? parent
@@ -230,12 +244,8 @@ sealed partial class Script {
         return c;
     }
 
-    static Function? Find(Category c, string name, string? from = null) {
-        if (from != null) return c.F.GetValueOrDefault((from, name));
-        foreach (var (p, _) in c.Levels)
-            if (c.F.TryGetValue((p, name), out var f)) return f;
-        return null;
-    }
+    static Function? Find(Category c, string name, string? from = null) =>
+        from != null ? c.F.GetValueOrDefault((from, name)) : c.ByName.GetValueOrDefault(name);
 
     // Material an action puts for a while on an extra piece: becomes a layer of its own (owner 100 onwards), drawn over the piece
     // and hidden outside the action.

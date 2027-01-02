@@ -22,6 +22,7 @@ sealed record Material(string Name, Mode Mode, int Color, int Normal, int Mra, f
 sealed class Materials(DefaultFileProvider game) {
     Paints? paints;
     public int Largest = int.MaxValue;  // side of the largest texture: the bigger mips of the others stay out
+    public int? PreviewWidth;  // icon files only need the first mip within this width
     public bool OfWeapon;  // weapon materials follow their own glow rules
     public readonly List<Texture> Textures = [];
     readonly Dictionary<string, int> index = [];
@@ -90,6 +91,7 @@ sealed class Materials(DefaultFileProvider game) {
                 ? mw * mh * 4 : f == 10 ? mw * mh * 8 : (mw + 3) / 4 * ((mh + 3) / 4) * (f is 1 or 4 ? 8 : 16);
             if (d.Length < lacking) break;
             mips.Add(d.Length == lacking ? d : d[..lacking]);
+            if (PreviewWidth is {} width && mw <= width) break;
         }
         if (mips.Count == 0 || (f is not (61 or 87 or 10) && (w % 4 != 0 || h % 4 != 0))) {
             Notify($"texture without usable data: {t.Name} {w}x{h}");

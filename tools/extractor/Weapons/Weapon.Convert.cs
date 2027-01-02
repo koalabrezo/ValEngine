@@ -20,7 +20,7 @@ sealed partial class Weapon {
         var ofLevel = Stats.Inheritance(Stats.Standard(game, level));
         var n = Math.Max(1, Grips(ofLevel).Length);
         var done = new List<string>();
-        if (HasForms(Stats.Inheritance(Stats.Standard(game, level)))) {
+        if (HasForms(ofLevel)) {
             var other = output[..^".weapon".Length] + FormSuffix + ".weapon";
             new Weapon(game, Holder(level)) { SecondForm = true }.ConvertAsset(other, chroma, level);
             done.Add(other);
@@ -364,8 +364,9 @@ sealed partial class Weapon {
             static string Folder(string f) => string.Join('/', f.Split('/').Take(7)) + "/";
             if (file == null || mod != 2 || name != Names.Idle || skin == null || !file.Contains("/Guns/")
                 || file.StartsWith(Folder(skin)[..(Folder(skin).TrimEnd('/').LastIndexOf('/') + 1)], StringComparison.OrdinalIgnoreCase)) return file;
-            var own = game.Files.Keys.Where(k => k.EndsWith("uasset")).Select(k => "/Game" + k["ShooterGame/Content".Length..^7])
-                .Where(k => k.StartsWith(Folder(skin), StringComparison.OrdinalIgnoreCase) && k.Contains("/Anims/") && !k.Contains("/3P/")).ToArray();
+            var directory = "ShooterGame/Content" + Folder(skin)["/Game".Length..];
+            var own = AssetNames.Equipment(game).Where(k => k.StartsWith(directory, StringComparison.OrdinalIgnoreCase)
+                && k.Contains("/Anims/") && !k.Contains("/3P/")).Select(k => "/Game" + k["ShooterGame/Content".Length..^7]).ToArray();
             var r = own.FirstOrDefault(k => k.EndsWith("_IdleAdd_Cosmetic", StringComparison.OrdinalIgnoreCase))
                 ?? own.FirstOrDefault(k => k.EndsWith("_IdleAdd", StringComparison.OrdinalIgnoreCase));
             if (r != null) Log.Step("Own idle", $"{Brief(r)} instead of {Brief(file)}");
@@ -902,10 +903,10 @@ sealed partial class Weapon {
                     Log.Step("Loose part", $"{s}");
                 }
                 we.Flush();
-                w.Write(msExtras.ToArray());
+                msExtras.WriteTo(w.BaseStream);
                 if (primary == Knife) {
                     w.Write(combo);
-                    w.Write(msOthers.ToArray());
+                    msOthers.WriteTo(w.BaseStream);
                     if (primary == Knife) WriteForm(w);
                 }
             }
@@ -915,7 +916,7 @@ sealed partial class Weapon {
         }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         var tmp = output + ".parcial";
-        using (var f = new BinaryWriter(File.Create(tmp))) {
+        using (var f = new BinaryWriter(File.Create(tmp, 1 << 20, FileOptions.SequentialScan))) {
             f.Write(skin == null ? "TRAm"u8 : "TRAt"u8);
             Map.WriteMaterials(f, mats.Textures, allReady);
             Paints.Write(f, paints);
@@ -932,7 +933,7 @@ sealed partial class Weapon {
                     foreach (var z in q) f.Write((Half)z);
                 }
             }
-            f.Write(body.ToArray());
+            body.WriteTo(f.BaseStream);
         }
         File.Move(tmp, output, true);
         foreach (var (k, n) in mats.Notices.Concat(original.Notices)) Log.Step("Notice", $"{k}: {n}");

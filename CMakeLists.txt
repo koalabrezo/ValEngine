@@ -233,6 +233,15 @@ add_executable(skin_text_tests tests/skin_text_tests.cpp)
 target_link_libraries(skin_text_tests PRIVATE val_game)
 add_test(NAME skin_text COMMAND skin_text_tests)
 
+add_executable(reader_tests tests/reader_tests.cpp)
+target_link_libraries(reader_tests PRIVATE val_game)
+set_target_properties(reader_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/reader-tests")
+add_custom_command(TARGET reader_tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:reader_tests>/extractor"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:reader_tests>" "$<TARGET_FILE_DIR:reader_tests>/extractor/extractor.exe")
+add_test(NAME reader COMMAND reader_tests)
+set_tests_properties(reader PROPERTIES TIMEOUT 30)
+
 add_executable(kill_banner_tests tests/kill_banner_tests.cpp)
 target_link_libraries(kill_banner_tests PRIVATE val_game)
 add_test(NAME kill_banner COMMAND kill_banner_tests ${CMAKE_BINARY_DIR}/data/banners -)
