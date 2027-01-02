@@ -24,7 +24,7 @@ void App::drawHud() {
         }
         return;
     }
-    if (settings.showCrosshair > 0 && !bots.fallen && !mods.grabs && !mods.view && !(mods.rules[RuleNoCrosshair] > 0)) hudCrosshair();
+    if (settings.showCrosshair > 0 && !bots.fallen && (!watches() || inEyes()) && !mods.grabs && !mods.view && !(mods.rules[RuleNoCrosshair] > 0)) hudCrosshair();
     if (settings.showHud <= 0 || mods.rules[RuleNoHud] > 0) {
         if (gameHud.art.ready()) {
             gameHud.begin(screenSize(), time);
@@ -38,7 +38,8 @@ void App::drawHud() {
         gameHud.begin(screenSize(), time);
         if (const float dark = darkness(); dark > 0) gameHud.art.rect({0, 0}, {gameHud.art.width(), 1080}, {0, 0, 0, dark});
         if (!rhythm && settings.shootingError >= 2) gameHud.drawShootingError(shotErrors);  // behind the killfeed, as in the game
-        if (!rhythm) hudGame();
+        if (spectates()) hudWatching(), hudSpike(), gameHud.drawKills();
+        else if (!rhythm) hudGame();
         hudTop();
         gameHud.drawVersion(options.version);
         hudChat();
@@ -162,7 +163,11 @@ void App::hudHitboxes() {
 
 // The score of each mode: kills against deaths, kills against who got to the center, or the combo against the misses.
 void App::hudTop() {
-    if (deathmatch()) return hudDeathmatch();
+    if (deathmatch() && !teams()) {
+        hudDeathmatch();
+        if (spectates()) hudTeams();
+        return;
+    }
     GameHud::Top top;
     if (alive) top.mine.alive = {agentInUse};
     top.life = lifeAndArmor().first / 100;
@@ -180,7 +185,12 @@ void App::hudTop() {
         top.mine.score = drill ? drill->number() : scoreboard.kills;
         if (drill && drill->wait() > 0) top.clock = std::ceil(drill->wait());
         top.theirs.score = deaths;
-        if (botsActive())
+        if (teams()) {
+            // the ones out of sight count too: the server says who lives
+            const auto& k = *online()->retake();
+            for (size_t i = 0; i < bots.list.size(); i++)
+                if (const AgentBody* a = k.living >> i & 1 && int(i) != online()->me() ? botRenderer.agents.at(bots.list[i].agent) : nullptr) (online()->mate(i) ? top.mine : top.theirs).alive.push_back(a->file);
+        } else if (botsActive())
             for (const Bot& b : bots.list)
                 if (const AgentBody* a = b.alive ? botRenderer.agents.at(b.agent) : nullptr) top.theirs.alive.push_back(a->file);
     }
@@ -194,6 +204,7 @@ void App::hudTop() {
     else if (drill) top.role = GameHud::Role::Attacker;
     gameHud.drawTop(top);
     if (!drill) return;
+    if (teams()) hudTeams();
     if (const Drill::News news = drill->news(); !news.text.empty())
         gameHud.drawOutcome({tr(news.text), news.with, news.good, news.since, news.left});
 }

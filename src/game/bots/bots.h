@@ -21,6 +21,7 @@ enum class BotGun { Classic, Shorty, Frenzy, Ghost, Bandit, Sheriff, Stinger, Sp
 inline constexpr int kBotGuns = 20;
 const char* gunName(BotGun g);
 bool isSniper(BotGun g);
+bool isPistol(BotGun g);
 
 // seconds, degrees on the first aim, fractions
 struct BotRules {
@@ -109,6 +110,7 @@ struct Bot {
     bool asked = false, ordered = false;  // asked: appeared because of a mod, and does not come back
     std::optional<Vec3> watches;  // looks at this point, whoever is there
     std::optional<Vec3> pinned;   // is exactly there after this step
+    std::optional<Player> puppet;  // the same, moved somewhere else in every way: by the server of a match
     float pace = 1;               // times its speed
     bool sprays = false;          // shoots straight ahead, at nobody
     int trips = 0;  // moves between A and B; a peeking bot hides at A and shows up at B
@@ -137,6 +139,7 @@ struct BotShot {
     Vec3 struck;  // with hits: where it reached another bot
     int hits = -1;  // that bot
     int regionHit = Body;  // and where it was hit
+    float took = 0;  // and how much
     bool kills = false;
 };
 
@@ -165,6 +168,8 @@ public:
     virtual void died(size_t which) = 0;
     virtual void slain(size_t which, int) { died(which); }  // the second one: who did it, as in Bot::foe
     virtual void heard(const Vec3&) {}  // a shot of the player, from there
+    virtual bool friends(size_t, size_t) const { return false; }  // those two are of the same side: they neither fight nor hit each other
+    virtual bool person(size_t) const { return false; }  // that place is of somebody at some keys: it neither looks nor shoots by itself
     virtual void noise(const Vec3&) {}  // a door or a portal that the player used, there
     virtual void bullet(const Vec3& from, const Vec3& dir) { (void)from, (void)dir; }  // and to where, for who it goes past
     virtual void hit(size_t) {}  // one of them is hit, and still stands
@@ -222,6 +227,8 @@ public:
     std::optional<float> bare;  // or standing with nothing in the hands; the value: how much it is in the air, from 0 to 1
     bool unseen = false;        // that body is not drawn
     void emptyHands(std::vector<Matrix>& bones, float yaw, float air) const;  // the arms down, and swinging with the steps
+    const WeaponStats& statsOf(BotGun g) const { return guns_[size_t(g)]; }
+    Hit hitBy(int by, size_t which, Hit a, const Vec3& dir, bool wall);  // what the bullet of a person did to another place of the list
     Hit harm(size_t which, float damage, const Vec3& dir);  // of what is not a bullet, and of what nobody is asked about
     // Before anything takes from the life of one: it may change the damage, and with found as false nothing happened.
     std::function<void(const Bot&, Hit&)> onHurt;
@@ -232,6 +239,7 @@ public:
     int call(const Vec3& at, std::optional<float> yaw, std::optional<BotGun> gun, float life, const Player& player);
     void dismiss(size_t which);  // it vanishes, as if it had never been there
     Vec3 waist(const Bot& b, float k = 1) const;
+    void dressAll();  // who is not there yet too: each one has its face before it is seen
     std::vector<int> agents;  // body of each agent ready to appear, -1 for an empty place
     BotRules rules;
     // How each weapon goes through walls; without it the first one stops the bullet.

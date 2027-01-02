@@ -7,12 +7,23 @@
 #include "engine/audio/sound.h"
 #include "engine/render/renderer.h"
 #include "game/weapons/skins.h"
+#include "net/server_list.h"
 #include "update/updater.h"
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+// A server to play in.
+struct OnlineTarget {
+    Address at;
+    std::string name, player, password;  // password: only while the game is open
+    bool watch = false;  // without playing
+    enum View { Eyes, Behind, Free, kViews };
+    int view = Eyes;
+    bool director = true;  // director: the camera goes by itself to where something happens
+};
 
 struct Program {
     HWND window = nullptr;
@@ -31,7 +42,13 @@ struct Program {
         std::wstring map;  // the name of its file, without the extension
         std::filesystem::path drill;  // one made in the editor, to play as soon as the map opens
         bool deathmatch = false;  // or this
+        std::optional<OnlineTarget> online;
     };
+    std::optional<OnlineTarget> online;  // the server of this place
+    ServerList servers;
+    bool serversRead = false;
+    bool onServers = false;  // its page is still there on the way back from a match
+    std::string serverNotice;  // why the last one was left
     std::wstring map;  // the one chosen in the main menu
     enum class Side { Attack, Defense, Deathmatch } side = Side::Attack;  // and what is seen of it: the drills of a side, or the deathmatch
     // The sounds of the menus: the click that opens a place is heard to its end while the place opens.

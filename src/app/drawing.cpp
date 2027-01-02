@@ -36,7 +36,11 @@ void App::renderWorld(bool advance) {
         sign.draw(renderer, view, light.exposure, float(time));
     }
     botRenderer.highlight.on = settings.outline > 0;
+    botRenderer.hidden = inEyes() ? watching : -1;
     botRenderer.highlight.color = int(settings.outlineColor);
+    botRenderer.mates = 0;
+    if (teams())
+        for (size_t i = 0; i < bots.list.size() && i < 32; i++) botRenderer.mates |= uint32_t(online()->mate(i)) << i;
     const Vec3& sun = level.map.sun;
     // the built-in rooms reflect what the weapons do
     ID3D11ShaderResourceView* reflection = level.hasMap ? scene.reflection() : weapon.reflection();
@@ -83,7 +87,7 @@ void App::renderWorld(bool advance) {
     else if (abilityInHand() && abilityView.isReady() && weapon.hands && !bots.fallen)
         abilityView.drawHands(renderer, inHands, *weapon.hands, *abilities,
             handsPace, slowly || player.height < settings.mov.height - 1, player.onGround);
-    else if (!editor && !bots.fallen && !level.isMenu && !outside() && !(mods.rules[RuleNoWeapon] > 0)) (hand == 2 ? knife : weapon).draw(renderer, view, light, air, sunVisible, sun);
+    else if (!editor && !bots.fallen && (!watches() || inEyes()) && !level.isMenu && !outside() && !(mods.rules[RuleNoWeapon] > 0)) (hand == 2 ? knife : weapon).draw(renderer, view, light, air, sunVisible, sun);
     else (hand == 2 ? knife : weapon).unseen();
     if (const auto& gun = (hand == 2 ? knife : weapon).drawn; gun && !onWeapon.empty()) {
         // the models of the game look to +Z with the right on +X; the ones of the mods, to +X with up on +Z

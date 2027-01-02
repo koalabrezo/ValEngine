@@ -1,4 +1,14 @@
 #include "engine/core/safe_file.h"
+#ifndef _WIN32
+// Where the dedicated server runs, no other program holds a file, and a rename takes the place of the old one at once.
+bool isLocked(const std::filesystem::path&) { return false; }
+
+bool settleFile(const std::filesystem::path& fresh, const std::filesystem::path& file) {
+    std::error_code e;
+    std::filesystem::rename(fresh, file, e);
+    return !e;
+}
+#else
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -22,3 +32,4 @@ bool settleFile(const std::filesystem::path& fresh, const std::filesystem::path&
     CloseHandle(h);
     return written && MoveFileExW(fresh.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 }
+#endif

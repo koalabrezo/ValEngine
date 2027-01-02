@@ -203,7 +203,7 @@ float GameHud::fighterWidth(const Row& r, bool left) const {
 float GameHud::drawFighter(const Row& r, bool left, float edge, float y, float alpha) {
     const Fighter& f = left ? r.killer : r.victim;
     const float width = fighterWidth(r, left);
-    const HudColor team = f.me ? kAlly : kEnemy;
+    const HudColor team = f.me || f.mate ? kAlly : kEnemy;
     const auto at = [&](float x, float w) { return left ? edge + x : edge - x - w; };
     art.gradient({at(0, width), y}, {width, kRowHeight}, team.faded(alpha), !left);
     art.portrait(art.find("agent:" + f.face), {at(0, 68), y}, {68, kRowHeight}, f.me ? kMine : team, alpha, !left);
@@ -242,7 +242,7 @@ void GameHud::drawKills() {
         const float alpha = along({{0, 1}, {.098f, 0}}, out), rise = along({{0, 0}, {.098f, -10}}, out), top = y + rise;
         y += kRowStep;
         if (alpha <= 0) continue;
-        const HudColor killer = r.killer.me ? kAlly : kEnemy, victim = r.victim.me ? kAlly : kEnemy;
+        const HudColor killer = r.killer.me || r.killer.mate ? kAlly : kEnemy, victim = r.victim.me || r.victim.mate ? kAlly : kEnemy;
         const float victimWidth = fighterWidth(r, false), arrow = right - victimWidth - 8, start = arrow - fighterWidth(r, true);
         if (r.inRound >= 3) {
             // lights up whole and settles into a flame

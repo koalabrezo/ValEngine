@@ -6,6 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The dedicated server in Linux, with every access and every sum checked
+        run: |
+          cmake -S server -B build/server -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCHECKED=ON
+          cmake --build build/server -j "$(nproc)"
+          ctest --test-dir build/server --output-on-failure
   check:
     runs-on: windows-latest
     steps:

@@ -76,6 +76,8 @@ const char* gunName(BotGun g) { return catalog()[size_t(g)].name; }
 
 bool isSniper(BotGun g) { return g == BotGun::Marshal || g == BotGun::Outlaw || g == BotGun::Operator; }
 
+bool isPistol(BotGun g) { return g <= BotGun::Sheriff; }
+
 void Bots::arm(const std::map<std::string, WeaponStats>& stats) {
     for (int g = 0; g < kBotGuns; g++) {
         WeaponStats& w = guns_[size_t(g)];
@@ -151,6 +153,11 @@ bool Bots::hideout(Bot& b, const World& m, const Vec3& eye, const Vec3& p) {
             return true;
         }
     return false;
+}
+
+void Bots::dressAll() {
+    for (Bot& b : list)
+        if (b.agent < 0) dress(b);
 }
 
 void Bots::appear(Bot& b, const Vec3& p, const Vec3& eye) {
@@ -264,7 +271,8 @@ static constexpr float kContinuous[3][4] = {{.88f, .83f, .89f, .91f}, {.84f, .69
 
 bool Bots::mayFight(const Bot& b, int who, const Player&) const {
     if (who == Bot::kPlayer) return !rules.playerOut && !overlooks;
-    return who >= 0 && size_t(who) < list.size() && &list[size_t(who)] != &b && list[size_t(who)].alive;
+    return who >= 0 && size_t(who) < list.size() && &list[size_t(who)] != &b && list[size_t(who)].alive
+        && !(pilot && pilot->friends(size_t(&b - list.data()), size_t(who)));
 }
 
 // Another bot, as the one who aims at it sees the player.
@@ -385,10 +393,12 @@ void Bots::fire(Bot& b, const World& m, const Vec3& from, const Vec3& dir, float
         h.damage = wound.damage;
         h.dist = wound.dist;
         target.j.tag(wound.wall ? Tag::ThroughWall : Tag::Bullet);
-        hurt(target, h, dir, t.who, false);
+        if (rules.headshotOnly && pilot && wound.region != Head) h.damage = 0;  // in a match; in a drill, the rule is only for who trains
+        else hurt(target, h, dir, t.who, false);
         t.hits = who;
         t.struck = from + dir * wound.dist;
         t.regionHit = wound.region;
+        t.took = h.damage;
         t.kills = h.killed;
         if (h.killed) kills.push_back({t.who, who, b.gun, wound.region == Head, wound.wall});
     }
@@ -621,7 +631,8 @@ void Bots::aim(Bot& b, const World& m, const Player& player, float dt) {
     b.tFlash += dt;
     if (b.sprays) return spray(b, m, dt);
     const bool blind = !b.seesPlayer && b.guesses > 0;
-    if (((!b.seesPlayer || b.barred) && !blind) || b.stares > 0 || !b.aware || !rules.shootBack || (b.holdsFire && (!rules.lifelike || isSniper(b.gun)))) {
+    // a sniper too: with its steps taking back what it had reacted, it would only dance
+    if (((!b.seesPlayer || b.barred) && !blind) || b.stares > 0 || !b.aware || !rules.shootBack || (b.holdsFire && !rules.lifelike)) {
         if (rules.lifelike) b.wait = std::max(0.f, b.wait - dt);  // it reloads behind its cover
         b.tSees = 0;
         b.shooting = false;
@@ -862,6 +873,19 @@ void Bots::stepFallen(const World& m, const Player& player, float dt) {
     if (!fallen->lean && player.onGround) lie(*fallen, m);
 }
 
+Hit Bots::hitBy(int by, size_t which, Hit a, const Vec3& dir, bool wall) {
+    if (which >= list.size() || !list[which].alive) return {};
+    Bot& target = list[which];
+    if (rules.headshotOnly && a.region != Head) {
+        a.damage = 0;
+        return a;
+    }
+    target.j.tag(wall ? Tag::ThroughWall : Tag::Bullet);
+    hurt(target, a, dir, by, false);
+    if (a.killed) kills.push_back({by, int(which), by >= 0 && size_t(by) < list.size() ? list[size_t(by)].gun : BotGun::Vandal, a.region == Head, wall});
+    return a;
+}
+
 Hit Bots::harm(size_t which, float damage, const Vec3& dir) {
     Hit a;
     if (which >= list.size() || !list[which].alive) return a;
@@ -921,7 +945,13 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         }
         b.skill = rules.skill;
         const bool looks = (step_ + n++) % 8 == 0;
-        if (rules.everyone) {
+        const bool person = pilot && pilot->person(which);
+        if (person) {
+            b.safe = std::max(0.f, b.safe - dt);
+            b.foe = Bot::kNobody;
+            b.aware = b.knew = b.seesPlayer = b.shooting = false;
+            b.guesses = b.tCalled = b.tSees = 0;
+        } else if (rules.everyone) {
             b.safe = std::max(0.f, b.safe - dt);
             if (!mayFight(b, b.foe, player)) {
                 b.foe = Bot::kNobody;
@@ -945,7 +975,7 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         const Vec3 foeEye = foe.pos + Vec3{0, 0, foe.eye};
         b.ant = b.j;
         b.before = b.motion;
-        suspect(b, m, foe, dt);
+        if (!person) suspect(b, m, foe, dt);
         if (pilot) pilot->prepare(which, b, dt);
         else b.zoomed = isSniper(b.gun) && b.seesPlayer && b.aware;
         const WeaponStats& w = guns_[size_t(b.gun)];
@@ -953,7 +983,8 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
             b.loaded = b.gun;
             b.magazine = w.magazine;
         }
-        if (b.dazed > 0) {
+        if (person) b.tFlash += dt;
+        else if (b.dazed > 0) {
             b.dazed -= dt;
             b.tFlash += dt;
             b.shooting = false;
@@ -988,7 +1019,8 @@ void Bots::step(const World& m, const Player& player, const MovementSettings& mo
         if (!rules.playerOut) others.push_back({player.pos, player.height});
         MovementSettings own = mov;
         own.weaponFactor = w.speed * (b.dazed > 0 ? .45f : 1.f) * rules.pace * b.pace;
-        if (const auto to = std::exchange(b.pinned, {})) {
+        if (const auto as = std::exchange(b.puppet, {})) b.j = *as;
+        else if (const auto to = std::exchange(b.pinned, {})) {
             b.j.vel = (*to - b.j.pos) * (1 / dt);
             b.j.pos = *to;
             b.j.onGround = true;

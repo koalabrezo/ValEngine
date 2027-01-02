@@ -61,6 +61,8 @@ public:
     bool holdsOwn() const { return !own_.parts.empty(); }
     const BotShield* shield = nullptr;  // none: nobody wears one
     BotHighlight highlight;
+    uint32_t mates = 0;  // a bit for each place: of the side of the player, with no highlight
+    int hidden = -1;  // place of the one whose eyes the camera is in
     AgentPool agents;
     std::vector<SoundEvent> sounds;  // body hit, head hit, kill
     std::vector<SoundEvent> shot;  // of an enemy, in the order of BotGun

@@ -9,7 +9,7 @@ float ChatLog::Line::shown(double now) const {
 }
 
 const char* ChatLog::name(Channel channel) {
-    constexpr const char* kNames[]{"System", "Match", "Warning", "Error"};
+    constexpr const char* kNames[]{"System", "Match", "Warning", "Error", "All", "Team", "Server"};
     return kNames[int(channel)];
 }
 
@@ -44,7 +44,9 @@ void ChatLog::change(int id, Channel channel, const std::string& text, double no
 }
 
 void ChatLog::write(const Line& line) const {
-    if (file_.empty()) return;
+    constexpr size_t kMostFile = 2 << 20;  // whoever is on the other side of a server may say a lot
+    if (file_.empty() || written_ > kMostFile) return;
+    written_ += line.text.size() + 40;
     const std::time_t t = std::time(nullptr);
     std::tm local{};
     localtime_s(&local, &t);

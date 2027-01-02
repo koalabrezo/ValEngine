@@ -203,7 +203,7 @@ void App::modNow(const char* name, float passed) {
 void App::modKeys() {
     Mods& m = mods;
     if (time - m.scanned > 1) scanMods();
-    const bool on = playing() && !ui.shopOpen && !level.isMenu && !editor && ui.captureAction < 0;
+    const bool on = !online() && playing() && !ui.shopOpen && !level.isMenu && !editor && ui.captureAction < 0;
     const bool had = m.grabs;
     m.grabs = false;
     m.bridge.follow(on, test.on ? test.volume : settings.volume, dt);
@@ -231,6 +231,7 @@ void App::modKeys() {
         }
     }
     m.rules = standardRules();
+    if (online()) return;
     for (auto& [id, l] : m.live) {
         ModScript& s = *l.script;
         if (on) joinRules(m.rules, s.rules);

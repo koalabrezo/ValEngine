@@ -19,6 +19,34 @@ struct DeathmatchView::Data {
     std::vector<std::vector<float>> curves[kSounds];
 };
 
+static std::map<std::string, std::vector<FreeStart>> startsOf(FileReader& l) {
+    std::map<std::string, std::vector<FreeStart>> r;
+    for (size_t maps = l.count(8); maps > 0; maps--) {
+        std::vector<FreeStart>& all = r[l.text()];
+        for (size_t left = l.count(20); left > 0; left--) {
+            FreeStart& s = all.emplace_back();
+            l.copy(&s.feet, 12);
+            s.initial = l.one<int>() != 0;
+            s.yaws.resize(l.count(4));
+            for (float& y : s.yaws) y = l.one<float>();
+        }
+    }
+    return r;
+}
+
+std::map<std::string, std::vector<FreeStart>> DeathmatchView::readStarts(const std::filesystem::path& file, std::string& error) try {
+    FileReader l = openLook(file, kVersion);
+    std::vector<TextureCpu> ts;
+    std::vector<MaterialCpu> mat;
+    std::vector<PaintCpu> pt;
+    readMaterials(l, ts, mat);
+    readPaints(l, pt, mat.size(), ts.size());
+    return startsOf(l);
+} catch (const std::exception& e) {
+    error = e.what();
+    return {};
+}
+
 bool DeathmatchView::init(Renderer& v, const std::filesystem::path& file, std::string& error) try {
     shield_ = {};
     data_.reset();
@@ -29,16 +57,7 @@ bool DeathmatchView::init(Renderer& v, const std::filesystem::path& file, std::s
     std::vector<PaintCpu> pt;
     readMaterials(l, ts, o->mat);
     readPaints(l, pt, o->mat.size(), ts.size());
-    for (size_t maps = l.count(8); maps > 0; maps--) {
-        std::vector<FreeStart>& all = o->starts[l.text()];
-        for (size_t left = l.count(20); left > 0; left--) {
-            FreeStart& s = all.emplace_back();
-            l.copy(&s.feet, 12);
-            s.initial = l.one<int>() != 0;
-            s.yaws.resize(l.count(4));
-            for (float& y : s.yaws) y = l.one<float>();
-        }
-    }
+    o->starts = startsOf(l);
     o->protection = l.one<int>();
     o->comes = l.one<float>();
     o->numbers.resize(l.count(4));

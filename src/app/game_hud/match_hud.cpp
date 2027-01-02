@@ -108,7 +108,7 @@ void GameHud::drawBoard(const std::vector<Board>& rows) {
     for (size_t r = 0; r < rows.size(); r++) {
         const Board& board = rows[r];
         const float row = first + kCard * float(r), shown = board.alive ? 1 : .5f, middle = row + kCard / 2;
-        const HudColor& team = board.me ? kAllyRow : kEnemyRow;
+        const HudColor& team = board.me || board.mate ? kAllyRow : kEnemyRow;
         const auto band = [&](float x, float width, float alpha) {
             art.rect({x, row}, {width, kCard}, team.faded(board.alive ? alpha : alpha * .35f));
         };

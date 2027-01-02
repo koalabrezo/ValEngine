@@ -15,7 +15,7 @@ public:
 
     struct Fighter {
         std::string name, face;  // face: file of the agent
-        bool me = false;
+        bool me = false, mate = false;  // mate: of the same side
     };
 
     struct Kill {
@@ -61,7 +61,7 @@ public:
         std::string face, name, place;  // place: of the match, under all of them
         bool alive = true;
         std::vector<Column> columns;
-        bool me = true;
+        bool me = true, mate = false;
     };
 
     // One of those alone in a deathmatch, at the top of the screen.

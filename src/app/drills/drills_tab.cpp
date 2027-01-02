@@ -126,6 +126,7 @@ void App::leaveDrill() {
     bots.pilot = nullptr;
     editor.reset();
     drill.reset();
+    onlineMatch = nullptr;
     drillFile.clear();
     changeMatch(nullptr);
 }

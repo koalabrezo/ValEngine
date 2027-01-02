@@ -1,0 +1,6 @@
+*
+!server
+!src
+!tests/net_tests.cpp
+!tests/room_tests.cpp
+!tests/weapon_stats.txt
