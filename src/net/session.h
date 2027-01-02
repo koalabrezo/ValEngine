@@ -28,11 +28,13 @@ struct RemotePlayer {
 };
 
 struct RoomEvent {
-    enum class Kind { Notice, Error, Chat, MapChange, Shot };
+    enum class Kind { Notice, Error, Chat, MapChange, Shot, Ability, Flying };
     Kind kind = Kind::Notice;
     std::string sender;
     std::string text;
     ShotEventPkt shot;
+    AbilityPkt ability{};
+    FlyingPkt flying{};
 };
 
 enum class Access { Local, Router, Loopback };
@@ -53,6 +55,8 @@ public:
     void setMap(const std::string& map);
     void sendChat(const std::string& text);
     void sendShot(const ShotEventPkt& shot);
+    void sendAbility(AbilityPkt ability);
+    void sendFlying(FlyingPkt flying);  // many times per second: one that is lost is not repeated
 
     // Call once per frame with current wall-clock time (seconds) and local player snapshot.
     void poll(double now, const PlayerStatePkt& localState);

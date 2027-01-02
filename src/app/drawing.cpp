@@ -27,6 +27,7 @@ void App::renderWorld(bool advance) {
     const SpikeView::Frame inHands{camera, light, air, sunVisible, sun, reflection, advance ? dt : 0.f, settings.leftHanded > 0};
     spikeView.draw(renderer, spikeFrame);
     if (usesAbilities()) abilityView.draw(renderer, spikeFrame, *abilities, shown.pos);
+    if (!level.isMenu && !editor) for (auto& [id, e] : echoes) e->view.draw(renderer, spikeFrame, e->kit, e->view.feet());
     if (defuse.since >= 0 && weapon.hands && spikeView.isReady() && !editor && !bots.fallen)
         spikeView.drawHands(renderer, inHands, *weapon.hands, defuse.since, defuse.leaves,
             spikeHere() ? spikeHere()->progress() : 0);

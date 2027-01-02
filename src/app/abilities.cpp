@@ -30,18 +30,25 @@ void App::pollAbilities() {
         abilityView.forget();
         abilities = kitOf(agentInUse);
         abilitiesError.clear();
+        level.veils().clear();
         if (std::exchange(abilityTook, false)) (hand == 2 ? knife : weapon).unholster();
     }
     if (static double checked = 0; readingAbilities && time - checked > .5) {
         checked = time;
         const int r = abilitiesReader.check();
-        if (r) readingAbilities = false;
-        if (r == 2) abilitiesError = "could not be read from the game";
+        if (r) {
+            readingAbilities = false;
+            const bool forEcho = std::exchange(readingEcho, false);
+            if (r == 2) (forEcho ? echoError : abilitiesError) = "could not be read from the game";
+        }
     }
     if (!usesAbilities() || abilityView.isReady() || readingAbilities || !abilitiesError.empty() || !hasWeapons) return;
     const auto file = dataFolder / abilities->file();
     if (isCurrent(file, AbilityView::kVersion)) abilityView.init(renderer, file, abilitiesError);
-    else readingAbilities = abilitiesReader.init({"abilities", agentInUse, textOf(file)});
+    else {
+        readingAbilities = abilitiesReader.init({"abilities", agentInUse, textOf(file)});
+        readingEcho = false;
+    }
 }
 
 void App::refillAbilities() {
@@ -110,6 +117,7 @@ void App::playAbilities() {
         if ((e.name == "updraft" || e.name.starts_with("dash.f") || e.name.starts_with("dash.l") || e.name == "dash.right" || e.name == "dash.reverse")
             && bots.pilot && botsActive())
             bots.pilot->heard(player.pos);
+    shareAbilities();
     abilityView.update(*abilities, hasSound ? &sound : nullptr, {camera.eye, [this](const Vec3& from) { return sideOf(from, camera.eye); }, dt},
         drawAlpha);
     for (AbilityView::Line& l : std::exchange(abilityView.said, {}))
@@ -132,10 +140,12 @@ void App::throwKnives(const AbilityShot& s) {
         b.path.until = wall.found ? wall.t * kDaggerRange : kDaggerRange;
         const Hit hit = botsActive() && !(drill && drill->wait() > 0)
             ? bots.shoot(b.from, dir, b.path.until, damage, drawAlpha, &b.path, s.count > 1) : Hit{};
-        if (hit.found && program.net.active()) netPlayerShot({b}, {hit});
+        if (hit.found && program.net.active()) netPlayerShot({b}, {hit}, net::kAbilityHit);
         scoreboard.shot(hit, std::exchange(isNew, false));
         const float reach = hit.found ? hit.dist : b.path.until;
         abilityView.flies(s.first + k + 1, b.from + dir * reach, !hit.found && wall.found);
+        const Vec3 to = b.from + dir * reach;
+        program.net.sendAbility({0, "knife", uint32_t(!hit.found && wall.found), to.x, to.y, to.z});
         if (hit.found) {
             hitEffect(hit, b.from + dir * hit.dist, dir, 1);
             (hit.region == Head ? head : body) = true;

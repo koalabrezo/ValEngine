@@ -31,6 +31,7 @@
 #include "game/modes/game_mode.h"
 #include "game/settings/settings.h"
 #include "game/abilities/ability_view.h"
+#include "game/abilities/echo_kit.h"
 #include "game/spike/spike_view.h"
 #include "game/ui/chat_log.h"
 #include "game/ui/countdown.h"
@@ -258,7 +259,12 @@ private:
     void joinPrivateRoom(const std::string& target);
     void leavePrivateRoom();
     void followRemotes();
-    void netPlayerShot(const std::vector<Bullet>& bullets, const std::vector<Hit>& hits);
+    void shareAbilities();  // what ours just did, for the others
+    void hearAbility(const net::RoomEvent& ev);
+    void updateEchoes();  // the abilities of the others
+    void forgetRemotes();
+    bool smokeBetween(const Vec3& from, const Vec3& to) const;  // of the others: ours are in the veils of the map
+    void netPlayerShot(const std::vector<Bullet>& bullets, const std::vector<Hit>& hits, std::optional<uint8_t> with = {});  // with: as in ShotEventPkt::gun; empty: the weapon in hand
     void drawNetNames();
     void privateRoomRows();
 
@@ -559,6 +565,19 @@ private:
     // What our bullets did to another player, shown at once: until this moment its own news are older than that.
     struct NetGuess { float life = 0; double until = 0; };
     std::map<uint8_t, NetGuess> netGuesses;
+    struct Echo {
+        std::string agent;
+        EchoKit kit;
+        AbilityView view;
+        struct Throw { Vec3 to; bool sticks = false; };
+        std::vector<Throw> pendingThrows;
+    };
+    Echo* echoOf(uint8_t playerId);
+    std::map<uint8_t, std::unique_ptr<Echo>> echoes;  // by player
+    AbilityView echoSource;  // what they share when our agent is another one
+    std::string echoError;
+    bool readingEcho = false;
+    double flyingSent = 0;
     struct ChatJob {
         int line = 0;  // of the chat; 0: nothing being read
         double since = 0;

@@ -26,6 +26,16 @@ namespace {
         }
     }
 
+    // The sounds of its owner have no distance. Ours: gone at 50 m, in steps of 2.5 m.
+    const std::vector<float>& nearCurve() {
+        static const std::vector<float> c = [] {
+            std::vector<float> v(41);
+            for (size_t i = 0; i < 20; i++) v[i] = (1 - float(i) / 20) * (1 - float(i) / 20);
+            return v;
+        }();
+        return c;
+    }
+
     Matrix facing(const Vec3& at, const Vec3& way) {
         const float n = std::max(1e-3f, std::sqrt(dot(way, way)));
         const Vec3 x = way * (1 / n);
@@ -163,6 +173,68 @@ void AbilityView::forget() {
     data_.reset();
 }
 
+void AbilityView::echo(Renderer& v, const AbilityView& from, int who) {
+    forget();
+    pi_.init(v.dev());
+    for (Particles* p : {&world_, &mine_, &held_}) p->init(v.dev());
+    fog_ = std::make_unique<BallPaint>(v.dev());
+    data_ = from.data_;
+    who_ = who;
+    world_.prepare(data_, data_->fx, data_->pin);
+}
+
+// The file only has what its owner sees: of that, what is in the world, and the wind of the updraft also for the dash.
+void AbilityView::playOutside(const std::string& event, Sound* sound, const Ear& ear, int id, const Vec3& at) {
+    if (event == "reset") return quiet(sound);
+    const auto found = data_->events.find(event);
+    if (found == data_->events.end()) {
+        // smoke.ends has an effect in the world without an entry in events
+        if (event == "smoke.ends") effect(event, id, at);
+        return;
+    }
+    const Data::Event& e = found->second;
+    const bool onBody = e.from == Data::Self;
+    if (!onBody) effect(event, id, at);
+    else if (event == "updraft" || event.starts_with("dash.")) world_.bind(data_, data_->fx, data_->pin, "updraft", false, {});
+    for (const std::string& n : e.ends) turnOff(n, id);
+    if (!sound) return;
+    const int which = voiceOf(onBody ? 0 : id);
+    for (int s : e.stops) {
+        std::erase_if(sounding_, [&](const Sounding& q) { return q.sound == s && q.id == which; });
+        sound->stop(data_->sounds[size_t(s)], which);
+    }
+    const Vec3 from = onBody ? body_.chest : at, d = from - ear.at;
+    for (int s : e.starts) {
+        SoundEvent& what = data_->sounds[size_t(s)];
+        sound->playFollowed(what, onBody ? std::vector(what.voices.size(), nearCurve()) : data_->curves[size_t(s)], std::sqrt(dot(d, d)), ear.side(from), 0, which);
+        sounding_.push_back({s, which, from, onBody});
+    }
+}
+
+void AbilityView::throws(const Vec3& to, bool sticks) {
+    if (!data_) return;
+    if (flights_.size() > 40) flights_.erase(flights_.begin());
+    flights_.push_back({1, body_.chest, to, 0, true, sticks});
+    for (const FxPlace& p : data_->fx.places)
+        if (p.action == names::kTracer) {
+            world_.trace(data_, data_->fx, data_->pin, p, body_.chest, to, 0);
+            break;
+        }
+}
+
+// In an arc in front of the chest, pointing where it looks.
+std::vector<Matrix> AbilityView::carried() const {
+    std::vector<Matrix> r;
+    const Vec3 x = body_.look;
+    const float flat = std::max(.01f, std::hypot(x.x, x.y));
+    const Vec3 side{-x.y / flat, x.x / flat, 0};
+    for (int i = 0; i < std::min(body_.knives, data_->many); i++) {
+        const float off = float(i) - float(body_.knives - 1) / 2;
+        r.push_back(facing(body_.chest + x * 42 + side * (off * 19) + Vec3{0, 0, 14 - off * off * 5}, x));
+    }
+    return r;
+}
+
 const AbilityView::Clip* AbilityView::clip(const std::string& name) const {
     for (const Clip& c : data_->clips)
         if (c.name == name) return &c;
@@ -180,8 +252,17 @@ void AbilityView::start(const Clip* c) {
 void AbilityView::quiet(Sound* sound) {
     if (!data_) return;
     if (sound)
-        for (const auto& [name, e] : data_->events)
-            for (int s : e.stops) sound->stop(data_->sounds[size_t(s)]);
+        if (who_) {
+            for (const Sounding& s : sounding_) sound->stop(data_->sounds[size_t(s.sound)], s.id);
+        } else
+            for (const auto& [name, e] : data_->events)
+                for (int s : e.stops) {
+                    // the same sound of another person goes on
+                    SoundEvent& what = data_->sounds[size_t(s)];
+                    sound->endLaps(what);
+                    sound->stop(what, 0);
+                    for (const Sounding& q : sounding_) if (q.sound == s) sound->stop(what, q.id);
+                }
     for (Particles* p : {&world_, &mine_, &held_}) p->clear();
     now_ = next_ = nullptr;
     flights_.clear();
@@ -210,6 +291,7 @@ void AbilityView::effect(const std::string& name, int id, const Vec3& at) {
 
 void AbilityView::play(const std::string& event, Sound* sound, const Ear& ear, int id, const Vec3& at, float strength) {
     if (!data_) return;
+    if (who_) return playOutside(event, sound, ear, id, at);
     if (event == "reset") return quiet(sound);
     if (event == "down") return start(nullptr);
     effect(event, id, at);
@@ -259,11 +341,13 @@ void AbilityView::update(AbilityKit& kit, Sound* sound, const Ear& ear, float al
     if (sound) {
         for (Sounding& s : sounding_) {
             for (const Thrown& t : kit.thrown)
-                if (t.id == s.id) s.at = t.pos;
+                if ((who_ ? voiceOf(t.id) : t.id) == s.id && !s.onBody) s.at = t.pos;
+            if (s.onBody) s.at = body_.chest;
             const Vec3 d = s.at - ear.at;
-            sound->follow(data_->sounds[size_t(s.sound)], data_->curves[size_t(s.sound)], std::sqrt(dot(d, d)), ear.side(s.at), s.id);
+            SoundEvent& what = data_->sounds[size_t(s.sound)];
+            sound->follow(what, s.onBody ? std::vector(what.voices.size(), nearCurve()) : data_->curves[size_t(s.sound)], std::sqrt(dot(d, d)), ear.side(s.at), s.id);
         }
-        shape(kit, *sound);
+        if (!who_) shape(kit, *sound);
     }
     if (sounding_.size() > 24) sounding_.erase(sounding_.begin());
 }
@@ -326,7 +410,8 @@ void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const
     }, eyeOf(f.cam));
     for (Flight& n : flights_) n.t += n.launched ? f.dt : 0;
     std::erase_if(flights_, [](const Flight& n) { return n.t > (n.sticks ? kStays : kTrip); });
-    if (!world_.count() && flights_.empty()) {
+    const std::vector<Matrix> knives = who_ ? carried() : std::vector<Matrix>{};
+    if (!world_.count() && flights_.empty() && knives.empty()) {
         fog(v, f, kit);
         return;
     }
@@ -340,7 +425,13 @@ void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const
         pi_.originals.depth(z, mark);
     };
     ready();
-    for (const bool translucent : {false, true})
+    for (const bool translucent : {false, true}) {
+        for (const Matrix& k : knives) {
+            if (data_->thing.sections.empty()) break;
+            BoneMatrices one{};
+            one[0] = k;
+            pi_.draw(x, data_->thing, one, data_->mat, data_->tex, data_->pin, k, translucent);
+        }
         for (const Flight& n : flights_) {
             if (!n.launched || data_->thing.sections.empty()) continue;
             const Vec3 way = n.to - n.from;
@@ -348,6 +439,7 @@ void AbilityView::draw(Renderer& v, const Frame& f, const AbilityKit& kit, const
             one[0] = facing(n.from + way * std::min(1.f, n.t / kTrip), way);
             pi_.draw(x, data_->thing, one, data_->mat, data_->tex, data_->pin, one[0], translucent);
         }
+    }
     world_.warm(x, pi_.originals);
     // the opaque wall of the smoke fades with everything else that is far; what is translucent in it does not
     bool faded = false;

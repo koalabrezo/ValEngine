@@ -12,6 +12,7 @@ inline constexpr uint8_t kProtocolVersion = 2;
 inline constexpr uint8_t kMaxPlayers = 10;
 inline constexpr size_t kMaxNameLen = 20;
 inline constexpr size_t kMaxMapLen = 32;
+inline constexpr size_t kMaxEventLen = 24;
 inline constexpr size_t kMaxChatLen = 200;
 inline constexpr double kStampUnit = 1e-4;  // seconds, of every time that travels
 
@@ -28,6 +29,8 @@ enum class PacketType : uint8_t {
     PlayerInfo  = 10,  // who a player is: only when it changes
     Reliable    = 11,  // carries another packet that must arrive
     Ack         = 12,
+    Ability     = 13,  // something an ability did
+    Flying      = 14,  // where what an ability threw is now
 };
 
 struct JoinRequestPkt {
@@ -60,6 +63,7 @@ struct PlayerStatePkt {
     uint8_t flags = 0;  // bit0=onGround, bit1=crouched, bit2=alive, bit3=shooting, bit4=zoomed, bit5=knife
     uint8_t life = 100;
     uint8_t gun = 13;   // BotGun::Vandal
+    uint8_t knives = 0;  // of an ability, in front of the hands
 };
 
 struct PlayerInfoPkt {
@@ -95,6 +99,23 @@ struct ChatMsgPkt {
 struct MapChangePkt {
     std::string map;
 };
+
+// An event of the kit of a player, by its name. "knife": one thrown, to x y z.
+struct AbilityPkt {
+    uint8_t playerId = 0;
+    std::string name;
+    uint32_t thing = 0;  // which of the ones thrown
+    float x = 0, y = 0, z = 0, strength = 1;
+};
+
+struct FlyingPkt {
+    uint8_t playerId = 0;
+    uint32_t thing = 0;
+    float x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0;
+};
+
+// What is not a weapon of the list, in ShotEventPkt::gun.
+inline constexpr uint8_t kKnifeHit = 254, kAbilityHit = 255;
 
 struct ReliablePkt {
     uint32_t seq = 0;
@@ -135,6 +156,12 @@ bool readChatMsg(const uint8_t* data, size_t len, ChatMsgPkt& out);
 
 std::vector<uint8_t> writePlayerInfo(const PlayerInfoPkt& p);
 bool readPlayerInfo(const uint8_t* data, size_t len, PlayerInfoPkt& out);
+
+std::vector<uint8_t> writeAbility(const AbilityPkt& p);
+bool readAbility(const uint8_t* data, size_t len, AbilityPkt& out);
+
+std::vector<uint8_t> writeFlying(const FlyingPkt& p);
+bool readFlying(const uint8_t* data, size_t len, FlyingPkt& out);
 
 std::vector<uint8_t> writeReliable(const ReliablePkt& p);
 bool readReliable(const uint8_t* data, size_t len, ReliablePkt& out);

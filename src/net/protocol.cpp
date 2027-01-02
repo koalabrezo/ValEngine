@@ -90,7 +90,7 @@ bool parseHeader(const uint8_t* data, size_t len, PacketHeader& out) {
     uint8_t ver = 0, type = 0;
     if (!r.u16(magic) || !r.u8(ver) || !r.u8(type)) return false;
     if (magic != kPacketMagic || ver != kProtocolVersion) return false;
-    if (type < uint8_t(PacketType::JoinRequest) || type > uint8_t(PacketType::Ack)) return false;
+    if (type < uint8_t(PacketType::JoinRequest) || type > uint8_t(PacketType::Flying)) return false;
     out = {PacketType(type), r.pos};
     return true;
 }
@@ -163,6 +163,7 @@ std::vector<uint8_t> writePlayerState(const PlayerStatePkt& p) {
     w.u8(p.flags);
     w.u8(p.life);
     w.u8(p.gun);
+    w.u8(p.knives);
     return w.buf;
 }
 
@@ -173,7 +174,7 @@ bool readPlayerState(const uint8_t* data, size_t len, PlayerStatePkt& out) {
         && r.f32(out.px) && r.f32(out.py) && r.f32(out.pz)
         && r.f32(out.vx) && r.f32(out.vy) && r.f32(out.vz)
         && r.f32(out.yaw) && r.f32(out.pitch) && r.f32(out.height)
-        && r.u8(out.flags) && r.u8(out.life) && r.u8(out.gun);
+        && r.u8(out.flags) && r.u8(out.life) && r.u8(out.gun) && r.u8(out.knives);
 }
 
 std::vector<uint8_t> writeShotEvent(const ShotEventPkt& p) {
@@ -228,6 +229,39 @@ bool readPlayerInfo(const uint8_t* data, size_t len, PlayerInfoPkt& out) {
         && r.u8(out.playerId)
         && r.str(out.name, kMaxNameLen)
         && r.str(out.agent, kMaxNameLen);
+}
+
+std::vector<uint8_t> writeAbility(const AbilityPkt& p) {
+    Writer w(PacketType::Ability);
+    w.u8(p.playerId);
+    w.str(p.name, kMaxEventLen);
+    w.u32(p.thing);
+    w.f32(p.x); w.f32(p.y); w.f32(p.z); w.f32(p.strength);
+    return w.buf;
+}
+
+bool readAbility(const uint8_t* data, size_t len, AbilityPkt& out) {
+    Reader r;
+    return initReader(data, len, PacketType::Ability, r)
+        && r.u8(out.playerId) && r.str(out.name, kMaxEventLen) && r.u32(out.thing)
+        && r.f32(out.x) && r.f32(out.y) && r.f32(out.z) && r.f32(out.strength);
+}
+
+std::vector<uint8_t> writeFlying(const FlyingPkt& p) {
+    Writer w(PacketType::Flying);
+    w.u8(p.playerId);
+    w.u32(p.thing);
+    w.f32(p.x); w.f32(p.y); w.f32(p.z);
+    w.f32(p.vx); w.f32(p.vy); w.f32(p.vz);
+    return w.buf;
+}
+
+bool readFlying(const uint8_t* data, size_t len, FlyingPkt& out) {
+    Reader r;
+    return initReader(data, len, PacketType::Flying, r)
+        && r.u8(out.playerId) && r.u32(out.thing)
+        && r.f32(out.x) && r.f32(out.y) && r.f32(out.z)
+        && r.f32(out.vx) && r.f32(out.vy) && r.f32(out.vz);
 }
 
 std::vector<uint8_t> writeReliable(const ReliablePkt& p) {

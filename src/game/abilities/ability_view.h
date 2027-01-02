@@ -17,6 +17,12 @@ public:
     bool init(Renderer& v, const std::filesystem::path& file, std::string& error);
     bool isReady() const { return data_ != nullptr; }
     void forget();  // another agent
+    // The abilities of another person: seen and heard from outside, where its body is. who: a number of its own, from 1 on.
+    void echo(Renderer& v, const AbilityView& from, int who);  // with what the other view already read
+    struct Body { Vec3 feet, chest, look{1, 0, 0}; int knives = 0; };
+    Vec3 feet() const { return body_.feet; }
+    void stand(const Body& body) { body_ = body; }  // once per frame, before update
+    void throws(const Vec3& to, bool sticks);  // a knife leaves from there
 
     // Once per frame. sound: null without any. alpha: between the last two steps
     void update(AbilityKit& kit, Sound* sound, const Ear& ear, float alpha);
@@ -46,6 +52,11 @@ private:
     void shape(const AbilityKit& kit, Sound& sound);
     void turnOff(const std::string& name, int id);
     void frame(Renderer& v, const Frame& f, const Camera& lens, float fov);
+    void playOutside(const std::string& event, Sound* sound, const Ear& ear, int id, const Vec3& at);
+    int voiceOf(int id) const { return who_ * 100000 + id % 100000; }  // what sets its sounds apart from those of the others
+    std::vector<Matrix> carried() const;
+    int who_ = 0;  // 0: whoever plays here
+    Body body_;
     bool fog(Renderer& v, const Frame& f, const AbilityKit& kit);
     std::shared_ptr<Data> data_;
     Painter pi_;
@@ -76,6 +87,6 @@ private:
     Vec3 left_;      // from where, seen from the eye
     struct Flight { int which; Vec3 from, to; float t = 0; bool launched = false, sticks = false; };
     std::vector<Flight> flights_;
-    struct Sounding { int sound, id; Vec3 at; };
+    struct Sounding { int sound, id; Vec3 at; bool onBody = false; };
     std::vector<Sounding> sounding_;  // what goes on in the world
 };

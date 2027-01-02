@@ -283,6 +283,19 @@ void Session::sendShot(const ShotEventPkt& shot) {
     tell(writeShotEvent(p));
 }
 
+void Session::sendAbility(AbilityPkt ability) {
+    if (!active()) return;
+    ability.playerId = localId_;
+    tell(writeAbility(ability));
+}
+
+void Session::sendFlying(FlyingPkt flying) {
+    if (!active()) return;
+    flying.playerId = localId_;
+    if (mode_ == Mode::Hosting) broadcast(writeFlying(flying));
+    else sendTo(hostAddr_, writeFlying(flying));
+}
+
 std::string Session::shareCode() const {
     if (mode_ == Mode::Hosting) {
         if (netInfo_.external) return encodeRoomCode(*netInfo_.external);
@@ -496,6 +509,26 @@ void Session::readAsHost(uint8_t senderId, const uint8_t* data, size_t len, doub
             broadcast(writePlayerState(s), senderId);
             break;
         }
+        case PacketType::Ability: {
+            AbilityPkt a;
+            if (!readAbility(data, len, a)) break;
+            a.playerId = senderId;
+            tell(writeAbility(a), senderId);
+            RoomEvent e{RoomEvent::Kind::Ability, "", "", {}};
+            e.ability = std::move(a);
+            events_.push_back(std::move(e));
+            break;
+        }
+        case PacketType::Flying: {
+            FlyingPkt a;
+            if (!readFlying(data, len, a)) break;
+            a.playerId = senderId;
+            broadcast(writeFlying(a), senderId);
+            RoomEvent e{RoomEvent::Kind::Flying, "", "", {}};
+            e.flying = a;
+            events_.push_back(std::move(e));
+            break;
+        }
         case PacketType::ShotEvent: {
             ShotEventPkt s;
             if (!readShotEvent(data, len, s)) break;
@@ -596,6 +629,22 @@ void Session::readAsGuest(const uint8_t* data, size_t len, double now) {
             p.info.state = *p.motion.newest();
             p.info.hasState = true;
             p.info.lastHeard = now;
+            break;
+        }
+        case PacketType::Ability: {
+            AbilityPkt a;
+            if (!readAbility(data, len, a) || !peers_.count(a.playerId)) break;
+            RoomEvent e{RoomEvent::Kind::Ability, "", "", {}};
+            e.ability = std::move(a);
+            events_.push_back(std::move(e));
+            break;
+        }
+        case PacketType::Flying: {
+            FlyingPkt a;
+            if (!readFlying(data, len, a) || !peers_.count(a.playerId)) break;
+            RoomEvent e{RoomEvent::Kind::Flying, "", "", {}};
+            e.flying = a;
+            events_.push_back(std::move(e));
             break;
         }
         case PacketType::ShotEvent: {

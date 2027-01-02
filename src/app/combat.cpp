@@ -219,7 +219,7 @@ void App::knifeSwing(const KnifeSwing& g, int which) {
         }
         return;
     }
-    if (program.net.active()) netPlayerShot({Bullet{knifeEye, knifeDir, {}}}, {c});
+    if (program.net.active()) netPlayerShot({Bullet{knifeEye, knifeDir, {}}}, {c}, net::kKnifeHit);
     knife.struck();
     scoreboard.kill(c);
     hitEffect(c, where, knifeDir, 1);

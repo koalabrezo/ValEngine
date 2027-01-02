@@ -36,8 +36,7 @@ void App::hostPrivateRoom(uint16_t port) {
     }
     const std::string code = program.net.shareCode();
     if (!test.on && !roomRouter && !code.empty() && ImGui::GetCurrentContext()) ImGui::SetClipboardText(code.c_str());
-    netRemoteIds.clear();
-    bots.list.clear();
+    forgetRemotes();
     if (level.isMenu) go(toWide(targetMap));
     else ui.menuOpen = false;
 }
@@ -55,8 +54,7 @@ void App::joinPrivateRoom(const std::string& target) {
         chat.say(ChatLog::Channel::Error, "Could not join room: " + err, time);
         return;
     }
-    netRemoteIds.clear();
-    bots.list.clear();
+    forgetRemotes();
     if (!level.isMenu) ui.menuOpen = false;
 }
 
@@ -66,8 +64,7 @@ void App::leavePrivateRoom() {
         return;
     }
     program.net.leave("left");
-    netRemoteIds.clear();
-    bots.list.clear();
+    forgetRemotes();
     chat.say(ChatLog::Channel::Room, "Left the private room.", time);
 }
 
@@ -159,12 +156,12 @@ void App::pollNet() {
         | (hand == 2 ? net::kFlagKnife : 0);
     local.life = uint8_t(std::clamp(int(std::lround(life)), 0, 255));
     local.gun = uint8_t(gunInHand());
+    if (abilityInHand() && alive) local.knives = uint8_t(std::clamp(abilities->ammo, 0, 5));
     program.net.setAgent(agentInUse);
 
     program.net.poll(now(), local);
     if (program.net.mode() == net::Mode::Offline) {
-        netRemoteIds.clear();
-        bots.list.clear();
+        forgetRemotes();
     }
 
     for (const auto& ev : program.net.takeEvents()) {
@@ -193,12 +190,16 @@ void App::pollNet() {
                 respawn();
                 if (test.on && !test.roomTest.empty()) program.net.sendChat("ready");
                 break;
+            case net::RoomEvent::Kind::Ability:
+            case net::RoomEvent::Kind::Flying:
+                hearAbility(ev);
+                break;
             case net::RoomEvent::Kind::Shot: {
                 const net::ShotEventPkt& s = ev.shot;
                 const Vec3 from{s.fx, s.fy, s.fz};
                 const Vec3 dir{s.dx, s.dy, s.dz};
                 // Trigger muzzle flash on the shooter's remote Bot
-                for (size_t i = 0; i < netRemoteIds.size() && i < bots.list.size(); i++) {
+                for (size_t i = 0; s.gun < kBotGuns && i < netRemoteIds.size() && i < bots.list.size(); i++) {
                     if (netRemoteIds[i] == s.shooterId) {
                         bots.list[i].tFlash = 0;
                         bots.list[i].nShot++;
@@ -219,7 +220,8 @@ void App::pollNet() {
                     if (life <= 0) {
                         die(s.region, dir);
                         chat.say(ChatLog::Channel::Match, "Eliminated by " + ev.sender
-                            + " (" + gunName(BotGun(std::min<int>(s.gun, kBotGuns - 1))) + ")", time);
+                            + " (" + std::string(s.gun == net::kAbilityHit ? "Blade Storm" : s.gun == net::kKnifeHit ? "Knife"
+                                : gunName(BotGun(std::min<int>(s.gun, kBotGuns - 1)))) + ")", time);
                     }
                 }
                 break;
@@ -268,7 +270,7 @@ void App::followRemotes() {
         }
         b.crouched = (s.flags & net::kFlagCrouched) != 0;
         b.zoomed = (s.flags & net::kFlagZoomed) != 0;
-        b.meleeOnly = (s.flags & net::kFlagKnife) != 0;
+        b.meleeOnly = (s.flags & net::kFlagKnife) != 0 || s.knives > 0;
         b.gun = BotGun(std::min<int>(s.gun, kBotGuns - 1));
         b.tFlash = std::min(9.f, b.tFlash + dt);
         // its own agent; until that one is loaded, or without it in this computer, any other
@@ -281,18 +283,106 @@ void App::followRemotes() {
             b.body = bots.agents[size_t(place)];
         }
         bots.mirror(b, m, level.world(), settings.mov, dt);
+        if (Echo* e = echoOf(rp.id)) {
+            const Vec3 look{std::cos(m.yaw) * std::cos(m.pitch), std::sin(m.yaw) * std::cos(m.pitch), std::sin(m.pitch)};
+            e->view.stand({m.pos, m.pos + Vec3{0, 0, m.height * .68f}, look, m.alive ? int(s.knives) : 0});
+        }
         nextBots.push_back(b);
         nextIds.push_back(rp.id);
     }
     bots.list = std::move(nextBots);
     netRemoteIds = std::move(nextIds);
+    updateEchoes();
 }
 
-void App::netPlayerShot(const std::vector<Bullet>& bullets, const std::vector<Hit>& hits) {
+void App::forgetRemotes() {
+    for (auto& [id, e] : echoes) e->view.quiet(hasSound ? &sound : nullptr);
+    echoes.clear();
+    netGuesses.clear();
+    netRemoteIds.clear();
+    bots.list.clear();
+}
+
+void App::shareAbilities() {
+    if (!program.net.active() || !abilities) return;
+    for (const AbilityEvent& e : abilities->events)
+        if (EchoKit::travels(e.name)) program.net.sendAbility({0, e.name, uint32_t(e.id), e.at.x, e.at.y, e.at.z, e.strength});
+    const double at = now();
+    if (abilities->thrown.empty() || at - flyingSent < 1. / 64) return;
+    flyingSent = at;
+    for (const Thrown& s : abilities->thrown) program.net.sendFlying({0, uint32_t(s.id), s.pos.x, s.pos.y, s.pos.z, s.vel.x, s.vel.y, s.vel.z});
+}
+
+App::Echo* App::echoOf(uint8_t playerId) {
+    if (const auto found = echoes.find(playerId); found != echoes.end()) return found->second.get();
+    for (const auto& r : program.net.remotePlayers()) {
+        if (r.id != playerId) continue;
+        if (!kitOf(r.agent)) return nullptr;
+        auto e = std::make_unique<Echo>();
+        e->agent = r.agent;
+        return echoes.emplace(r.id, std::move(e)).first->second.get();
+    }
+    return nullptr;
+}
+
+void App::hearAbility(const net::RoomEvent& ev) {
+    const bool isFlying = ev.kind == net::RoomEvent::Kind::Flying;
+    Echo* found = echoOf(isFlying ? ev.flying.playerId : ev.ability.playerId);
+    if (!found) return;
+    Echo& e = *found;
+    const float late = float(program.net.pingMs()) * .0005f;
+    if (isFlying) {
+        const net::FlyingPkt& f = ev.flying;
+        return e.kit.flies(int(f.thing), {f.x, f.y, f.z}, {f.vx, f.vy, f.vz}, late);
+    }
+    const net::AbilityPkt& a = ev.ability;
+    if (a.name == "knife") {
+        if (e.pendingThrows.size() < 40) e.pendingThrows.push_back({{a.x, a.y, a.z}, a.thing != 0});
+    } else e.kit.hear({a.name, int(a.thing & 0xFFFF), {a.x, a.y, a.z}, a.strength}, late);
+}
+
+void App::updateEchoes() {
+    const auto remotes = program.net.remotePlayers();
+    std::erase_if(echoes, [&](auto& p) {
+        const bool stays = std::any_of(remotes.begin(), remotes.end(), [&](const auto& r) { return r.id == p.first && r.agent == p.second->agent; });
+        if (!stays) p.second->view.quiet(hasSound ? &sound : nullptr);
+        return !stays;
+    });
+    for (const auto& r : remotes) {
+        const auto kit = kitOf(r.agent);
+        if (!kit) continue;
+        Echo* found = echoOf(r.id);
+        if (!found) continue;
+        Echo& e = *found;
+        if (!e.view.isReady()) {
+            const AbilityView* source = agentInUse == r.agent && abilityView.isReady() ? &abilityView : echoSource.isReady() ? &echoSource : nullptr;
+            if (!source && echoError.empty() && !readingAbilities) {
+                // read from the game when this computer never had them
+                const auto file = resolveCurrent(kit->file(), AbilityView::kVersion);
+                if (!isCurrent(file, AbilityView::kVersion)) {
+                    readingAbilities = abilitiesReader.init({"abilities", r.agent, textOf(dataFolder / kit->file())});
+                    readingEcho = readingAbilities;
+                } else if (echoSource.init(renderer, file, echoError)) source = &echoSource;
+            }
+            if (source) e.view.echo(renderer, *source, r.id);
+        }
+        e.kit.pass(dt);
+        if (e.view.isReady()) {
+            for (const Echo::Throw& t : std::exchange(e.pendingThrows, {})) e.view.throws(t.to, t.sticks);
+            e.view.update(e.kit, hasSound ? &sound : nullptr, {camera.eye, [this](const Vec3& from) { return sideOf(from, camera.eye); }, dt}, 0);
+        } else if (readingAbilities || !echoError.empty()) {
+            e.pendingThrows.clear();
+            e.kit.events.clear();
+        }
+    }
+}
+
+void App::netPlayerShot(const std::vector<Bullet>& bullets, const std::vector<Hit>& hits, std::optional<uint8_t> with) {
+    const uint8_t gun = with.value_or(uint8_t(gunInHand()));
     if (!program.net.active()) return;
     if (hits.empty() && !bullets.empty()) {
         net::ShotEventPkt s{};
-        s.gun = uint8_t(gunInHand());
+        s.gun = gun;
         s.fx = bullets[0].from.x; s.fy = bullets[0].from.y; s.fz = bullets[0].from.z;
         s.dx = bullets[0].dir.x;  s.dy = bullets[0].dir.y;  s.dz = bullets[0].dir.z;
         program.net.sendShot(s);
@@ -301,7 +391,7 @@ void App::netPlayerShot(const std::vector<Bullet>& bullets, const std::vector<Hi
     for (size_t i = 0; i < hits.size(); i++) {
         const Hit& h = hits[i];
         net::ShotEventPkt s{};
-        s.gun = uint8_t(gunInHand());
+        s.gun = gun;
         if (h.who >= 0 && size_t(h.who) < netRemoteIds.size()) s.targetId = netRemoteIds[size_t(h.who)];
         if (s.targetId) {
             // twice the way there and back, for the news that were already on their way
@@ -316,6 +406,17 @@ void App::netPlayerShot(const std::vector<Bullet>& bullets, const std::vector<Hi
         }
         program.net.sendShot(s);
     }
+}
+
+bool App::smokeBetween(const Vec3& from, const Vec3& to) const {
+    const Vec3 way = to - from;
+    const float long2 = std::max(1.f, dot(way, way));
+    for (const auto& [id, e] : echoes)
+        for (const SmokeCloud& c : e->kit.clouds) {
+            const Vec3 d = c.center - (from + way * std::clamp(dot(c.center - from, way) / long2, 0.f, 1.f));
+            if (dot(d, d) < c.radius() * c.radius()) return true;
+        }
+    return false;
 }
 
 void App::drawNetNames() {
@@ -335,6 +436,9 @@ void App::drawNetNames() {
         if (name.empty()) continue;
 
         const Vec3 p = b.j.pos + Vec3{0, 0, bots.head(b) + 28.f};
+        // not through the walls nor the smokes, where it would give them away
+        const Vec3 face = b.j.pos + Vec3{0, 0, bots.head(b)};
+        if (!level.world().sees(camera.eye, face) || smokeBetween(camera.eye, face)) continue;
         const float cw = mv[12] * p.x + mv[13] * p.y + mv[14] * p.z + mv[15];
         if (cw < 10.f) continue;
         const float sx = (1.f + (mv[0] * p.x + mv[1] * p.y + mv[2] * p.z + mv[3]) / cw) * screen.x * 0.5f;
