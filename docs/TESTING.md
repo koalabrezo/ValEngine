@@ -118,7 +118,9 @@ Start-Process -FilePath $exe -ArgumentList '--test . 60 1' -WorkingDirectory $fo
 Review `build/language-preview/capture.bmp`. Repeat with `VAL_LANGUAGE` unset and verify the English labels.
 Check the door prompt at one and three seconds. English should display “Available in 1 Second” and
 “Available in 3 Seconds”. Switch languages and restart after a normal exit to check persistence.
-The UI falls back to English if the necessary Simplified Chinese font is missing.
+The UI falls back to English if the necessary Simplified Chinese or Japanese font is missing. Japanese uses the fonts
+the game has for it, read with the HUD, and until they are read Yu Gothic, which
+Windows 10 and 11 have in every language, then Meiryo and MS Gothic.
 
 The [Simplified Chinese catalog](../src/game/ui/locales/zh-CN.inc) uses the displayed English text as keys.
 [Translating](TRANSLATING.md) explains how to find what is missing, fill it in and add a language.

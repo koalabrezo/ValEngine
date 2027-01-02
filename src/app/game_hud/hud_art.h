@@ -120,6 +120,8 @@ private:
 struct HudPack {
     std::map<std::string, HudImage> images;
     std::array<std::vector<char>, HudArt::kFaces> fonts;
+    std::array<std::vector<char>, HudArt::kFaces> japanese;  // the ones of the game for kana and kanji; empty in a file from before them
+    std::array<float, HudArt::kFaces> japaneseHeights{};
     std::array<float, HudArt::kFaces> heights{};
     std::vector<SoundEvent> sounds;
     P<ID3D11PixelShader> shader;

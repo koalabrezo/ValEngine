@@ -112,7 +112,7 @@ const DrillPlan* App::importDrill() {
             }
         if (savePlan(importedDrill, newDrillFile(drillsFolder()))) {
             drillLists.clear();
-            tellOfDrills((inChinese() ? "“" : "\"") + importedDrill.fullTitle() + tr("\" imported, in ") + place + ", " + (importedDrill.defense ? tr("DEFENSE.") : tr("ATTACK."))
+            tellOfDrills(openQuote() + importedDrill.fullTitle() + tr("\" imported, in ") + place + ", " + (importedDrill.defense ? tr("DEFENSE.") : tr("ATTACK."))
                 + (std::filesystem::exists(dataFolder / (importedDrill.map + ".map"), e) ? "" : tr(" Add that map to play it.")));
             return &importedDrill;
         }

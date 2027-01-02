@@ -70,7 +70,11 @@ static class Hud {
         ("Canyon", "Fracture", "Loading_Canyon"), ("Pitt", "Pearl", "Loading_Pearl"), ("Jam", "Lotus", "Loading_Lotus"), ("Juliett", "Sunset", null),
         ("Infinity", "Abyss", "Valorant_Loading_Abyss"), ("Rook", "Corrode", "Valorant_Loading_Corrode"), ("Plummet", "Summit", "Valorant_Loading_Summit")];
     static readonly (string Name, string File)[] Fonts = [("Regular", "DINNext_Regular"), ("Medium", "DINNext_Medium"), ("Bold", "DINNext_Bold"),
-        ("Light", "DINNext_Light"), ("Title", "Tungsten-Bold")];
+        ("Light", "DINNext_Light"), ("Title", "Tungsten-Bold"),
+        // what the game writes Japanese with; a face the application does not know is skipped
+        ("JapaneseRegular", "LOCFonts/CJK/NotoSansCJK-Regular"), ("JapaneseMedium", "LOCFonts/CJK/NotoSansCJK-Medium"),
+        ("JapaneseBold", "LOCFonts/CJK/NotoSansCJK-Bold"), ("JapaneseLight", "LOCFonts/CJK/NotoSansCJK-Light"),
+        ("JapaneseTitle", "LOCFonts/LOC_Tungsten/JP_Tungsten")];
 
     public static int Read(DefaultFileProvider game, string output) {
         var images = Drawings.ToList();

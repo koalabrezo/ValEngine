@@ -4,6 +4,7 @@
 #include "app/crosshair_view.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace {
     void colorRows(MenuKit& kit, const char* name, int& color, unsigned& rgba, bool& own) {
@@ -32,7 +33,9 @@ namespace {
         const auto lines = side + tr(" Lines");
         kit.section(upperCase(lines).c_str());
         ImGui::PushID(which);
-        kit.onOff((tr("Show ") + lines).c_str(), l.shows);
+        char show[160];  // the name goes where the language has it: before the verb in Japanese
+        std::snprintf(show, sizeof show, tr("Show %s"), lines.c_str());
+        kit.onOff(show, l.shows);
         if (l.shows) {
             real(kit, name(" Line Opacity").c_str(), l.opacity, 1);
             whole(kit, name(" Line Length").c_str(), l.length, 0, longest);
@@ -193,11 +196,11 @@ void App::crosshairProfiles() {
     if (kit.side(tr("RESET PROFILE"))) kit.ask("reset crosshair");
     if (settings.crosshairs.size() > 1 && kit.side(tr("DELETE PROFILE"))) kit.ask("delete crosshair");
     if (!crosshairNotice.empty()) kit.sideText(crosshairNotice);
-    if (kit.confirm("reset crosshair", tr("RESET PROFILE"), (inChinese() ? "“" : "\"") + now.name + tr("\" goes back to the default crosshair."), tr("RESET"))) {
+    if (kit.confirm("reset crosshair", tr("RESET PROFILE"), openQuote() + now.name + tr("\" goes back to the default crosshair."), tr("RESET"))) {
         now = Crosshair{};
         now.name = title;
     }
-    if (kit.confirm("delete crosshair", tr("DELETE PROFILE"), tr("Delete \"") + now.name + (inChinese() ? "”？" : "\"?"), tr("DELETE"))) {
+    if (kit.confirm("delete crosshair", tr("DELETE PROFILE"), tr("Delete \"") + now.name + (inChinese() ? "”？" : inJapanese() ? "」を削除しますか？" : "\"?"), tr("DELETE"))) {
         settings.crosshairs.erase(settings.crosshairs.begin() + ptrdiff_t(settings.currentCrosshair));
         settings.currentCrosshair = std::min(settings.currentCrosshair, float(settings.crosshairs.size() - 1));
     }

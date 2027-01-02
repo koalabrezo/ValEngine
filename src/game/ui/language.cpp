@@ -15,6 +15,9 @@ namespace {
     constexpr Translation kFrench[]{
 #include "game/ui/locales/fr.inc"
     };
+    constexpr Translation kJapanese[]{
+#include "game/ui/locales/ja.inc"
+    };
 
     constexpr Locale locales[]{
         {"en-US", "English", {}},
@@ -22,6 +25,7 @@ namespace {
         {"pt-BR", "Português (Brasil)", kPortuguese},
         {"es", "Español", kSpanish},
         {"fr", "Français", kFrench},
+        {"ja", "日本語", kJapanese},
     };
     static_assert(std::size(locales) == size_t(Language::Count));
 
@@ -46,6 +50,7 @@ Language languageFor(std::string_view tag) {
     if (language == "pt") return Language::Portuguese;
     if (language == "es") return Language::Spanish;
     if (language == "fr") return Language::French;
+    if (language == "ja") return Language::Japanese;
     return Language::English;
 }
 
@@ -61,9 +66,11 @@ void setLanguage(Language choice) {
 
 bool inEnglish() { return active == Language::English; }
 bool inChinese() { return active == Language::Chinese; }
+bool inJapanese() { return active == Language::Japanese; }
+const char* openQuote() { return inChinese() ? "“" : inJapanese() ? "「" : "\""; }
 
 std::string trPlural(const char* singular, size_t n) {
-    if (n == 1 || inChinese()) return tr(singular);
+    if (n == 1 || inChinese() || inJapanese()) return tr(singular);
     std::string many = singular;
     many += many.back() >= 'A' && many.back() <= 'Z' ? 'S' : 's';
     if (inEnglish()) return many;
