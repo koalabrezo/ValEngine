@@ -1047,3 +1047,4 @@
 // the .env file with another name
 {"The file %s has to be called only .env", "文件 %s 的名称必须为 .env"},
 {"1.  In the View menu of File Explorer, turn on File name extensions. Then rename the file to .env", "1.  在文件资源管理器的“查看”菜单中启用“文件扩展名”，然后将该文件重命名为 .env"},
+{"Profile imported, without a part it does not know: ", "配置已导入，但忽略了无法识别的部分："},
